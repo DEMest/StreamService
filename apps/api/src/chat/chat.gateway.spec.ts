@@ -76,11 +76,17 @@ describe('ChatGateway — per-Stream rooms', () => {
     } as any;
   });
 
-  describe('handleConnection — optional Bearer', () => {
-    it('без токена оставляет сокет анонимным', async () => {
+  describe('authenticateSocket — optional Bearer (middleware)', () => {
+    async function connect(sock: ReturnType<typeof makeSocket>) {
+      await gateway.authenticateSocket(sock as any);
+      gateway.handleConnection(sock as any);
+    }
+
+    it('без токена оставляет сокет анонимным и не шлёт auth', async () => {
       const sock = makeSocket('anon');
-      await gateway.handleConnection(sock as any);
+      await connect(sock);
       expect(sock.data.user).toBeUndefined();
+      expect(sock._emitted.find((e) => e.event === 'auth')).toBeUndefined();
       expect(sock.disconnect).not.toHaveBeenCalled();
     });
 
@@ -89,7 +95,7 @@ describe('ChatGateway — per-Stream rooms', () => {
         sub: 'u1', role: 'org_admin', type: 'access', orgId: 'org-1', orgSlug: 'club',
       });
       const sock = makeSocket('authed', { auth: { token: 'access-jwt' } });
-      await gateway.handleConnection(sock as any);
+      await connect(sock);
       expect(jwt.verifyAsync).toHaveBeenCalledWith('access-jwt');
       expect(sock.data.user).toMatchObject({ sub: 'u1', role: 'org_admin' });
       expect(sock._emitted.find((e) => e.event === 'auth')?.payload).toEqual({
@@ -101,12 +107,63 @@ describe('ChatGateway — per-Stream rooms', () => {
       });
     });
 
-    it('битый токен — остаётся анонимом, без disconnect', async () => {
+    it('битый токен — аноним + auth authenticated:false reason=invalid', async () => {
       jwt.verifyAsync.mockRejectedValue(new Error('bad'));
       const sock = makeSocket('bad', { authorization: 'Bearer nope' });
-      await gateway.handleConnection(sock as any);
+      await connect(sock);
       expect(sock.data.user).toBeUndefined();
       expect(sock.disconnect).not.toHaveBeenCalled();
+      expect(sock._emitted.find((e) => e.event === 'auth')?.payload).toEqual({
+        authenticated: false,
+        reason: 'invalid',
+      });
+    });
+
+    it('протухший токен — reason=expired', async () => {
+      const err = Object.assign(new Error('jwt expired'), { name: 'TokenExpiredError' });
+      jwt.verifyAsync.mockRejectedValue(err);
+      const sock = makeSocket('exp', { auth: { token: 'old' } });
+      await connect(sock);
+      expect(sock.data.user).toBeUndefined();
+      expect(sock._emitted.find((e) => e.event === 'auth')?.payload).toEqual({
+        authenticated: false,
+        reason: 'expired',
+      });
+    });
+
+    it('refresh-токен не становится user', async () => {
+      jwt.verifyAsync.mockResolvedValue({
+        sub: 'u1', role: 'org_admin', type: 'refresh',
+      });
+      const sock = makeSocket('ref', { auth: { token: 'refresh-jwt' } });
+      await connect(sock);
+      expect(sock.data.user).toBeUndefined();
+      expect(sock._emitted.find((e) => e.event === 'auth')?.payload).toEqual({
+        authenticated: false,
+        reason: 'invalid',
+      });
+    });
+
+    it('afterInit вешает middleware, которое заполняет user до connection', async () => {
+      const middlewares: Array<(socket: any, next: (err?: any) => void) => void> = [];
+      const ns = {
+        use: jest.fn((fn: (socket: any, next: (err?: any) => void) => void) => {
+          middlewares.push(fn);
+        }),
+      };
+      jwt.verifyAsync.mockResolvedValue({
+        sub: 'u1', role: 'superadmin', type: 'access',
+      });
+      gateway.afterInit(ns as any);
+      expect(middlewares).toHaveLength(1);
+
+      const sock = makeSocket('mw', { auth: { token: 't' } });
+      await new Promise<void>((resolve, reject) => {
+        middlewares[0](sock, (err?: any) => (err ? reject(err) : resolve()));
+      });
+      expect(sock.data.user).toMatchObject({ sub: 'u1' });
+      // События ещё не эмитятся из middleware — только в handleConnection.
+      expect(sock._emitted.find((e) => e.event === 'auth')).toBeUndefined();
     });
   });
 

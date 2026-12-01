@@ -47,7 +47,7 @@ describe('AuthController', () => {
     expect(body).not.toHaveProperty('refreshToken');
   });
 
-  it('login с X-Client: app отдаёт токены в body', async () => {
+  it('login с X-Client: app отдаёт токены в body и не ставит cookie', async () => {
     auth.login.mockResolvedValue({
       accessToken: 'a1',
       refreshToken: 'r1',
@@ -67,9 +67,10 @@ describe('AuthController', () => {
       accessToken: 'a1',
       refreshToken: 'r1',
     });
+    expect(res.cookie).not.toHaveBeenCalled();
   });
 
-  it('refresh из body без X-Client всё равно отдаёт токены в JSON', async () => {
+  it('refresh из body без X-Client всё равно отдаёт токены в JSON и без cookie', async () => {
     auth.refresh.mockResolvedValue({
       accessToken: 'a2',
       refreshToken: 'r2',
@@ -83,9 +84,10 @@ describe('AuthController', () => {
     );
     expect(auth.refresh).toHaveBeenCalledWith('old-refresh');
     expect(body).toMatchObject({ accessToken: 'a2', refreshToken: 'r2' });
+    expect(res.cookie).not.toHaveBeenCalled();
   });
 
-  it('refresh только из cookie без X-Client — токенов в body нет', async () => {
+  it('refresh только из cookie без X-Client — токенов в body нет, cookie обновляются', async () => {
     auth.refresh.mockResolvedValue({
       accessToken: 'a3',
       refreshToken: 'r3',
@@ -99,21 +101,62 @@ describe('AuthController', () => {
     );
     expect(body).toEqual({ role: 'superadmin', login: 'admin', orgId: null });
     expect(body).not.toHaveProperty('accessToken');
+    expect(res.cookie).toHaveBeenCalledWith(
+      'access_token',
+      'a3',
+      expect.objectContaining({ httpOnly: true }),
+    );
+    expect(res.cookie).toHaveBeenCalledWith(
+      'refresh_token',
+      'r3',
+      expect.objectContaining({ httpOnly: true }),
+    );
   });
 
-  it('refresh предпочитает cookie, если есть и cookie, и body', async () => {
+  it('refresh из cookie + X-Client: app — токенов в body всё равно нет', async () => {
+    // XSS не должен вытащить HttpOnly refresh, подставив заголовок приложения.
     auth.refresh.mockResolvedValue({
       accessToken: 'a3',
       refreshToken: 'r3',
       role: 'superadmin',
       login: 'admin',
     });
-    await controller.refresh(
+    const body = await controller.refresh(
+      req({ 'x-client': 'app' }, { refresh_token: 'from-cookie' }),
+      {},
+      res as any,
+    );
+    expect(body).toEqual({ role: 'superadmin', login: 'admin', orgId: null });
+    expect(body).not.toHaveProperty('accessToken');
+    expect(body).not.toHaveProperty('refreshToken');
+  });
+
+  it('refresh: cookie jar + body → берём body, токены в JSON, Set-Cookie нет', async () => {
+    // Мобильный клиент с включённым cookie jar присылает оба канала.
+    auth.refresh.mockResolvedValue({
+      accessToken: 'a3',
+      refreshToken: 'r3',
+      role: 'superadmin',
+      login: 'admin',
+    });
+    const body = await controller.refresh(
       req({}, { refresh_token: 'from-cookie' }),
       { refreshToken: 'from-body' },
       res as any,
     );
-    expect(auth.refresh).toHaveBeenCalledWith('from-cookie');
+    expect(auth.refresh).toHaveBeenCalledWith('from-body');
+    expect(body).toMatchObject({ accessToken: 'a3', refreshToken: 'r3' });
+    expect(res.cookie).not.toHaveBeenCalled();
+  });
+
+  it('refresh с не-строкой / слишком длинным body.refreshToken игнорирует body', async () => {
+    await expect(
+      controller.refresh(req(), { refreshToken: 123 as any }, res as any),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(
+      controller.refresh(req(), { refreshToken: 'x'.repeat(4097) }, res as any),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(auth.refresh).not.toHaveBeenCalled();
   });
 
   it('refresh без cookie и body — 401', async () => {

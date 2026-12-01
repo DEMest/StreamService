@@ -49,17 +49,28 @@ function pickOrgId(result: { orgId?: string }): string | null {
 }
 
 /**
- * Когда класть access/refresh в JSON (NFR-34/NFR-60):
- * - login: только с `X-Client: app` — иначе XSS на сайте читал бы 90-дневный
- *   refresh из ответа, хотя cookie HttpOnly;
- * - refresh: также если токен пришёл из body (мобильный без cookie jar) —
- *   отдельный заголовок на каждый refresh не нужен.
+ * Login: токены в JSON только с `X-Client: app`. Без заголовка XSS на сайте
+ * не прочитает 90-дневный refresh из ответа (cookie HttpOnly).
+ *
+ * На /refresh заголовок НЕ учитываем — см. refresh(): иначе XSS с
+ * `credentials: 'include'` + подделанным X-Client вытащил бы refresh из cookie
+ * в тело ответа. Мобильный клиент получает токены в JSON только если сам
+ * прислал refresh в body.
  */
-function wantsBodyTokens(req: Request, refreshFromBody = false): boolean {
-  if (refreshFromBody) return true;
+function wantsBodyTokens(req: Request): boolean {
   const raw = req.headers[APP_CLIENT_HEADER];
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' && value.trim().toLowerCase() === APP_CLIENT_VALUE;
+}
+
+/** Body.refreshToken: только непустая строка разумной длины (JWT). */
+function refreshTokenFromBody(body: { refreshToken?: unknown }): string {
+  const raw = body?.refreshToken;
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  // Типичный HS256 JWT ≪ 2 KiB; отсекаем мусор / DoS по телу.
+  if (!trimmed || trimmed.length > 4096) return '';
+  return trimmed;
 }
 
 function sessionBody(
@@ -97,32 +108,47 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.auth.login(body.login, body.password);
-    res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
-    res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
-    return sessionBody(result, wantsBodyTokens(req));
+    const includeTokens = wantsBodyTokens(req);
+    // Приложению токены только в JSON: Set-Cookie заполнил бы cookie jar
+    // (Ktor HttpCookies / OkHttp CookieJar) и на следующем refresh cookie
+    // конкурировала бы с body.
+    if (!includeTokens) {
+      res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
+      res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
+    }
+    return sessionBody(result, includeTokens);
   }
 
   /**
-   * POST /v1/auth/refresh — cookie refresh_token или body.refreshToken
-   * (мобильный клиент без cookie jar). Rotation: новая пара access+refresh.
-   * Без валидного refresh — 401.
+   * POST /v1/auth/refresh — body.refreshToken (мобильный) или cookie
+   * (сайт). Rotation: новая пара access+refresh. Без валидного refresh — 401.
+   *
+   * Токены в JSON — только если refresh взят из body. `X-Client` не влияет
+   * (иначе XSS с credentials:include вытащил бы HttpOnly refresh в ответ).
+   * Cookie не ставим, когда отдаём токены в JSON — иначе jar на следующем
+   * запросе снова прислал бы cookie.
    */
   @Post('refresh')
   @HttpCode(200)
   async refresh(
     @Req() req: Request,
-    @Body() body: { refreshToken?: string },
+    @Body() body: { refreshToken?: unknown },
     @Res({ passthrough: true }) res: Response,
   ) {
     const fromCookie = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? '';
-    const fromBody = typeof body?.refreshToken === 'string' ? body.refreshToken.trim() : '';
-    // Cookie первым: сайт шлёт оба канала только случайно; мобильный — только body.
-    const raw = fromCookie || fromBody;
+    const fromBody = refreshTokenFromBody(body);
+    // Body первым: у приложения с cookie jar на refresh уходят и cookie, и body.
+    // Cookie-first тогда блокировал бы JSON-ответ. Сайт body не шлёт.
+    // XSS с одной cookie без валидного body.refreshToken токенов в JSON не получит.
+    const raw = fromBody || fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
     const result = await this.auth.refresh(raw);
-    res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
-    res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
-    return sessionBody(result, wantsBodyTokens(req, Boolean(fromBody) && !fromCookie));
+    const bodyOnly = Boolean(fromBody);
+    if (!bodyOnly) {
+      res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
+      res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
+    }
+    return sessionBody(result, bodyOnly);
   }
 
   @Post('logout')

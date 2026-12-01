@@ -23,6 +23,13 @@ import { ChatService, chatRoomKey } from './chat.service';
  * Токен на connect необязателен: публичный чат смотрят без входа. Если
  * клиент передал access JWT (`handshake.auth.token` или Authorization),
  * кладём payload в `socket.data.user` и шлём `auth` (NFR-34).
+ *
+ * Проверка JWT — в socket.io middleware (`afterInit`), а не в async
+ * handleConnection: Nest/Socket.IO не ждут его завершения, и join мог бы
+ * прийти до заполнения `socket.data.user`.
+ *
+ * Cookie в handshake не читаем при `cors.origin: '*'` — иначе cross-site
+ * WebSocket hijacking. Не добавлять без белого списка Origin.
  */
 @WebSocketGateway({ cors: { origin: '*' }, namespace: '/chat' })
 export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
@@ -43,30 +50,72 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     private jwt: JwtService,
   ) {}
 
-  afterInit() {
+  afterInit(server: Server) {
     this.logger.log('Chat WebSocket gateway initialized');
+    // При namespace: '/chat' Nest отдаёт Namespace; у него тот же `.use()`.
+    server.use(async (socket, next) => {
+      try {
+        await this.authenticateSocket(socket);
+        next();
+      } catch (err) {
+        // verify ловится внутри; сюда — сбой DI/рантайма. Не рвём чат,
+        // но помечаем invalid, чтобы клиент не считал себя авторизованным.
+        this.logger.warn(`Chat auth middleware error: ${err}`);
+        delete socket.data.user;
+        socket.data.authFailure = 'invalid';
+        next();
+      }
+    });
   }
 
-  async handleConnection(client: Socket) {
+  handleConnection(client: Socket) {
     this.logger.log(`Socket connected: ${client.id}`);
+    this.emitAuthState(client);
+  }
+
+  /**
+   * Разбор access JWT до доставки событий клиенту.
+   * Битый / refresh / expired → аноним (`user` сбрасываем) + причина в
+   * `socket.data.authFailure` для сигнала `auth` мобильному клиенту.
+   */
+  async authenticateSocket(client: Socket): Promise<void> {
     const token = extractSocketAccessToken(client.handshake);
     if (!token) return;
     try {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token);
-      // Refresh / битый access не рвём сокет: чат публичный, зритель
-      // остаётся анонимом. Иначе протухший mobile access отрезал бы чат.
-      if (payload.type === 'refresh') return;
+      if (payload.type === 'refresh') {
+        delete client.data.user;
+        client.data.authFailure = 'invalid';
+        return;
+      }
       client.data.user = payload;
+      delete client.data.authFailure;
+    } catch (err) {
+      const reason =
+        err && typeof err === 'object' && (err as { name?: string }).name === 'TokenExpiredError'
+          ? 'expired'
+          : 'invalid';
+      this.logger.debug(`Chat socket auth failed (${reason}): ${err}`);
+      delete client.data.user;
+      client.data.authFailure = reason;
+    }
+  }
+
+  private emitAuthState(client: Socket) {
+    const user = client.data.user as JwtPayload | undefined;
+    if (user) {
       client.emit('auth', {
         authenticated: true,
-        sub: payload.sub,
-        role: payload.role,
-        orgId: payload.orgId ?? null,
-        orgSlug: payload.orgSlug ?? null,
+        sub: user.sub,
+        role: user.role,
+        orgId: user.orgId ?? null,
+        orgSlug: user.orgSlug ?? null,
       });
-    } catch {
-      // ignore — anonymous chat
+      return;
     }
+    const reason = client.data.authFailure as 'expired' | 'invalid' | undefined;
+    if (!reason) return; // токена не было — молча аноним
+    client.emit('auth', { authenticated: false, reason });
   }
 
   handleDisconnect(client: Socket) {
