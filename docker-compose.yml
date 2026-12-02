@@ -69,6 +69,70 @@ services:
       - hls_data:/hls
     restart: unless-stopped
 
+  # ─── Prometheus ───
+  prometheus:
+    image: prom/prometheus
+    container_name: ${COMPOSE_PROJECT_NAME:-streamservice}-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    networks:
+      - default
+    restart: unless-stopped
+
+  # ─── Grafana ───
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-streamservice}-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_LOGIN:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-adminpass}
+    volumes:
+      - ./infra/grafana/provisioning/:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      - default
+      - edge
+    restart: unless-stopped
+
+  # ─── Node Exporter ───
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-streamservice}-node-exporter
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    user: root
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - default
+    restart: unless-stopped
+
+  # ─── cAdvisor ───
+  cadvisor:
+    image: ghcr.io/google/cadvisor:latest
+    container_name: ${COMPOSE_PROJECT_NAME:-streamservice}-cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - default
+    restart: unless-stopped
+
   # ─── API ───
   api:
     build:
@@ -227,3 +291,5 @@ volumes:
   # в docker — `<имя проекта>_nginx_logs`; именно его нужно подключить к nginx
   # как external, см. docs/capacity-metrics-setup.md.
   nginx_logs:
+  prometheus_data:
+  grafana_data:
