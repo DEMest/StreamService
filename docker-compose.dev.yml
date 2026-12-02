@@ -54,7 +54,20 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus
+    container_name: streamservice-prometheus-dev
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    ports:
+      - 9090:9090
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   recordings_data:
   hls_data:
+  prometheus_data:
