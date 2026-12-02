@@ -66,8 +66,22 @@ services:
       - prometheus_data:/prometheus
     restart: unless-stopped
 
+  grafana:
+    image: grafana/grafana:latest
+    container_name: streamservice-grafana-dev
+    ports:
+      - "3002:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./infra/grafana/provisioning/:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   recordings_data:
   hls_data:
   prometheus_data:
+  grafana_data:
