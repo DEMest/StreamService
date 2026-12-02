@@ -43,6 +43,33 @@ describe('MediamtxService', () => {
     });
   });
 
+  describe('ensureStreamPath', () => {
+    it('сохраняет конфиг и публикацию существующего пути', async () => {
+      mockedAxios.get.mockResolvedValueOnce({ status: 200 });
+      await service.ensureStreamPath('demo', 'mat-1', 'secret', false);
+
+      expect(mockedAxios.get.mock.calls[0][0]).toMatch(/\/paths\/get\/live\/demo\/mat-1$/);
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('создаёт отсутствующий путь с ключом из БД и без записи', async () => {
+      mockedAxios.get.mockRejectedValueOnce({ response: { status: 404 } });
+      await service.ensureStreamPath('demo', 'mat-1', 'secret', false);
+
+      expect(postUrls()).toEqual([expect.stringMatching(/\/paths\/add\/live\/demo\/mat-1$/)]);
+      expect(postBodies()).toEqual([{ srtPublishPassphrase: 'secret', record: false }]);
+    });
+
+    it('при одновременном создании пути не заменяет конфиг', async () => {
+      const error = { response: { status: 400 }, message: 'already exists' };
+      mockedAxios.get.mockRejectedValueOnce({ response: { status: 404 } });
+      mockedAxios.post.mockRejectedValueOnce(error);
+
+      await expect(service.ensureStreamPath('demo', 'mat-1', 'secret', false)).rejects.toBe(error);
+      expect(postUrls()).toEqual([expect.stringMatching(/\/paths\/add\/live\/demo\/mat-1$/)]);
+    });
+  });
+
   describe('replaceStreamPaths', () => {
     it('default Stream: один POST paths/replace/live/<orgSlug>', async () => {
       await service.replaceStreamPaths('club', '', 'newkey');
