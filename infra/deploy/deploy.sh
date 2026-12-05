@@ -202,8 +202,8 @@ if [ -n "$DEPLOY_SHA" ] && [ "$TARGET_SHA" != "$DEPLOY_SHA" ]; then
 fi
 
 if [ "$DEPLOYED_SHA" = "$TARGET_SHA" ]; then
-  log "$(git rev-parse --short HEAD) уже выкачен — делать нечего"
-  exit 0
+  log "$(git rev-parse --short HEAD) уже выкачен — проверяем мониторинг"
+  exec bash infra/monitoring/up.sh
 fi
 
 if [ -n "$DEPLOYED_SHA" ]; then
@@ -416,6 +416,9 @@ log "build cache подрезан до $BUILD_CACHE_KEEP"
 # Фиксируем, что теперь реально выкачено. Пишем только здесь — после того,
 # как health-gate и проверка эфира прошли.
 printf '%s\n' "$TARGET_SHA" > "$STATE"
+
+log "подъём и проверка мониторинга"
+bash infra/monitoring/up.sh
 
 log "готово: $(git rev-parse --short "$TARGET_SHA") выкачен"
 
