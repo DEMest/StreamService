@@ -35,6 +35,17 @@ export class MediamtxService {
     await this.addSinglePath(this.streamBasePath(orgSlug, streamSlug), ingestKey, record);
   }
 
+  /** Восстановить отсутствующий путь, сохранив конфиг и публикацию существующего. */
+  async ensureStreamPath(orgSlug: string, streamSlug: string, ingestKey: string, record: boolean): Promise<void> {
+    const path = this.streamBasePath(orgSlug, streamSlug);
+    try {
+      await axios.get(`${this.base}/v3/config/paths/get/live/${path}`, { auth: this.auth, timeout: 5000 });
+    } catch (err: any) {
+      if (err.response?.status !== 404) throw err;
+      await this.addSinglePath(path, ingestKey, record, false);
+    }
+  }
+
   /**
    * Переключить запись для пути Stream'а без затирания passphrase.
    * Использует MediaMTX PATCH endpoint — затрагивает только поле `record`.
@@ -68,6 +79,7 @@ export class MediamtxService {
     path: string,
     passphrase: string,
     record?: boolean,
+    replaceExisting = true,
   ): Promise<void> {
     const body: Record<string, unknown> = { srtPublishPassphrase: passphrase };
     if (record !== undefined) body.record = record;
@@ -75,11 +87,11 @@ export class MediamtxService {
       await axios.post(
         `${this.base}/v3/config/paths/add/live/${path}`,
         body,
-        { auth: this.auth },
+        { auth: this.auth, ...(!replaceExisting && { timeout: 5000 }) },
       );
     } catch (err: any) {
       // Путь уже существует — патчим через replace
-      if (err.response?.status === 400) {
+      if (replaceExisting && err.response?.status === 400) {
         await this.replaceSinglePath(path, passphrase, record);
       } else {
         this.logger.warn(`MediaMTX addPath failed for ${path}: ${err.message}`);

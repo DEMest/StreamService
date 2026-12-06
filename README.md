@@ -414,6 +414,8 @@ pnpm dev:api          # apps/api на :3001 (грузит ../../.env)
 docker compose up -d mediamtx postgres minio
 ```
 
+Для показов на отдельном стенде есть [тестовый турнир](docs/demo-tournament.md).
+
 Тесты API (Jest, `apps/api`):
 
 ```bash
