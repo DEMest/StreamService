@@ -174,15 +174,18 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           DEPLOY_SHA: ${{ github.sha }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
         run: |
-          ssh -i ~/.ssh/deploy_key \
+          printf '%s\n' "$GRAFANA_ADMIN_PASSWORD" | ssh -T -i ~/.ssh/deploy_key \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=10 \
               "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-              "cd '${{ secrets.DEPLOY_PATH }}' &&
+              "IFS= read -r grafana_password &&
+               cd '${{ secrets.DEPLOY_PATH }}' &&
                git fetch origin main --quiet &&
                git merge-base --is-ancestor '$DEPLOY_SHA' origin/main &&
                script=\$(git show '$DEPLOY_SHA:infra/deploy/deploy.sh') &&
+               if [ -n \"\$grafana_password\" ]; then export GRAFANA_ADMIN_PASSWORD=\"\$grafana_password\"; fi &&
                DEPLOY_SHA='$DEPLOY_SHA' FORCE_MEDIAMTX=$FORCE_MEDIAMTX GITHUB_RUN_ID=$GITHUB_RUN_ID GITHUB_REPOSITORY=$GITHUB_REPOSITORY bash -c \"\$script\""
 
       - name: Убрать ключ
