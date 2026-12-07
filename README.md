@@ -416,8 +416,8 @@ SRT-ингест — `:8890/udp`, RTMP — `:1935`.
 bash infra/monitoring/up.sh
 ```
 
-Откройте Grafana на `http://127.0.0.1:3002` (для сервера используйте SSH-туннель
-`ssh -L 3002:127.0.0.1:3002 user@server`). В папке StreamService появятся
+Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
+через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
 дашборды «Хост» и «Контейнеры Docker». Prometheus показывает состояние
 экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
 первого администратора при создании базы Grafana. Для существующей базы
