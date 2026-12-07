@@ -44,33 +44,44 @@ function refreshCookieOpts(): CookieOptions {
   };
 }
 
+/** path/secure как у Set-Cookie, иначе браузер не снимет cookie. */
+function clearAuthCookies(res: Response) {
+  const clearOpts: CookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: cookieSecure(),
+    path: '/',
+  };
+  res.clearCookie(ACCESS_COOKIE, clearOpts);
+  res.clearCookie(REFRESH_COOKIE, clearOpts);
+}
+
 function pickOrgId(result: { orgId?: string }): string | null {
   return 'orgId' in result && result.orgId ? result.orgId : null;
 }
 
-/**
- * Login: токены в JSON только с `X-Client: app`. Без заголовка XSS на сайте
- * не прочитает 90-дневный refresh из ответа (cookie HttpOnly).
- *
- * На /refresh заголовок НЕ учитываем — см. refresh(): иначе XSS с
- * `credentials: 'include'` + подделанным X-Client вытащил бы refresh из cookie
- * в тело ответа. Мобильный клиент получает токены в JSON только если сам
- * прислал refresh в body.
- */
+/** Login: токены в JSON только с `X-Client: app` (иначе XSS читал бы refresh из ответа). */
 function wantsBodyTokens(req: Request): boolean {
   const raw = req.headers[APP_CLIENT_HEADER];
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' && value.trim().toLowerCase() === APP_CLIENT_VALUE;
 }
 
-/** Body.refreshToken: только непустая строка разумной длины (JWT). */
-function refreshTokenFromBody(body: { refreshToken?: unknown }): string {
-  const raw = body?.refreshToken;
-  if (typeof raw !== 'string') return '';
+/**
+ * absent — поля нет (сайт на cookie); invalid — битое значение (401, без cookie);
+ * ok — строка для refresh.
+ */
+function refreshTokenFromBody(
+  body: { refreshToken?: unknown },
+): { kind: 'absent' } | { kind: 'invalid' } | { kind: 'ok'; token: string } {
+  if (!body || !('refreshToken' in body) || body.refreshToken === undefined) {
+    return { kind: 'absent' };
+  }
+  const raw = body.refreshToken;
+  if (typeof raw !== 'string') return { kind: 'invalid' };
   const trimmed = raw.trim();
-  // Типичный HS256 JWT ≪ 2 KiB; отсекаем мусор / DoS по телу.
-  if (!trimmed || trimmed.length > 4096) return '';
-  return trimmed;
+  if (!trimmed || trimmed.length > 4096) return { kind: 'invalid' };
+  return { kind: 'ok', token: trimmed };
 }
 
 function sessionBody(
@@ -109,10 +120,10 @@ export class AuthController {
   ) {
     const result = await this.auth.login(body.login, body.password);
     const includeTokens = wantsBodyTokens(req);
-    // Приложению токены только в JSON: Set-Cookie заполнил бы cookie jar
-    // (Ktor HttpCookies / OkHttp CookieJar) и на следующем refresh cookie
-    // конкурировала бы с body.
-    if (!includeTokens) {
+    // Приложению — только JSON; clearCookie убирает jar от web-сессии.
+    if (includeTokens) {
+      clearAuthCookies(res);
+    } else {
       res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
       res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
     }
@@ -120,13 +131,8 @@ export class AuthController {
   }
 
   /**
-   * POST /v1/auth/refresh — body.refreshToken (мобильный) или cookie
-   * (сайт). Rotation: новая пара access+refresh. Без валидного refresh — 401.
-   *
-   * Токены в JSON — только если refresh взят из body. `X-Client` не влияет
-   * (иначе XSS с credentials:include вытащил бы HttpOnly refresh в ответ).
-   * Cookie не ставим, когда отдаём токены в JSON — иначе jar на следующем
-   * запросе снова прислал бы cookie.
+   * Refresh из body (приложение) или cookie (сайт).
+   * Токены в JSON — только если refresh пришёл из body; X-Client не влияет.
    */
   @Post('refresh')
   @HttpCode(200)
@@ -137,14 +143,17 @@ export class AuthController {
   ) {
     const fromCookie = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? '';
     const fromBody = refreshTokenFromBody(body);
-    // Body первым: у приложения с cookie jar на refresh уходят и cookie, и body.
-    // Cookie-first тогда блокировал бы JSON-ответ. Сайт body не шлёт.
-    // XSS с одной cookie без валидного body.refreshToken токенов в JSON не получит.
-    const raw = fromBody || fromCookie;
+    // Body первым (cookie jar шлёт оба). Битый body → 401, без отката на cookie.
+    if (fromBody.kind === 'invalid') {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    const raw = fromBody.kind === 'ok' ? fromBody.token : fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
     const result = await this.auth.refresh(raw);
-    const bodyOnly = Boolean(fromBody);
-    if (!bodyOnly) {
+    const bodyOnly = fromBody.kind === 'ok';
+    if (bodyOnly) {
+      clearAuthCookies(res);
+    } else {
       res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
       res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
     }
@@ -154,14 +163,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(200)
   logout(@Res({ passthrough: true }) res: Response) {
-    const clearOpts: CookieOptions = {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: cookieSecure(),
-      path: '/',
-    };
-    res.clearCookie(ACCESS_COOKIE, clearOpts);
-    res.clearCookie(REFRESH_COOKIE, clearOpts);
+    clearAuthCookies(res);
     return { ok: true };
   }
 

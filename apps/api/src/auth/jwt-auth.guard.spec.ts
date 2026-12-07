@@ -29,12 +29,21 @@ describe('JwtAuthGuard', () => {
   it('пускает с Authorization Bearer без cookie', async () => {
     const req: Record<string, unknown> = {
       cookies: {},
-      headers: { authorization: 'Bearer mobile-access' },
+      headers: { authorization: 'Bearer mobile.access.tok' },
     };
     jwt.verifyAsync.mockResolvedValue({ sub: '2', role: 'org_admin', type: 'access' });
     await expect(guard.canActivate(ctx(req))).resolves.toBe(true);
-    expect(jwt.verifyAsync).toHaveBeenCalledWith('mobile-access');
+    expect(jwt.verifyAsync).toHaveBeenCalledWith('mobile.access.tok');
     expect(req['user']).toMatchObject({ sub: '2', role: 'org_admin' });
+  });
+
+  it('битый Bearer при наличии cookie — 401, cookie не подставляем', async () => {
+    const req: Record<string, unknown> = {
+      cookies: { access_token: 'valid-cookie' },
+      headers: { authorization: 'Bearer not-a-jwt' },
+    };
+    await expect(guard.canActivate(ctx(req))).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(jwt.verifyAsync).not.toHaveBeenCalled();
   });
 
   it('без токена — 401', async () => {

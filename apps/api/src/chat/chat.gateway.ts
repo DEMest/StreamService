@@ -11,7 +11,11 @@ import {
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
-import { extractSocketAccessToken } from '../auth/access-token';
+import {
+  bearerFromAuthorization,
+  extractSocketAccessToken,
+  isJwtCompact,
+} from '../auth/access-token';
 import type { JwtPayload } from '../auth/auth.service';
 import { ChatService, chatRoomKey } from './chat.service';
 
@@ -73,12 +77,27 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     this.emitAuthState(client);
   }
 
-  /**
-   * Разбор access JWT до доставки событий клиенту.
-   * Битый / refresh / expired → аноним (`user` сбрасываем) + причина в
-   * `socket.data.authFailure` для сигнала `auth` мобильному клиенту.
-   */
+  /** Access JWT до событий; битый/expired → аноним + `authFailure` для сигнала `auth`. */
   async authenticateSocket(client: Socket): Promise<void> {
+    // Битая попытка auth → invalid, не молчаливый аноним.
+    const rawAuth = client.handshake.auth?.token;
+    if (typeof rawAuth === 'string' && rawAuth.trim() && !isJwtCompact(rawAuth.trim())) {
+      delete client.data.user;
+      client.data.authFailure = 'invalid';
+      return;
+    }
+    const rawHeader = client.handshake.headers?.authorization;
+    const header = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+    if (
+      typeof header === 'string' &&
+      /^Bearer\b/i.test(header.trim()) &&
+      !bearerFromAuthorization(header)
+    ) {
+      delete client.data.user;
+      client.data.authFailure = 'invalid';
+      return;
+    }
+
     const token = extractSocketAccessToken(client.handshake);
     if (!token) return;
     try {
