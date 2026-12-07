@@ -1,0 +1,13 @@
+[Unit]
+Description=Local Grafana upstream for edge-nginx
+RequiresMountsFor=/home/rootuser/edge/nginx/conf.d
+
+[Socket]
+ListenStream=/home/rootuser/edge/nginx/conf.d/grafana-upstream.sock
+SocketUser=root
+SocketGroup=101
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

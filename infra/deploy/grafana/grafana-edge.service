@@ -1,0 +1,13 @@
+[Unit]
+Description=Forward edge-nginx requests to the loopback Grafana listener
+Requires=grafana-edge.socket
+After=grafana-edge.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:3002
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
