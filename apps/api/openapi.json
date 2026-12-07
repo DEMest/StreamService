@@ -327,6 +327,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "summary": "Лента схваток турнира",

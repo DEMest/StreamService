@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
-import { BoutFeedPosition, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
+import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import { boutStatus } from './bout-status';
 import {
   BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
@@ -39,10 +39,12 @@ const venueSelect = {
   },
 } satisfies Prisma.VenueSelect;
 
+const eventTimingSelect = { startedAt: true, endedAt: true } satisfies Prisma.EventSelect;
+
 const eventCardSelect = {
   id: true, orgId: true, title: true, sport: true, birthYearFrom: true, birthYearTo: true, level: true,
   startsOn: true, endsOn: true, timeZone: true, city: true, address: true, regionCode: true, posterPath: true,
-  startedAt: true, endedAt: true,
+  ...eventTimingSelect,
 } satisfies Prisma.EventSelect;
 
 const liveBouts = {
@@ -56,6 +58,15 @@ type VenueRow = Prisma.VenueGetPayload<{ select: typeof venueSelect }>;
 type ScoreRow = Prisma.BoutGetPayload<{ select: typeof scoreSelect }>;
 type AthleteRow = Prisma.AthleteGetPayload<{ select: typeof athleteSelect }>;
 type EventIdentity = Pick<EventRow, 'id' | 'orgId'>;
+type EventTiming = Pick<EventRow, keyof typeof eventTimingSelect>;
+
+function isEventLive(event: EventTiming): boolean {
+  return !!event.startedAt && !event.endedAt;
+}
+
+function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
+  return stream.isLive && isEventLive(event);
+}
 
 interface EventCursor {
   id: string;
@@ -88,7 +99,7 @@ function toEventCard(event: EventRow): EventCardDto {
     startsOn: startsOn.toISOString().slice(0, 10),
     endsOn: endsOn.toISOString().slice(0, 10),
     posterUrl: event.posterPath ? `${FEED_URL}/${id}/poster` : null,
-    isLive: !!event.startedAt && !event.endedAt,
+    isLive: isEventLive(event),
   };
 }
 
@@ -129,15 +140,16 @@ function publicStream(venue: VenueRow, orgId: string): VenueRow['stream'] {
 }
 
 function venueMedia(
-  venue: VenueRow, event: EventIdentity,
+  venue: VenueRow, event: EventIdentity & EventTiming,
 ): Pick<EventVenueDto, 'hlsUrl' | 'thumbnailUrl' | 'quad'> {
   const stream = publicStream(venue, event.orgId);
   if (!stream) return { hlsUrl: null, thumbnailUrl: null, quad: null };
   const quad = stream.feedMode === 'composite' && venue.quad !== null && venue.quad >= 1 && venue.quad <= 4
     ? venue.quad : null;
+  const isLive = isVenueLive(stream, event);
   return {
-    hlsUrl: stream.isLive ? liveHlsUrl(stream.org.slug, stream.slug, { isPublic: true, previewKey: null }) : null,
-    thumbnailUrl: stream.isLive || stream.previewImagePath
+    hlsUrl: isLive ? liveHlsUrl(stream.org.slug, stream.slug, { isPublic: true, previewKey: null }) : null,
+    thumbnailUrl: isLive || stream.previewImagePath
       ? `${FEED_URL}/${event.id}/venues/${venue.id}/thumbnail` : null,
     quad,
   };
@@ -211,12 +223,17 @@ export class EventFeedService {
     const asOf = cursor?.asOf ?? Date.now();
     return this.prisma.$transaction(async (db) => {
       const event = await db.event.findFirst({
-        where: { ...PUBLIC_EVENT, id: eventId }, select: { id: true, orgId: true },
+        where: { ...PUBLIC_EVENT, id: eventId }, select: { id: true, orgId: true, ...eventTimingSelect },
       });
       if (!event) throw eventNotFound();
 
-      const rows = await db.$queryRaw<BoutFeedPosition[]>(boutFeedPageSql(eventId, asOf, query.limit + 1, cursor));
-      const page = toCursorPage(rows, query.limit, (last) => ({ ...last, eventId, asOf }));
+      const [{ revision, rows }] = await db.$queryRaw<BoutFeedPage[]>(
+        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor),
+      );
+      if (cursor && cursor.revision !== revision) {
+        throw new ApiException(HttpStatus.CONFLICT, 'BOUT_FEED_CHANGED', 'Расписание изменилось. Обновите ленту с первой страницы.');
+      }
+      const page = toCursorPage(rows, query.limit, (last) => ({ ...last, eventId, asOf, revision }));
       if (!page.items.length) return { items: [], nextCursor: null };
 
       const bouts = await db.bout.findMany({
@@ -265,11 +282,12 @@ export class EventFeedService {
   async getVenueThumbnail(eventId: string, venueId: string): Promise<Buffer> {
     const venue = await this.prisma.venue.findFirst({
       where: { id: venueId, eventId, event: PUBLIC_EVENT },
-      select: { ...venueSelect, event: { select: { orgId: true } } },
+      select: { ...venueSelect, event: { select: { orgId: true, ...eventTimingSelect } } },
     });
-    const stream = venue && publicStream(venue, venue.event.orgId);
+    if (!venue) throw imageNotFound();
+    const stream = publicStream(venue, venue.event.orgId);
     if (!stream) throw imageNotFound();
-    if (stream.isLive) {
+    if (isVenueLive(stream, venue.event)) {
       const path = stream.slug ? `${stream.org.slug}/${stream.slug}` : stream.org.slug;
       const snapshot = await this.thumbnails.getSnapshot(path, 'full', `${path}:full`);
       if (snapshot) return snapshot;

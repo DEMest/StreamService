@@ -12,9 +12,15 @@ export interface BoutFeedPosition {
   venueNumber: number;
 }
 
+export interface BoutFeedPage {
+  revision: string;
+  rows: BoutFeedPosition[];
+}
+
 interface BoutCursor extends BoutFeedPosition {
   eventId: string;
   asOf: number;
+  revision: string;
 }
 
 function isEventId(value: unknown): value is string {
@@ -34,13 +40,15 @@ export function readBoutCursor(raw: string, eventId: string): BoutCursor {
       && isInteger(cursor.timeKey, -8640000000000000, Number.MAX_SAFE_INTEGER)
       && isInteger(cursor.sequenceKey, -2147483648, 2147483648)
       && isInteger(cursor.venueNumber, -2147483648, 2147483647)
+      && typeof cursor.revision === 'string' && /^[a-f0-9]{32}$/.test(cursor.revision)
       && isInteger(cursor.asOf, 0, Date.parse('9999-12-31T23:59:59.999Z'));
   });
 }
 
 /**
  * Keyset по вычисляемым ключам. Час начала листания фиксирует окно «недавно»
- * и порядок при обычном переходе статуса; данные самой карточки остаются свежими.
+ * и порядок при обычном переходе статуса. Версия меняется при правках ключей
+ * порядка или состава ленты; счёт и другие поля карточки в неё не входят.
  */
 export function boutFeedPageSql(
   eventId: string,
@@ -54,6 +62,8 @@ export function boutFeedPageSql(
     WHERE ("group", "timeKey", "sequenceKey", "venueNumber", id)
         > (${cursor.group}, ${cursor.timeKey}, ${cursor.sequenceKey}, ${cursor.venueNumber}, ${cursor.id})
   ` : Prisma.empty;
+
+  const order = Prisma.sql`"group", "timeKey", "sequenceKey", "venueNumber", id`;
 
   return Prisma.sql`
     WITH classified AS (
@@ -75,10 +85,15 @@ export function boutFeedPageSql(
         )::double precision AS "timeKey",
         COALESCE(sequence::bigint, 2147483648)::double precision AS "sequenceKey"
       FROM classified
+    ), page AS (
+      SELECT * FROM ranked
+      ${afterCursor}
+      ORDER BY ${order}
+      LIMIT ${limit}
     )
-    SELECT id, "group", "timeKey", "sequenceKey", "venueNumber" FROM ranked
-    ${afterCursor}
-    ORDER BY "group", "timeKey", "sequenceKey", "venueNumber", id
-    LIMIT ${limit}
+    SELECT
+      (SELECT md5(COALESCE(string_agg(to_jsonb(ranked)::text, ',' ORDER BY id), '')) FROM ranked) AS revision,
+      COALESCE(jsonb_agg(to_jsonb(page) ORDER BY ${order}), '[]'::jsonb) AS rows
+    FROM page
   `;
 }

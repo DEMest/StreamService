@@ -15,6 +15,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const HLS_LIVE_ROOT = '/hls/live';
+// Каталог legacy-потока содержит также каталоги именованных потоков.
+const LEGACY_LIVE_FILE = /^(?:master\.m3u8|(?:hd|p720|p480|p240)\/(?:index\.m3u8|seg(?:-[a-f0-9-]+-)?\d+\.ts))$/;
 
 /**
  * Медиа приватного Stream'а живёт по адресу с ключом в пути
@@ -187,6 +189,16 @@ export class RecordingController {
     await this.serveLiveHlsImpl(orgSlug, streamSlug, undefined, wildcard, res);
   }
 
+  /** Публичный эфир существующего legacy-потока с пустым slug. */
+  @Get('v1/public/orgs/:orgSlug/live/hls/*')
+  async serveLiveHlsLegacy(
+    @Param('orgSlug') orgSlug: string,
+    @Param('0') wildcard: string,
+    @Res() res: Response,
+  ) {
+    await this.serveLiveHlsImpl(orgSlug, '', undefined, wildcard, res);
+  }
+
   /** Эфир приватного Stream'а — только по адресу с текущим ключом. */
   @Get('v1/public/orgs/:orgSlug/streams/:streamSlug/private/:key/live/hls/*')
   async serveLiveHlsPrivate(
@@ -226,6 +238,11 @@ export class RecordingController {
 
     if (!relativePath) {
       res.status(400).json({ message: 'File path required' });
+      return;
+    }
+
+    if (streamSlug === '' && !LEGACY_LIVE_FILE.test(relativePath)) {
+      res.status(403).json({ message: 'Forbidden' });
       return;
     }
 

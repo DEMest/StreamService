@@ -1,6 +1,6 @@
 import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
+  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
 } from '@nestjs/swagger';
 import { ApiErrorDto } from '../common/api/api-error';
 import {
@@ -41,6 +41,10 @@ export class EventFeedController {
     description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.',
   })
   @ApiOkResponse({ type: BoutFeedPageDto })
+  @ApiConflictResponse({
+    type: ApiErrorDto,
+    description: 'BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor.',
+  })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   listBouts(@Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
     return this.feed.listBouts(params.eventId, query);

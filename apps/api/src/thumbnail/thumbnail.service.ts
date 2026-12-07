@@ -20,6 +20,7 @@ interface CacheEntry {
 export class ThumbnailService {
   private readonly logger = new Logger(ThumbnailService.name);
   private cache = new Map<string, CacheEntry>();
+  private readonly pendingSnapshots = new Map<string, Promise<Buffer | null>>();
 
   buildFfmpegArgs(hlsPath: string, mode: string): string[] {
     const args = ['-y', '-i', hlsPath];
@@ -59,6 +60,17 @@ export class ThumbnailService {
     const cached = this.getCached(cacheKey);
     if (cached) return cached;
 
+    const pending = this.pendingSnapshots.get(cacheKey);
+    if (pending) return pending;
+
+    const snapshot = this.captureSnapshot(slug, mode, cacheKey).finally(() => {
+      this.pendingSnapshots.delete(cacheKey);
+    });
+    this.pendingSnapshots.set(cacheKey, snapshot);
+    return snapshot;
+  }
+
+  private async captureSnapshot(slug: string, mode: string, cacheKey: string): Promise<Buffer | null> {
     const hlsPath = `/hls/live/${slug}/hd/index.m3u8`;
     if (!existsSync(hlsPath)) {
       this.logger.warn(`HLS playlist not found: ${hlsPath}`);

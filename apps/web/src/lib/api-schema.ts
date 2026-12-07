@@ -483,6 +483,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     eventFeedGetPoster: {

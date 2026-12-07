@@ -1,3 +1,4 @@
+import { encodeCursor } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
@@ -24,10 +25,12 @@ describe('публичная лента турниров', () => {
     venue: { findFirst: jest.fn() },
     athlete: { findFirst: jest.fn() },
   };
+  const db = { event: prisma.event, bout: { findMany: jest.fn() }, $queryRaw: jest.fn() };
+  const transaction = { ...prisma, $transaction: (run: (tx: typeof db) => unknown) => run(db) };
   const images = { serve: jest.fn() };
   const thumbnails = { getSnapshot: jest.fn() };
   const service = new EventFeedService(
-    prisma as unknown as PrismaService, images as unknown as ImageService, thumbnails as unknown as ThumbnailService,
+    transaction as unknown as PrismaService, images as unknown as ImageService, thumbnails as unknown as ThumbnailService,
   );
 
   beforeEach(() => jest.resetAllMocks());
@@ -79,9 +82,54 @@ describe('публичная лента турниров', () => {
     expect(JSON.stringify(card)).not.toContain('secret');
   });
 
+  it('отдаёт текущее видео только идущему турниру, даже когда два турнира используют один поток', async () => {
+    const ended = { ...event, id: 'ended', endedAt: new Date('2026-12-02T06:00:00Z') };
+    const position = { id: 'bout1', group: 2, timeKey: 0, sequenceKey: 1, venueNumber: 1 };
+    prisma.event.findFirst.mockResolvedValueOnce({ ...ended, venues: [venue] })
+      .mockResolvedValueOnce({ ...event, venues: [venue] })
+      .mockResolvedValueOnce(ended)
+      .mockResolvedValueOnce(event);
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [position] }]);
+    db.bout.findMany.mockResolvedValue([{ id: position.id, startedAt: null, endedAt: null, venue }]);
+    prisma.venue.findFirst.mockResolvedValueOnce({ ...venue, event: ended })
+      .mockResolvedValueOnce({ ...venue, event });
+    thumbnails.getSnapshot.mockResolvedValue(Buffer.from('current'));
+
+    const oldCard = await service.getEvent(ended.id);
+    expect(oldCard.isLive).toBe(false);
+    expect(oldCard.venues).toMatchObject([{ hlsUrl: null, thumbnailUrl: null }]);
+    const currentCard = await service.getEvent(event.id);
+    expect(currentCard.isLive).toBe(true);
+    expect(currentCard.venues).toMatchObject([{ hlsUrl: expect.any(String), thumbnailUrl: expect.any(String) }]);
+
+    await expect(service.listBouts(ended.id, { limit: 1 })).resolves.toMatchObject({
+      items: [{ hlsUrl: null, thumbnailUrl: null }],
+    });
+    await expect(service.listBouts(event.id, { limit: 1 })).resolves.toMatchObject({
+      items: [{ hlsUrl: currentCard.venues[0].hlsUrl, thumbnailUrl: currentCard.venues[0].thumbnailUrl }],
+    });
+
+    await expect(service.getVenueThumbnail(ended.id, venue.id)).rejects.toMatchObject({ status: 404 });
+    expect(thumbnails.getSnapshot).not.toHaveBeenCalled();
+    await expect(service.getVenueThumbnail(event.id, venue.id)).resolves.toEqual(Buffer.from('current'));
+  });
+
+  it('требует обновить ленту даже если по устаревшей позиции больше нет строк', async () => {
+    prisma.event.findFirst.mockResolvedValue(event);
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [] }]);
+    const cursor = encodeCursor({
+      eventId: event.id, asOf: Date.now(), revision: 'b'.repeat(32),
+      id: 'bout1', group: 2, timeKey: 0, sequenceKey: 1, venueNumber: 1,
+    });
+    await expect(service.listBouts(event.id, { limit: 1, cursor })).rejects.toMatchObject({
+      status: 409, response: { code: 'BOUT_FEED_CHANGED' },
+    });
+    expect(db.bout.findMany).not.toHaveBeenCalled();
+  });
+
   it('запрашивает полный кадр и подставляет загруженное превью, если кадр ещё недоступен', async () => {
     prisma.venue.findFirst.mockResolvedValue({
-      ...venue, event: { orgId: 'org' }, stream: { ...publicStream, previewImagePath: 'preview' },
+      ...venue, event, stream: { ...publicStream, previewImagePath: 'preview' },
     });
     thumbnails.getSnapshot.mockResolvedValue(null);
     images.serve.mockResolvedValue(Buffer.from('preview'));
@@ -92,7 +140,7 @@ describe('публичная лента турниров', () => {
 
   it('при прямом запросе заново проверяет доступ к стоп-кадру', async () => {
     prisma.venue.findFirst.mockResolvedValue({
-      ...venue, event: { orgId: 'org' }, stream: { ...publicStream, isPublic: false },
+      ...venue, event, stream: { ...publicStream, isPublic: false },
     });
     await expect(service.getVenueThumbnail('event', 'v1')).rejects.toMatchObject({ status: 404 });
     expect(thumbnails.getSnapshot).not.toHaveBeenCalled();
