@@ -68,12 +68,14 @@ describe('parseAccessLogLine', () => {
     expect(e.kind).toBe('segment');
   });
 
-  it('узнаёт дефолтный стрим с пустым slug', () => {
+  it.each([
+    ['live/hls/master.m3u8', 'playlist', null],
+    ['live/hls/hd/seg1.ts', 'segment', 'hd'],
+    ['streams//live/hls/hd/seg1.ts', 'segment', 'hd'],
+  ])('учитывает %s как запрос потока с пустым slug', (path, kind, rendition) => {
     const e = parseAccessLogLine(
-      '2026-08-29T14:03:11+03:00|200|500|0.001|HIT|/api/v1/public/orgs/club/streams//live/hls/hd/seg1.ts',
-    )!;
-    expect(e.orgSlug).toBe('club');
-    expect(e.streamSlug).toBe('');
-    expect(e.rendition).toBe('hd');
+      `2026-08-29T14:03:11+03:00|200|500|0.001|HIT|/api/v1/public/orgs/club/${path}`,
+    );
+    expect(e).toMatchObject({ orgSlug: 'club', streamSlug: '', kind, rendition, bytes: 500 });
   });
 });
