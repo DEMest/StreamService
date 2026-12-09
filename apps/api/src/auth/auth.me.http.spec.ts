@@ -1,11 +1,14 @@
 import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import * as bcrypt from 'bcrypt';
 import * as cookieParser from 'cookie-parser';
 import { AddressInfo } from 'net';
 import { APP_CLIENT_HEADER, APP_CLIENT_VALUE } from './access-token';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { configureApi } from '../common/api/configure-api';
+import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 /**
@@ -16,6 +19,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
   let app: INestApplication;
   let jwt: JwtService;
   let baseUrl: string;
+  const findUser = jest.fn();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -23,15 +27,17 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
       controllers: [AuthController],
       providers: [
         JwtAuthGuard,
+        AuthService,
         {
-          provide: AuthService,
-          useValue: { login: jest.fn(), refresh: jest.fn() },
+          provide: PrismaService,
+          useValue: { user: { findUnique: findUser } },
         },
       ],
     }).compile();
 
     app = module.createNestApplication();
     app.use(cookieParser());
+    configureApi(app);
     await app.init();
     await app.listen(0);
     const addr = app.getHttpServer().address() as AddressInfo;
@@ -76,36 +82,49 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
     });
   });
 
-  it('login с X-Client: app возвращает токены; ими можно вызвать /me', async () => {
-    const accessToken = await signAccess();
-    const refreshToken = await jwt.signAsync(
-      { sub: 'u1', role: 'org_admin', orgId: 'org-1', orgSlug: 'club', type: 'refresh' },
-      { expiresIn: '90d' },
-    );
-    const auth = app.get(AuthService) as { login: jest.Mock };
-    auth.login.mockResolvedValue({
-      accessToken,
-      refreshToken,
-      role: 'org_admin',
-      login: 'club',
-      orgId: 'org-1',
-    });
+  it('мобильная сессия проходит login → refresh → me без cookies', async () => {
+    const password = 'test-password';
+    const user = { id: 'manager-1', login: 'manager', role: 'ad_manager', passwordHash: await bcrypt.hash(password, 4) };
+    findUser.mockResolvedValueOnce(user).mockResolvedValueOnce({ ...user, role: 'superadmin' });
 
-    const loginRes = await fetch(`${baseUrl}/v1/auth/login`, {
+    const login = await fetch(`${baseUrl}/v1/auth/login`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        [APP_CLIENT_HEADER]: APP_CLIENT_VALUE,
-      },
-      body: JSON.stringify({ login: 'club', password: 'x' }),
+      headers: { 'content-type': 'application/json', [APP_CLIENT_HEADER]: APP_CLIENT_VALUE },
+      body: JSON.stringify({ login: user.login, password }),
     });
-    expect(loginRes.status).toBe(200);
-    const loginBody = await loginRes.json();
-    expect(loginBody.accessToken).toBe(accessToken);
+    expect(login.status).toBe(200);
+    expect(login.headers.has('set-cookie')).toBe(false);
+    const session = await login.json();
+    expect(session).toMatchObject({ role: 'ad_manager', accessToken: expect.any(String), refreshToken: expect.any(String) });
 
-    const meRes = await fetch(`${baseUrl}/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${loginBody.accessToken}` },
+    const refresh = await fetch(`${baseUrl}/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
     });
-    expect(meRes.status).toBe(200);
+    expect(refresh.status).toBe(200);
+    expect(refresh.headers.has('set-cookie')).toBe(false);
+    const renewed = await refresh.json();
+    expect(renewed.refreshToken).toEqual(expect.any(String));
+
+    const me = await fetch(`${baseUrl}/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${renewed.accessToken}` },
+    });
+    expect(me.status).toBe(200);
+    await expect(me.json()).resolves.toMatchObject({ sub: user.id, role: 'superadmin' });
+  });
+
+  it('сайт может обновить cookie без тела запроса при включённой валидации DTO', async () => {
+    const user = { id: 'manager-1', login: 'manager', role: 'ad_manager' };
+    findUser.mockResolvedValueOnce(user);
+    const token = await jwt.signAsync({ sub: user.id, role: user.role, type: 'refresh' });
+
+    const response = await fetch(`${baseUrl}/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { cookie: `refresh_token=${token}`, [APP_CLIENT_HEADER]: APP_CLIENT_VALUE },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.has('set-cookie')).toBe(true);
+    await expect(response.json()).resolves.toEqual({ role: user.role, login: user.login, orgId: null });
   });
 });

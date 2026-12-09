@@ -47,7 +47,7 @@ describe('AuthController', () => {
     expect(body).not.toHaveProperty('refreshToken');
   });
 
-  it('login с X-Client: app отдаёт токены в body, Set-Cookie нет, jar чистится', async () => {
+  it('login с X-Client: app отдаёт токены в body без Set-Cookie', async () => {
     auth.login.mockResolvedValue({
       accessToken: 'a1',
       refreshToken: 'r1',
@@ -68,11 +68,10 @@ describe('AuthController', () => {
       refreshToken: 'r1',
     });
     expect(res.cookie).not.toHaveBeenCalled();
-    expect(res.clearCookie).toHaveBeenCalledWith('access_token', expect.objectContaining({ path: '/' }));
-    expect(res.clearCookie).toHaveBeenCalledWith('refresh_token', expect.objectContaining({ path: '/' }));
+    expect(res.clearCookie).not.toHaveBeenCalled();
   });
 
-  it('refresh из body без X-Client всё равно отдаёт токены в JSON и чистит jar', async () => {
+  it('refresh из body без X-Client всё равно отдаёт токены в JSON без Set-Cookie', async () => {
     auth.refresh.mockResolvedValue({
       accessToken: 'a2',
       refreshToken: 'r2',
@@ -87,8 +86,7 @@ describe('AuthController', () => {
     expect(auth.refresh).toHaveBeenCalledWith('old-refresh');
     expect(body).toMatchObject({ accessToken: 'a2', refreshToken: 'r2' });
     expect(res.cookie).not.toHaveBeenCalled();
-    expect(res.clearCookie).toHaveBeenCalledWith('access_token', expect.objectContaining({ path: '/' }));
-    expect(res.clearCookie).toHaveBeenCalledWith('refresh_token', expect.objectContaining({ path: '/' }));
+    expect(res.clearCookie).not.toHaveBeenCalled();
   });
 
   it('refresh только из cookie без X-Client — токенов в body нет, cookie обновляются', async () => {
@@ -134,7 +132,7 @@ describe('AuthController', () => {
     expect(body).not.toHaveProperty('refreshToken');
   });
 
-  it('refresh: cookie jar + body → берём body, токены в JSON, jar чистится', async () => {
+  it('refresh: cookie jar + body → берём body, токены в JSON без Set-Cookie', async () => {
     auth.refresh.mockResolvedValue({
       accessToken: 'a3',
       refreshToken: 'r3',
@@ -149,8 +147,7 @@ describe('AuthController', () => {
     expect(auth.refresh).toHaveBeenCalledWith('from-body');
     expect(body).toMatchObject({ accessToken: 'a3', refreshToken: 'r3' });
     expect(res.cookie).not.toHaveBeenCalled();
-    expect(res.clearCookie).toHaveBeenCalledWith('access_token', expect.objectContaining({ path: '/' }));
-    expect(res.clearCookie).toHaveBeenCalledWith('refresh_token', expect.objectContaining({ path: '/' }));
+    expect(res.clearCookie).not.toHaveBeenCalled();
   });
 
   it('refresh с не-строкой / слишком длинным body.refreshToken — 401, cookie не берём', async () => {
