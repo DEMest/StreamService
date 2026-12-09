@@ -16,6 +16,7 @@ import { SeoModule } from './seo/seo.module';
 import { SearchModule } from './search/search.module';
 import { CapacityModule } from './capacity/capacity.module';
 import { AdsModule } from './ads/ads.module';
+import { ScoreboardModule } from './event/scoreboard.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { AdsModule } from './ads/ads.module';
     SearchModule,
     CapacityModule,
     AdsModule,
+    ScoreboardModule,
   ],
   controllers: [HealthController],
 })

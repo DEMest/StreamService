@@ -12,8 +12,8 @@ import {
   BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
+import { publicEventWhere } from './event-visibility';
 
-const PUBLIC_EVENT: Prisma.EventWhereInput = { publishedAt: { not: null }, org: { isActive: true } };
 const FEED_URL = '/api/v1/public/events';
 
 const athleteSelect = {
@@ -164,7 +164,7 @@ export class EventFeedService {
     const startsOn = position ? new Date(position.startsOn) : undefined;
     const events = await this.prisma.event.findMany({
       where: {
-        ...PUBLIC_EVENT,
+        ...publicEventWhere,
         OR: position && [
           { startsOn: { lt: startsOn } },
           { startsOn, id: { gt: position.id } },
@@ -198,7 +198,7 @@ export class EventFeedService {
 
   async getEvent(eventId: string): Promise<EventDetailDto> {
     const event = await this.prisma.event.findFirst({
-      where: { ...PUBLIC_EVENT, id: eventId },
+      where: { ...publicEventWhere, id: eventId },
       select: {
         ...eventCardSelect,
         venues: { orderBy: { number: 'asc' }, select: venueSelect },
@@ -223,7 +223,7 @@ export class EventFeedService {
     const asOf = cursor?.asOf ?? Date.now();
     return this.prisma.$transaction(async (db) => {
       const event = await db.event.findFirst({
-        where: { ...PUBLIC_EVENT, id: eventId }, select: { id: true, orgId: true, ...eventTimingSelect },
+        where: { ...publicEventWhere, id: eventId }, select: { id: true, orgId: true, ...eventTimingSelect },
       });
       if (!event) throw eventNotFound();
 
@@ -259,7 +259,7 @@ export class EventFeedService {
 
   async getPoster(eventId: string): Promise<Buffer> {
     const event = await this.prisma.event.findFirst({
-      where: { ...PUBLIC_EVENT, id: eventId }, select: { posterPath: true },
+      where: { ...publicEventWhere, id: eventId }, select: { posterPath: true },
     });
     return this.getImage(event?.posterPath);
   }
@@ -267,7 +267,7 @@ export class EventFeedService {
   async getAthletePhoto(eventId: string, athleteId: string): Promise<Buffer> {
     const event = await this.prisma.event.findFirst({
       where: {
-        ...PUBLIC_EVENT, id: eventId,
+        ...publicEventWhere, id: eventId,
         bouts: { some: { venue: { eventId }, OR: [{ redAthleteId: athleteId }, { blueAthleteId: athleteId }] } },
       },
       select: { orgId: true },
@@ -281,7 +281,7 @@ export class EventFeedService {
 
   async getVenueThumbnail(eventId: string, venueId: string): Promise<Buffer> {
     const venue = await this.prisma.venue.findFirst({
-      where: { id: venueId, eventId, event: PUBLIC_EVENT },
+      where: { id: venueId, eventId, event: publicEventWhere },
       select: { ...venueSelect, event: { select: { orgId: true, ...eventTimingSelect } } },
     });
     if (!venue) throw imageNotFound();
