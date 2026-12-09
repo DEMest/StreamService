@@ -15,6 +15,7 @@ const baseBout = {
   blueAthlete: { orgId: 'other-org', lastName: 'Закрытый' },
   redScore: 0,
   blueScore: 1,
+  scoreboardRevision: 0,
   startedAt: startsAt,
   endedAt: null as Date | null,
 };
@@ -24,12 +25,14 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
   let url: string;
   let gateway: ScoreboardGateway;
   let row: typeof baseBout;
+  let eventAActive: boolean;
   const clients: Socket[] = [];
+  const publicEvent = { publishedAt: { not: null }, org: { isActive: true } };
   const prisma = {
     event: {
       findFirst: jest.fn(({ where, select }) => {
-        expect(where.publishedAt).toEqual({ not: null });
-        if (!['event-a', 'event-b'].includes(where.id)) return null;
+        expect(where).toEqual({ id: where.id, ...publicEvent });
+        if (where.id !== 'event-b' && !(where.id === 'event-a' && eventAActive)) return null;
         if (!select.bouts) return { id: where.id };
         const { take, where: boutWhere } = select.bouts;
         expect(boutWhere.venue).toEqual({ eventId: where.id });
@@ -43,9 +46,11 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     },
     bout: {
       findFirst: jest.fn(({ where }) => {
-        expect(where.event).toEqual({ publishedAt: { not: null } });
+        expect(where.event).toEqual(publicEvent);
         expect(where.venue).toEqual({ eventId: where.eventId });
-        return where.eventId === 'event-a' && where.id === row.id ? { ...row, event: { orgId: 'org-a' } } : null;
+        return where.eventId === 'event-a' && where.id === row.id && eventAActive
+          ? { ...row, event: { orgId: 'org-a' } }
+          : null;
       }),
     },
   };
@@ -61,7 +66,10 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
   });
 
-  beforeEach(() => { row = { ...baseBout }; });
+  beforeEach(() => {
+    row = { ...baseBout };
+    eventAActive = true;
+  });
   afterEach(() => clients.splice(0).forEach((client) => client.disconnect()));
   afterAll(() => app?.close());
 
@@ -99,7 +107,7 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const first = await response.json();
     expect(first.items).toEqual([{
-      id: 'bout-1', venueNumber: 2, redLastName: 'Иванов', blueLastName: null,
+      id: 'bout-1', revision: 0, venueNumber: 2, redLastName: 'Иванов', blueLastName: null,
       redScore: 0, blueScore: 1, status: 'live', startedAt: startsAt.toISOString(), endedAt: null,
     }]);
     const next = `?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`;
@@ -122,23 +130,44 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     await expect(join(other, 'event-b')).resolves.toEqual({ ok: true });
 
     row.redScore = 2;
+    row.scoreboardRevision = 1;
     await expect(Promise.all([
       receive(spectator, 'bout_score'),
       gateway.publishBoutUpdate('event-a', row.id, 'bout_score'),
-    ])).resolves.toMatchObject([{ eventId: 'event-a', id: 'bout-1', redScore: 2 }, undefined]);
+    ])).resolves.toMatchObject([{ eventId: 'event-a', id: 'bout-1', revision: 1, redScore: 2 }, undefined]);
     spectator.disconnect();
 
     row.redScore = 4;
+    row.scoreboardRevision = 2;
     await gateway.publishBoutUpdate('event-a', row.id, 'bout_score');
     const reconnected = await connect();
     await expect(join(reconnected, 'event-a')).resolves.toEqual({ ok: true });
-    expect(await (await snapshot('event-a')).json()).toMatchObject({ items: [{ redScore: 4 }, {}] });
+    expect(await (await snapshot('event-a')).json()).toMatchObject({ items: [{ revision: 2, redScore: 4 }, {}] });
 
     row.endedAt = new Date('2026-12-10T09:03:00Z');
+    row.scoreboardRevision = 3;
     await expect(Promise.all([
       receive(reconnected, 'bout_status'),
       gateway.publishBoutUpdate('event-a', row.id, 'bout_status'),
-    ])).resolves.toMatchObject([{ eventId: 'event-a', status: 'finished', endedAt: row.endedAt.toISOString() }, undefined]);
+    ])).resolves.toMatchObject([
+      { eventId: 'event-a', revision: 3, status: 'finished', endedAt: row.endedAt.toISOString() },
+      undefined,
+    ]);
     expect(otherEvents).not.toHaveBeenCalled();
+  });
+
+  it('прекращает отправку и закрывает снимок и подписку при отключении организации', async () => {
+    const spectator = await connect();
+    await expect(join(spectator, 'event-a')).resolves.toEqual({ ok: true });
+    const onScore = jest.fn();
+    spectator.on('bout_score', onScore);
+
+    eventAActive = false;
+    await gateway.publishBoutUpdate('event-a', row.id, 'bout_score');
+    const response = await snapshot('event-a');
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: 'EVENT_NOT_FOUND' });
+    await expect(join(spectator, 'event-a')).resolves.toEqual({ ok: false, code: 'EVENT_NOT_FOUND' });
+    expect(onScore).not.toHaveBeenCalled();
   });
 });

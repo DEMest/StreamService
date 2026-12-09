@@ -1,20 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, Matches } from 'class-validator';
 import { CursorPage } from '../common/api/cursor';
 import type { BoutStatus } from './bout-status';
-
-export const EVENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
-
-export class ScoreboardParamsDto {
-  @ApiProperty({ maxLength: 128, pattern: EVENT_ID_PATTERN.source })
-  @IsString()
-  @Matches(EVENT_ID_PATTERN)
-  eventId: string;
-}
 
 export class ScoreboardBoutDto {
   @ApiProperty()
   id: string;
+
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  revision: number;
 
   @ApiProperty({ type: 'integer' })
   venueNumber: number;
@@ -31,7 +24,10 @@ export class ScoreboardBoutDto {
   @ApiProperty({ type: 'integer' })
   blueScore: number;
 
-  @ApiProperty({ enum: ['waiting', 'live', 'finished'], enumName: 'BoutStatus' })
+  @ApiProperty({
+    enum: ['waiting', 'live', 'finished'], enumName: 'BoutStatus',
+    description: 'Неизвестное значение показывается как waiting.',
+  })
   status: BoutStatus;
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })

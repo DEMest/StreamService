@@ -4,12 +4,14 @@ import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { boutStatus } from './bout-status';
-import { publishedEventWhere } from './event-visibility';
-import { EVENT_ID_PATTERN, ScoreboardBoutDto, ScoreboardPageDto } from './scoreboard.dto';
+import { EVENT_ID_PATTERN } from './event-feed.dto';
+import { publicEventWhere } from './event-visibility';
+import { ScoreboardBoutDto, ScoreboardPageDto } from './scoreboard.dto';
 
 const athleteSelect = { orgId: true, lastName: true } satisfies Prisma.AthleteSelect;
 const scoreboardBoutSelect = {
   id: true,
+  scoreboardRevision: true,
   venue: { select: { number: true } },
   redAthlete: { select: athleteSelect },
   blueAthlete: { select: athleteSelect },
@@ -24,6 +26,7 @@ type ScoreboardBout = Prisma.BoutGetPayload<{ select: typeof scoreboardBoutSelec
 function toScoreboardBout(row: ScoreboardBout, orgId: string): ScoreboardBoutDto {
   return {
     id: row.id,
+    revision: row.scoreboardRevision,
     venueNumber: row.venue.number,
     redLastName: row.redAthlete?.orgId === orgId ? row.redAthlete.lastName : null,
     blueLastName: row.blueAthlete?.orgId === orgId ? row.blueAthlete.lastName : null,
@@ -39,9 +42,9 @@ function toScoreboardBout(row: ScoreboardBout, orgId: string): ScoreboardBoutDto
 export class ScoreboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async isPublished(eventId: string): Promise<boolean> {
+  async isPublic(eventId: string): Promise<boolean> {
     const event = await this.prisma.event.findFirst({
-      where: { id: eventId, ...publishedEventWhere },
+      where: { id: eventId, ...publicEventWhere },
       select: { id: true },
     });
     return event !== null;
@@ -57,7 +60,7 @@ export class ScoreboardService {
       },
     );
     const event = await this.prisma.event.findFirst({
-      where: { id: eventId, ...publishedEventWhere },
+      where: { id: eventId, ...publicEventWhere },
       select: {
         orgId: true,
         bouts: {
@@ -74,9 +77,9 @@ export class ScoreboardService {
       (last) => ({ eventId, id: last.id }));
   }
 
-  async publishedBout(eventId: string, boutId: string): Promise<ScoreboardBoutDto | null> {
+  async publicBout(eventId: string, boutId: string): Promise<ScoreboardBoutDto | null> {
     const row = await this.prisma.bout.findFirst({
-      where: { id: boutId, eventId, event: publishedEventWhere, venue: { eventId } },
+      where: { id: boutId, eventId, event: publicEventWhere, venue: { eventId } },
       select: { ...scoreboardBoutSelect, event: { select: { orgId: true } } },
     });
     return row && toScoreboardBout(row, row.event.orgId);

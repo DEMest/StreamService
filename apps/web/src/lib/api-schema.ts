@@ -4,6 +4,178 @@
  */
 
 export interface paths {
+    "/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["authLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["authRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["authLogout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["authMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Лента опубликованных турниров
+         * @description Сначала турниры с более поздней датой афиши.
+         */
+        get: operations["eventFeedListEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Шапка турнира и ковры */
+        get: operations["eventFeedGetEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Лента схваток турнира
+         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.
+         */
+        get: operations["eventFeedListBouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Афиша турнира */
+        get: operations["eventFeedGetPoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/athletes/{athleteId}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Фотография участника турнира */
+        get: operations["eventFeedGetAthletePhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/venues/{venueId}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Полный стоп-кадр открытого эфира ковра или его превью */
+        get: operations["eventFeedGetVenueThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/search": {
         parameters: {
             query?: never;
@@ -28,7 +200,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Снимок табло опубликованного турнира */
+        /** Снимок табло публичного турнира */
         get: operations["scoreboardSnapshot"];
         put?: never;
         post?: never;
@@ -42,6 +214,192 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LoginDto: {
+            login: string;
+            /** Format: password */
+            password: string;
+        };
+        SessionDto: {
+            /** @enum {string} */
+            role: "superadmin" | "org_admin" | "ad_manager";
+            login: string;
+            orgId: string | null;
+            /** @description Access JWT, выдаётся вместе с refreshToken в режиме приложения. */
+            accessToken?: string;
+            /** @description Refresh JWT, выдаётся вместе с accessToken в режиме приложения. */
+            refreshToken?: string;
+        };
+        ApiFieldErrorDto: {
+            /**
+             * @description Путь к полю запроса: `limit`, `venues.0.quad`
+             * @example limit
+             */
+            field: string;
+            /**
+             * @example [
+             *       "limit must not be greater than 100"
+             *     ]
+             */
+            messages: string[];
+        };
+        ApiErrorDto: {
+            /** @example 404 */
+            statusCode: number;
+            /**
+             * @description Машинный код ошибки, SCREAMING_SNAKE_CASE. Конкретный (`EVENT_NOT_FOUND`) или общий по статусу (`NOT_FOUND`). Незнакомый код клиент обрабатывает по `statusCode`.
+             * @example NOT_FOUND
+             */
+            code: string;
+            /**
+             * @description Текст для человека. Не для разбора кодом.
+             * @example Турнир не найден
+             */
+            message: string;
+            /** @description Ошибки по полям — только у `VALIDATION_FAILED`. */
+            fields?: components["schemas"]["ApiFieldErrorDto"][];
+        };
+        RefreshSessionDto: {
+            /** @description Refresh JWT приложения. Имеет приоритет перед cookie. */
+            refreshToken?: string;
+        };
+        LogoutDto: {
+            ok: boolean;
+        };
+        CurrentUserDto: {
+            sub: string;
+            /** @enum {string} */
+            role: "superadmin" | "org_admin" | "ad_manager";
+            orgId?: string;
+            orgSlug?: string;
+            /**
+             * @description Отсутствует у старых access-токенов.
+             * @enum {string}
+             */
+            type?: "access";
+            /** @description Время выпуска JWT в секундах Unix. */
+            iat?: number;
+            /** @description Время окончания действия JWT в секундах Unix. */
+            exp?: number;
+        };
+        EventAthleteDto: {
+            id: string;
+            firstName: string;
+            lastName: string;
+            school: string | null;
+            birthYear: number | null;
+            photoUrl: string | null;
+        };
+        BoutScoreDto: {
+            id: string;
+            /**
+             * @description Неизвестное значение показывается как waiting.
+             * @enum {string}
+             */
+            status: "waiting" | "live" | "finished";
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            redScore: number;
+            blueScore: number;
+        };
+        EventVenueSummaryDto: {
+            id: string;
+            number: number;
+            name: string | null;
+            liveBout: components["schemas"]["BoutScoreDto"] | (never | null);
+        };
+        EventFeedCardDto: {
+            id: string;
+            title: string;
+            sport: string;
+            birthYearFrom: number | null;
+            birthYearTo: number | null;
+            /** @description Уровень турнира: international, regional или local. Для неизвестного значения используется оформление local. */
+            level: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            timeZone: string | null;
+            city: string | null;
+            address: string | null;
+            regionCode: string | null;
+            posterUrl: string | null;
+            isLive: boolean;
+            /** @description Ковры и текущие схватки идущего турнира. */
+            venues: components["schemas"]["EventVenueSummaryDto"][];
+        };
+        EventFeedPageDto: {
+            items: components["schemas"]["EventFeedCardDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        EventVenueDto: {
+            id: string;
+            number: number;
+            name: string | null;
+            liveBout: components["schemas"]["BoutScoreDto"] | (never | null);
+            /** @description HLS только для открытого эфира ковра. */
+            hlsUrl: string | null;
+            /** @description Стоп-кадр эфира или загруженное превью потока, если доступно. */
+            thumbnailUrl: string | null;
+            /** @description Четверть кадра. Без кадрирования — null. */
+            quad: number | null;
+        };
+        EventDetailDto: {
+            id: string;
+            title: string;
+            sport: string;
+            birthYearFrom: number | null;
+            birthYearTo: number | null;
+            /** @description Уровень турнира: international, regional или local. Для неизвестного значения используется оформление local. */
+            level: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            timeZone: string | null;
+            city: string | null;
+            address: string | null;
+            regionCode: string | null;
+            posterUrl: string | null;
+            isLive: boolean;
+            venues: components["schemas"]["EventVenueDto"][];
+        };
+        BoutCardDto: {
+            id: string;
+            /**
+             * @description Неизвестное значение показывается как waiting.
+             * @enum {string}
+             */
+            status: "waiting" | "live" | "finished";
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            redScore: number;
+            blueScore: number;
+            /** Format: date-time */
+            scheduledAt: string | null;
+            sequence: number | null;
+            weightClass: string | null;
+            venueId: string;
+            venueNumber: number;
+            /** @description HLS открытого эфира ковра, если он идёт. */
+            hlsUrl: string | null;
+            thumbnailUrl: string | null;
+            quad: number | null;
+        };
+        BoutFeedPageDto: {
+            items: components["schemas"]["BoutCardDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
         SearchOrgHitDto: {
             orgSlug: string;
             orgName: string;
@@ -93,44 +451,18 @@ export interface components {
             streams: components["schemas"]["SearchStreamHitDto"][];
             broadcasts: components["schemas"]["SearchBroadcastHitDto"][];
         };
-        ApiFieldErrorDto: {
-            /**
-             * @description Путь к полю запроса: `limit`, `venues.0.quad`
-             * @example limit
-             */
-            field: string;
-            /**
-             * @example [
-             *       "limit must not be greater than 100"
-             *     ]
-             */
-            messages: string[];
-        };
-        ApiErrorDto: {
-            /** @example 404 */
-            statusCode: number;
-            /**
-             * @description Машинный код ошибки, SCREAMING_SNAKE_CASE. Конкретный (`EVENT_NOT_FOUND`) или общий по статусу (`NOT_FOUND`). Незнакомый код клиент обрабатывает по `statusCode`.
-             * @example NOT_FOUND
-             */
-            code: string;
-            /**
-             * @description Текст для человека. Не для разбора кодом.
-             * @example Турнир не найден
-             */
-            message: string;
-            /** @description Ошибки по полям — только у `VALIDATION_FAILED`. */
-            fields?: components["schemas"]["ApiFieldErrorDto"][];
-        };
         /** @enum {string} */
         BoutStatus: "waiting" | "live" | "finished";
         ScoreboardBoutDto: {
             id: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
             venueNumber: number;
             redLastName: string | null;
             blueLastName: string | null;
             redScore: number;
             blueScore: number;
+            /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
             /** Format: date-time */
             startedAt: string | null;
@@ -151,6 +483,421 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    authLogin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-client"?: "app";
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginDto"];
+            };
+        };
+        responses: {
+            /** @description С X-Client: app возвращает оба JWT в JSON. Сайт получает их в HttpOnly-cookie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    authRefresh: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RefreshSessionDto"];
+            };
+        };
+        responses: {
+            /** @description При refreshToken в теле возвращает оба JWT в JSON. При обновлении по cookie выдаёт их только в HttpOnly-cookie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    authLogout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Очищает cookies сайта. Приложение удаляет JWT из хранилища устройства. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutDto"];
+                };
+            };
+        };
+    };
+    authMe: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUserDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedListEvents: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                /** @description Режим ленты. Фильтрация появится в #142. */
+                mode?: "live" | "archive";
+                /** @description Поиск по названию и городу. Фильтрация появится в #142. */
+                q?: string;
+                /** @description Вид спорта. Фильтрация появится в #142. */
+                sport?: string;
+                /** @description Код региона. Фильтрация появится в #142. */
+                regionCode?: string;
+                /** @description Фамилия спортсмена. Фильтрация появится в #142. */
+                lastName?: string;
+                /** @description Весовая категория. Фильтрация появится в #142. */
+                weightClass?: string;
+                /** @description Год рождения. Фильтрация появится в #142. */
+                birthYear?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetEvent: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetailDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedListBouts: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                /** @description Фамилия спортсмена. Фильтрация появится в #143. */
+                q?: string;
+                /** @description Номер ковра. Фильтрация появится в #143. */
+                venueNumber?: number;
+                /** @description Весовая категория. Фильтрация появится в #143. */
+                weightClass?: string;
+                /** @description Школа. Фильтрация появится в #143. */
+                school?: string;
+                /** @description Год рождения. Фильтрация появится в #143. */
+                birthYear?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutFeedPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetPoster: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetAthletePhoto: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                athleteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetVenueThumbnail: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     searchFind: {
         parameters: {
             query?: {

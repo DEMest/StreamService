@@ -2,7 +2,8 @@ import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
-import { ScoreboardPageDto, ScoreboardParamsDto } from './scoreboard.dto';
+import { EventParamsDto } from './event-feed.dto';
+import { ScoreboardPageDto } from './scoreboard.dto';
 import { ScoreboardService } from './scoreboard.service';
 
 @ApiTags('scoreboard')
@@ -12,11 +13,11 @@ export class ScoreboardController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Снимок табло опубликованного турнира' })
+  @ApiOperation({ summary: 'Снимок табло публичного турнира' })
   @ApiOkResponse({ type: ScoreboardPageDto })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  snapshot(@Param() params: ScoreboardParamsDto, @Query() query: CursorQueryDto): Promise<ScoreboardPageDto> {
+  snapshot(@Param() params: EventParamsDto, @Query() query: CursorQueryDto): Promise<ScoreboardPageDto> {
     return this.scoreboard.snapshot(params.eventId, query);
   }
 }

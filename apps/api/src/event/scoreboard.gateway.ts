@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
-import { EVENT_ID_PATTERN } from './scoreboard.dto';
+import { EVENT_ID_PATTERN } from './event-feed.dto';
 import { ScoreboardService } from './scoreboard.service';
 
 type BoutUpdate = 'bout_score' | 'bout_status';
@@ -23,9 +23,9 @@ export class ScoreboardGateway {
 
     const attempt = Symbol();
     client.data.scoreboardJoin = attempt;
-    let published: boolean;
+    let isPublic: boolean;
     try {
-      published = await this.scoreboard.isPublished(eventId);
+      isPublic = await this.scoreboard.isPublic(eventId);
     } catch (error) {
       this.logger.error('Не удалось проверить публикацию турнира', error);
       return { ok: false, code: 'INTERNAL_SERVER_ERROR' };
@@ -33,7 +33,7 @@ export class ScoreboardGateway {
     if (client.data.scoreboardJoin !== attempt || !client.connected) {
       return { ok: false, code: 'JOIN_CANCELLED' };
     }
-    if (!published) return { ok: false, code: 'EVENT_NOT_FOUND' };
+    if (!isPublic) return { ok: false, code: 'EVENT_NOT_FOUND' };
 
     const room = `event:${eventId}`;
     const previousRoom = client.data.scoreboardRoom;
@@ -53,7 +53,7 @@ export class ScoreboardGateway {
     // Два чтения одной схватки не должны отправить более старый счёт после нового.
     const pending = (this.pendingUpdates.get(boutId) ?? Promise.resolve())
       .then(async () => {
-        const bout = await this.scoreboard.publishedBout(eventId, boutId);
+        const bout = await this.scoreboard.publicBout(eventId, boutId);
         if (bout) this.server.to(room).emit(update, { eventId, ...bout });
       })
       .catch((error) => this.logger.error('Не удалось отправить обновление табло', error))

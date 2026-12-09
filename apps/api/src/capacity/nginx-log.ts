@@ -43,16 +43,14 @@ export const CAPACITY_LOG_FORMAT =
 const KNOWN_RENDITIONS = new Set(LADDER.map((r) => r.key));
 
 /**
- * Адрес живого HLS. `streamSlug` допускает пустоту (`[^/?]*`, а не `+`): у
- * дефолтного стрима организации slug именно пустой, и адрес получается с
- * двойным слэшем. Требование непустого сегмента выкинуло бы весь трафик таких
- * стримов из статистики.
+ * У потока с пустым slug публичный адрес начинается с `…/orgs/<org>/live/hls/`.
+ * В старых логах ему соответствует и форма `…/orgs/<org>/streams//live/hls/`.
  *
  * Приватный стрим отдаётся по `…/streams/<slug>/private/<ключ>/live/hls/…` —
  * это тот же трафик через тот же канал. Ключ сопоставляется без захвата и
  * дальше разбора не уходит: в метриках ему не место.
  */
-const HLS_URI = /^\/api\/v1\/public\/orgs\/([^/?]+)\/streams\/([^/?]*)(?:\/private\/[^/?]+)?\/live\/hls\/(.+)$/;
+const HLS_URI = /^\/api\/v1\/public\/orgs\/([^/?]+)(?:\/streams\/([^/?]*)(?:\/private\/[^/?]+)?)?\/live\/hls\/(.+)$/;
 
 export function parseAccessLogLine(line: string): AccessLogEntry | null {
   const parts = line.trim().split('|');
@@ -68,7 +66,7 @@ export function parseAccessLogLine(line: string): AccessLogEntry | null {
   const at = Date.parse(ts);
   if (Number.isNaN(at)) return null;
 
-  const [, orgSlug, streamSlug, tail] = m;
+  const [, orgSlug, streamSlug = '', tail] = m;
   const path = tail.split('?')[0];
   const segments = path.split('/');
   const file = segments[segments.length - 1];

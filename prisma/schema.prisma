@@ -434,6 +434,8 @@ model Bout {
   endedAt       DateTime?
   redScore      Int       @default(0)
   blueScore     Int       @default(0)
+  /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
+  scoreboardRevision Int @default(0)
   /// 'red' | 'blue'. NULL — схватка не завершена или победитель не назван.
   winner        String?
   /// Номер схватки в программе секретаря. Связывает пришедшие из неё данные с
