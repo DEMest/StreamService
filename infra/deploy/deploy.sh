@@ -45,6 +45,25 @@ if ! flock -n 9; then
   exit 1
 fi
 
+# Переключение среды фиксируется на сервере до переноса трафика.
+# Повторный запуск старого CI после cutover не должен вернуть Compose в эфир.
+runtime_file="${DEPLOY_RUNTIME_FILE:-$HOME/ops/streamservice-runtime}"
+runtime=compose
+if [ -e "$runtime_file" ]; then
+  runtime=$(<"$runtime_file")
+fi
+case "$runtime" in
+  compose) ;;
+  kubernetes)
+    log "Compose-выкатка пропущена: активная среда — Kubernetes."
+    exit 0
+    ;;
+  *)
+    log "Неизвестная среда выкатки в $runtime_file."
+    exit 1
+    ;;
+esac
+
 # Уведомление на почту. Путь серверный, в репозитории его быть не может;
 # если скрипта нет — молча пропускаем. notify.py и сам всегда возвращает 0:
 # упавшая отправка письма не повод ронять выкатку.
@@ -202,8 +221,8 @@ if [ -n "$DEPLOY_SHA" ] && [ "$TARGET_SHA" != "$DEPLOY_SHA" ]; then
 fi
 
 if [ "$DEPLOYED_SHA" = "$TARGET_SHA" ]; then
-  log "$(git rev-parse --short HEAD) уже выкачен — делать нечего"
-  exit 0
+  log "$(git rev-parse --short HEAD) уже выкачен — проверяем мониторинг"
+  exec bash infra/monitoring/up.sh
 fi
 
 if [ -n "$DEPLOYED_SHA" ]; then
@@ -416,6 +435,9 @@ log "build cache подрезан до $BUILD_CACHE_KEEP"
 # Фиксируем, что теперь реально выкачено. Пишем только здесь — после того,
 # как health-gate и проверка эфира прошли.
 printf '%s\n' "$TARGET_SHA" > "$STATE"
+
+log "подъём и проверка мониторинга"
+bash infra/monitoring/up.sh
 
 log "готово: $(git rev-parse --short "$TARGET_SHA") выкачен"
 

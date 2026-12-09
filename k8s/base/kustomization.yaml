@@ -13,6 +13,7 @@ resources:
   - mediamtx.yaml
   - api.yaml
   - web.yaml
+  - web-hpa.yaml
   - web-assets.yaml
   - ingress.yaml
 

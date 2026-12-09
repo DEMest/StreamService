@@ -24,7 +24,6 @@ metadata:
     app.kubernetes.io/name: web
     app.kubernetes.io/part-of: streamservice
 spec:
-  replicas: 2
   minReadySeconds: 5
   strategy:
     type: RollingUpdate

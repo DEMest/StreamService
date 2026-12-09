@@ -8,6 +8,10 @@ if [[ ! "$sha" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$sha^{commit}"; then
   exit 2
 fi
 : "${SITE_URL:?Укажите SITE_URL стенда или production}"
+if [ -n "${RELEASE_IMAGES_FILE:-}" ]; then
+  : "${REGISTRY_PREFIX:?Укажите префикс реестра для публикации образов}"
+  release_file=$(realpath -m "$RELEASE_IMAGES_FILE")
+fi
 
 source_dir=$(mktemp -d)
 trap 'rm -rf -- "$source_dir"' EXIT
@@ -32,3 +36,17 @@ docker run --rm --network none --entrypoint pnpm "$web" --filter web exec tsc --
 
 docker build --label "$revision" -t "$media" infra/mediamtx
 printf 'Проверенные локальные образы:\n%s\n%s\n%s\n' "$api" "$web" "$media"
+
+if [ -n "${release_file:-}" ]; then
+  output=$(mktemp "${release_file}.XXXXXX")
+  trap 'rm -rf -- "$source_dir"; rm -f -- "$output"' EXIT
+  for component in api web mediamtx; do
+    repository="${REGISTRY_PREFIX%/}/streamservice-$component"
+    target="$repository:$sha"
+    docker tag "streamservice-$component:$sha" "$target"
+    docker push "$target"
+    docker image inspect "$target" --format '{{json .RepoDigests}}' |
+      python3 -c 'import json,sys; print(next(x for x in json.load(sys.stdin) if x.startswith(sys.argv[1]+"@sha256:")))' "$repository" >> "$output"
+  done
+  mv -f -- "$output" "$release_file"
+fi

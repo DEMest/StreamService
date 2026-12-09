@@ -89,6 +89,12 @@ kubectl -n streamservice get pods -w
 заменяет оба образа. Том рассчитан на одноузловой k3s. Следи за его размером
 и сохраняй файлы текущего релиза и версии для отката.
 
+Web масштабируется от 2 до 4 реплик при средней загрузке основного
+контейнера выше 70% от CPU request. Для этого нужен Metrics Server,
+который входит в k3s. Проверка — `kubectl -n streamservice get hpa web`.
+API остаётся одним экземпляром из-за фоновых задач и состояния в памяти.
+Распределение эфиров и FFmpeg между узлами находится в приложении.
+
 ### Если что-то не стартует
 
 - `ErrImagePull` / `ImagePullBackOff` на образах из реестров: DNS внутри k3d-ноды
@@ -127,7 +133,17 @@ kubectl -n streamservice port-forward deploy/streamservice-prometheus 9090:9090
 В интерфейсе на `http://localhost:9090` запрос `probe_success` показывает
 доступность API, Web и MinIO, а `up{job="mediamtx"}` — получение метрик
 приёма. Состояние правил видно на вкладке Alerts. Данные сохраняются до 14
-дней в отдельном томе. Для уведомлений нужен отдельный получатель Alertmanager.
+дней в отдельном томе. Для уведомлений создай Secret из файла вне репозитория
+на основе `monitoring/alerts/alertmanager.example.yml`, указав разрешённый
+webhook:
+
+```bash
+kubectl -n streamservice create secret generic streamservice-alertmanager \
+  --from-file=alertmanager.yml="$alert_config" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -k k8s/monitoring/alerts
+kubectl -n streamservice rollout status deployment/streamservice-alertmanager
+```
+
 Проверка CDN и доступности всего узла должна идти с другой машины.
 
 Метрики MediaMTX доступны внутри кластера. При включении на существующем
@@ -146,19 +162,47 @@ SITE_URL=http://localhost:8080 bash infra/delivery/verify-release.sh "$sha"
 ```
 
 Для production собрать Web с его публичным адресом и при необходимости
-параметрами верификации сайта из Dockerfile. После зелёных проверок
-загрузить образы в доступный кластеру реестр, сохранить digest каждого
-и получить проверяемый манифест:
+параметрами верификации сайта из Dockerfile. В режиме CI скрипт после
+успешных проверок сам публикует образы в доступный кластеру реестр и записывает
+их digest в порядке API, Web, MediaMTX. Учётные данные реестра задаются
+исполнителю заранее:
 
 ```bash
-bash infra/delivery/render-release.sh "$api_image" "$web_image" \
-  "$mediamtx_image" "$minio_image" > release.yaml
+SITE_URL=https://liga-live.ru REGISTRY_PREFIX="$registry_project" \
+  RELEASE_IMAGES_FILE="$PWD/images.txt" bash infra/delivery/verify-release.sh "$sha"
+mapfile -t images < images.txt
 ```
 
-Каждый аргумент включает адрес реестра и `@sha256:…`. Перед применением
-проверить diff, целевой контекст, доступ к реестру и текущий приём.
-Для production используется отдельный операторский доступ. Первая выкатка
-и перенос данных описаны в [порядке переключения](CUTOVER.md).
+Для первого развёртывания отрендерить манифест с отдельно проверенным образом
+MinIO. Перенос данных описан в [порядке переключения](CUTOVER.md).
+
+```bash
+bash infra/delivery/render-release.sh "${images[@]}" "$minio_image" > release.yaml
+```
+
+Для следующих релизов исполнитель с доступом к целевому кластеру запускает:
+
+```bash
+bash infra/delivery/rollout-apps.sh "$context" "$site_url" "${images[@]}"
+```
+
+Исполнитель проверяет совместимость схемы, активные эфиры и записи перед
+обновлением API или MediaMTX. MediaMTX обновляется первым. После него API
+восстанавливает пути приёма. В случае ошибки восстанавливаются предыдущие
+образы и повторяется проверка. Изменение схемы, сетевых настроек и томов
+выполняется отдельной операцией с сохранением данных.
+
+Один выпуск на кластер защищён блокировкой
+`ConfigMap/streamservice-release-lock`. Если восстановление требует оператора
+или процесс завершился аварийно, сначала проверь состояние кластера, затем
+удали эту блокировку перед повторной попыткой.
+
+После выкатки на стенде запусти `infra/delivery/smoke-media.py` с базовым
+URL выделенного публичного тестового Stream. Нужны FFmpeg и автоматическая
+запись в настройках этого Stream. Исполнитель передаёт полные адреса приёма
+через секреты `SMOKE_SRT_URL` и `SMOKE_RTMP_URL`. Проверка по очереди
+отправляет синтетический SRT и RTMP, читает сегменты всех объявленных качеств
+HLS и проверяет статус и плейлист новой записи.
 
 ## Что не проверено
 

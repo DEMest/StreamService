@@ -405,6 +405,24 @@ docker compose up -d --build
 Сервисы: веб — `:3000` (порт из `WEB_PORT`), API — за nginx/веб-проксёй,
 SRT-ингест — `:8890/udp`, RTMP — `:1935`.
 
+Мониторинг на Linux использует отдельный Compose-проект, один на Docker-хост.
+Для автоматической выкатки задайте однострочный секрет `GRAFANA_ADMIN_PASSWORD`
+в окружении GitHub Actions `production`. Для ручного запуска задайте его
+в окружении оболочки или в корневом `.env`.
+Штатная выкатка запускает мониторинг после проверки приложения. Та же команда
+подходит для локального запуска и отдельного повтора из корня репозитория.
+
+```bash
+bash infra/monitoring/up.sh
+```
+
+Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
+через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
+дашборды «Хост» и «Контейнеры Docker». Prometheus показывает состояние
+экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
+первого администратора при создании базы Grafana. Для существующей базы
+смените пароль в самой Grafana.
+
 Без Docker (веб/API нативно, MediaMTX — в контейнере):
 
 ```bash
@@ -413,6 +431,8 @@ pnpm dev:web          # apps/web на :3000
 pnpm dev:api          # apps/api на :3001 (грузит ../../.env)
 docker compose up -d mediamtx postgres minio
 ```
+
+Для показов на отдельном стенде есть [тестовый турнир](docs/demo-tournament.md).
 
 Тесты API (Jest, `apps/api`):
 

@@ -1,5 +1,24 @@
 # Деплой StreamService (liga-live.ru)
 
+## Grafana на HostKey
+
+В серверном `.env` задайте `GRAFANA_ROOT_URL=https://grafana.liga-live.ru/`.
+Grafana слушает `127.0.0.1:3002`. Для доступа из контейнера `edge-nginx`
+служба systemd принимает соединения через Unix-сокет в его каталоге `conf.d`.
+Сокет доступен группе рабочего процесса nginx (GID 101).
+
+Копии конфигурации для восстановления лежат в [grafana](grafana/).
+Установите `grafana-edge.socket` и `grafana-edge.service` в `/etc/systemd/system/`,
+выполните `systemctl daemon-reload` и `systemctl enable --now grafana-edge.socket`.
+Скопируйте `grafana-http.conf` в `~/edge/nginx/conf.d/`, проверьте `nginx -t`
+в контейнере и перечитайте конфигурацию. Когда DNS указывает на HostKey,
+добавьте имя в действующий сертификат по инструкции ниже, сохранив все его SAN.
+После установки сертификата добавьте в тот же каталог `grafana-https.conf`,
+снова проверьте конфигурацию и выполните `nginx -s reload` в контейнере.
+
+При проверке снаружи страница `/login` отдаёт HTTP 200, а запрос без сессии
+к `/api/dashboards/uid/streamservice-host` получает HTTP 401.
+
 ## Резервная выкатка по SSH
 
 Если домашний раннер недоступен, на отдельной Linux-машине проверить нужный
