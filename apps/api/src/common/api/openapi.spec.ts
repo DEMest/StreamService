@@ -18,7 +18,6 @@ import { buildOpenApiDocument, HTTP_METHODS, isNonContractPath, operationId, ser
  * вне публичного контракта по префиксу (`NON_CONTRACT_PREFIXES`).
  */
 const LEGACY_CONTROLLERS = new Set([
-  'AuthController',
   'OrgController',
   'PublicAdsController',
   'PublicController',

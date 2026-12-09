@@ -1,9 +1,15 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCookieAuth, ApiHeader,
+  ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { Request, Response, CookieOptions } from 'express';
+import { APP_CLIENT_HEADER, APP_CLIENT_VALUE } from './access-token';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
-import { JwtPayload } from './auth.service';
+import { ApiErrorDto } from '../common/api/api-error';
+import { CurrentUserDto, LoginDto, LogoutDto, RefreshSessionDto, SessionDto } from './auth.dto';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
@@ -43,57 +49,138 @@ function refreshCookieOpts(): CookieOptions {
   };
 }
 
+/** path/secure как у Set-Cookie, иначе браузер не снимет cookie. */
+function clearAuthCookies(res: Response) {
+  const clearOpts: CookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: cookieSecure(),
+    path: '/',
+  };
+  res.clearCookie(ACCESS_COOKIE, clearOpts);
+  res.clearCookie(REFRESH_COOKIE, clearOpts);
+}
+
 function pickOrgId(result: { orgId?: string }): string | null {
   return 'orgId' in result && result.orgId ? result.orgId : null;
 }
 
+/** Login: токены в JSON только с `X-Client: app` (иначе XSS читал бы refresh из ответа). */
+function wantsBodyTokens(req: Request): boolean {
+  const raw = req.headers[APP_CLIENT_HEADER];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return typeof value === 'string' && value.trim().toLowerCase() === APP_CLIENT_VALUE;
+}
+
+/**
+ * absent — поля нет (сайт на cookie); invalid — битое значение (401, без cookie);
+ * ok — строка для refresh.
+ */
+function refreshTokenFromBody(
+  body: RefreshSessionDto,
+): { kind: 'absent' } | { kind: 'invalid' } | { kind: 'ok'; token: string } {
+  if (!body || !('refreshToken' in body) || body.refreshToken === undefined) {
+    return { kind: 'absent' };
+  }
+  const raw = body.refreshToken;
+  if (typeof raw !== 'string') return { kind: 'invalid' };
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 4096) return { kind: 'invalid' };
+  return { kind: 'ok', token: trimmed };
+}
+
+function sessionBody(
+  result: {
+    accessToken: string;
+    refreshToken: string;
+    role: SessionDto['role'];
+    login: string;
+    orgId?: string;
+  },
+  includeTokens: boolean,
+): SessionDto {
+  const base = {
+    role: result.role,
+    login: result.login,
+    orgId: pickOrgId(result),
+  };
+  if (!includeTokens) return base;
+  return {
+    ...base,
+    accessToken: result.accessToken,
+    refreshToken: result.refreshToken,
+  };
+}
+
+@ApiTags('auth')
 @Controller('v1/auth')
 export class AuthController {
   constructor(private auth: AuthService) {}
 
   @Post('login')
   @HttpCode(200)
+  @ApiHeader({ name: APP_CLIENT_HEADER, required: false, schema: { type: 'string', enum: [APP_CLIENT_VALUE] } })
+  @ApiOkResponse({
+    type: SessionDto,
+    description: 'С X-Client: app возвращает оба JWT в JSON. Сайт получает их в HttpOnly-cookie.',
+  })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
   async login(
-    @Body() body: { login: string; password: string },
+    @Req() req: Request,
+    @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
-  ) {
+  ): Promise<SessionDto> {
     const result = await this.auth.login(body.login, body.password);
-    res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
-    res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
-    return { role: result.role, login: result.login, orgId: pickOrgId(result) };
+    const includeTokens = wantsBodyTokens(req);
+    if (!includeTokens) {
+      res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
+      res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
+    }
+    return sessionBody(result, includeTokens);
   }
 
   /**
-   * POST /v1/auth/refresh — читает refresh-cookie, выдаёт новую пару
-   * (rotation: новый refresh тоже, чтобы сессия скользила). Не требует
-   * access-токена. При невалидном/протухшем refresh — 401, фронт редиректит
-   * на /login.
+   * Refresh из body (приложение) или cookie (сайт).
+   * Токены в JSON — только если refresh пришёл из body; X-Client не влияет.
    */
   @Post('refresh')
   @HttpCode(200)
+  @ApiOperation({ security: [{ refreshCookie: [] }, {}] })
+  @ApiBody({ type: RefreshSessionDto, required: false })
+  @ApiOkResponse({
+    type: SessionDto,
+    description: 'При refreshToken в теле возвращает оба JWT в JSON. При обновлении по cookie выдаёт их только в HttpOnly-cookie.',
+  })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
   async refresh(
     @Req() req: Request,
+    @Body() body: RefreshSessionDto,
     @Res({ passthrough: true }) res: Response,
-  ) {
-    const raw = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? '';
+  ): Promise<SessionDto> {
+    const fromCookie = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? '';
+    const fromBody = refreshTokenFromBody(body);
+    // Body первым (cookie jar шлёт оба). Битый body → 401, без отката на cookie.
+    if (fromBody.kind === 'invalid') {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    const raw = fromBody.kind === 'ok' ? fromBody.token : fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
     const result = await this.auth.refresh(raw);
-    res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
-    res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
-    return { role: result.role, login: result.login, orgId: pickOrgId(result) };
+    const bodyOnly = fromBody.kind === 'ok';
+    if (!bodyOnly) {
+      res.cookie(ACCESS_COOKIE, result.accessToken, accessCookieOpts());
+      res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOpts());
+    }
+    return sessionBody(result, bodyOnly);
   }
 
   @Post('logout')
   @HttpCode(200)
-  logout(@Res({ passthrough: true }) res: Response) {
-    const clearOpts: CookieOptions = {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: cookieSecure(),
-      path: '/',
-    };
-    res.clearCookie(ACCESS_COOKIE, clearOpts);
-    res.clearCookie(REFRESH_COOKIE, clearOpts);
+  @ApiOkResponse({ type: LogoutDto, description: 'Очищает cookies сайта. Приложение удаляет JWT из хранилища устройства.' })
+  logout(@Res({ passthrough: true }) res: Response): LogoutDto {
+    clearAuthCookies(res);
     return { ok: true };
   }
 
@@ -103,7 +190,11 @@ export class AuthController {
    */
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  me(@CurrentUser() user: JwtPayload) {
+  @ApiBearerAuth()
+  @ApiCookieAuth('accessCookie')
+  @ApiOkResponse({ type: CurrentUserDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  me(@CurrentUser() user: CurrentUserDto): CurrentUserDto {
     return user;
   }
 }

@@ -124,6 +124,9 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
         'Списки — порциями с курсором. Время — UTC в ISO 8601, календарные дни — строки `YYYY-MM-DD`. ' +
         'Правила: docs/api-contract.md в репозитории.',
     )
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
+    .addCookieAuth('access_token', undefined, 'accessCookie')
+    .addCookieAuth('refresh_token', undefined, 'refreshCookie')
     .addGlobalParameters({
       in: 'header',
       name: CLIENT_VERSION_HEADER,
