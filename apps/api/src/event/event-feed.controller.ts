@@ -1,11 +1,14 @@
 import { applyDecorators, Controller, Get, Header, Param, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags,
+  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
+  ApiOkResponse, ApiOperation, ApiSecurity, ApiTags,
 } from '@nestjs/swagger';
 import type { AccountRequest } from '../auth/account-identity';
 import { ApiErrorDto } from '../common/api/api-error';
+import { CursorQueryDto } from '../common/api/cursor';
 import {
-  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto,
+  BoutFeedQueryDto, BoutFilterOptionsDto,
   EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
@@ -98,7 +101,21 @@ export class EventFeedController {
     return new StreamableFile(await this.feed.getPoster(params.eventId), { type: 'image/jpeg' });
   }
 
+  @Get(':eventId/athletes/:athleteId')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOperation({
+    summary: 'Спортсмен и его схватки на опубликованных турнирах организации',
+    description: 'Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.',
+  })
+  @ApiOkResponse({ type: AthleteProfileDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getAthleteProfile(@Param() params: EventAthleteParamsDto, @Query() query: CursorQueryDto): Promise<AthleteProfileDto> {
+    return this.feed.getAthleteProfile(params.eventId, params.athleteId, query);
+  }
+
   @Get(':eventId/athletes/:athleteId/photo')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Фотография участника турнира' })
   @ApiOkResponse({ content: jpeg })
