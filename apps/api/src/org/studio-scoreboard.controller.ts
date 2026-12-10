@@ -12,7 +12,7 @@ import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
 import { EventParamsDto } from '../event/event-feed.dto';
 import {
-  StudioBoutDto, StudioBoutParamsDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
+  StudioBoutDto, StudioBoutParamsDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -47,6 +47,28 @@ export class StudioScoreboardController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   get(@CurrentUser() user: JwtPayload, @Param() params: EventParamsDto): Promise<StudioScoreboardDto> {
     return this.studio.getEvent(orgId(user), params.eventId);
+  }
+
+  @Post(':eventId/start')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Начать опубликованный турнир' })
+  @ApiOkResponse({ type: StudioEventDto })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  @ApiConflictResponse({ type: ApiErrorDto })
+  start(@CurrentUser() user: JwtPayload, @Param() params: EventParamsDto): Promise<StudioEventDto> {
+    return this.studio.changeEventStatus(orgId(user), params.eventId, 'start');
+  }
+
+  @Post(':eventId/finish')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Завершить турнир' })
+  @ApiOkResponse({ type: StudioEventDto })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  @ApiConflictResponse({ type: ApiErrorDto })
+  finish(@CurrentUser() user: JwtPayload, @Param() params: EventParamsDto): Promise<StudioEventDto> {
+    return this.studio.changeEventStatus(orgId(user), params.eventId, 'finish');
   }
 
   @Post(':eventId/bouts/:boutId/actions')

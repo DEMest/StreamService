@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { CursorPage } from '../common/api/cursor';
 import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
+import { EVENT_STATUSES, type EventStatus } from '../event/event-status';
 import { ScoreboardBoutDto } from '../event/scoreboard.dto';
 
 const MAX_INT = 2147483647;
@@ -48,6 +49,9 @@ export class StudioEventDto {
 
   @ApiProperty()
   isPublished: boolean;
+
+  @ApiProperty({ enum: EVENT_STATUSES, enumName: 'EventStatus' })
+  status: EventStatus;
 }
 
 export class StudioEventsDto extends CursorPage(StudioEventDto) {}

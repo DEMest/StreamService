@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -7,8 +8,13 @@ import { PrismaClient } from '@prisma/client';
 import * as cookieParser from 'cookie-parser';
 import { io, Socket } from 'socket.io-client';
 import { configureApi } from '../common/api/configure-api';
+import { EventFeedController } from '../event/event-feed.controller';
+import { EventFeedService } from '../event/event-feed.service';
+import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { ScoreboardModule } from '../event/scoreboard.module';
 import { PrismaService } from '../prisma/prisma.service';
+import { SeoPingService } from '../seo/seo-ping.service';
+import { StreamService } from '../stream/stream.service';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -24,6 +30,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
   let organizer: string;
   let outsider: string;
   let orgId: string;
+  let otherOrgId: string;
   let eventId: string;
   let venueId: string;
   let boutId: string;
@@ -38,14 +45,19 @@ describePostgres('ручной ввод счёта через HTTP и доста
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-scoreboard-test' }), ScoreboardModule],
-      providers: [StudioScoreboardService],
-      controllers: [StudioScoreboardController],
-    }).useMocker((token) => token === PrismaService ? prisma : undefined).compile();
+      providers: [StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
+      controllers: [StudioScoreboardController, EventFeedController],
+    }).useMocker((token) => {
+      if (token === PrismaService) return prisma;
+      if (token === SeoPingService) return { streamStateChanged: jest.fn() };
+      return {};
+    }).compile();
     const jwt = moduleRef.get(JwtService);
     orgId = (await prisma.organization.create({ data: { slug: 'owner', name: 'Owner', passwordHash: 'fixture' } })).id;
     organizer = jwt.sign({ sub: orgId, orgId, role: 'org_admin' });
     const otherOrg = await prisma.organization.create({ data: { slug: 'other', name: 'Other', passwordHash: 'fixture' } });
-    outsider = jwt.sign({ sub: otherOrg.id, orgId: otherOrg.id, role: 'org_admin' });
+    otherOrgId = otherOrg.id;
+    outsider = jwt.sign({ sub: otherOrgId, orgId: otherOrgId, role: 'org_admin' });
     app = moduleRef.createNestApplication();
     app.use(cookieParser());
     configureApi(app);
@@ -76,7 +88,19 @@ describePostgres('ручной ввод счёта через HTTP и доста
   });
 
   const orgUrl = () => `${baseUrl}/v1/org/scoreboard/events/${eventId}`;
-  const snapshot = () => fetch(`${baseUrl}/v1/public/events/${eventId}/scoreboard`).then((res) => res.json());
+  const publicUrl = () => `${baseUrl}/v1/public/events/${eventId}`;
+  const snapshot = () => fetch(`${publicUrl()}/scoreboard`).then((res) => res.json());
+  const eventRow = (id = eventId) => prisma.event.findUniqueOrThrow({ where: { id } });
+
+  function changeEvent(action: 'start' | 'finish', token = organizer) {
+    return fetch(`${orgUrl()}/${action}`, { method: 'POST', headers: { Cookie: `access_token=${token}` } });
+  }
+
+  async function attachStream(slug: string, isLive = false) {
+    const stream = await prisma.stream.create({ data: { slug, orgId, ingestKey: randomUUID(), isLive } });
+    await prisma.venue.update({ where: { id: venueId }, data: { streamId: stream.id } });
+    return stream;
+  }
 
   function apply(kind: string, revision: number, {
     id = boutId, token = organizer, ...score
@@ -162,6 +186,9 @@ describePostgres('ручной ввод счёта через HTTP и доста
     const [live, started] = await Promise.all([receive(socket, 'bout_status'), apply('start', 0)]);
     expect(started.status).toBe(200);
     expect(live).toMatchObject({ id: boutId, status: 'live', revision: 1 });
+    const firstStart = await started.json();
+    expect((await eventRow()).startedAt?.toISOString()).toBe(firstStart.startedAt);
+    expect(await fetch(publicUrl()).then((res) => res.json())).toMatchObject({ status: 'live', isLive: true });
 
     const [scored, ...simultaneous] = await Promise.all([
       receive(socket, 'bout_score'),
@@ -180,9 +207,135 @@ describePostgres('ручной ввод счёта через HTTP и доста
     ]);
   });
 
+  it('запускает опубликованный турнир вручную, сохраняя исходное время при повторе', async () => {
+    expect(await fetch(publicUrl()).then((res) => res.json())).toMatchObject({ status: 'waiting', isLive: false });
+    expect(await snapshot()).toMatchObject({ items: [{ id: boutId, status: 'waiting' }] });
+    expect((await changeEvent('start', outsider)).status).toBe(404);
+
+    const started = await changeEvent('start');
+    expect(started.status).toBe(200);
+    expect(await started.json()).toMatchObject({ status: 'live', isPublished: true });
+    const first = await eventRow();
+    expect(first.startedAt).toBeInstanceOf(Date);
+
+    expect((await changeEvent('start')).status).toBe(200);
+    expect((await apply('start', 0)).status).toBe(200);
+    expect((await eventRow()).startedAt).toEqual(first.startedAt);
+  });
+
+  it('отклоняет старт черновика и сохраняет публикацию под управлением мастера', async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { publishedAt: null } });
+    expect((await fetch(publicUrl())).status).toBe(404);
+    for (const response of [await changeEvent('start'), await apply('start', 0)]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'EVENT_NOT_PUBLISHED' });
+    }
+    expect(await eventRow()).toMatchObject({ startedAt: null, publishedAt: null });
+    expect(await prisma.boutScoreAction.count({ where: { boutId } })).toBe(0);
+  });
+
+  it('завершает турнир вручную, сохраняя публичные итоги и запрещая повторный старт', async () => {
+    expect((await changeEvent('finish')).status).toBe(409);
+    expect((await apply('start', 0)).status).toBe(200);
+    expect((await apply('finish', 1, { redScore: 2, blueScore: 0 })).status).toBe(200);
+    expect((await changeEvent('finish', outsider)).status).toBe(404);
+
+    const finished = await changeEvent('finish');
+    expect(finished.status).toBe(200);
+    expect(await finished.json()).toMatchObject({ status: 'finished' });
+    const { endedAt } = await eventRow();
+    expect(endedAt).toBeInstanceOf(Date);
+    expect(await fetch(publicUrl()).then((res) => res.json())).toMatchObject({ status: 'finished', isLive: false });
+    expect(await snapshot()).toMatchObject({ items: [{ id: boutId, status: 'finished', redScore: 2 }] });
+
+    expect((await changeEvent('finish')).status).toBe(200);
+    for (const response of [await changeEvent('start'), await apply('undo', 2)]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'EVENT_FINISHED' });
+    }
+    expect((await eventRow()).endedAt).toEqual(endedAt);
+  });
+
+  it('согласует конкурентные старт схватки и завершение турнира', async () => {
+    expect((await changeEvent('start')).status).toBe(200);
+    const [started, finished] = await Promise.all([apply('start', 0), changeEvent('finish')]);
+    expect(finished.status).toBe(200);
+    const [{ endedAt }, bout, actions] = await Promise.all([
+      eventRow(), prisma.bout.findUniqueOrThrow({ where: { id: boutId } }),
+      prisma.boutScoreAction.count({ where: { boutId } }),
+    ]);
+    if (started.status === 200) {
+      expect(bout.startedAt?.getTime()).toBeLessThanOrEqual(endedAt!.getTime());
+      expect(actions).toBe(1);
+    } else {
+      expect(started.status).toBe(409);
+      expect(await started.json()).toMatchObject({ code: 'EVENT_FINISHED' });
+      expect(bout.startedAt).toBeNull();
+      expect(actions).toBe(0);
+    }
+  });
+
+  it('начинает турнир при publish связанного потока его организации', async () => {
+    const stream = await attachStream('publication');
+    const extraEvent = (org: string, dates: { publishedAt: Date | null; endedAt?: Date }) => prisma.event.create({
+      data: {
+        orgId: org, title: 'Другой турнир', sport: 'Борьба', level: 'local', startsOn: date, endsOn: date, ...dates,
+        venues: { create: { number: 1, streamId: stream.id } },
+      },
+    });
+    const [closed, draft, foreign] = await Promise.all([
+      extraEvent(orgId, { publishedAt: date, endedAt: date }),
+      extraEvent(orgId, { publishedAt: null }),
+      extraEvent(otherOrgId, { publishedAt: date }),
+    ]);
+    await app.get(StreamService).handleWebhook('live/owner/publication', 'publish');
+
+    const deadline = Date.now() + 2000;
+    let event = await eventRow();
+    while (!event.startedAt && Date.now() < deadline) {
+      await delay(20);
+      event = await eventRow();
+    }
+    expect(event.startedAt).toBeInstanceOf(Date);
+    for (const { id } of [closed, draft, foreign]) expect((await eventRow(id)).startedAt).toBeNull();
+    expect((await eventRow(closed.id)).endedAt).toEqual(date);
+  });
+
+  it('автоматически завершает турнир после полуночи в его часовом поясе и ухода потока из эфира', async () => {
+    await prisma.event.update({
+      where: { id: eventId }, data: { timeZone: 'Asia/Novosibirsk', startedAt: date },
+    });
+    const lifecycle = app.get(EventLifecycleService);
+    const midnight = new Date('2026-12-10T17:00:00Z');
+    await lifecycle.finishExpired(new Date(midnight.getTime() - 1));
+    expect((await eventRow()).endedAt).toBeNull();
+
+    const stream = await attachStream('overtime', true);
+    await lifecycle.finishExpired(midnight);
+    expect((await eventRow()).endedAt).toBeNull();
+
+    await prisma.stream.update({ where: { id: stream.id }, data: { isLive: false } });
+    await lifecycle.finishExpired(midnight);
+    await lifecycle.finishExpired(new Date('2026-12-11T00:00:00Z'));
+    expect(await eventRow()).toMatchObject({ publishedAt: date, startedAt: date, endedAt: midnight });
+  });
+
+  it('закрывает турнир без видео, который так и не начался, после дня окончания', async () => {
+    const lifecycle = app.get(EventLifecycleService);
+    await lifecycle.finishExpired(new Date('2026-12-10T23:59:59.999Z'));
+    expect((await eventRow()).endedAt).toBeNull();
+
+    const midnightUtc = new Date('2026-12-11T00:00:00Z');
+    await lifecycle.finishExpired(midnightUtc);
+    expect(await eventRow()).toMatchObject({ startedAt: null, endedAt: midnightUtc });
+    expect((await apply('start', 0)).status).toBe(409);
+    expect(await prisma.boutScoreAction.count({ where: { boutId } })).toBe(0);
+  });
+
   it('принимает только итог, отменяет его новой записью и восстанавливает исходное состояние', async () => {
     const finished = await apply('finish', 0, { redScore: 3, blueScore: 1 });
     expect(finished.status).toBe(200);
+    expect((await eventRow()).startedAt).toBeNull();
     expect(await finished.json()).toMatchObject({ status: 'finished', startedAt: null, redScore: 3, canUndo: true });
     const undone = await apply('undo', 1);
     expect(undone.status).toBe(200);
