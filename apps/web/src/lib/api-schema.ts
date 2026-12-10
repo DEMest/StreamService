@@ -216,9 +216,46 @@ export interface paths {
         };
         /**
          * Лента схваток турнира
-         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.
+         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.
          */
         get: operations["eventFeedListBouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bout-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Весовые категории и школы в расписании турнира */
+        get: operations["eventFeedGetBoutFilterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/athlete-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Подсказки поиска спортсменов турнира
+         * @description До 12 участников подходящих схваток, уникальных по ID. Пустая фамилия даёт пустой результат.
+         */
+        get: operations["eventFeedSuggestBoutAthletes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -751,6 +788,17 @@ export interface components {
             items: components["schemas"]["BoutCardDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+        };
+        BoutFilterOptionsDto: {
+            weightClasses: string[];
+            schools: string[];
+        };
+        BoutAthleteSuggestionDto: {
+            id: string;
+            firstName: string;
+            lastName: string;
+            school: string | null;
+            birthYear: number | null;
         };
         SearchOrgHitDto: {
             orgSlug: string;
@@ -1445,16 +1493,18 @@ export interface operations {
                 cursor?: string;
                 /** @description Сколько элементов в порции. */
                 limit?: number;
-                /** @description Фамилия спортсмена. Фильтрация появится в #143. */
+                /** @description Часть фамилии спортсмена, без учёта регистра. */
                 q?: string;
-                /** @description Номер ковра. Фильтрация появится в #143. */
+                /** @description Номер ковра. */
                 venueNumber?: number;
-                /** @description Весовая категория. Фильтрация появится в #143. */
+                /** @description Весовая категория. */
                 weightClass?: string;
-                /** @description Школа. Фильтрация появится в #143. */
+                /** @description Школа. */
                 school?: string;
-                /** @description Год рождения. Фильтрация появится в #143. */
+                /** @description Год рождения. */
                 birthYear?: number;
+                /** @description ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла. */
+                athleteId?: string;
             };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
@@ -1493,6 +1543,97 @@ export interface operations {
             };
             /** @description BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetBoutFilterOptions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutFilterOptionsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedSuggestBoutAthletes: {
+        parameters: {
+            query?: {
+                /** @description Часть фамилии спортсмена, без учёта регистра. */
+                q?: string;
+                /** @description Номер ковра. */
+                venueNumber?: number;
+                /** @description Весовая категория. */
+                weightClass?: string;
+                /** @description Школа. */
+                school?: string;
+                /** @description Год рождения. */
+                birthYear?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutAthleteSuggestionDto"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

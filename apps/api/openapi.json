@@ -901,7 +901,7 @@
     },
     "/v1/public/events/{eventId}/bouts": {
       "get": {
-        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.",
+        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.",
         "operationId": "eventFeedListBouts",
         "parameters": [
           {
@@ -938,7 +938,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Фамилия спортсмена. Фильтрация появится в #143.",
+            "description": "Часть фамилии спортсмена, без учёта регистра.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -948,7 +948,7 @@
             "name": "venueNumber",
             "required": false,
             "in": "query",
-            "description": "Номер ковра. Фильтрация появится в #143.",
+            "description": "Номер ковра.",
             "schema": {
               "minimum": 1,
               "maximum": 2147483647,
@@ -959,7 +959,7 @@
             "name": "weightClass",
             "required": false,
             "in": "query",
-            "description": "Весовая категория. Фильтрация появится в #143.",
+            "description": "Весовая категория.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -969,7 +969,7 @@
             "name": "school",
             "required": false,
             "in": "query",
-            "description": "Школа. Фильтрация появится в #143.",
+            "description": "Школа.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -979,11 +979,21 @@
             "name": "birthYear",
             "required": false,
             "in": "query",
-            "description": "Год рождения. Фильтрация появится в #143.",
+            "description": "Год рождения.",
             "schema": {
               "minimum": 1900,
               "maximum": 2100,
               "type": "integer"
+            }
+          },
+          {
+            "name": "athleteId",
+            "required": false,
+            "in": "query",
+            "description": "ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
             }
           },
           {
@@ -1039,6 +1049,184 @@
           }
         },
         "summary": "Лента схваток турнира",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/bout-filters": {
+      "get": {
+        "operationId": "eventFeedGetBoutFilterOptions",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoutFilterOptionsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Весовые категории и школы в расписании турнира",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/athlete-suggestions": {
+      "get": {
+        "description": "До 12 участников подходящих схваток, уникальных по ID. Пустая фамилия даёт пустой результат.",
+        "operationId": "eventFeedSuggestBoutAthletes",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Часть фамилии спортсмена, без учёта регистра.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueNumber",
+            "required": false,
+            "in": "query",
+            "description": "Номер ковра.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "weightClass",
+            "required": false,
+            "in": "query",
+            "description": "Весовая категория.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "school",
+            "required": false,
+            "in": "query",
+            "description": "Школа.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "birthYear",
+            "required": false,
+            "in": "query",
+            "description": "Год рождения.",
+            "schema": {
+              "minimum": 1900,
+              "maximum": 2100,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoutAthleteSuggestionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Подсказки поиска спортсменов турнира",
         "tags": [
           "event-feed"
         ]
@@ -4105,6 +4293,56 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "BoutFilterOptionsDto": {
+        "type": "object",
+        "properties": {
+          "weightClasses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "weightClasses",
+          "schools"
+        ]
+      },
+      "BoutAthleteSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string",
+            "nullable": true
+          },
+          "birthYear": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "school",
+          "birthYear"
         ]
       },
       "SearchOrgHitDto": {

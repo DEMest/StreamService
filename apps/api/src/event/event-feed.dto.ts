@@ -1,4 +1,4 @@
-import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, IntersectionType, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
@@ -26,14 +26,14 @@ export class EventVenueParamsDto extends EventParamsDto {
   venueId: string;
 }
 
-export class BoutFeedQueryDto extends CursorQueryDto {
-  @ApiPropertyOptional({ maxLength: 100, description: 'Фамилия спортсмена. Фильтрация появится в #143.' })
+export class BoutFilterQueryDto {
+  @ApiPropertyOptional({ maxLength: 100, description: 'Часть фамилии спортсмена, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483647, description: 'Номер ковра. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483647, description: 'Номер ковра.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -41,25 +41,45 @@ export class BoutFeedQueryDto extends CursorQueryDto {
   @Max(2147483647)
   venueNumber?: number;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   weightClass?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Школа. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Школа.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   school?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1900)
   @Max(2100)
   birthYear?: number;
+
+  @ApiPropertyOptional({
+    pattern: EVENT_ID_PATTERN.source,
+    description: 'ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла.',
+  })
+  @IsOptional()
+  @Matches(EVENT_ID_PATTERN)
+  athleteId?: string;
+}
+
+export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
+
+export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {}
+
+export class BoutFilterOptionsDto {
+  @ApiProperty({ type: [String] })
+  weightClasses: string[];
+
+  @ApiProperty({ type: [String] })
+  schools: string[];
 }
 
 const EVENT_MODES = ['live', 'archive', 'upcoming'] as const;
@@ -128,6 +148,8 @@ export class EventAthleteDto {
   @ApiProperty({ type: String, nullable: true })
   photoUrl: string | null;
 }
+
+export class BoutAthleteSuggestionDto extends OmitType(EventAthleteDto, ['photoUrl'] as const) {}
 
 const nullableObject = (model: typeof EventAthleteDto | typeof BoutScoreDto) => ({
   type: Object,

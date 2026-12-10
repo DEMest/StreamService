@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { encodeCursor, toCursorPage } from '../common/api/cursor';
+import { boutFeedFiltersSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 
 const eventId = 'event1';
@@ -49,7 +50,11 @@ describePostgres('порядок ленты схваток в PostgreSQL', () =>
       ) ON COMMIT DROP`;
       await db.$executeRaw`CREATE TEMP TABLE "Bout" (
         id text, "eventId" text, "venueId" text, "scheduledAt" timestamp,
-        "startedAt" timestamp, "endedAt" timestamp, sequence int
+        "startedAt" timestamp, "endedAt" timestamp, sequence int,
+        "redAthleteId" text, "blueAthleteId" text, "weightClass" text
+      ) ON COMMIT DROP`;
+      await db.$executeRaw`CREATE TEMP TABLE "Athlete" (
+        id text, "orgId" text, "lastName" text, school text, "birthYear" int
       ) ON COMMIT DROP`;
       await test(db);
     });
@@ -93,6 +98,53 @@ describePostgres('порядок ленты схваток в PostgreSQL', () =>
         next = page.nextCursor;
       }
       expect(remaining).toEqual(['old', 'dated', 'queued1', 'queued2', 'queued3', 'queued4', 'unsorted']);
+    });
+  });
+
+  it('фильтрует до пагинации и проверяет фамилию, школу и год в одном углу', async () => {
+    await withFeedTables(async (db) => {
+      await db.$executeRaw`INSERT INTO "Venue" VALUES ('v1','event1',1), ('v2','event1',2)`;
+      await db.$executeRaw`INSERT INTO "Athlete" VALUES
+        ('eagle', 'org1', 'Орлов', 'Сокол', 2012),
+        ('namesake', 'org1', 'Орлов', 'Вымпел', 2013),
+        ('opponent', 'org1', 'Смирнов', 'Сокол', 2012),
+        ('foreign', 'org2', 'Орлов', 'Сокол', 2012)`;
+      await db.$executeRaw`INSERT INTO "Bout" (
+        id, "eventId", "venueId", sequence, "redAthleteId", "blueAthleteId", "weightClass"
+      ) VALUES
+        ('wrongYearAndSchool','event1','v1',1,'namesake','opponent','40 кг'),
+        ('wrongMat','event1','v2',1,'eagle','opponent','40 кг'),
+        ('wrongWeight','event1','v1',2,'eagle','opponent','45 кг'),
+        ('wrongOrg','event1','v1',3,'foreign','opponent','40 кг'),
+        ('first','event1','v1',4,'eagle','opponent','40 кг'),
+        ('second','event1','v1',5,'opponent','eagle','40 кг')`;
+
+      const filters = { q: 'орЛ', weightClass: '40 КГ', school: 'сокол', birthYear: 2012, venueNumber: 1 };
+      const where = boutFeedFiltersSql(filters, 'org1');
+      const [first] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(eventId, asOf, 2, undefined, where));
+      const page = toCursorPage(first.rows, 1, (row) => ({ ...row, eventId, asOf, revision: first.revision }));
+      expect(page.items.map(({ id }) => id)).toEqual(['first']);
+      const cursor = readBoutCursor(page.nextCursor!, eventId);
+      const [next] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(eventId, asOf, 2, cursor, where));
+      expect(next.rows.map(({ id }) => id)).toEqual(['second']);
+      expect(next.revision).toBe(first.revision);
+
+      const [exact] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(
+        eventId, asOf, 10, undefined, boutFeedFiltersSql({ athleteId: 'namesake' }, 'org1'),
+      ));
+      expect(exact.rows.map(({ id }) => id)).toEqual(['wrongYearAndSchool']);
+
+      for (const q of ['Ор%', 'Ор_']) {
+        const [literal] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(
+          eventId, asOf, 10, undefined, boutFeedFiltersSql({ q }, 'org1'),
+        ));
+        expect(literal.rows).toEqual([]);
+      }
+
+      await db.$executeRaw`UPDATE "Athlete" SET "birthYear" = 2013 WHERE id = 'eagle'`;
+      const [stale] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(eventId, asOf, 2, cursor, where));
+      expect(stale.rows).toEqual([]);
+      expect(stale.revision).not.toBe(cursor.revision);
     });
   });
 
