@@ -6,10 +6,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import { boutStatus } from './bout-status';
 import {
-  BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
+  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto,
+  BoutFilterOptionsDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { eventStatus } from './event-status';
@@ -228,7 +230,7 @@ export class EventFeedService {
       if (!event) throw eventNotFound();
 
       const [{ revision, rows }] = await db.$queryRaw<BoutFeedPage[]>(
-        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor),
+        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor, boutFeedFiltersSql(query, event.orgId)),
       );
       if (cursor && cursor.revision !== revision) {
         throw new ApiException(HttpStatus.CONFLICT, 'BOUT_FEED_CHANGED', 'Расписание изменилось. Обновите ленту с первой страницы.');
@@ -258,6 +260,47 @@ export class EventFeedService {
       // Prisma IN не обещает порядок. На RepeatableRead обе выборки видят те же строки.
       return { items: page.items.flatMap(({ id }) => cards.get(id) ?? []), nextCursor: page.nextCursor };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async getBoutFilterOptions(eventId: string): Promise<BoutFilterOptionsDto> {
+    return this.prisma.$transaction(async (db) => {
+      const orgId = await this.getPublicEventOrgId(db, eventId);
+      const [options] = await db.$queryRaw<BoutFilterOptionsDto[]>`
+        SELECT ARRAY(
+          SELECT DISTINCT b."weightClass" ${eventBoutsSql(eventId)}
+            AND b."weightClass" <> '' ORDER BY b."weightClass"
+        ) AS "weightClasses", ARRAY(
+          SELECT DISTINCT a.school FROM "Athlete" a
+          WHERE a."orgId" = ${orgId} AND a.school <> ''
+            AND ${athleteInEventBoutsSql(eventId)}
+          ORDER BY a.school
+        ) AS schools
+      `;
+      return options;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async suggestBoutAthletes(eventId: string, query: BoutAthleteSuggestionQueryDto): Promise<BoutAthleteSuggestionDto[]> {
+    return this.prisma.$transaction(async (db) => {
+      const orgId = await this.getPublicEventOrgId(db, eventId);
+      if (!query.q?.trim()) return [];
+      return db.$queryRaw<BoutAthleteSuggestionDto[]>`
+        SELECT a.id, a."lastName", a."firstName", a.school, a."birthYear"
+        FROM "Athlete" a
+        WHERE a."orgId" = ${orgId} AND ${Prisma.join(athleteConditions(query), ' AND ')}
+          AND ${athleteInEventBoutsSql(eventId, query)}
+        ORDER BY a."lastName", a."firstName", a.school, a."birthYear", a.id
+        LIMIT 12
+      `;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  private async getPublicEventOrgId(db: Prisma.TransactionClient, eventId: string): Promise<string> {
+    const event = await db.event.findFirst({
+      where: { ...publicEventWhere, id: eventId }, select: { orgId: true },
+    });
+    if (!event) throw eventNotFound();
+    return event.orgId;
   }
 
   async getPoster(eventId: string): Promise<Buffer> {
