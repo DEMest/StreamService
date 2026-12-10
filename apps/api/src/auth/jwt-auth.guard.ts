@@ -1,29 +1,38 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Request } from 'express';
+import type { AccountRequest } from './account-identity';
+import { AccountSessionsService } from './account-sessions.service';
 import { extractHttpAccessToken } from './access-token';
 import type { JwtPayload } from './auth.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private jwt: JwtService) {}
+  constructor(
+    private jwt: JwtService,
+    @Optional() private accountSessions?: AccountSessionsService,
+  ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const req = ctx.switchToHttp().getRequest<Request>();
+    const req = ctx.switchToHttp().getRequest<AccountRequest>();
     const token = extractHttpAccessToken(req);
     if (!token) throw new UnauthorizedException('Not authenticated');
+    let payload: JwtPayload;
     try {
-      const payload = await this.jwt.verifyAsync<JwtPayload>(token);
+      payload = await this.jwt.verifyAsync<JwtPayload>(token);
       // Refresh-токен не должен пускать на обычные endpoint'ы. type undefined
       // — legacy access (до миграции на пару access/refresh), считаем валидным.
       if (payload.type === 'refresh') {
         throw new UnauthorizedException('Refresh token cannot be used for API calls');
       }
-      req['user'] = payload;
     } catch (e) {
       if (e instanceof UnauthorizedException) throw e;
       throw new UnauthorizedException('Invalid or expired token');
     }
+    if (payload.accountId || payload.sessionId || payload.role === 'account') {
+      if (!this.accountSessions) throw new UnauthorizedException('Сессия аккаунта недоступна');
+      req.accountSession = await this.accountSessions.access(payload);
+    }
+    req.user = payload;
     return true;
   }
 }
