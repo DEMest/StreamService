@@ -23,6 +23,7 @@ const modes = [
 const inputClass = 'min-w-0 w-full rounded-lg border border-white/15 bg-surface-primary px-3 py-2 text-base text-white';
 
 interface ControlsProps {
+  ready: boolean;
   mode: FeedMode;
   search: string;
   filters: Filters;
@@ -31,12 +32,13 @@ interface ControlsProps {
   onFilters: (filters: Filters) => void;
 }
 
-export function TournamentControls({ mode, search, filters, onMode, onSearch, onFilters }: ControlsProps) {
+export function TournamentControls({ ready, mode, search, filters, onMode, onSearch, onFilters }: ControlsProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const touchStart = useRef<{ x: number; y: number }>();
 
   function toggleFilters() {
+    if (!ready) return;
     if (!open) setDraft(filters);
     setOpen(!open);
   }
@@ -74,6 +76,7 @@ export function TournamentControls({ mode, search, filters, onMode, onSearch, on
             <button
               key={id}
               type="button"
+              disabled={!ready}
               aria-pressed={mode === id}
               onClick={() => onMode(id)}
               className="rounded-lg px-3 py-1.5 text-sm font-semibold text-zinc-300 hover:text-white
@@ -93,6 +96,7 @@ export function TournamentControls({ mode, search, filters, onMode, onSearch, on
           />
           <input
             type="search"
+            disabled={!ready}
             aria-label="Поиск по названию или городу"
             placeholder="Название или город"
             maxLength={100}
@@ -103,6 +107,7 @@ export function TournamentControls({ mode, search, filters, onMode, onSearch, on
         </label>
         <button
           type="button"
+          disabled={!ready}
           aria-expanded={open}
           aria-controls="tournament-filters"
           onClick={toggleFilters}

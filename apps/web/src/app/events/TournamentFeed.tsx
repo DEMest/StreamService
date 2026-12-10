@@ -55,7 +55,7 @@ function useEventPages(query: EventQuery, enabled: boolean) {
 
 export function TournamentFeed() {
   const [settings, setSettings] = useState(initialSettings);
-  const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>();
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -64,8 +64,8 @@ export function TournamentFeed() {
       const stored = sessionStorage.getItem(settingsKey);
       if (stored) {
         const saved = JSON.parse(stored) as FeedSettings;
+        setAppliedSearch(saved.q.trim());
         setSettings(saved);
-        setSearch(saved.q);
       }
       setRestoreId(sessionStorage.getItem(selectedEventKey));
     } catch {
@@ -73,27 +73,25 @@ export function TournamentFeed() {
     }
   }, []);
 
-  useEffect(() => {
-    if (search.trim() === settings.q) return;
-    const timer = window.setTimeout(() => {
-      setRestoreId(null);
-      setSettings((current) => ({ ...current, q: search.trim() }));
-      scroller.current?.scrollTo(0, 0);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [search, settings.q]);
+  const { mode, q, filters } = settings;
+  const searchTerm = q.trim();
+  const waitingForSearch = searchTerm !== appliedSearch;
 
   useEffect(() => {
-    if (restoreId === null) saveFeed(settings, null);
-  }, [settings, restoreId]);
+    if (!waitingForSearch) return;
+    const timer = window.setTimeout(() => setAppliedSearch(searchTerm), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, waitingForSearch]);
 
   function updateSettings(update: Partial<FeedSettings>) {
+    const next = { ...settings, ...update };
     setRestoreId(null);
-    setSettings((current) => ({ ...current, ...update }));
+    setSettings(next);
+    saveFeed(next, null);
+    if (update.q === undefined) setAppliedSearch(next.q.trim());
     scroller.current?.scrollTo(0, 0);
   }
 
-  const { mode, q, filters } = settings;
   const selectedEvent = useQuery({
     queryKey: ['public-event', restoreId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(`/v1/public/events/${encodeURIComponent(restoreId!)}`),
@@ -104,10 +102,13 @@ export function TournamentFeed() {
   const checkingStatus = Boolean(restoreId && selectedEvent.isFetching);
   const selectedStatus = restoreId ? selectedEvent.data?.status : undefined;
   const activeMode = selectedStatus ? selectedStatus === 'finished' ? 'archive' : 'live' : mode;
-  const query = { ...filters, birthYear: filters.birthYear ? Number(filters.birthYear) : undefined, q: q || undefined };
-  const events = useEventPages({ ...query, mode: activeMode }, restoreId !== undefined && !checkingStatus);
+  const birthYear = filters.birthYear ? Number(filters.birthYear) : undefined;
+  const query = { ...filters, birthYear, q: appliedSearch || undefined };
+  const ready = restoreId !== undefined;
+  const canLoad = ready && !checkingStatus && !waitingForSearch;
+  const events = useEventPages({ ...query, mode: activeMode }, canLoad);
   const showUpcoming = activeMode === 'live' && events.isSuccess && !events.data.pages[0].items.length;
-  const upcoming = useEventPages({ ...query, mode: 'upcoming' }, showUpcoming && !checkingStatus);
+  const upcoming = useEventPages({ ...query, mode: 'upcoming' }, canLoad && showUpcoming);
   const feed = showUpcoming ? upcoming : events;
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
 
@@ -119,22 +120,27 @@ export function TournamentFeed() {
   const lastId = cards.at(-1)?.id;
 
   useLayoutEffect(() => {
-    if (!restoreId || !data || isFetching || checkingStatus) return;
+    if (!restoreId || !data || isFetching || !canLoad) return;
+    let next = settings;
     if (restoreIndex >= 0) {
       const feedElement = scroller.current;
       const card = feedElement?.children[restoreIndex];
       if (feedElement && card instanceof HTMLElement) {
         feedElement.scrollTop = card.offsetTop;
       }
-      if (mode !== activeMode) setSettings((current) => ({ ...current, mode: activeMode }));
+      if (settings.mode !== activeMode) {
+        next = { ...settings, mode: activeMode };
+        setSettings(next);
+      }
     } else if (hasNextPage) {
       return;
     }
+    saveFeed(next, null);
     setRestoreId(null);
-  }, [activeMode, checkingStatus, data, hasNextPage, isFetching, mode, restoreId, restoreIndex]);
+  }, [activeMode, canLoad, data, hasNextPage, isFetching, restoreId, restoreIndex, settings]);
 
   useEffect(() => {
-    if (!hasNextPage || isFetching || isFetchNextPageError || restoreId === undefined || checkingStatus) return;
+    if (!canLoad || !hasNextPage || isFetching || isFetchNextPageError) return;
     if (lookingForCard) {
       void fetchNextPage();
       return;
@@ -147,9 +153,9 @@ export function TournamentFeed() {
     }, { root, threshold: 0.5 });
     observer.observe(lastCard);
     return () => observer.disconnect();
-  }, [checkingStatus, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard, restoreId]);
+  }, [canLoad, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard]);
 
-  const busy = restoreId === undefined || checkingStatus || feed.isPending ||
+  const busy = !canLoad || feed.isPending ||
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
@@ -165,14 +171,15 @@ export function TournamentFeed() {
   return (
     <main className="mx-auto flex h-dvh max-w-[760px] flex-col bg-surface-primary">
       <TournamentControls
+        ready={ready}
         mode={activeMode}
-        search={search}
+        search={q}
         filters={filters}
         onMode={(next) => { if (next !== activeMode) updateSettings({ mode: next }); }}
-        onSearch={setSearch}
+        onSearch={(next) => updateSettings({ q: next })}
         onFilters={(next) => updateSettings({ filters: next })}
       />
-      {showUpcoming && (
+      {canLoad && showUpcoming && (
         <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6" role="status">
           <p className="text-sm font-semibold text-white">Сейчас эфиров нет</p>
           {showCards && <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>}
