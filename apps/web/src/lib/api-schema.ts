@@ -307,7 +307,7 @@ export interface paths {
         };
         /**
          * Лента опубликованных турниров
-         * @description Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с теми же режимом и фильтрами.
+         * @description Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
          */
         get: operations["eventFeedListEvents"];
         put?: never;
@@ -435,6 +435,59 @@ export interface paths {
         };
         /** Полный стоп-кадр открытого эфира ковра или его превью */
         get: operations["eventFeedGetVenueThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Поставить лайк схватке. Повторный запрос сохраняет тот же лайк. */
+        put: operations["tournamentEngagementLike"];
+        post?: never;
+        /** Снять лайк со схватки */
+        delete: operations["tournamentEngagementUnlike"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Подписаться на турнир. Повторный запрос сохраняет ту же подписку. */
+        put: operations["tournamentEngagementSubscribe"];
+        post?: never;
+        /** Отписаться от турнира */
+        delete: operations["tournamentEngagementUnsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/event-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подписки текущего аккаунта на опубликованные турниры */
+        get: operations["tournamentEngagementListSubscriptions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -899,6 +952,8 @@ export interface components {
             posterUrl: string | null;
             isLive: boolean;
             status: components["schemas"]["EventStatus"];
+            /** @description Подписан ли текущий аккаунт. Для гостя false. */
+            subscribed: boolean;
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
@@ -938,6 +993,8 @@ export interface components {
             posterUrl: string | null;
             isLive: boolean;
             status: components["schemas"]["EventStatus"];
+            /** @description Подписан ли текущий аккаунт. Для гостя false. */
+            subscribed: boolean;
             venues: components["schemas"]["EventVenueDto"][];
         };
         BoutCardDto: {
@@ -955,6 +1012,9 @@ export interface components {
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             redScore: number;
             blueScore: number;
+            /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
+            liked: boolean;
+            likeCount: number;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
             /** @description До трёх действий, от последнего к первому. */
@@ -985,6 +1045,15 @@ export interface components {
             lastName: string;
             school: string | null;
             birthYear: number | null;
+        };
+        BoutLikeDto: {
+            /** @description Поставил ли текущий аккаунт лайк. */
+            liked: boolean;
+            likeCount: number;
+        };
+        TournamentSubscriptionDto: {
+            /** @description Подписан ли текущий аккаунт на турнир. */
+            subscribed: boolean;
         };
         SearchOrgHitDto: {
             orgSlug: string;
@@ -2474,6 +2543,283 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementLike: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutLikeDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementUnlike: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutLikeDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementSubscribe: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentSubscriptionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementUnsubscribe: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentSubscriptionDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementListSubscriptions: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

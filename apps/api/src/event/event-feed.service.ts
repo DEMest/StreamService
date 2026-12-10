@@ -77,7 +77,7 @@ function imageNotFound(): ApiException {
   return new ApiException(HttpStatus.NOT_FOUND, 'IMAGE_NOT_FOUND', 'Изображение не найдено');
 }
 
-function toEventCard(event: EventRow): EventCardDto {
+function toEventCard(event: EventRow, subscribed: boolean): EventCardDto {
   const {
     id, title, sport, birthYearFrom, birthYearTo, level, startsOn, endsOn, timeZone, city, address, regionCode,
   } = event;
@@ -89,6 +89,7 @@ function toEventCard(event: EventRow): EventCardDto {
     posterUrl: event.posterPath ? `${FEED_URL}/${id}/poster` : null,
     isLive: status === 'live',
     status,
+    subscribed,
   };
 }
 
@@ -148,12 +149,13 @@ function venueMedia(
 export class EventFeedService {
   constructor(private prisma: PrismaService, private images: ImageService, private thumbnails: ThumbnailService) {}
 
-  async listEvents(query: EventFeedQueryDto): Promise<EventFeedPageDto> {
-    const { sql, filtersKey } = eventFeedPage(query);
+  async listEvents(query: EventFeedQueryDto, accountId?: string, subscribedOnly = false): Promise<EventFeedPageDto> {
+    const { sql, filtersKey } = eventFeedPage(query, accountId, subscribedOnly);
     return this.prisma.$transaction(async (db) => {
       const positions = await db.$queryRaw<EventFeedPosition[]>(sql);
-      const page = toCursorPage(positions, query.limit, ({ id, startsOn }) => ({
+      const page = toCursorPage(positions, query.limit, ({ id, startsOn, subscribed }) => ({
         id, startsOn: startsOn.toISOString().slice(0, 10), filtersKey,
+        subscribed: accountId ? subscribed : undefined,
       }));
       if (!page.items.length) return { items: [], nextCursor: null };
 
@@ -165,31 +167,35 @@ export class EventFeedService {
           bouts: liveBouts,
         },
       });
-      const cards = new Map(events.map((event) => {
-        const card = toEventCard(event);
+      const cards = new Map(events.map((event) => [event.id, event]));
+      const items = page.items.flatMap(({ id, subscribed }) => {
+        const event = cards.get(id);
+        if (!event) return [];
+        const card = toEventCard(event, subscribed);
         const scores = liveScores(event, event.bouts);
-        return [event.id, {
+        return [{
           ...card,
           venues: card.isLive ? event.venues.map((venue): EventVenueSummaryDto => ({
             ...venue, liveBout: scores.get(venue.id) ?? null,
           })) : [],
-        }] as const;
-      }));
-      return { nextCursor: page.nextCursor, items: page.items.flatMap(({ id }) => cards.get(id) ?? []) };
+        }];
+      });
+      return { nextCursor: page.nextCursor, items };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  async getEvent(eventId: string): Promise<EventDetailDto> {
+  async getEvent(eventId: string, accountId?: string): Promise<EventDetailDto> {
     const event = await this.prisma.event.findFirst({
       where: { ...publicEventWhere, id: eventId },
       select: {
         ...eventCardSelect,
         venues: { orderBy: { number: 'asc' }, select: venueSelect },
         bouts: liveBouts,
+        subscriptions: accountId ? { where: { accountId }, select: { accountId: true } } : false,
       },
     });
     if (!event) throw eventNotFound();
-    const card = toEventCard(event);
+    const card = toEventCard(event, Boolean(event.subscriptions?.length));
     const scores = liveScores(event, event.bouts);
     return {
       ...card,
@@ -201,7 +207,7 @@ export class EventFeedService {
     };
   }
 
-  async listBouts(eventId: string, query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
+  async listBouts(eventId: string, query: BoutFeedQueryDto, accountId?: string): Promise<BoutFeedPageDto> {
     const cursor = query.cursor === undefined ? undefined : readBoutCursor(query.cursor, eventId);
     const asOf = cursor?.asOf ?? Date.now();
     return this.prisma.$transaction(async (db) => {
@@ -225,10 +231,14 @@ export class EventFeedService {
           ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
           scoreboardRevision: true, scoreActions: recentScoreActions,
           venue: { select: venueSelect },
+          _count: { select: { likes: true } },
+          likes: accountId ? { where: { accountId }, select: { accountId: true } } : false,
         },
       });
       const cards = new Map(bouts.map((bout): [string, BoutCardDto] => [bout.id, {
         ...toScore(bout, event),
+        liked: Boolean(bout.likes?.length),
+        likeCount: bout._count.likes,
         revision: bout.scoreboardRevision,
         recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
         scheduledAt: bout.scheduledAt,

@@ -37,7 +37,7 @@ describe('публичная лента турниров', () => {
 
   it('сохраняет порядок порции и отдаёт календарные даты без ключа хранилища', async () => {
     const next = { ...event, id: 'next', posterPath: null, venues: [] };
-    db.$queryRaw.mockResolvedValue([event, next]);
+    db.$queryRaw.mockResolvedValue([{ ...event, subscribed: false }, { ...next, subscribed: false }]);
     prisma.event.findMany.mockResolvedValue([next, { ...event, venues: [] }]);
 
     const page = await service.listEvents({ limit: 2 });
@@ -82,7 +82,7 @@ describe('публичная лента турниров', () => {
       .mockResolvedValueOnce(event);
     db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [position] }]);
     db.bout.findMany.mockResolvedValue([{
-      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7,
+      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7, _count: { likes: 0 },
       scoreActions: [{ revision: 7, kind: 'score', after: { redScore: 2, blueScore: 1 } }],
     }]);
     prisma.venue.findFirst.mockResolvedValueOnce({ ...venue, event: ended })

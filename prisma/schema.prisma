@@ -38,6 +38,8 @@ model Account {
   createdAt         DateTime         @default(now())
   organizations     Organization[]
   sessions          AccountSession[]
+  boutLikes         BoutLike[]
+  tournamentSubscriptions TournamentSubscription[]
 }
 
 model AccountSession {
@@ -369,6 +371,8 @@ model Event {
   // Relations
   venues        Venue[]
   bouts         Bout[]
+  subscriptions TournamentSubscription[]
+  tournamentStarted TournamentStarted?
 
   @@index([orgId])
 }
@@ -481,6 +485,7 @@ model Bout {
   externalId    String?
   createdAt     DateTime  @default(now())
   scoreActions  BoutScoreAction[]
+  likes         BoutLike[]
 
   @@unique([eventId, externalId])
   @@index([eventId, scheduledAt])
@@ -504,4 +509,45 @@ model BoutScoreAction {
   createdAt       DateTime @default(now())
 
   @@unique([boutId, revision])
+}
+
+model BoutLike {
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  boutId    String
+  bout      Bout    @relation(fields: [boutId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, boutId])
+  @@index([boutId])
+}
+
+model TournamentSubscription {
+  accountId  String
+  account    Account               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventId    String
+  event      Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  startEmail TournamentStartEmail?
+
+  @@id([accountId, eventId])
+  @@index([eventId])
+}
+
+/// Факт первого старта. Создаётся в той же транзакции, что и startedAt.
+model TournamentStarted {
+  eventId   String                 @id
+  event     Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  startedAt DateTime
+  emails    TournamentStartEmail[]
+}
+
+model TournamentStartEmail {
+  accountId    String
+  eventId      String
+  subscription TournamentSubscription @relation(fields: [accountId, eventId], references: [accountId, eventId], onDelete: Cascade)
+  start        TournamentStarted      @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  claimedAt    DateTime?
+  sentAt       DateTime?
+
+  @@id([accountId, eventId])
+  @@index([eventId])
 }

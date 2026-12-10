@@ -188,6 +188,8 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(live).toMatchObject({ id: boutId, status: 'live', revision: 1 });
     const firstStart = await started.json();
     expect((await eventRow()).startedAt?.toISOString()).toBe(firstStart.startedAt);
+    const tournamentStarted = await prisma.tournamentStarted.findUniqueOrThrow({ where: { eventId } });
+    expect(tournamentStarted.startedAt.toISOString()).toBe(firstStart.startedAt);
     expect(await fetch(publicUrl()).then((res) => res.json())).toMatchObject({ status: 'live', isLive: true });
 
     const [scored, ...simultaneous] = await Promise.all([
@@ -297,6 +299,9 @@ describePostgres('ручной ввод счёта через HTTP и доста
       event = await eventRow();
     }
     expect(event.startedAt).toBeInstanceOf(Date);
+    expect(await prisma.tournamentStarted.findMany({
+      where: { eventId: { in: [eventId, closed.id, draft.id, foreign.id] } },
+    })).toEqual([{ eventId, startedAt: event.startedAt }]);
     for (const { id } of [closed, draft, foreign]) expect((await eventRow(id)).startedAt).toBeNull();
     expect((await eventRow(closed.id)).endedAt).toEqual(date);
   });
