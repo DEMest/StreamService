@@ -1,18 +1,25 @@
-import { Controller, Get, Header, Param, Query, Res, StreamableFile } from '@nestjs/common';
+import { applyDecorators, Controller, Get, Header, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags,
+  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
+  ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiSecurity, ApiTags,
 } from '@nestjs/swagger';
+import type { AccountRequest } from '../auth/account-identity';
 import type { Response } from 'express';
-import { CursorQueryDto } from '../common/api/cursor';
 import { ApiErrorDto } from '../common/api/api-error';
+import { CursorQueryDto } from '../common/api/cursor';
 import {
-  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto,
+  BoutFeedQueryDto, BoutFilterOptionsDto,
   BoutRecordingParamsDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
+import { OptionalEventSessionGuard } from './optional-event-session.guard';
 
 const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
+const OptionalEventSession = () => applyDecorators(
+  UseGuards(OptionalEventSessionGuard), ApiSecurity({}), ApiBearerAuth(), ApiCookieAuth('accessCookie'),
+);
 
 @ApiTags('event-feed')
 @ApiBadRequestResponse({ type: ApiErrorDto })
@@ -21,27 +28,30 @@ export class EventFeedController {
   constructor(private feed: EventFeedService) {}
 
   @Get()
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Лента опубликованных турниров',
-    description: 'Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. ' +
-      'Передавайте курсор с теми же режимом и фильтрами.',
+    description: 'Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. '
+      + 'Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.',
   })
   @ApiOkResponse({ type: EventFeedPageDto })
-  listEvents(@Query() query: EventFeedQueryDto): Promise<EventFeedPageDto> {
-    return this.feed.listEvents(query);
+  listEvents(@Query() query: EventFeedQueryDto, @Req() req: AccountRequest): Promise<EventFeedPageDto> {
+    return this.feed.listEvents(query, req.accountSession?.accountId);
   }
 
   @Get(':eventId')
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Шапка турнира и ковры' })
   @ApiOkResponse({ type: EventDetailDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  getEvent(@Param() params: EventParamsDto): Promise<EventDetailDto> {
-    return this.feed.getEvent(params.eventId);
+  getEvent(@Param() params: EventParamsDto, @Req() req: AccountRequest): Promise<EventDetailDto> {
+    return this.feed.getEvent(params.eventId, req.accountSession?.accountId);
   }
 
   @Get(':eventId/bouts')
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Лента схваток турнира',
@@ -54,8 +64,10 @@ export class EventFeedController {
     description: 'BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor.',
   })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  listBouts(@Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
-    return this.feed.listBouts(params.eventId, query);
+  listBouts(
+    @Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto, @Req() req: AccountRequest,
+  ): Promise<BoutFeedPageDto> {
+    return this.feed.listBouts(params.eventId, query, req.accountSession?.accountId);
   }
 
   @Get(':eventId/bouts/:boutId/recording/:endMs/:file')

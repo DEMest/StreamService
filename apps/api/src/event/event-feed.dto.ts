@@ -267,6 +267,9 @@ export class EventCardDto {
 
   @ApiProperty({ enum: EVENT_STATUSES, enumName: 'EventStatus' })
   status: EventStatus;
+
+  @ApiProperty({ description: 'Подписан ли текущий аккаунт. Для гостя false.' })
+  subscribed: boolean;
 }
 
 export class EventFeedCardDto extends EventCardDto {
@@ -291,6 +294,12 @@ export class BoutRecordingDto {
 }
 
 export class BoutCardDto extends BoutScoreDto {
+  @ApiProperty({ description: 'Поставил ли текущий аккаунт лайк. Для гостя false.' })
+  liked: boolean;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  likeCount: number;
+
   @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
   recording: BoutRecordingDto | null;
 
