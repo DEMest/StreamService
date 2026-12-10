@@ -41,7 +41,7 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   );
 }
 
-export function TournamentPoster({ event, onOpen }: { event: EventCard; onOpen: () => void }) {
+export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
   const titleId = `tournament-${event.id}`;
   const start = new Date(event.startsOn);
@@ -56,7 +56,7 @@ export function TournamentPoster({ event, onOpen }: { event: EventCard; onOpen: 
   return (
     <article className="h-full snap-start snap-always">
       <Link
-        href={`/events/${encodeURIComponent(event.id)}`}
+        href={href}
         prefetch={false}
         onClick={onOpen}
         aria-labelledby={titleId}

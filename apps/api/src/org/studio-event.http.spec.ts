@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import * as sharp from 'sharp';
 import { configureApi } from '../common/api/configure-api';
 import { athleteIdentityKey } from '../event/athlete-identity';
+import type { EventFeedPageDto } from '../event/event-feed.dto';
 import { EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -112,6 +113,101 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect({ status: response.status, body }).toEqual({ status: 201, body: { id: expect.any(String) } });
     return body.id;
   }
+
+  const publicFeed = (query: Record<string, string>) => fetch(`${base}${publicUrl}?${new URLSearchParams(query)}`);
+
+  async function feedPage(query: Record<string, string>): Promise<EventFeedPageDto> {
+    const response = await publicFeed(query);
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it('листает результаты по режиму, дате и id, сохраняя поиск на следующих порциях', async () => {
+    const day = new Date('2026-12-15');
+    const differentDay = new Date('2026-12-17');
+    const common = {
+      orgId, title: 'Кубок ленты', city: 'НОВОСИБИРСК', sport: 'Борьба', level: 'local',
+      startsOn: day, endsOn: day, publishedAt: day,
+    };
+    const inactive = await prisma.organization.create({
+      data: { slug: 'list-inactive', name: 'Отключённый клуб', passwordHash: 'fixture', isActive: false },
+    });
+    await prisma.event.createMany({ data: [
+      { ...common, id: 'list-live1', startedAt: day },
+      { ...common, id: 'list-live2', startedAt: day },
+      { ...common, id: 'list-live-other-city', startedAt: day, city: 'Томск' },
+      { ...common, id: 'list-archive-old', startsOn: new Date('2026-12-12'), startedAt: day, endedAt: day },
+      { ...common, id: 'list-archive-new', title: 'Кубок Новосибирска 100%_юниоры', city: null, endedAt: day },
+      { ...common, id: 'list-next-near' },
+      { ...common, id: 'list-next-far', startsOn: differentDay, endsOn: differentDay },
+      { ...common, id: 'list-draft', startedAt: day, publishedAt: null },
+      { ...common, id: 'list-inactive', startedAt: day, orgId: inactive.id },
+    ] });
+    const query = { mode: 'live', q: 'новосибирск', limit: '1' };
+    const first = await feedPage(query);
+    expect(first.items.map(({ id }) => id)).toEqual(['list-live1']);
+    expect(first.nextCursor).toEqual(expect.any(String));
+
+    await prisma.event.update({ where: { id: 'list-live1' }, data: { endedAt: day } });
+    const next = await feedPage({ ...query, cursor: first.nextCursor! });
+    expect(next.items.map(({ id }) => id)).toEqual(['list-live2']);
+    expect(next.nextCursor).toBeNull();
+    for (const change of [{ mode: 'archive' }, { q: 'Томск' }]) {
+      const response = await publicFeed({ ...query, ...change, cursor: first.nextCursor! });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'INVALID_CURSOR' });
+    }
+
+    const archive = await feedPage({ mode: 'archive', q: 'новосибирск' });
+    expect(archive.items.map(({ id }) => id)).toEqual(['list-archive-new', 'list-live1', 'list-archive-old']);
+    const upcoming = await feedPage({ mode: 'upcoming', q: 'новосибирск', limit: '1' });
+    expect(upcoming.items.map(({ id }) => id)).toEqual(['list-next-near']);
+    const future = await feedPage({ mode: 'upcoming', q: 'новосибирск', cursor: upcoming.nextCursor! });
+    expect(future.items.map(({ id }) => id)).toEqual(['list-next-far']);
+
+    const literal = await feedPage({ q: '%_' });
+    expect(literal.items.map(({ id }) => id)).toEqual(['list-archive-new']);
+  });
+
+  it('применяет вес к той же схватке, фамилию и год к одному спортсмену его организации', async () => {
+    const day = new Date('2026-12-15');
+    const [orlov, petrov, foreignOrlov] = await Promise.all([
+      { orgId, lastName: 'ОрлОВ', birthYear: 2011 },
+      { orgId, lastName: 'Петров', birthYear: 2012 },
+      { orgId: outsiderOrgId, lastName: 'Орлов', birthYear: 2011 },
+    ].map((data) => prisma.athlete.create({
+      data: { ...data, firstName: 'Иван', identityKey: randomUUID() },
+    })));
+    const ids = ['own-corner', 'opposite-corners', 'different-bouts', 'foreign-athlete', 'foreign-venue'];
+    for (const id of ids) {
+      await prisma.event.create({ data: {
+        id, orgId, title: 'Кубок фильтров', sport: 'Вольная борьба', regionCode: 'RU-NSO',
+        level: 'local', startsOn: day, endsOn: day, publishedAt: day,
+      } });
+      await prisma.venue.create({ data: { id: `mat-${id}`, eventId: id, number: 1 } });
+    }
+    await prisma.bout.createMany({ data: [
+      { eventId: 'own-corner', venueId: 'mat-own-corner', blueAthleteId: orlov.id, weightClass: '57 КГ' },
+      { eventId: 'opposite-corners', venueId: 'mat-opposite-corners',
+        redAthleteId: foreignOrlov.id, blueAthleteId: petrov.id, weightClass: '57 кг' },
+      { eventId: 'opposite-corners', venueId: 'mat-opposite-corners',
+        redAthleteId: orlov.id, blueAthleteId: petrov.id, weightClass: '65 кг' },
+      { eventId: 'different-bouts', venueId: 'mat-different-bouts', redAthleteId: orlov.id, weightClass: '65 кг' },
+      { eventId: 'different-bouts', venueId: 'mat-different-bouts', redAthleteId: petrov.id, weightClass: '57 кг' },
+      { eventId: 'foreign-athlete', venueId: 'mat-foreign-athlete', redAthleteId: foreignOrlov.id, weightClass: '57 кг' },
+      { eventId: 'foreign-venue', venueId: 'mat-own-corner', redAthleteId: orlov.id, weightClass: '57 кг' },
+    ] });
+
+    const criteria = { q: 'Кубок фильтров', lastName: 'орл', birthYear: '2011', weightClass: '57 кг' };
+    const exact = await feedPage({ ...criteria, sport: 'вольная борьба', regionCode: 'ru-nso' });
+    expect(exact.items.map(({ id }) => id)).toEqual(['own-corner']);
+    expect((await feedPage({ ...criteria, regionCode: 'RU-MOW' })).items).toEqual([]);
+    expect((await feedPage({ ...criteria, sport: 'бокс' })).items).toEqual([]);
+    expect((await feedPage({ ...criteria, lastName: 'орл%' })).items).toEqual([]);
+
+    const split = await feedPage({ ...criteria, weightClass: '65 кг', birthYear: '2012' });
+    expect(split.items).toEqual([]);
+  });
 
   it('публикует 4 ковра и 10 схваток разом, сохраняет очередь и разрешает правки после публикации', async () => {
     const id = await create(studioUrl, input);

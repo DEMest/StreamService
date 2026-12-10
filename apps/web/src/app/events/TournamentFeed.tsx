@@ -1,93 +1,141 @@
 'use client';
 
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
+import type { operations } from '@/lib/api-schema';
+import { TournamentControls, type FeedMode, type Filters } from './TournamentControls';
 import { TournamentPoster } from './TournamentPoster';
 
-type FeedMode = 'live' | 'archive';
-type EventCard = ApiSchemas['EventFeedCardDto'];
+type EventQuery = NonNullable<operations['eventFeedListEvents']['parameters']['query']>;
 
-const eventsUrl = '/v1/public/events';
+interface FeedSettings {
+  mode: FeedMode;
+  q: string;
+  filters: Filters;
+}
+
+const settingsKey = 'tournament-feed:settings';
 const selectedEventKey = 'tournament-feed:selected-event';
-const modes = [
-  { id: 'live', label: 'В эфире' },
-  { id: 'archive', label: 'Архив' },
-] as const;
+const initialSettings: FeedSettings = { mode: 'live', q: '', filters: {} };
 
-function eventMode(event: EventCard, now: Date, localDates: Map<string, string>): FeedMode {
-  const status = 'status' in event ? event.status : undefined;
-  if (status === 'finished') return 'archive';
-  if (status === 'waiting' || status === 'live' || event.isLive) return 'live';
-  const timeZone = event.timeZone ?? 'UTC';
-  let today = localDates.get(timeZone);
-  if (!today) {
-    try {
-      today = now.toLocaleDateString('sv-SE', { timeZone });
-    } catch {
-      today = now.toISOString().slice(0, 10);
-    }
-    localDates.set(timeZone, today);
+function saveFeed(settings: FeedSettings, selectedId: string | null) {
+  try {
+    sessionStorage.setItem(settingsKey, JSON.stringify(settings));
+    if (selectedId) sessionStorage.setItem(selectedEventKey, selectedId);
+    else sessionStorage.removeItem(selectedEventKey);
+  } catch {
+    // Лента работает и в браузере с заблокированным хранилищем.
   }
-  // Версии API до #141 отдают только даты афиши и isLive.
-  return event.endsOn < today ? 'archive' : 'live';
+}
+
+function eventQuery(query: EventQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  return params.toString();
+}
+
+function useEventPages(query: EventQuery, enabled: boolean) {
+  const params = eventQuery(query);
+  return useInfiniteQuery({
+    queryKey: ['public-event-feed', params],
+    queryFn: ({ pageParam }) => {
+      const search = pageParam ? `${params}&cursor=${encodeURIComponent(pageParam)}` : params;
+      return api.get<ApiSchemas['EventFeedPageDto']>(`/v1/public/events?${search}`);
+    },
+    enabled,
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    staleTime: 15_000,
+    refetchOnMount: 'always',
+  });
 }
 
 export function TournamentFeed() {
-  const [mode, setMode] = useState<FeedMode>('live');
+  const [settings, setSettings] = useState(initialSettings);
+  const [search, setSearch] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>();
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
+      const stored = sessionStorage.getItem(settingsKey);
+      if (stored) {
+        const saved = JSON.parse(stored) as FeedSettings;
+        setSettings(saved);
+        setSearch(saved.q);
+      }
       setRestoreId(sessionStorage.getItem(selectedEventKey));
     } catch {
       setRestoreId(null);
     }
   }, []);
 
-  const feed = useInfiniteQuery({
-    queryKey: ['public-event-feed'],
-    queryFn: ({ pageParam }) => api.get<ApiSchemas['EventFeedPageDto']>(
-      pageParam ? `${eventsUrl}?cursor=${encodeURIComponent(pageParam)}` : eventsUrl,
-    ),
-    initialPageParam: '',
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    staleTime: 15_000,
-    refetchOnMount: 'always',
-  });
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
+  useEffect(() => {
+    if (search.trim() === settings.q) return;
+    const timer = window.setTimeout(() => {
+      setRestoreId(null);
+      setSettings((current) => ({ ...current, q: search.trim() }));
+      scroller.current?.scrollTo(0, 0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, settings.q]);
 
-  const items = new Map(
-    feed.data?.pages.flatMap(({ items }) => items.map((event) => [event.id, event] as const)),
-  );
-  const now = new Date();
-  const localDates = new Map<string, string>();
-  const selected = restoreId ? items.get(restoreId) : undefined;
-  const activeMode = selected ? eventMode(selected, now, localDates) : mode;
-  const cards = Array.from(items.values()).filter((event) => eventMode(event, now, localDates) === activeMode);
-  const restoreIndex = selected ? cards.findIndex((event) => event.id === selected.id) : -1;
-  const lookingForCard = Boolean(restoreId && !selected);
+  useEffect(() => {
+    if (restoreId === null) saveFeed(settings, null);
+  }, [settings, restoreId]);
+
+  function updateSettings(update: Partial<FeedSettings>) {
+    setRestoreId(null);
+    setSettings((current) => ({ ...current, ...update }));
+    scroller.current?.scrollTo(0, 0);
+  }
+
+  const { mode, q, filters } = settings;
+  const selectedEvent = useQuery({
+    queryKey: ['public-event', restoreId],
+    queryFn: () => api.get<ApiSchemas['EventDetailDto']>(`/v1/public/events/${encodeURIComponent(restoreId!)}`),
+    enabled: Boolean(restoreId),
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const checkingStatus = Boolean(restoreId && selectedEvent.isFetching);
+  const selectedStatus = restoreId ? selectedEvent.data?.status : undefined;
+  const activeMode = selectedStatus ? selectedStatus === 'finished' ? 'archive' : 'live' : mode;
+  const query = { ...filters, birthYear: filters.birthYear ? Number(filters.birthYear) : undefined, q: q || undefined };
+  const events = useEventPages({ ...query, mode: activeMode }, restoreId !== undefined && !checkingStatus);
+  const showUpcoming = activeMode === 'live' && events.isSuccess && !events.data.pages[0].items.length;
+  const upcoming = useEventPages({ ...query, mode: 'upcoming' }, showUpcoming && !checkingStatus);
+  const feed = showUpcoming ? upcoming : events;
+  const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
+
+  const cards = Array.from(new Map(
+    data?.pages.flatMap(({ items }) => items.map((event) => [event.id, event] as const)),
+  ).values());
+  const restoreIndex = restoreId ? cards.findIndex((event) => event.id === restoreId) : -1;
+  const lookingForCard = Boolean(restoreId && restoreIndex < 0);
   const lastId = cards.at(-1)?.id;
 
   useLayoutEffect(() => {
-    if (!restoreId || !feed.data || isFetching) return;
+    if (!restoreId || !data || isFetching || checkingStatus) return;
     if (restoreIndex >= 0) {
       const feedElement = scroller.current;
       const card = feedElement?.children[restoreIndex];
       if (feedElement && card instanceof HTMLElement) {
         feedElement.scrollTop = card.offsetTop;
       }
+      if (mode !== activeMode) setSettings((current) => ({ ...current, mode: activeMode }));
     } else if (hasNextPage) {
       return;
     }
-    setMode(activeMode);
     setRestoreId(null);
-  }, [activeMode, feed.data, hasNextPage, isFetching, restoreId, restoreIndex]);
+  }, [activeMode, checkingStatus, data, hasNextPage, isFetching, mode, restoreId, restoreIndex]);
 
   useEffect(() => {
-    if (!hasNextPage || isFetching || isFetchNextPageError || restoreId === undefined) return;
-    if (lookingForCard || !lastId) {
+    if (!hasNextPage || isFetching || isFetchNextPageError || restoreId === undefined || checkingStatus) return;
+    if (lookingForCard) {
       void fetchNextPage();
       return;
     }
@@ -99,50 +147,46 @@ export function TournamentFeed() {
     }, { root, threshold: 0.5 });
     observer.observe(lastCard);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard, restoreId]);
+  }, [checkingStatus, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard, restoreId]);
 
-  function changeMode(next: FeedMode) {
-    if (next === activeMode) return;
-    setRestoreId(null);
-    setMode(next);
-    scroller.current?.scrollTo(0, 0);
-  }
-
-  const busy = restoreId === undefined || feed.isPending || Boolean(restoreId && isFetching) ||
-    (hasNextPage && (lookingForCard || !lastId) && !feed.isError);
+  const busy = restoreId === undefined || checkingStatus || feed.isPending ||
+    (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
+  let emptyMessage = 'В архиве пока нет турниров';
+  if (showUpcoming) emptyMessage = 'Предстоящих турниров нет';
+  if (q || Object.keys(filters).length > 0) emptyMessage = 'Турниры не найдены';
+  const boutFilters = new URLSearchParams();
+  if (filters.weightClass) boutFilters.set('weightClass', filters.weightClass);
+  if (filters.birthYear) boutFilters.set('birthYear', filters.birthYear);
+  if (filters.lastName) boutFilters.set('q', filters.lastName);
+  const boutQuery = boutFilters.size ? `?${boutFilters}` : '';
 
   return (
     <main className="mx-auto flex h-dvh max-w-[760px] flex-col bg-surface-primary">
-      <header className="relative z-10 shrink-0 border-b border-white/10 bg-surface-elevated pt-[env(safe-area-inset-top)]">
-        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
-          <h1 className="text-lg font-bold tracking-tight text-white">Турниры</h1>
-          <div role="group" aria-label="Режим ленты" className="flex gap-1 rounded-xl bg-surface-primary p-1">
-            {modes.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={activeMode === id}
-                onClick={() => changeMode(id)}
-                className="rounded-lg px-3 py-1.5 text-sm font-semibold text-zinc-300 hover:text-white
-                  aria-pressed:bg-zinc-100 aria-pressed:text-zinc-950"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+      <TournamentControls
+        mode={activeMode}
+        search={search}
+        filters={filters}
+        onMode={(next) => { if (next !== activeMode) updateSettings({ mode: next }); }}
+        onSearch={setSearch}
+        onFilters={(next) => updateSettings({ filters: next })}
+      />
+      {showUpcoming && (
+        <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6" role="status">
+          <p className="text-sm font-semibold text-white">Сейчас эфиров нет</p>
+          {showCards && <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>}
         </div>
-        {isFetchNextPageError && showCards && (
-          <button
-            type="button"
-            onClick={() => void fetchNextPage()}
-            className="w-full border-t border-white/10 px-4 py-2 text-sm text-orange-100 underline"
-          >
-            Не удалось загрузить ещё турниры. Повторить
-          </button>
-        )}
-      </header>
+      )}
+      {isFetchNextPageError && showCards && (
+        <button
+          type="button"
+          onClick={() => void fetchNextPage()}
+          className="shrink-0 border-b border-white/10 px-4 py-2 text-sm text-orange-100 underline"
+        >
+          Не удалось загрузить ещё турниры. Повторить
+        </button>
+      )}
 
       <div className="relative min-h-0 flex-1">
         <div
@@ -158,13 +202,8 @@ export function TournamentFeed() {
             <TournamentPoster
               key={event.id}
               event={event}
-              onOpen={() => {
-                try {
-                  sessionStorage.setItem(selectedEventKey, event.id);
-                } catch {
-                  // Переход доступен и в браузере с заблокированным хранилищем.
-                }
-              }}
+              href={`/events/${encodeURIComponent(event.id)}${boutQuery}`}
+              onOpen={() => saveFeed(settings, event.id)}
             />
           ))}
         </div>
@@ -185,9 +224,7 @@ export function TournamentFeed() {
                 </button>
               </>
             ) : (
-              <p className="text-zinc-300">
-                {mode === 'live' ? 'Сейчас эфиров нет' : 'В архиве пока нет турниров'}
-              </p>
+              <p className="text-zinc-300">{emptyMessage}</p>
             )}
           </div>
         )}
