@@ -281,6 +281,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/events/{eventId}/athletes/{athleteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Спортсмен и его схватки на опубликованных турнирах организации
+         * @description Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.
+         */
+        get: operations["eventFeedGetAthleteProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/athletes/{athleteId}/photo": {
         parameters: {
             query?: never;
@@ -836,6 +856,36 @@ export interface components {
             lastName: string;
             school: string | null;
             birthYear: number | null;
+        };
+        AthleteBoutDto: {
+            id: string;
+            /**
+             * @description Неизвестное значение показывается как waiting.
+             * @enum {string}
+             */
+            status: "waiting" | "live" | "finished";
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            redScore: number;
+            blueScore: number;
+            eventId: string;
+            eventTitle: string;
+            venueNumber: number;
+            /** Format: date-time */
+            scheduledAt: string | null;
+        };
+        AthleteBoutPageDto: {
+            items: components["schemas"]["AthleteBoutDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        AthleteProfileDto: {
+            athlete: components["schemas"]["EventAthleteDto"];
+            bouts: components["schemas"]["AthleteBoutPageDto"];
         };
         EventMapPointDto: {
             lat: number;
@@ -1725,6 +1775,52 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetAthleteProfile: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                athleteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteProfileDto"];
                 };
             };
             400: {
