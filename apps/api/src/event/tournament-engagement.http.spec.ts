@@ -11,6 +11,7 @@ import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
+import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { EventFeedController } from './event-feed.controller';
 import { EventFeedService } from './event-feed.service';
@@ -56,6 +57,7 @@ describePostgres('лайки, подписки и уведомления о ст
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mail },
         { provide: ImageService, useValue: {} },
+        { provide: S3Service, useValue: {} },
         { provide: ThumbnailService, useValue: {} },
       ],
     }).compile();
