@@ -14,6 +14,7 @@ interface Me { sub: string; role: string; orgSlug?: string }
 
 const NAV_LINKS = [
   { href: '/', label: 'Главная' },
+  { href: '/events', label: 'Турниры' },
   { href: '/streams', label: 'Трансляции' },
   { href: '/archive', label: 'Архив' },
   { href: '/organizations', label: 'Организации' },
@@ -147,6 +148,8 @@ export function Header() {
 
         {/* Mobile burger — right */}
         <button
+          aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
+          aria-expanded={menuOpen}
           onClick={() => setMenuOpen((v) => !v)}
           className="lg:hidden ml-auto flex items-center justify-center w-9 h-9 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
         >
