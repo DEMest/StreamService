@@ -123,6 +123,7 @@ model Broadcast {
   previewImagePath String?
   createdAt        DateTime    @default(now())
   recordings       Recording[]
+  boutRecordings   BoutRecording[]
 }
 
 model ChatMessage {
@@ -156,6 +157,8 @@ model Recording {
   // Наружу отдаётся как number — см. toRecordingSummary (BigInt не сериализуется в JSON).
   fileSize     BigInt?
   duration     Int?
+  /// Связь часов табло с таймлайном архива после склейки исходников.
+  sourceTimeline Json?
   // Новые записи его не получают: автоудаление отключено, запись живёт, пока
   // орга не удалит трансляцию. Непустое значение осталось только у записей
   // со времён 7-дневного срока и служит маркером «архив ещё не переведён на
@@ -360,6 +363,9 @@ model Event {
   /// Каскад от организации строку удалит, а объект в S3 — нет: чистить его
   /// нужно до удаления строки, как архив в `deleteRecordingsForStreams`.
   posterPath    String?
+  partnerText     String?
+  partnerLink     String?
+  partnerLogoPath String?
   /// NULL — черновик: турнир заводится в несколько шагов и до публикации не
   /// виден ни в ленте, ни на карте, ни по прямой ссылке.
   publishedAt   DateTime?
@@ -475,6 +481,8 @@ model Bout {
   endedAt       DateTime?
   redScore      Int       @default(0)
   blueScore     Int       @default(0)
+  /// NULL — автоматическая подборка. Массив содержит ID выбранных действий, [] скрывает все моменты.
+  highlightActionIds Json?
   /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
   scoreboardRevision Int @default(0)
   /// 'red' | 'blue'. NULL — схватка не завершена или победитель не назван.
@@ -486,12 +494,32 @@ model Bout {
   createdAt     DateTime  @default(now())
   scoreActions  BoutScoreAction[]
   likes         BoutLike[]
+  recordings    BoutRecording[]
 
   @@unique([eventId, externalId])
   @@index([eventId, scheduledAt])
   @@index([venueId, sequence])
   @@index([redAthleteId])
   @@index([blueAthleteId])
+}
+
+/// Источник и четверть кадра фиксируются при старте схватки. После отмены
+/// старта или финиша публичный API сверяет обе границы с текущим табло.
+model BoutRecording {
+  id            String    @id @default(cuid())
+  boutId        String
+  bout          Bout      @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  broadcastId   String
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  startedAt     DateTime
+  endedAt       DateTime?
+  quad          Int?
+  nextAttemptAt DateTime?
+  manifestPath  String?
+
+  @@unique([boutId, startedAt])
+  @@index([broadcastId])
+  @@index([nextAttemptAt])
 }
 
 model BoutScoreAction {

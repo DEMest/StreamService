@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
+import { EventPartnerDto } from './event-partner.dto';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
 import { BoutRecentActionDto } from './scoreboard.dto';
 
@@ -24,6 +25,18 @@ export class EventVenueParamsDto extends EventParamsDto {
   @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
   @Matches(EVENT_ID_PATTERN)
   venueId: string;
+}
+
+export class EventBoutParamsDto extends EventParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN)
+  boutId: string;
+}
+
+export class BoutRecordingParamsDto extends EventBoutParamsDto {
+  @ApiProperty({ pattern: '^\\d{13}$', description: 'Время окончания схватки в миллисекундах Unix.' })
+  @Matches(/^\d{13}$/)
+  endMs: string;
 }
 
 export class BoutFilterQueryDto {
@@ -265,8 +278,19 @@ export class EventFeedCardDto extends EventCardDto {
 }
 
 export class EventDetailDto extends EventCardDto {
+  @ApiProperty({ type: EventPartnerDto, nullable: true })
+  partner: EventPartnerDto | null;
+
   @ApiProperty({ type: [EventVenueDto] })
   venues: EventVenueDto[];
+}
+
+export class BoutRecordingDto {
+  @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
+  hlsUrl: string;
+
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 4, nullable: true })
+  quad: number | null;
 }
 
 export class BoutCardDto extends BoutScoreDto {
@@ -275,6 +299,9 @@ export class BoutCardDto extends BoutScoreDto {
 
   @ApiProperty({ type: 'integer', minimum: 0 })
   likeCount: number;
+
+  @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
+  recording: BoutRecordingDto | null;
 
   @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
   revision: number;

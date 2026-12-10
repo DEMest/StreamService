@@ -28,6 +28,10 @@ const mockPrisma = {
     findMany: jest.fn(),
     delete: jest.fn(),
   },
+  boutRecording: {
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    findMany: jest.fn().mockResolvedValue([]),
+  },
   broadcast: {
     findMany: jest.fn(),
     // Более поздней трансляции у стрима по умолчанию нет.
@@ -405,6 +409,15 @@ describe('RecordingService', () => {
     it('does nothing when no recordings exist', async () => {
       mockPrisma.recording.findMany.mockResolvedValue([]);
       await expect(service.deleteRecordingByBroadcastId('none')).resolves.not.toThrow();
+    });
+
+    it('удаляет готовую запись схватки до появления архива эфира', async () => {
+      mockPrisma.recording.findMany.mockResolvedValue([]);
+      mockPrisma.boutRecording.findMany.mockResolvedValueOnce([
+        { boutId: 'bout1', broadcastId: 'bcast1', bout: { eventId: 'event1' } },
+      ]);
+      await service.deleteRecordingByBroadcastId('bcast1');
+      expect(mockS3.deleteByPrefix).toHaveBeenCalledWith('bout-recordings/event1/bout1/bcast1/');
     });
 
     it('calls s3.deleteByPrefix for recordings with a manifestPath', async () => {

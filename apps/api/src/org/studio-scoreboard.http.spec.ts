@@ -15,6 +15,7 @@ import { ScoreboardModule } from '../event/scoreboard.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { StreamService } from '../stream/stream.service';
+import { S3Service } from '../storage/s3.service';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -24,6 +25,10 @@ const describePostgres = databaseUrl ? describe : describe.skip;
 describePostgres('ручной ввод счёта через HTTP и доставка через Socket.IO', () => {
   const schema = `studio_scoreboard_${randomUUID().replaceAll('-', '')}`;
   const date = new Date('2026-12-10T00:00:00Z');
+  const s3 = {
+    getObjectText: jest.fn().mockResolvedValue('#EXTM3U'),
+    getPresignedUrl: jest.fn().mockResolvedValue('https://media.example/download.mp4'),
+  };
   let prisma: PrismaClient;
   let app: INestApplication;
   let baseUrl: string;
@@ -49,6 +54,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
       controllers: [StudioScoreboardController, EventFeedController],
     }).useMocker((token) => {
       if (token === PrismaService) return prisma;
+      if (token === S3Service) return s3;
       if (token === SeoPingService) return { streamStateChanged: jest.fn() };
       return {};
     }).compile();
@@ -125,6 +131,59 @@ describePostgres('ручной ввод счёта через HTTP и доста
       client.once(event, onEvent);
     });
   }
+
+  it('привязывает запись к исходному ковру, проверяет приватность и отзывает запись при отмене финиша', async () => {
+    const stream = await attachStream('recording', true);
+    const broadcast = await prisma.broadcast.create({
+      data: { streamId: stream.id, title: 'Ковёр', startedAt: new Date() },
+    });
+    await prisma.stream.update({
+      where: { id: stream.id }, data: { recordingEnabled: true, currentBroadcastId: broadcast.id },
+    });
+    await prisma.venue.update({ where: { id: venueId }, data: { quad: 4 } });
+    expect((await apply('start', 0)).status).toBe(200);
+    await prisma.venue.update({ where: { id: venueId }, data: { quad: 1, streamId: null } });
+
+    const finish = await apply('finish', 1, { redScore: 4, blueScore: 1 });
+    expect(finish.status).toBe(200);
+    const { endedAt } = await finish.json();
+    const job = await prisma.boutRecording.findFirstOrThrow({ where: { boutId } });
+    expect(job).toMatchObject({ broadcastId: broadcast.id, quad: 4, endedAt: new Date(endedAt), manifestPath: null });
+
+    const card = async () => (await (await fetch(`${publicUrl()}/bouts`)).json()).items[0];
+    const media = `${publicUrl()}/bouts/${boutId}/recording`;
+    const endMs = new Date(endedAt).getTime();
+    const get = (file: string, key?: string) =>
+      fetch(`${media}/${key ? `private/${key}/` : ''}${endMs}/${file}`, { redirect: 'manual' });
+    expect(await card()).toMatchObject({ status: 'finished', redScore: 4, blueScore: 1, recording: null });
+    await prisma.boutRecording.update({
+      where: { id: job.id }, data: { manifestPath: 'clip/vod.m3u8', nextAttemptAt: null },
+    });
+    expect((await card()).recording).toEqual({
+      quad: 4, hlsUrl: `/api/v1/public/events/${eventId}/bouts/${boutId}/recording/${endMs}/vod.m3u8`,
+    });
+    const playlist = await get('vod.m3u8');
+    expect(playlist.status).toBe(200);
+    expect(playlist.headers.get('cache-control')).toBe('no-store');
+    expect(await playlist.text()).toBe('#EXTM3U');
+    const download = await get('download.mp4');
+    expect(download.status).toBe(302);
+    expect(download.headers.get('location')).toBe('https://media.example/download.mp4');
+
+    await prisma.stream.update({
+      where: { id: stream.id }, data: { isPublic: false, previewKey: 'current-key' },
+    });
+    expect((await card()).recording).toBeNull();
+    expect((await get('vod.m3u8?key=current-key')).status).toBe(404);
+    expect((await get('download.mp4')).status).toBe(404);
+    expect((await get('download.mp4', 'old-key')).status).toBe(404);
+    expect((await get('download.mp4', 'current-key')).status).toBe(302);
+    expect((await get('archive.mp4', 'current-key')).status).toBe(404);
+
+    expect((await apply('undo', 2)).status).toBe(200);
+    expect(await card()).toMatchObject({ status: 'live', recording: null });
+    expect((await get('vod.m3u8', 'current-key')).status).toBe(404);
+  });
 
   it('проверяет сессию, принадлежность турнира и формат счёта', async () => {
     expect((await fetch(orgUrl())).status).toBe(401);

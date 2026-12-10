@@ -1,3 +1,4 @@
+import { S3Service } from '../storage/s3.service';
 import { encodeCursor } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
@@ -30,7 +31,8 @@ describe('публичная лента турниров', () => {
   const images = { serve: jest.fn() };
   const thumbnails = { getSnapshot: jest.fn() };
   const service = new EventFeedService(
-    transaction as unknown as PrismaService, images as unknown as ImageService, thumbnails as unknown as ThumbnailService,
+    transaction as unknown as PrismaService, images as unknown as ImageService,
+    thumbnails as unknown as ThumbnailService, {} as S3Service,
   );
 
   beforeEach(() => jest.resetAllMocks());
@@ -121,7 +123,7 @@ describe('публичная лента турниров', () => {
       .mockResolvedValueOnce(event);
     db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [position] }]);
     db.bout.findMany.mockResolvedValue([{
-      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7, _count: { likes: 0 },
+      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7, recordings: [], _count: { likes: 0 },
       scoreActions: [{ revision: 7, kind: 'score', after: { redScore: 2, blueScore: 1 } }],
     }]);
     prisma.venue.findFirst.mockResolvedValueOnce({ ...venue, event: ended })
