@@ -2,9 +2,10 @@ import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/c
 import {
   ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
 } from '@nestjs/swagger';
+import { CursorQueryDto } from '../common/api/cursor';
 import { ApiErrorDto } from '../common/api/api-error';
 import {
-  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
   EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
@@ -88,7 +89,21 @@ export class EventFeedController {
     return new StreamableFile(await this.feed.getPoster(params.eventId), { type: 'image/jpeg' });
   }
 
+  @Get(':eventId/athletes/:athleteId')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOperation({
+    summary: 'Спортсмен и его схватки на опубликованных турнирах организации',
+    description: 'Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.',
+  })
+  @ApiOkResponse({ type: AthleteProfileDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getAthleteProfile(@Param() params: EventAthleteParamsDto, @Query() query: CursorQueryDto): Promise<AthleteProfileDto> {
+    return this.feed.getAthleteProfile(params.eventId, params.athleteId, query);
+  }
+
   @Get(':eventId/athletes/:athleteId/photo')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Фотография участника турнира' })
   @ApiOkResponse({ content: jpeg })
