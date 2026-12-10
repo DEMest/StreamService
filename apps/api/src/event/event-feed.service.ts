@@ -12,6 +12,7 @@ import {
   BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
+import { eventStatus } from './event-status';
 import { publicEventWhere } from './event-visibility';
 import { recentScoreActions, toRecentScoreActions } from './scoreboard.service';
 
@@ -61,12 +62,8 @@ type AthleteRow = Prisma.AthleteGetPayload<{ select: typeof athleteSelect }>;
 type EventIdentity = Pick<EventRow, 'id' | 'orgId'>;
 type EventTiming = Pick<EventRow, keyof typeof eventTimingSelect>;
 
-function isEventLive(event: EventTiming): boolean {
-  return !!event.startedAt && !event.endedAt;
-}
-
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
-  return stream.isLive && isEventLive(event);
+  return stream.isLive && eventStatus(event) === 'live';
 }
 
 interface EventCursor {
@@ -95,12 +92,14 @@ function toEventCard(event: EventRow): EventCardDto {
   const {
     id, title, sport, birthYearFrom, birthYearTo, level, startsOn, endsOn, timeZone, city, address, regionCode,
   } = event;
+  const status = eventStatus(event);
   return {
     id, title, sport, birthYearFrom, birthYearTo, level, timeZone, city, address, regionCode,
     startsOn: startsOn.toISOString().slice(0, 10),
     endsOn: endsOn.toISOString().slice(0, 10),
     posterUrl: event.posterPath ? `${FEED_URL}/${id}/poster` : null,
-    isLive: isEventLive(event),
+    isLive: status === 'live',
+    status,
   };
 }
 

@@ -361,6 +361,164 @@
         ]
       }
     },
+    "/v1/org/scoreboard/events/{eventId}/start": {
+      "post": {
+        "operationId": "studioScoreboardStart",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Начать опубликованный турнир",
+        "tags": [
+          "studio-scoreboard"
+        ]
+      }
+    },
+    "/v1/org/scoreboard/events/{eventId}/finish": {
+      "post": {
+        "operationId": "studioScoreboardFinish",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Завершить турнир",
+        "tags": [
+          "studio-scoreboard"
+        ]
+      }
+    },
     "/v1/org/scoreboard/events/{eventId}/bouts/{boutId}/actions": {
       "post": {
         "operationId": "studioScoreboardApply",
@@ -1338,6 +1496,14 @@
           "role"
         ]
       },
+      "EventStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "live",
+          "finished"
+        ]
+      },
       "StudioEventDto": {
         "type": "object",
         "properties": {
@@ -1349,12 +1515,20 @@
           },
           "isPublished": {
             "type": "boolean"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "title",
-          "isPublished"
+          "isPublished",
+          "status"
         ]
       },
       "StudioEventsDto": {
@@ -1488,6 +1662,13 @@
           "isPublished": {
             "type": "boolean"
           },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
           "venues": {
             "type": "array",
             "items": {
@@ -1499,6 +1680,7 @@
           "id",
           "title",
           "isPublished",
+          "status",
           "venues"
         ]
       },
@@ -1849,6 +2031,13 @@
           "isLive": {
             "type": "boolean"
           },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
           "venues": {
             "description": "Ковры и текущие схватки идущего турнира.",
             "type": "array",
@@ -1872,6 +2061,7 @@
           "regionCode",
           "posterUrl",
           "isLive",
+          "status",
           "venues"
         ]
       },
@@ -2005,6 +2195,13 @@
           "isLive": {
             "type": "boolean"
           },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
           "venues": {
             "type": "array",
             "items": {
@@ -2027,6 +2224,7 @@
           "regionCode",
           "posterUrl",
           "isLive",
+          "status",
           "venues"
         ]
       },

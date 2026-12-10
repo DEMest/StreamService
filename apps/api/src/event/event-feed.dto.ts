@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
+import { EVENT_STATUSES, type EventStatus } from './event-status';
 import { BoutRecentActionDto } from './scoreboard.dto';
 
 export const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -228,6 +229,9 @@ export class EventCardDto {
 
   @ApiProperty()
   isLive: boolean;
+
+  @ApiProperty({ enum: EVENT_STATUSES, enumName: 'EventStatus' })
+  status: EventStatus;
 }
 
 export class EventFeedCardDto extends EventCardDto {
