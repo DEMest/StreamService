@@ -25,7 +25,7 @@ describe('публичная лента турниров', () => {
     venue: { findFirst: jest.fn() },
     athlete: { findFirst: jest.fn() },
   };
-  const db = { event: prisma.event, bout: { findMany: jest.fn() }, $queryRaw: jest.fn() };
+  const db = { event: prisma.event, athlete: prisma.athlete, bout: { findMany: jest.fn() }, $queryRaw: jest.fn() };
   const transaction = { ...prisma, $transaction: (run: (tx: typeof db) => unknown) => run(db) };
   const images = { serve: jest.fn() };
   const thumbnails = { getSnapshot: jest.fn() };
@@ -34,6 +34,45 @@ describe('публичная лента турниров', () => {
   );
 
   beforeEach(() => jest.resetAllMocks());
+
+  it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
+    const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
+    db.event.findFirst.mockResolvedValue(event);
+    db.athlete.findFirst.mockResolvedValue(athlete);
+    db.$queryRaw.mockResolvedValueOnce([{ id: 'b1' }, { id: 'b2' }]).mockResolvedValueOnce([{ id: 'b2' }]);
+    const firstBout = {
+      id: 'b1', event: { ...event, id: 'other-event' }, venue, redAthlete: athlete,
+      blueAthlete: { ...athlete, orgId: 'other' }, startedAt: null, endedAt: null, scheduledAt: null,
+    };
+    db.bout.findMany.mockResolvedValueOnce([firstBout]).mockResolvedValueOnce([{ ...firstBout, id: 'b2' }]);
+
+    const first = await service.getAthleteProfile('event', 'a', { limit: 1 });
+    expect(first.athlete.photoUrl).toBe('/api/v1/public/events/event/athletes/a/photo');
+    expect(first.bouts.items).toMatchObject([{
+      id: 'b1', eventId: 'other-event', redAthlete: { photoUrl: '/api/v1/public/events/other-event/athletes/a/photo' },
+      blueAthlete: null, status: 'waiting',
+    }]);
+    expect(db.athlete.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'a', orgId: 'org', OR: [
+        { redBouts: { some: { eventId: 'event', venue: { eventId: 'event' } } } },
+        { blueBouts: { some: { eventId: 'event', venue: { eventId: 'event' } } } },
+      ],
+    });
+    const query = { limit: 1, cursor: first.bouts.nextCursor! };
+    await expect(service.getAthleteProfile('event', 'other', query)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getAthleteProfile('other-event', 'a', query)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getAthleteProfile('event', 'a', query)).resolves.toMatchObject({
+      bouts: { items: [{ id: 'b2' }], nextCursor: null },
+    });
+  });
+
+  it('скрывает профиль при закрытом турнире или отсутствии участника в его схватках', async () => {
+    db.event.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(event);
+    db.athlete.findFirst.mockResolvedValue(null);
+    await expect(service.getAthleteProfile('draft', 'a', { limit: 20 })).rejects.toMatchObject({ status: 404 });
+    await expect(service.getAthleteProfile('event', 'a', { limit: 20 })).rejects.toMatchObject({ status: 404 });
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
 
   it('сохраняет порядок порции и отдаёт календарные даты без ключа хранилища', async () => {
     const next = { ...event, id: 'next', posterPath: null, venues: [] };

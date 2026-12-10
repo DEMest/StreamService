@@ -301,3 +301,27 @@ export class BoutCardDto extends BoutScoreDto {
 export class EventFeedPageDto extends CursorPage(EventFeedCardDto) {}
 
 export class BoutFeedPageDto extends CursorPage(BoutCardDto) {}
+
+export class AthleteBoutDto extends BoutScoreDto {
+  @ApiProperty()
+  eventId: string;
+
+  @ApiProperty()
+  eventTitle: string;
+
+  @ApiProperty({ type: 'integer' })
+  venueNumber: number;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  scheduledAt: Date | null;
+}
+
+export class AthleteBoutPageDto extends CursorPage(AthleteBoutDto) {}
+
+export class AthleteProfileDto {
+  @ApiProperty({ type: EventAthleteDto })
+  athlete: EventAthleteDto;
+
+  @ApiProperty({ type: AthleteBoutPageDto })
+  bouts: AthleteBoutPageDto;
+}
