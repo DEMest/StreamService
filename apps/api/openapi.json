@@ -1528,6 +1528,120 @@
         ]
       }
     },
+    "/v1/public/map/events": {
+      "get": {
+        "description": "Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.",
+        "operationId": "eventMapList",
+        "parameters": [
+          {
+            "name": "bbox",
+            "required": true,
+            "in": "query",
+            "description": "Границы карты west,south,east,north в градусах.",
+            "schema": {
+              "example": "70,49,92,58",
+              "type": "string"
+            }
+          },
+          {
+            "name": "zoom",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 22,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sport",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "regionCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "name": "birthYearFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1900,
+              "maximum": 2100,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "birthYearTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1900,
+              "maximum": 2100,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "waiting",
+                "live",
+                "finished"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventMapDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Турниры в видимой области карты",
+        "tags": [
+          "event-map"
+        ]
+      }
+    },
     "/v1/public/search": {
       "get": {
         "operationId": "searchFind",
@@ -3309,6 +3423,119 @@
           "studio-events"
         ]
       }
+    },
+    "/v1/org/geo/geocode": {
+      "get": {
+        "operationId": "studioGeocodeSearch",
+        "parameters": [
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "description": "Город и адрес места проведения.",
+            "schema": {
+              "maxLength": 320,
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioGeocodeResultDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GEOCODER_UNAVAILABLE: введите координаты вручную.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Подбор координат по адресу турнира",
+        "tags": [
+          "studio-events"
+        ]
+      }
     }
   },
   "info": {
@@ -4561,6 +4788,88 @@
           "bouts"
         ]
       },
+      "EventMapPointDto": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "live",
+              "finished"
+            ]
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "id",
+          "title",
+          "level",
+          "status"
+        ]
+      },
+      "EventMapClusterDto": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "count"
+        ]
+      },
+      "EventMapDto": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventMapPointDto"
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventMapClusterDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "В области слишком много турниров. Приблизьте карту или сузьте фильтры."
+          }
+        },
+        "required": [
+          "points",
+          "clusters",
+          "truncated"
+        ]
+      },
       "SearchOrgHitDto": {
         "type": "object",
         "properties": {
@@ -5232,6 +5541,25 @@
         },
         "required": [
           "file"
+        ]
+      },
+      "StudioGeocodeResultDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "lat",
+          "lng"
         ]
       }
     }

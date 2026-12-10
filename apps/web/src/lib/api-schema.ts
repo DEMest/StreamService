@@ -335,6 +335,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/map/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Турниры в видимой области карты
+         * @description Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.
+         */
+        get: operations["eventMapList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/search": {
         parameters: {
             query?: never;
@@ -523,6 +543,23 @@ export interface paths {
         put?: never;
         post: operations["studioEventUploadPhoto"];
         delete: operations["studioEventRemovePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/geo/geocode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подбор координат по адресу турнира */
+        get: operations["studioGeocodeSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -850,6 +887,26 @@ export interface components {
             athlete: components["schemas"]["EventAthleteDto"];
             bouts: components["schemas"]["AthleteBoutPageDto"];
         };
+        EventMapPointDto: {
+            lat: number;
+            lng: number;
+            id: string;
+            title: string;
+            level: string;
+            /** @enum {string} */
+            status: "waiting" | "live" | "finished";
+        };
+        EventMapClusterDto: {
+            lat: number;
+            lng: number;
+            count: number;
+        };
+        EventMapDto: {
+            points: components["schemas"]["EventMapPointDto"][];
+            clusters: components["schemas"]["EventMapClusterDto"][];
+            /** @description В области слишком много турниров. Приблизьте карту или сузьте фильтры. */
+            truncated: boolean;
+        };
         SearchOrgHitDto: {
             orgSlug: string;
             orgName: string;
@@ -1028,6 +1085,11 @@ export interface components {
              * @description JPEG, PNG или WebP до 2 МБ.
              */
             file: string;
+        };
+        StudioGeocodeResultDto: {
+            label: string;
+            lat: number;
+            lng: number;
         };
     };
     responses: never;
@@ -1852,6 +1914,45 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventMapList: {
+        parameters: {
+            query: {
+                /** @description Границы карты west,south,east,north в градусах. */
+                bbox: string;
+                zoom: number;
+                sport?: string;
+                regionCode?: string;
+                birthYearFrom?: number;
+                birthYearTo?: number;
+                state?: "waiting" | "live" | "finished";
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventMapDto"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2931,6 +3032,80 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioGeocodeSearch: {
+        parameters: {
+            query: {
+                /** @description Город и адрес места проведения. */
+                q: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioGeocodeResultDto"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description GEOCODER_UNAVAILABLE: введите координаты вручную. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
