@@ -74,14 +74,13 @@ export default function HomePage() {
               </span>
             </motion.div>
 
-            <motion.h1
-              variants={fadeUp}
+            <h1
               className="text-4xl md:text-6xl font-bold text-zinc-50 tracking-tight leading-[1.08] mb-6"
             >
               Прямые трансляции
               <br />
               <span className="text-brand">спортивных</span> мероприятий
-            </motion.h1>
+            </h1>
 
             <motion.p
               variants={fadeUp}

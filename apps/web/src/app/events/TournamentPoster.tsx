@@ -46,9 +46,10 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
   const titleId = `tournament-${event.id}`;
   const start = new Date(event.startsOn);
   const end = new Date(event.endsOn);
-  const dates = event.startsOn === event.endsOn
+  // Версии ICU в Node и браузере используют разные пробелы перед «г.».
+  const dates = (event.startsOn === event.endsOn
     ? calendarDate.format(start)
-    : calendarDate.formatRange(start, end);
+    : calendarDate.formatRange(start, end)).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;

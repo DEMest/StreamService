@@ -38,7 +38,9 @@ function eventQuery(query: EventQuery) {
   return params.toString();
 }
 
-function useEventPages(query: EventQuery, enabled: boolean) {
+type EventPage = ApiSchemas['EventFeedPageDto'];
+
+function useEventPages(query: EventQuery, enabled: boolean, fetchedAt: number, initialPage?: EventPage) {
   const params = eventQuery(query);
   return useInfiniteQuery({
     queryKey: ['public-event-feed', params],
@@ -47,14 +49,19 @@ function useEventPages(query: EventQuery, enabled: boolean) {
       return api.get<ApiSchemas['EventFeedPageDto']>(`/v1/public/events?${search}`);
     },
     enabled,
+    initialData: initialPage ? { pages: [initialPage], pageParams: [null] } : undefined,
+    initialDataUpdatedAt: fetchedAt,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 15_000,
-    refetchOnMount: 'always',
   });
 }
 
-export function TournamentFeed() {
+export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
+  initialLive?: EventPage;
+  initialUpcoming?: EventPage;
+  fetchedAt: number;
+}) {
   const [settings, setSettings] = useState(initialSettings);
   const [appliedSearch, setAppliedSearch] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>();
@@ -107,9 +114,13 @@ export function TournamentFeed() {
   const query = { ...filters, birthYear, q: appliedSearch || undefined };
   const ready = restoreId !== undefined;
   const canLoad = ready && !checkingStatus && !waitingForSearch;
-  const events = useEventPages({ ...query, mode: activeMode }, canLoad);
+  const hasCriteria = Boolean(searchTerm || Object.keys(filters).length);
+  const useInitialPages = activeMode === 'live' && !hasCriteria;
+  const events = useEventPages({ ...query, mode: activeMode }, canLoad, fetchedAt, useInitialPages ? initialLive : undefined);
   const showUpcoming = activeMode === 'live' && events.isSuccess && !events.data.pages[0].items.length;
-  const upcoming = useEventPages({ ...query, mode: 'upcoming' }, canLoad && showUpcoming);
+  const upcoming = useEventPages(
+    { ...query, mode: 'upcoming' }, canLoad && showUpcoming, fetchedAt, useInitialPages ? initialUpcoming : undefined,
+  );
   const feed = showUpcoming ? upcoming : events;
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
 
@@ -156,11 +167,10 @@ export function TournamentFeed() {
     return () => observer.disconnect();
   }, [canLoad, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard]);
 
-  const busy = !canLoad || feed.isPending ||
+  const busy = checkingStatus || waitingForSearch || feed.isPending ||
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
-  const hasCriteria = Boolean(searchTerm || Object.keys(filters).length);
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
   const boutFilters = new URLSearchParams();
@@ -181,7 +191,7 @@ export function TournamentFeed() {
         onSearch={(next) => updateSettings({ q: next })}
         onFilters={(next) => updateSettings({ filters: next })}
       />
-      {canLoad && showUpcoming && showCards && (
+      {showUpcoming && showCards && (
         <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6" role="status">
           <p className="text-sm font-semibold text-white">Сейчас эфиров нет</p>
           <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>
