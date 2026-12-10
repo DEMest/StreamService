@@ -5,7 +5,8 @@ import {
   Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { CursorPage } from '../common/api/cursor';
-import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
+import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
+import { EventPartnerDto } from '../event/event-partner.dto';
 
 export const EVENT_LEVELS = ['local', 'regional', 'international'] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -120,11 +121,6 @@ export class StudioImportDto {
   bouts: StudioBoutInputDto[];
 }
 
-export class StudioScheduledBoutParamsDto extends EventParamsDto {
-  @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN)
-  boutId: string;
-}
-
 export class StudioAthleteParamsDto {
   @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN)
   athleteId: string;
@@ -133,6 +129,19 @@ export class StudioAthleteParamsDto {
 export class StudioImageInputDto {
   @ApiProperty({ type: String, format: 'binary', description: 'JPEG, PNG или WebP до 2 МБ.' })
   file: string;
+}
+
+export class StudioPartnerInputDto {
+  @ApiProperty({ maxLength: 160 })
+  @IsString() @Matches(/^[^\r\n\u2028\u2029]*\S[^\r\n\u2028\u2029]*$/u) @MaxLength(160)
+  text: string;
+
+  @ApiProperty({ maxLength: 2048, description: 'HTTP(S) или путь к каналу вида /watch/организация/поток.' })
+  @IsString() @MaxLength(2048)
+  link: string;
+
+  @ApiPropertyOptional({ type: String, format: 'binary', description: 'JPEG, PNG или WebP до 2 МБ. Обязателен при создании.' })
+  file?: string;
 }
 
 export class StudioSavedDto {
@@ -189,6 +198,7 @@ export class StudioTournamentDto extends StudioEventSummaryDto {
   @ApiProperty({ type: Number, nullable: true }) lng: number | null;
   @ApiProperty({ type: String, nullable: true }) regionCode: string | null;
   @ApiProperty({ type: String, nullable: true }) posterUrl: string | null;
+  @ApiProperty({ type: EventPartnerDto, nullable: true }) partner: EventPartnerDto | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) endedAt: string | null;
   @ApiProperty({ type: [StudioTournamentVenueDto] }) venues: StudioTournamentVenueDto[];

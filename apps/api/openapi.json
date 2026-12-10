@@ -2529,6 +2529,67 @@
         ]
       }
     },
+    "/v1/public/events/{eventId}/partner/logo": {
+      "get": {
+        "operationId": "eventFeedGetPartnerLogo",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
     "/v1/public/map/events": {
       "get": {
         "description": "Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.",
@@ -4184,6 +4245,242 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/partner": {
+      "put": {
+        "operationId": "studioEventSavePartner",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPartnerInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPartnerDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "delete": {
+        "operationId": "studioEventDeletePartner",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/partner/logo": {
+      "get": {
+        "operationId": "studioEventGetPartnerLogo",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events/athletes/{athleteId}/photo": {
       "get": {
         "operationId": "studioEventGetPhoto",
@@ -4533,6 +4830,237 @@
           }
         ],
         "summary": "Подбор координат по адресу турнира",
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/bouts/{boutId}/highlights": {
+      "get": {
+        "operationId": "publicBoutHighlightsGet",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBoutHighlightsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bouts/{boutId}/highlights": {
+      "get": {
+        "operationId": "studioBoutHighlightsGet",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBoutHighlightsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "put": {
+        "operationId": "studioBoutHighlightsUpdate",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioBoutHighlightSelectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBoutHighlightsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "studio-events"
         ]
@@ -5540,6 +6068,28 @@
           "nextCursor"
         ]
       },
+      "EventPartnerDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Строка текста о партнёре турнира."
+          },
+          "link": {
+            "type": "string",
+            "description": "Ссылка на сайт партнёра или канал на платформе."
+          },
+          "logoUrl": {
+            "type": "string",
+            "description": "Адрес логотипа на платформе."
+          }
+        },
+        "required": [
+          "text",
+          "link",
+          "logoUrl"
+        ]
+      },
       "EventVenueDto": {
         "type": "object",
         "properties": {
@@ -5657,6 +6207,14 @@
               }
             ]
           },
+          "partner": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPartnerDto"
+              }
+            ]
+          },
           "venues": {
             "type": "array",
             "items": {
@@ -5680,6 +6238,7 @@
           "posterUrl",
           "isLive",
           "status",
+          "partner",
           "venues"
         ]
       },
@@ -6601,6 +7160,14 @@
             "type": "string",
             "nullable": true
           },
+          "partner": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPartnerDto"
+              }
+            ]
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -6639,6 +7206,7 @@
           "lng",
           "regionCode",
           "posterUrl",
+          "partner",
           "startedAt",
           "endedAt",
           "venues",
@@ -6788,6 +7356,29 @@
           "file"
         ]
       },
+      "StudioPartnerInputDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "HTTP(S) или путь к каналу вида /watch/организация/поток."
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "JPEG, PNG или WebP до 2 МБ. Обязателен при создании."
+          }
+        },
+        "required": [
+          "text",
+          "link"
+        ]
+      },
       "StudioGeocodeResultDto": {
         "type": "object",
         "properties": {
@@ -6805,6 +7396,114 @@
           "label",
           "lat",
           "lng"
+        ]
+      },
+      "BoutHighlightDto": {
+        "type": "object",
+        "properties": {
+          "actionId": {
+            "type": "string",
+            "description": "ID действия табло."
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "corner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Начало фрагмента по часам табло, в границах записи схватки."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Конец фрагмента по часам табло, в границах записи схватки."
+          }
+        },
+        "required": [
+          "actionId",
+          "points",
+          "corner",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "PublicBoutHighlightsDto": {
+        "type": "object",
+        "properties": {
+          "recordingAvailable": {
+            "type": "boolean",
+            "description": "У карточки есть готовая публичная запись. Если список пуст, воспроизводится запись целиком."
+          },
+          "highlights": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutHighlightDto"
+            }
+          }
+        },
+        "required": [
+          "recordingAvailable",
+          "highlights"
+        ]
+      },
+      "StudioBoutHighlightsDto": {
+        "type": "object",
+        "properties": {
+          "actionIds": {
+            "nullable": true,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "description": "ID действий в выбранном порядке. null включает автоматическую подборку, [] скрывает все моменты.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutHighlightDto"
+            }
+          },
+          "highlights": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutHighlightDto"
+            }
+          }
+        },
+        "required": [
+          "actionIds",
+          "candidates",
+          "highlights"
+        ]
+      },
+      "StudioBoutHighlightSelectionDto": {
+        "type": "object",
+        "properties": {
+          "actionIds": {
+            "nullable": true,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "description": "ID действий в выбранном порядке. null включает автоматическую подборку, [] скрывает все моменты.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "actionIds"
         ]
       }
     }

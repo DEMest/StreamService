@@ -152,4 +152,12 @@ export class EventFeedController {
   async getVenueThumbnail(@Param() params: EventVenueParamsDto): Promise<StreamableFile> {
     return new StreamableFile(await this.feed.getVenueThumbnail(params.eventId, params.venueId), { type: 'image/jpeg' });
   }
+
+  @Get(':eventId/partner/logo')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ content: jpeg })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  async getPartnerLogo(@Param() { eventId }: EventParamsDto): Promise<StreamableFile> {
+    return new StreamableFile(await this.feed.getPartnerLogo(eventId), { type: 'image/jpeg' });
+  }
 }

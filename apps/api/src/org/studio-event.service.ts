@@ -3,19 +3,20 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Event, Prisma } from '@prisma/client';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { athleteIdentityKey } from '../event/athlete-identity';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
+import { toEventPartner } from '../event/event-partner';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOUT_RECORDINGS_PREFIX } from '../recording/bout-recording-path';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import {
   StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioVenueInputDto,
+  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { calendarDate, eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
 
@@ -24,6 +25,16 @@ const eventSummarySelect = { id: true, title: true, startsOn: true, endsOn: true
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
+}
+
+function partnerLink(input: string): string {
+  const link = input.trim();
+  if (/^\/watch\/[a-z\d_-]+(?:\/[a-z\d_-]+)?\/?$/i.test(link)) return link;
+  if (/^https?:\/\//i.test(link) && !/[\s\\\x00-\x1f\x7f]/u.test(link)) {
+    const url = URL.canParse(link) ? new URL(link) : null;
+    if (url?.hostname && !url.username && !url.password) return url.href;
+  }
+  throw new BadRequestException('Укажите ссылку HTTP(S) или путь к каналу на платформе');
 }
 
 function toSummary(event: Pick<Event, keyof typeof eventSummarySelect>): StudioEventSummaryDto {
@@ -104,6 +115,7 @@ export class StudioEventService {
     return {
       ...toSummary(event), sport, level, timeZone, city, address, lat, lng, regionCode,
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
+      partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
       startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null,
       venues: event.venues.map(({ id, number, name, streamId, quad, stream }) => {
         const ownedStream = stream?.orgId === orgId;
@@ -154,10 +166,10 @@ export class StudioEventService {
     });
   }
 
-  deleteEvent(orgId: string, eventId: string) {
-    return this.inOrg(orgId, async (tx) => {
-      const [event] = await tx.$queryRaw<Pick<Event, 'startedAt' | 'endedAt' | 'posterPath'>[]>`
-        SELECT "startedAt", "endedAt", "posterPath" FROM "Event"
+  async deleteEvent(orgId: string, eventId: string) {
+    const logoPath = await this.inOrg(orgId, async (tx) => {
+      const [event] = await tx.$queryRaw<Pick<Event, 'startedAt' | 'endedAt' | 'posterPath' | 'partnerLogoPath'>[]>`
+        SELECT "startedAt", "endedAt", "posterPath", "partnerLogoPath" FROM "Event"
         WHERE id = ${eventId} AND "orgId" = ${orgId} FOR UPDATE
       `;
       if (!event) throw eventNotFound();
@@ -165,7 +177,9 @@ export class StudioEventService {
       if (event.posterPath) await this.s3.deleteObject(event.posterPath);
       await this.deleteBoutMedia(tx, eventId);
       await tx.event.delete({ where: { id: eventId, orgId } });
+      return event.partnerLogoPath;
     });
+    if (logoPath) await this.images.delete(logoPath);
   }
 
   saveVenue(orgId: string, eventId: string, input: StudioVenueInputDto, venueId?: string) {
@@ -284,6 +298,54 @@ export class StudioEventService {
       const posterPath = await this.changeImage(event.posterPath, `images/event/${eventId}.jpg`, [720, 960], file);
       return tx.event.update({ where: { id: eventId, orgId }, data: { posterPath }, select: { id: true } });
     });
+  }
+
+  async getPartnerLogo(orgId: string, eventId: string) {
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId, orgId, org: { isActive: true } }, select: { partnerLogoPath: true },
+    });
+    if (!event) throw eventNotFound();
+    return this.readImage(event.partnerLogoPath);
+  }
+
+  async savePartner(orgId: string, eventId: string, input: StudioPartnerInputDto, file?: Express.Multer.File) {
+    let uploadedPath: string | null = null;
+    const { partner, oldPath } = await this.inEvent(orgId, eventId, async (tx, event) => {
+      const text = input.text.trim();
+      const link = partnerLink(input.link);
+      if (file) {
+        // Новый ключ сохраняет старый логотип до коммита обновления турнира.
+        const key = `images/event-partner/${eventId}/${randomUUID()}.jpg`;
+        uploadedPath = await this.changeImage(null, key, [400, 400], file);
+      }
+      const logoPath = uploadedPath ?? event.partnerLogoPath;
+      if (!logoPath) throw new BadRequestException('Загрузите логотип партнёра');
+      await tx.event.update({
+        where: { id: eventId, orgId },
+        data: { partnerText: text, partnerLink: link, partnerLogoPath: logoPath },
+        select: { id: true },
+      });
+      return {
+        partner: { text, link, logoUrl: `${STUDIO_URL}/${eventId}/partner/logo` },
+        oldPath: file && event.partnerLogoPath,
+      };
+    }).catch(async (error: unknown) => {
+      if (uploadedPath) await this.images.delete(uploadedPath);
+      throw error;
+    });
+    if (oldPath) await this.images.delete(oldPath);
+    return partner;
+  }
+
+  async deletePartner(orgId: string, eventId: string): Promise<void> {
+    const path = await this.inEvent(orgId, eventId, async (tx, event) => {
+      await tx.event.update({
+        where: { id: eventId, orgId },
+        data: { partnerText: null, partnerLink: null, partnerLogoPath: null },
+      });
+      return event.partnerLogoPath;
+    });
+    if (path) await this.images.delete(path);
   }
 
   async getPhoto(orgId: string, athleteId: string) {

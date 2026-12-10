@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
+import { EventPartnerDto } from './event-partner.dto';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
 import { BoutRecentActionDto } from './scoreboard.dto';
 
@@ -26,11 +27,13 @@ export class EventVenueParamsDto extends EventParamsDto {
   venueId: string;
 }
 
-export class BoutRecordingParamsDto extends EventParamsDto {
+export class EventBoutParamsDto extends EventParamsDto {
   @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
   @Matches(EVENT_ID_PATTERN)
   boutId: string;
+}
 
+export class BoutRecordingParamsDto extends EventBoutParamsDto {
   @ApiProperty({ pattern: '^\\d{13}$', description: 'Время окончания схватки в миллисекундах Unix.' })
   @Matches(/^\d{13}$/)
   endMs: string;
@@ -272,6 +275,9 @@ export class EventFeedCardDto extends EventCardDto {
 }
 
 export class EventDetailDto extends EventCardDto {
+  @ApiProperty({ type: EventPartnerDto, nullable: true })
+  partner: EventPartnerDto | null;
+
   @ApiProperty({ type: [EventVenueDto] })
   venues: EventVenueDto[];
 }

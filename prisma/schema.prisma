@@ -361,6 +361,9 @@ model Event {
   /// Каскад от организации строку удалит, а объект в S3 — нет: чистить его
   /// нужно до удаления строки, как архив в `deleteRecordingsForStreams`.
   posterPath    String?
+  partnerText     String?
+  partnerLink     String?
+  partnerLogoPath String?
   /// NULL — черновик: турнир заводится в несколько шагов и до публикации не
   /// виден ни в ленте, ни на карте, ни по прямой ссылке.
   publishedAt   DateTime?
@@ -474,6 +477,8 @@ model Bout {
   endedAt       DateTime?
   redScore      Int       @default(0)
   blueScore     Int       @default(0)
+  /// NULL — автоматическая подборка. Массив содержит ID выбранных действий, [] скрывает все моменты.
+  highlightActionIds Json?
   /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
   scoreboardRevision Int @default(0)
   /// 'red' | 'blue'. NULL — схватка не завершена или победитель не назван.
