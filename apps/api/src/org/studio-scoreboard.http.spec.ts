@@ -25,6 +25,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
   let outsider: string;
   let orgId: string;
   let eventId: string;
+  let venueId: string;
   let boutId: string;
   let socket: Socket | undefined;
 
@@ -57,8 +58,8 @@ describePostgres('ручной ввод счёта через HTTP и доста
       data: { title: 'Турнир', sport: 'Борьба', level: 'local', orgId, publishedAt: date, startsOn: date, endsOn: date },
     });
     eventId = event.id;
-    const venue = await prisma.venue.create({ data: { eventId, number: 1 } });
-    boutId = (await prisma.bout.create({ data: { eventId, venueId: venue.id } })).id;
+    venueId = (await prisma.venue.create({ data: { eventId, number: 1 } })).id;
+    boutId = (await prisma.bout.create({ data: { eventId, venueId } })).id;
   });
 
   afterEach(() => socket?.disconnect());
@@ -77,8 +78,10 @@ describePostgres('ручной ввод счёта через HTTP и доста
   const orgUrl = () => `${baseUrl}/v1/org/scoreboard/events/${eventId}`;
   const snapshot = () => fetch(`${baseUrl}/v1/public/events/${eventId}/scoreboard`).then((res) => res.json());
 
-  function apply(kind: string, revision: number, score = {}, token = organizer) {
-    return fetch(`${orgUrl()}/bouts/${boutId}/actions`, {
+  function apply(kind: string, revision: number, {
+    id = boutId, token = organizer, ...score
+  }: { id?: string; token?: string; redScore?: number | null; blueScore?: number } = {}) {
+    return fetch(`${orgUrl()}/bouts/${id}/actions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: `access_token=${token}` },
       body: JSON.stringify({ kind, revision, ...score }),
@@ -102,10 +105,53 @@ describePostgres('ручной ввод счёта через HTTP и доста
   it('проверяет сессию, принадлежность турнира и формат счёта', async () => {
     expect((await fetch(orgUrl())).status).toBe(401);
     expect((await fetch(orgUrl(), { headers: { Cookie: `access_token=${outsider}` } })).status).toBe(404);
-    expect((await apply('start', 0, {}, outsider)).status).toBe(404);
+    expect((await apply('start', 0, { token: outsider })).status).toBe(404);
     expect((await apply('finish', 0, { redScore: null, blueScore: 0 })).status).toBe(400);
     expect((await apply('finish', 0, { redScore: 3 })).status).toBe(400);
     expect(await prisma.boutScoreAction.count({ where: { boutId } })).toBe(0);
+  });
+
+  it('при одновременном старте на одном ковре записывает только одну схватку', async () => {
+    const other = await prisma.bout.create({ data: { eventId, venueId } });
+    const responses = await Promise.all([apply('start', 0), apply('start', 0, { id: other.id })]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    await expect(responses.find(({ status }) => status === 409)?.json()).resolves
+      .toMatchObject({ code: 'VENUE_BOUT_LIVE' });
+    expect(await prisma.boutScoreAction.count({ where: { bout: { venueId } } })).toBe(1);
+    const { items } = await snapshot();
+    expect(items.map(({ status }: { status: string }) => status).sort()).toEqual(['live', 'waiting']);
+
+    const nextVenue = await prisma.venue.create({ data: { eventId, number: 2 } });
+    const nextBout = await prisma.bout.create({ data: { eventId, venueId: nextVenue.id } });
+    expect((await apply('start', 0, { id: nextBout.id })).status).toBe(200);
+  });
+
+  it('при одновременном старте и отмене завершения оставляет одну схватку в эфире', async () => {
+    const next = await prisma.bout.create({ data: { eventId, venueId } });
+    expect((await apply('start', 0)).status).toBe(200);
+    expect((await apply('finish', 1)).status).toBe(200);
+    const responses = await Promise.all([apply('undo', 2), apply('start', 0, { id: next.id })]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const { items } = await snapshot();
+    expect(items.filter(({ status }: { status: string }) => status === 'live')).toHaveLength(1);
+    expect(await prisma.boutScoreAction.count({ where: { bout: { venueId } } })).toBe(3);
+  });
+
+  it('даёт завершить старые одновременные схватки и запрещает старт, пока ковёр занят', async () => {
+    const [first, second] = await Promise.all([1, 2].map(() => prisma.bout.create({
+      data: { eventId, venueId, startedAt: date },
+    })));
+    expect((await apply('start', 0)).status).toBe(409);
+    expect((await apply('score', 0, { id: first.id, redScore: 2, blueScore: 0 })).status).toBe(200);
+    expect((await apply('finish', 1, { id: first.id })).status).toBe(200);
+    expect((await apply('undo', 2, { id: first.id })).status).toBe(409);
+    expect((await apply('start', 0)).status).toBe(409);
+    expect((await apply('finish', 0, { id: second.id })).status).toBe(200);
+    const restored = await apply('undo', 2, { id: first.id });
+    expect(restored.status).toBe(200);
+    await expect(restored.json()).resolves.toMatchObject({ status: 'live', revision: 3, redScore: 2 });
+    expect((await apply('finish', 3, { id: first.id })).status).toBe(200);
+    expect((await apply('start', 0)).status).toBe(200);
   });
 
   it('записывает начало, счёт и итог и доставляет их зрителю за две секунды', async () => {

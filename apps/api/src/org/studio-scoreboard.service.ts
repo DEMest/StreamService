@@ -65,6 +65,10 @@ function revisionConflict(): never {
   throw new ApiException(HttpStatus.CONFLICT, 'SCOREBOARD_CHANGED', 'Счёт уже изменился. Проверьте обновлённое табло.');
 }
 
+function boutNotFound(): never {
+  throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
+}
+
 function nextScore(bout: StudioBout, action: StudioScoreActionDto, undo: ReturnType<typeof undoCandidate>): ScoreState {
   const { kind, redScore, blueScore } = action;
   const status = boutStatus(bout);
@@ -143,13 +147,35 @@ export class StudioScoreboardService {
   }
 
   async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
-    const where = { id: boutId, eventId, event: { orgId, org: { isActive: true } }, venue: { eventId } };
     const { bout, statusChanged } = await this.prisma.$transaction(async (tx) => {
+      // Ревизия защищает одну схватку. Блокировка ковра сериализует действия
+      // над всеми его схватками, включая отмену завершения.
+      const [venue] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT v.id FROM "Venue" v
+        JOIN "Bout" b ON b."venueId" = v.id AND b."eventId" = v."eventId"
+        JOIN "Event" e ON e.id = b."eventId"
+        JOIN "Organization" o ON o.id = e."orgId"
+        WHERE b.id = ${boutId} AND e.id = ${eventId} AND o.id = ${orgId} AND o."isActive"
+        FOR NO KEY UPDATE OF v
+      `;
+      if (!venue) boutNotFound();
+      const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, org: { isActive: true } } };
       const current = await tx.bout.findFirst({ where, select: studioBoutSelect });
-      if (!current) throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
+      if (!current) boutNotFound();
       if (current.scoreboardRevision !== action.revision) revisionConflict();
       const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
       const next = nextScore(current, action, undo);
+      const currentStatus = boutStatus(current);
+      const nextStatus = boutStatus(next);
+      if (currentStatus !== 'live' && nextStatus === 'live') {
+        const occupied = await tx.bout.findFirst({
+          where: { eventId, venueId: venue.id, id: { not: boutId }, startedAt: { not: null }, endedAt: null },
+          select: { id: true },
+        });
+        if (occupied) {
+          throw new ApiException(HttpStatus.CONFLICT, 'VENUE_BOUT_LIVE', 'На этом ковре уже идёт другая схватка.');
+        }
+      }
 
       // Триггер повышает версию вместе со счётом. Из двух запросов с одной
       // версией только один меняет строку и попадает в журнал.
@@ -166,8 +192,8 @@ export class StudioScoreboardService {
         },
       });
       const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
-      return { bout, statusChanged: boutStatus(current) !== boutStatus(bout) };
-    });
+      return { bout, statusChanged: currentStatus !== nextStatus };
+    }, { isolationLevel: 'ReadCommitted' });
     await this.scoreboard.publishBoutUpdate(eventId, boutId, statusChanged ? 'bout_status' : 'bout_score');
     return toStudioBout(bout, orgId);
   }
