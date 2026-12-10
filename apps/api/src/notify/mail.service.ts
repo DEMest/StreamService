@@ -28,12 +28,11 @@ export class MailService {
   private static readonly TIMEOUT_MS = 10_000;
 
   isConfigured(): boolean {
-    return Boolean(
-      process.env.SMTP_HOST?.trim() &&
-        process.env.SMTP_USER?.trim() &&
-        process.env.SMTP_PASS &&
-        this.recipient(),
-    );
+    return this.canSendToRecipient() && !!this.recipient();
+  }
+
+  canSendToRecipient(): boolean {
+    return Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS);
   }
 
   /**
@@ -53,16 +52,28 @@ export class MailService {
       return false;
     }
 
+    return this.deliver(this.recipient(), subject, text, true);
+  }
+
+  async sendTo(recipient: string, subject: string, text: string): Promise<boolean> {
+    if (!this.canSendToRecipient()) return false;
+    return this.deliver({ name: '', address: recipient }, subject, text, false);
+  }
+
+  private async deliver(
+    to: string | { name: string; address: string }, subject: string, text: string, logDetails: boolean,
+  ): Promise<boolean> {
     try {
       await this.transport().sendMail({
         from: process.env.MAIL_FROM?.trim() || process.env.SMTP_USER!.trim(),
-        to: this.recipient(),
+        to,
         subject,
         text,
       });
       return true;
-    } catch (e) {
-      this.logger.error(`Письмо «${subject}» не отправлено: ${(e as Error).message}`);
+    } catch (error) {
+      const details = logDetails ? `: ${(error as Error).message}` : '';
+      this.logger.error(`Письмо «${subject}» не отправлено${details}`);
       return false;
     }
   }

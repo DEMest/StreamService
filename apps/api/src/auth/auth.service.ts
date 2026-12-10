@@ -1,11 +1,16 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
+import { AccountService } from './account.service';
+import { AccountSessionsService } from './account-sessions.service';
 
 export interface JwtPayload {
   sub: string;
-  role: 'superadmin' | 'org_admin' | 'ad_manager';
+  role: 'superadmin' | 'org_admin' | 'ad_manager' | 'account';
+  accountId?: string;
+  sessionId?: string;
+  jti?: string;
   orgId?: string;
   orgSlug?: string;
   /** Тип токена. Если undefined — legacy access (старые куки до миграции). */
@@ -40,6 +45,8 @@ export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwt: JwtService,
+    @Optional() private accounts?: AccountService,
+    @Optional() private accountSessions?: AccountSessionsService,
   ) {}
 
   private async signAccess(base: Omit<JwtPayload, 'type'>): Promise<string> {
@@ -70,7 +77,10 @@ export class AuthService {
 
     // Try org_admin
     const org = await this.prisma.organization.findUnique({ where: { slug: login } });
-    if (!org) throw new UnauthorizedException('Invalid credentials');
+    if (!org) {
+      if (this.accounts && login.includes('@')) return this.accounts.login(login, password);
+      throw new UnauthorizedException('Invalid credentials');
+    }
     if (!org.isActive) throw new UnauthorizedException('Organization is disabled');
     const valid = await bcrypt.compare(password, org.passwordHash);
     if (!valid) throw new UnauthorizedException('Invalid credentials');
@@ -107,6 +117,7 @@ export class AuthService {
     if (payload.type !== 'refresh') {
       throw new UnauthorizedException('Not a refresh token');
     }
+    if (payload.role === 'account' && this.accountSessions) return this.accountSessions.refresh(payload);
     // Обе роли из таблицы User обслуживаются одной веткой: роль всё равно
     // перечитывается из БД, поэтому разделять их незачем.
     if (payload.role === 'superadmin' || payload.role === AD_MANAGER_ROLE) {
@@ -143,5 +154,16 @@ export class AuthService {
       };
     }
     throw new UnauthorizedException('Unknown role');
+  }
+
+  async revoke(rawRefresh: string): Promise<void> {
+    if (!this.accountSessions) return;
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(rawRefresh);
+    } catch {
+      return;
+    }
+    await this.accountSessions.revoke(payload);
   }
 }
