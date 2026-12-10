@@ -194,14 +194,19 @@ export class S3Service {
     } while (continuationToken);
 
     if (allKeys.length === 0) return;
+    await this.deleteObjects(allKeys);
+    this.logger.log(`Deleted ${allKeys.length} object(s) under s3://${this.bucket}/${keyPrefix}`);
+  }
 
-    for (let i = 0; i < allKeys.length; i += 1000) {
-      const chunk = allKeys.slice(i, i + 1000);
-      await this.client.send(new DeleteObjectsCommand({
+  /** S3 может вернуть HTTP 200 и ошибки отдельных ключей в одном ответе. */
+  async deleteObjects(keys: string[]): Promise<void> {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const chunk = keys.slice(i, i + 1000);
+      const result = await this.client.send(new DeleteObjectsCommand({
         Bucket: this.bucket,
         Delete: { Objects: chunk.map((Key) => ({ Key })) },
       }));
+      if (result.Errors?.length) throw new Error(`S3 не удалил ${result.Errors.length} объектов: ${result.Errors[0].Code}`);
     }
-    this.logger.log(`Deleted ${allKeys.length} object(s) under s3://${this.bucket}/${keyPrefix}`);
   }
 }

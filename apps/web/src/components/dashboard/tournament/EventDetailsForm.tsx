@@ -1,0 +1,89 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useState, type FormEvent } from 'react';
+import { ApiSchemas } from '@/lib/api';
+import { ErrorMessage, Field, StudioImage, buttonClass, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
+
+const StudioMap = dynamic(() => import('./StudioMap'), { ssr: false, loading: () => <p role="status">Загружаем карту…</p> });
+type EventDetails = ApiSchemas['StudioTournamentDto'];
+type EventInput = ApiSchemas['StudioEventInputDto'];
+
+const levels: Record<EventInput['level'], string> = {
+  local: 'Местный', regional: 'Региональный', international: 'Международный',
+};
+
+export function EventDetailsForm({ event, save, refresh }: {
+  event?: EventDetails; save: (input: EventInput) => Promise<void>; refresh?: () => Promise<unknown>;
+}) {
+  const [lat, setLat] = useState(String(event?.lat ?? ''));
+  const [lng, setLng] = useState(String(event?.lng ?? ''));
+  const [showMap, setShowMap] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const point: [number, number] | null = lat && lng && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180
+    ? [Number(lat), Number(lng)] : null;
+
+  async function submit(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    const data = new FormData(form.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    setBusy(true);
+    setError(null);
+    try {
+      if (!point) throw new Error('Поставьте точку на карте или введите координаты');
+      const level = text('level');
+      if (level !== 'local' && level !== 'regional' && level !== 'international') throw new Error('Выберите уровень турнира');
+      await save({
+        title: text('title'), sport: text('sport'), level, startsOn: text('startsOn'), endsOn: text('endsOn'),
+        timeZone: text('timeZone'), city: text('city'), address: text('address'), lat: point[0], lng: point[1],
+        regionCode: optionalText(text('regionCode')),
+      });
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className={`${panelClass} space-y-5`}>
+    <h2 className="text-xl font-semibold text-zinc-100">Событие</h2>
+    <form onSubmit={submit} className="space-y-4">
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <Field label="Название турнира"><input name="title" defaultValue={event?.title} maxLength={160} required className={inputClass} /></Field>
+        <Field label="Вид спорта"><input name="sport" defaultValue={event?.sport} maxLength={100} required className={inputClass} /></Field>
+        <Field label="Дата начала"><input type="date" name="startsOn" defaultValue={event?.startsOn} required className={inputClass} /></Field>
+        <Field label="Дата окончания"><input type="date" name="endsOn" defaultValue={event?.endsOn} required className={inputClass} /></Field>
+        <Field label="Часовой пояс места">
+          <input name="timeZone" list="studio-time-zones" defaultValue={event?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} maxLength={64} required className={inputClass} />
+          <datalist id="studio-time-zones">{Intl.supportedValuesOf('timeZone').map((zone) => <option key={zone} value={zone} />)}</datalist>
+        </Field>
+        <Field label="Уровень"><select name="level" defaultValue={event?.level ?? 'local'} required className={inputClass}>
+          {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select></Field>
+        <Field label="Город"><input name="city" defaultValue={event?.city ?? ''} maxLength={100} required className={inputClass} /></Field>
+        <Field label="Адрес"><input name="address" defaultValue={event?.address ?? ''} maxLength={200} required className={inputClass} /></Field>
+        <Field label="Код региона (если известен)"><input name="regionCode" defaultValue={event?.regionCode ?? ''} maxLength={32} placeholder="RU-NVS" className={inputClass} /></Field>
+      </fieldset>
+      <fieldset disabled={busy} className="min-w-0 space-y-3">
+        <legend className="mb-2 text-sm font-medium text-zinc-100">Точка на карте</legend>
+        <button type="button" aria-expanded={showMap} onClick={() => setShowMap(!showMap)} className={buttonClass}>
+          {showMap ? 'Свернуть карту' : 'Выбрать точку на карте'}
+        </button>
+        {showMap && <>
+          <p className="text-sm text-zinc-400">Нажмите на место проведения, чтобы перенести координаты в форму.</p>
+          <StudioMap point={point} onPick={([latitude, longitude]) => { setLat(String(latitude)); setLng(String(longitude)); }} />
+        </>}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Широта"><input name="lat" type="number" step="any" min={-90} max={90} value={lat} onChange={(e) => setLat(e.target.value)} required className={inputClass} /></Field>
+          <Field label="Долгота"><input name="lng" type="number" step="any" min={-180} max={180} value={lng} onChange={(e) => setLng(e.target.value)} required className={inputClass} /></Field>
+        </div>
+      </fieldset>
+      <ErrorMessage error={error} />
+      <button type="submit" className={primaryClass} disabled={busy}>{event ? 'Сохранить событие и продолжить' : 'Сохранить черновик'}</button>
+    </form>
+    {event && refresh && <div className="border-t border-zinc-800 pt-4">
+      <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
+    </div>}
+  </section>;
+}
