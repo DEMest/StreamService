@@ -1,0 +1,61 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { EVENT_STATUSES, type EventStatus } from './event-status';
+
+const coordinate = '-?\\d+(?:\\.\\d+)?';
+const boundsPattern = new RegExp(`^${coordinate}(?:,${coordinate}){3}$`);
+
+export class EventMapQueryDto {
+  @ApiProperty({ description: 'Границы карты west,south,east,north в градусах.', example: '70,49,92,58' })
+  @IsString() @MaxLength(100) @Matches(boundsPattern)
+  bbox: string;
+
+  @ApiProperty({ type: 'integer', minimum: 0, maximum: 22 })
+  @Transform(({ value }) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN)
+  @IsInt() @Min(0) @Max(22)
+  zoom: number;
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional() @IsString() @MaxLength(100)
+  sport?: string;
+
+  @ApiPropertyOptional({ maxLength: 32 })
+  @IsOptional() @IsString() @MaxLength(32)
+  regionCode?: string;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1900) @Max(2100)
+  birthYearFrom?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1900) @Max(2100)
+  birthYearTo?: number;
+
+  @ApiPropertyOptional({ enum: EVENT_STATUSES })
+  @IsOptional() @IsIn(EVENT_STATUSES)
+  state?: EventStatus;
+}
+
+export class EventMapCoordinatesDto {
+  @ApiProperty() lat: number;
+  @ApiProperty() lng: number;
+}
+
+export class EventMapPointDto extends EventMapCoordinatesDto {
+  @ApiProperty() id: string;
+  @ApiProperty() title: string;
+  @ApiProperty() level: string;
+  @ApiProperty({ enum: EVENT_STATUSES }) status: EventStatus;
+}
+
+export class EventMapClusterDto extends EventMapCoordinatesDto {
+  @ApiProperty({ type: 'integer', minimum: 2 }) count: number;
+}
+
+export class EventMapDto {
+  @ApiProperty({ type: [EventMapPointDto] }) points: EventMapPointDto[];
+  @ApiProperty({ type: [EventMapClusterDto] }) clusters: EventMapClusterDto[];
+  @ApiProperty({ description: 'В области слишком много турниров. Приблизьте карту или сузьте фильтры.' })
+  truncated: boolean;
+}

@@ -101,6 +101,7 @@ async function publish(prisma: PrismaClient) {
     const data = {
       title: TITLE, sport: 'Спортивная борьба', level: 'local', city: 'Новосибирск',
       timeZone: TIME_ZONE, startsOn: day, endsOn: day,
+      lat: 55.0308, lng: 82.9204,
       birthYearFrom: 2011, birthYearTo: 2013, regionCode: 'RU-NVS',
       publishedAt: now, startedAt: minutesFromNow(-15), endedAt: null,
     };

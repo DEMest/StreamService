@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { decodeCursor } from '../common/api/cursor';
 import { EVENT_ID_PATTERN, EventFeedQueryDto } from './event-feed.dto';
+import { eventStatusWhereSql } from './event-status';
+import { publicEventWhereSql } from './event-visibility';
 import { foldFeedText } from './feed-search-text';
 
 export interface EventFeedPosition {
@@ -28,9 +30,9 @@ function readEventCursor(raw: string, filtersKey: string | undefined): EventFeed
 }
 
 const statusFilter = {
-  live: Prisma.sql`e."startedAt" IS NOT NULL AND e."endedAt" IS NULL`,
-  archive: Prisma.sql`e."endedAt" IS NOT NULL`,
-  upcoming: Prisma.sql`e."startedAt" IS NULL AND e."endedAt" IS NULL`,
+  live: eventStatusWhereSql.live,
+  archive: eventStatusWhereSql.finished,
+  upcoming: eventStatusWhereSql.waiting,
 };
 
 function contains(column: Prisma.Sql, query: Prisma.Sql): Prisma.Sql {
@@ -48,7 +50,7 @@ export function eventFeedPage(query: EventFeedQueryDto): { sql: Prisma.Sql; filt
   const cursor = query.cursor === undefined ? undefined : readEventCursor(query.cursor, filtersKey);
   const ascending = mode === 'upcoming';
 
-  const where: Prisma.Sql[] = [Prisma.sql`e."publishedAt" IS NOT NULL AND o."isActive"`];
+  const where: Prisma.Sql[] = [publicEventWhereSql];
   if (mode) where.push(statusFilter[mode]);
   if (cursor) {
     const compare = ascending ? Prisma.sql`>` : Prisma.sql`<`;
