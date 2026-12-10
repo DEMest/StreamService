@@ -28,6 +28,41 @@ pnpm api:contract
 Руками их не правят. Отставший `openapi.json` роняет тест
 `common/api/openapi.spec.ts`, отставшие типы сайта — шаг CI в джобе web.
 
+## Аккаунты зрителей
+
+- `POST /v1/auth/register` принимает `email`, `password`, `displayName`,
+  `consent: true` и `consentVersion`. В сайте редакция приходит из
+  [общего файла](../apps/api/src/common/legal-version.json). Ответ `202`
+  одинаков для нового и существующего адреса. Повторная регистрация
+  неподтверждённого адреса после минуты выпускает новую ссылку.
+- Письмо открывает `/profile#verifyEmail=…`. Экран передаёт `token` и
+  пароль регистрации в `POST /v1/auth/verify-email`. Ссылка действует
+  24 часа. Подтверждение сразу открывает сессию. Клиенту приложения
+  нужно передать `X-Client: app`, чтобы получить JWT в теле ответа.
+- `POST /v1/auth/forgot-password` принимает `email` и всегда отвечает
+  `202` для корректного адреса при настроенной почте. Письмо открывает
+  `/profile#resetPassword=…`. Экран передаёт `token` и новый `password`
+  в `POST /v1/auth/reset-password`. Ссылка действует 30 минут. Успешная
+  смена пароля завершает все сессии аккаунта. Приложение передаёт
+  `refreshToken` в теле `POST /v1/auth/logout`.
+- `POST /v1/auth/login` принимает почту в поле `login`. В ответах входа,
+  обновления и `GET /v1/auth/me` поле `account.id` содержит постоянный ID
+  владельца сессии. Серверные обработчики лайков и подписок используют
+  `@UseGuards(JwtAuthGuard, AccountGuard)` и `@CurrentAccountId()` в
+  обоих контекстах.
+- При `account.needsConsent` покажите текущие документы и передайте
+  галочку и `account.consentVersion` в `POST /v1/auth/consent`.
+  При `account.needsContextSelection` предложите личный контекст
+  (`orgId: null`) и организации из `account.organizations`.
+  `POST /v1/auth/context` сохраняет выбор для будущих входов и обновляет
+  access JWT текущей сессии. При Bearer новый access JWT приходит в теле,
+  при входе через cookie сервер обновляет cookie. Refresh остаётся прежним.
+- `GET /v1/me` отдаёт собственный профиль, `PATCH /v1/me` меняет
+  `displayName`. `PUT /v1/me/avatar` принимает multipart-поле `file`
+  (JPEG, PNG, WebP до 2 МБ), `GET /v1/me/avatar` отдаёт фото текущего
+  аккаунта, `DELETE /v1/me/avatar` удаляет фото. Список подписок на турниры
+  относится к [#149](https://github.com/DEMest/StreamService/issues/149).
+
 ## Табло в реальном времени
 
 - `GET /v1/public/events/{eventId}/scoreboard` отдаёт компактные данные схваток

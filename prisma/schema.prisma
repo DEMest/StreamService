@@ -19,6 +19,39 @@ model User {
   ads          Ad[]
 }
 
+model Account {
+  id                String           @id @default(cuid())
+  email             String           @unique
+  passwordHash      String
+  displayName       String
+  avatarPath        String?
+  emailVerifiedAt   DateTime?
+  consentAt         DateTime?
+  consentVersion    String?
+  preferredOrgId    String?
+  contextSelected   Boolean          @default(false)
+  credentialVersion Int              @default(0)
+  verifyTokenHash   String?          @unique
+  verifyExpiresAt   DateTime?
+  resetTokenHash    String?          @unique
+  resetExpiresAt    DateTime?
+  createdAt         DateTime         @default(now())
+  organizations     Organization[]
+  sessions          AccountSession[]
+}
+
+model AccountSession {
+  id                String   @id
+  accountId         String
+  account           Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  credentialVersion Int
+  refreshNonce      String
+  expiresAt         DateTime
+  orgId             String?
+
+  @@index([accountId, expiresAt])
+}
+
 model Organization {
   id             String        @id @default(cuid())
   slug           String        @unique
@@ -31,12 +64,16 @@ model Organization {
   // S3-ключ картинки организации (`images/org/<orgId>.jpg`); NULL — не загружена.
   // Показывается на карточках каталога/архива вместо стримовых thumbnail'ов.
   imagePath      String?
+  ownerAccountId String?
+  ownerAccount   Account?      @relation(fields: [ownerAccountId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   // Relations
   streams        Stream[]
   messages       ChatMessage[]
   events         Event[]
   athletes       Athlete[]
+
+  @@index([ownerAccountId])
 }
 
 model Stream {
