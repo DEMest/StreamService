@@ -1,11 +1,13 @@
-import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query, Res, StreamableFile } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
+  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { CursorQueryDto } from '../common/api/cursor';
 import { ApiErrorDto } from '../common/api/api-error';
 import {
-  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
-  EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
+  BoutRecordingParamsDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
@@ -56,6 +58,37 @@ export class EventFeedController {
     return this.feed.listBouts(params.eventId, query);
   }
 
+  @Get(':eventId/bouts/:boutId/recording/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с открытого потока' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  serveBoutRecording(@Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Res() res: Response) {
+    return this.serveRecording(params, file, res);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/private/:key/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с закрытого потока по ключу предпросмотра' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiParam({ name: 'key', type: String })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  servePrivateBoutRecording(
+    @Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Param('key') key: string, @Res() res: Response,
+  ) {
+    return this.serveRecording(params, file, res, key);
+  }
+
+  private async serveRecording(params: BoutRecordingParamsDto, file: string, res: Response, key?: string) {
+    const result = await this.feed.getBoutRecording(params.eventId, params.boutId, params.endMs, file, key);
+    if (result.redirect) res.redirect(302, result.redirect);
+    else res.type('application/vnd.apple.mpegurl').send(result.playlist);
+  }
+
   @Get(':eventId/bout-filters')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Весовые категории и школы в расписании турнира' })
@@ -88,7 +121,21 @@ export class EventFeedController {
     return new StreamableFile(await this.feed.getPoster(params.eventId), { type: 'image/jpeg' });
   }
 
+  @Get(':eventId/athletes/:athleteId')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOperation({
+    summary: 'Спортсмен и его схватки на опубликованных турнирах организации',
+    description: 'Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.',
+  })
+  @ApiOkResponse({ type: AthleteProfileDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getAthleteProfile(@Param() params: EventAthleteParamsDto, @Query() query: CursorQueryDto): Promise<AthleteProfileDto> {
+    return this.feed.getAthleteProfile(params.eventId, params.athleteId, query);
+  }
+
   @Get(':eventId/athletes/:athleteId/photo')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Фотография участника турнира' })
   @ApiOkResponse({ content: jpeg })

@@ -1,17 +1,21 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { posix } from 'node:path';
 import { ApiException } from '../common/api/api-error';
-import { toCursorPage } from '../common/api/cursor';
+import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
-import { canView, liveHlsUrl } from '../stream/stream-access';
+import { S3Service } from '../storage/s3.service';
+import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
+import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import { boutStatus } from './bout-status';
 import {
-  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto,
-  BoutFilterOptionsDto, BoutScoreDto, EventAthleteDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
+  BoutFeedQueryDto, EVENT_ID_PATTERN,
+  BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { EventFeedPosition, eventFeedPage } from './event-feed-page';
@@ -44,6 +48,14 @@ const venueSelect = {
   },
 } satisfies Prisma.VenueSelect;
 
+const readyBoutRecordings = {
+  where: { manifestPath: { not: null } },
+  select: {
+    startedAt: true, endedAt: true, manifestPath: true, quad: true,
+    broadcast: { select: { stream: { select: { orgId: true, isPublic: true, previewKey: true } } } },
+  },
+} satisfies Prisma.Bout$recordingsArgs;
+
 const eventTimingSelect = { startedAt: true, endedAt: true } satisfies Prisma.EventSelect;
 
 const eventCardSelect = {
@@ -64,6 +76,25 @@ type ScoreRow = Prisma.BoutGetPayload<{ select: typeof scoreSelect }>;
 type AthleteRow = Prisma.AthleteGetPayload<{ select: typeof athleteSelect }>;
 type EventIdentity = Pick<EventRow, 'id' | 'orgId'>;
 type EventTiming = Pick<EventRow, keyof typeof eventTimingSelect>;
+type RecordedBout = Prisma.BoutGetPayload<{
+  select: { startedAt: true; endedAt: true; recordings: typeof readyBoutRecordings };
+}>;
+
+function availableRecording(bout: RecordedBout, orgId: string, key?: string) {
+  return bout.startedAt && bout.endedAt && bout.recordings.find((recording) => {
+    const { stream } = recording.broadcast;
+    return recording.startedAt.getTime() === bout.startedAt?.getTime()
+      && recording.endedAt?.getTime() === bout.endedAt?.getTime()
+      && stream.orgId === orgId && canServeMedia(stream, key);
+  });
+}
+
+function recordingMedia(bout: RecordedBout & { id: string }, event: EventIdentity): BoutRecordingDto | null {
+  const recording = availableRecording(bout, event.orgId);
+  if (!recording?.endedAt) return null;
+  const hlsUrl = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}/${VOD_PLAYLIST}`;
+  return { hlsUrl, quad: recording.quad };
+}
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
   return stream.isLive && eventStatus(event) === 'live';
@@ -146,7 +177,12 @@ function venueMedia(
 
 @Injectable()
 export class EventFeedService {
-  constructor(private prisma: PrismaService, private images: ImageService, private thumbnails: ThumbnailService) {}
+  constructor(
+    private prisma: PrismaService,
+    private images: ImageService,
+    private thumbnails: ThumbnailService,
+    private s3: S3Service,
+  ) {}
 
   async listEvents(query: EventFeedQueryDto): Promise<EventFeedPageDto> {
     const { sql, filtersKey } = eventFeedPage(query);
@@ -223,7 +259,7 @@ export class EventFeedService {
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
           ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
-          scoreboardRevision: true, scoreActions: recentScoreActions,
+          scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
           venue: { select: venueSelect },
         },
       });
@@ -236,11 +272,34 @@ export class EventFeedService {
         weightClass: bout.weightClass,
         venueId: bout.venue.id,
         venueNumber: bout.venue.number,
+        recording: recordingMedia(bout, event),
         ...venueMedia(bout.venue, event),
       }]));
       // Prisma IN не обещает порядок. На RepeatableRead обе выборки видят те же строки.
       return { items: page.items.flatMap(({ id }) => cards.get(id) ?? []), nextCursor: page.nextCursor };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async getBoutRecording(eventId: string, boutId: string, endMs: string, file: string, key?: string) {
+    const missing = () => new ApiException(HttpStatus.NOT_FOUND, 'RECORDING_NOT_FOUND', 'Запись схватки не найдена');
+    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE) throw missing();
+    const bout = await this.prisma.bout.findFirst({
+      where: { id: boutId, eventId, event: publicEventWhere, endedAt: new Date(Number(endMs)) },
+      select: {
+        startedAt: true, endedAt: true, recordings: readyBoutRecordings,
+        event: { select: { orgId: true } },
+      },
+    });
+    const recording = bout && availableRecording(bout, bout.event.orgId, key);
+    if (!recording || !recording.manifestPath) throw missing();
+    if (file === VOD_PLAYLIST) {
+      return { playlist: await this.s3.getObjectText(recording.manifestPath) };
+    }
+    const mediaPath = posix.join(posix.dirname(recording.manifestPath), DOWNLOAD_FILE);
+    return { redirect: await this.s3.getPresignedUrl(mediaPath, {
+      expiresInSeconds: 30,
+      responseCacheControl: 'private, no-store',
+    }) };
   }
 
   async getBoutFilterOptions(eventId: string): Promise<BoutFilterOptionsDto> {
@@ -289,6 +348,57 @@ export class EventFeedService {
       where: { ...publicEventWhere, id: eventId }, select: { posterPath: true },
     });
     return this.getImage(event?.posterPath);
+  }
+
+  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto): Promise<AthleteProfileDto> {
+    const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is {
+      eventId: string; athleteId: string; boutId: string;
+    } => {
+      if (!value || typeof value !== 'object') return false;
+      const pos = value as Record<string, unknown>;
+      return pos.eventId === eventId && pos.athleteId === athleteId
+        && typeof pos.boutId === 'string' && EVENT_ID_PATTERN.test(pos.boutId);
+    });
+
+    return this.prisma.$transaction(async (db) => {
+      const orgId = await this.getPublicEventOrgId(db, eventId);
+      const inEvent = { eventId, venue: { eventId } };
+      const athlete = await db.athlete.findFirst({
+        where: { id: athleteId, orgId, OR: [{ redBouts: { some: inEvent } }, { blueBouts: { some: inEvent } }] },
+        select: athleteSelect,
+      });
+      const profile = toAthlete(athlete, { id: eventId, orgId });
+      if (!profile) throw new ApiException(HttpStatus.NOT_FOUND, 'ATHLETE_NOT_FOUND', 'Спортсмен не найден');
+
+      // Составной FK (турнир, ковёр) отсутствует. Отбрасываем несогласованные строки до LIMIT.
+      const ids = await db.$queryRaw<{ id: string }[]>`
+        SELECT b.id FROM "Bout" b
+        JOIN "Event" e ON e.id = b."eventId"
+        JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
+        WHERE e."orgId" = ${orgId} AND e."publishedAt" IS NOT NULL
+          AND (b."redAthleteId" = ${athleteId} OR b."blueAthleteId" = ${athleteId})
+          ${cursor ? Prisma.sql`AND b.id > ${cursor.boutId}` : Prisma.empty}
+        ORDER BY b.id LIMIT ${query.limit + 1}
+      `;
+      const page = toCursorPage(ids, query.limit, ({ id }) => ({ eventId, athleteId, boutId: id }));
+      const bouts = page.items.length ? await db.bout.findMany({
+        where: { id: { in: page.items.map(({ id }) => id) } }, orderBy: { id: 'asc' },
+        select: {
+          ...scoreSelect, scheduledAt: true, event: { select: { id: true, title: true, orgId: true } },
+          venue: { select: { number: true } },
+        },
+      }) : [];
+      return {
+        athlete: profile,
+        bouts: {
+          items: bouts.map((bout) => ({
+            ...toScore(bout, bout.event), eventId: bout.event.id, eventTitle: bout.event.title,
+            venueNumber: bout.venue.number, scheduledAt: bout.scheduledAt,
+          })),
+          nextCursor: page.nextCursor,
+        },
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   async getAthletePhoto(eventId: string, athleteId: string): Promise<Buffer> {
