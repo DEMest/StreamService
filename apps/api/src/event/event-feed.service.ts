@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
 import { ApiException } from '../common/api/api-error';
-import { toCursorPage } from '../common/api/cursor';
+import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
@@ -13,7 +13,8 @@ import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBou
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import { boutStatus } from './bout-status';
 import {
-  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
+  BoutFeedQueryDto, EVENT_ID_PATTERN,
   BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
@@ -347,6 +348,57 @@ export class EventFeedService {
       where: { ...publicEventWhere, id: eventId }, select: { posterPath: true },
     });
     return this.getImage(event?.posterPath);
+  }
+
+  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto): Promise<AthleteProfileDto> {
+    const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is {
+      eventId: string; athleteId: string; boutId: string;
+    } => {
+      if (!value || typeof value !== 'object') return false;
+      const pos = value as Record<string, unknown>;
+      return pos.eventId === eventId && pos.athleteId === athleteId
+        && typeof pos.boutId === 'string' && EVENT_ID_PATTERN.test(pos.boutId);
+    });
+
+    return this.prisma.$transaction(async (db) => {
+      const orgId = await this.getPublicEventOrgId(db, eventId);
+      const inEvent = { eventId, venue: { eventId } };
+      const athlete = await db.athlete.findFirst({
+        where: { id: athleteId, orgId, OR: [{ redBouts: { some: inEvent } }, { blueBouts: { some: inEvent } }] },
+        select: athleteSelect,
+      });
+      const profile = toAthlete(athlete, { id: eventId, orgId });
+      if (!profile) throw new ApiException(HttpStatus.NOT_FOUND, 'ATHLETE_NOT_FOUND', 'Спортсмен не найден');
+
+      // Составной FK (турнир, ковёр) отсутствует. Отбрасываем несогласованные строки до LIMIT.
+      const ids = await db.$queryRaw<{ id: string }[]>`
+        SELECT b.id FROM "Bout" b
+        JOIN "Event" e ON e.id = b."eventId"
+        JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
+        WHERE e."orgId" = ${orgId} AND e."publishedAt" IS NOT NULL
+          AND (b."redAthleteId" = ${athleteId} OR b."blueAthleteId" = ${athleteId})
+          ${cursor ? Prisma.sql`AND b.id > ${cursor.boutId}` : Prisma.empty}
+        ORDER BY b.id LIMIT ${query.limit + 1}
+      `;
+      const page = toCursorPage(ids, query.limit, ({ id }) => ({ eventId, athleteId, boutId: id }));
+      const bouts = page.items.length ? await db.bout.findMany({
+        where: { id: { in: page.items.map(({ id }) => id) } }, orderBy: { id: 'asc' },
+        select: {
+          ...scoreSelect, scheduledAt: true, event: { select: { id: true, title: true, orgId: true } },
+          venue: { select: { number: true } },
+        },
+      }) : [];
+      return {
+        athlete: profile,
+        bouts: {
+          items: bouts.map((bout) => ({
+            ...toScore(bout, bout.event), eventId: bout.event.id, eventTitle: bout.event.title,
+            venueNumber: bout.venue.number, scheduledAt: bout.scheduledAt,
+          })),
+          nextCursor: page.nextCursor,
+        },
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   async getAthletePhoto(eventId: string, athleteId: string): Promise<Buffer> {
