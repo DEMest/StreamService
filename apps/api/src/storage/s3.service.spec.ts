@@ -146,6 +146,7 @@ describe('S3Service', () => {
     });
 
     it('lists and batch-deletes all objects under the prefix', async () => {
+      s3Mock.on(DeleteObjectsCommand).resolves({});
       s3Mock.on(ListObjectsV2Command).resolves({
         Contents: [{ Key: 'archive/b1/master.m3u8' }, { Key: 'archive/b1/slot-1/seg-0001.mp4' }],
         IsTruncated: false,
@@ -161,6 +162,7 @@ describe('S3Service', () => {
     });
 
     it('paginates through ListObjectsV2 when results are truncated', async () => {
+      s3Mock.on(DeleteObjectsCommand).resolves({});
       s3Mock
         .on(ListObjectsV2Command)
         .resolvesOnce({ Contents: [{ Key: 'a' }], IsTruncated: true, NextContinuationToken: 'page2' })
@@ -172,6 +174,11 @@ describe('S3Service', () => {
       const call = s3Mock.commandCalls(DeleteObjectsCommand)[0];
       expect(call.args[0].input.Delete?.Objects).toEqual([{ Key: 'a' }, { Key: 'b' }]);
     });
+  });
+
+  it('считает пакетное удаление неуспешным при ошибке S3 для отдельного ключа', async () => {
+    s3Mock.on(DeleteObjectsCommand).resolves({ Errors: [{ Key: 'images/event/draft.jpg', Code: 'AccessDenied' }] });
+    await expect(service.deleteObjects(['images/event/draft.jpg'])).rejects.toThrow('AccessDenied');
   });
 
   describe('putObject / getObjectBuffer / deleteObject', () => {

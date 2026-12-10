@@ -1,0 +1,287 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { api, type ApiSchemas } from '@/lib/api';
+import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { boutTemplate, parseBoutTable } from './bout-import';
+import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
+
+type StudioEvent = ApiSchemas['StudioTournamentDto'];
+type Bout = ApiSchemas['StudioScheduledBoutDto'];
+type Athlete = ApiSchemas['StudioAthleteDto'];
+type AthleteInput = ApiSchemas['StudioAthleteInputDto'];
+const athleteUrl = `${studioEventsUrl}/athletes`;
+
+function AthleteFields({ athlete, prefix }: { athlete?: Athlete | null; prefix: string }) {
+  return <div className="grid gap-3 sm:grid-cols-2">
+    <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName} maxLength={100} required className={inputClass} /></Field>
+    <Field label="Имя"><input name={`${prefix}First`} defaultValue={athlete?.firstName} maxLength={100} required className={inputClass} /></Field>
+    <Field label="Школа"><input name={`${prefix}School`} defaultValue={athlete?.school ?? ''} maxLength={100} className={inputClass} /></Field>
+    <Field label="Год рождения"><input name={`${prefix}Year`} type="number" min={1900} max={2100} defaultValue={athlete?.birthYear ?? ''} className={inputClass} /></Field>
+  </div>;
+}
+
+function athleteInput(data: FormData, prefix: string): AthleteInput {
+  const birthYear = data.get(`${prefix}Year`);
+  return {
+    lastName: String(data.get(`${prefix}Last`)).trim(), firstName: String(data.get(`${prefix}First`)).trim(),
+    school: optionalText(String(data.get(`${prefix}School`))), birthYear: birthYear ? Number(birthYear) : null,
+  };
+}
+
+function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const path = `${athleteUrl}/${athlete.id}`;
+  async function submit(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    const input = athleteInput(new FormData(form.currentTarget), 'profile');
+    setBusy(true);
+    setSaved(false);
+    setError(null);
+    try {
+      await api.patch(path, input);
+      await refresh();
+      setSaved(true);
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <details className="rounded-lg border border-zinc-800 p-3">
+    <summary className="cursor-pointer break-words text-sm text-zinc-200">Профиль · {athlete.lastName} {athlete.firstName}</summary>
+    <div className="mt-4 space-y-4">
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm text-zinc-400">Изменения профиля отображаются во всех схватках спортсмена.</p>
+        <fieldset disabled={busy} className="min-w-0"><AthleteFields athlete={athlete} prefix="profile" /></fieldset>
+        <button type="submit" className={buttonClass} disabled={busy}>Сохранить профиль</button>
+        {saved && <p role="status" className="text-sm text-emerald-300">Профиль сохранён</p>}
+        <ErrorMessage error={error} />
+      </form>
+      <StudioImage label="Фото спортсмена" url={athlete.photoUrl} path={`${path}/photo`} onSaved={refresh} />
+    </div>
+  </details>;
+}
+
+function athleteRevision({ id, lastName, firstName, school, birthYear }: Athlete) {
+  return JSON.stringify([id, lastName, firstName, school, birthYear]);
+}
+
+function BoutForm({ event, bout, saved, refresh, cancel }: {
+  event: StudioEvent; bout?: Bout; saved: (id: string) => Promise<unknown>; refresh: () => Promise<unknown>; cancel: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const path = `${studioEventsUrl}/${event.id}/bouts`;
+  const venueFixed = bout && bout.status !== 'waiting';
+
+  async function submit(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    const fields = new FormData(form.currentTarget);
+    setBusy(true);
+    setError(null);
+    const input: ApiSchemas['StudioBoutInputDto'] = {
+      venueId: venueFixed ? bout.venueId : String(fields.get('venueId')),
+      localTime: optionalText(String(fields.get('localTime'))), weightClass: optionalText(String(fields.get('weightClass'))),
+      red: { athlete: athleteInput(fields, 'red') }, blue: { athlete: athleteInput(fields, 'blue') },
+    };
+    try {
+      const result = bout
+        ? await api.patch<ApiSchemas['StudioSavedDto']>(`${path}/${bout.id}`, input)
+        : await api.post<ApiSchemas['StudioSavedDto']>(path, input);
+      await saved(result.id);
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="space-y-4 rounded-lg border border-zinc-800 bg-surface-primary/50 p-4">
+    <form onSubmit={submit} className="space-y-4">
+      <h3 className="font-medium text-zinc-100">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <Field label="Ковёр"><select name="venueId" defaultValue={bout?.venueId} disabled={!!venueFixed} className={inputClass} required>
+          {event.venues.map((venue) => <option key={venue.id} value={venue.id}>Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</option>)}
+        </select></Field>
+        <Field label={`Время по расписанию · ${event.timeZone ?? 'UTC'}`}>
+          <input type="datetime-local" name="localTime" defaultValue={bout?.localTime ?? ''} className={inputClass} />
+        </Field>
+        <Field label="Весовая категория"><input name="weightClass" maxLength={100} defaultValue={bout?.weightClass ?? ''} className={inputClass} /></Field>
+      </fieldset>
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <div className="space-y-2 border-l-2 border-rose-900 pl-3">
+          <h4 className="text-sm font-medium text-rose-300">Красный угол</h4>
+          <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" />
+        </div>
+        <div className="space-y-2 border-l-2 border-sky-900 pl-3">
+          <h4 className="text-sm font-medium text-sky-300">Синий угол</h4>
+          <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" />
+        </div>
+      </fieldset>
+      <ErrorMessage error={error} />
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={primaryClass} disabled={busy}>Сохранить схватку</button>
+        <button type="button" className={buttonClass} onClick={cancel} disabled={busy}>{bout ? 'Закрыть' : 'Отмена'}</button>
+      </div>
+    </form>
+    {bout && <div className="grid gap-3 sm:grid-cols-2">
+      {bout.red && <AthleteProfile key={bout.red.id} athlete={bout.red} refresh={refresh} />}
+      {bout.blue && <AthleteProfile key={bout.blue.id} athlete={bout.blue} refresh={refresh} />}
+    </div>}
+  </div>;
+}
+
+function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Promise<unknown> }) {
+  const [text, setText] = useState('');
+  const [importId, setImportId] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [imported, setImported] = useState(0);
+
+  function change(value: string) {
+    setText(value);
+    setImportId(undefined);
+    setImported(0);
+    setError(null);
+  }
+
+  async function submit(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const bouts = parseBoutTable(text, event.venues);
+      const id = importId ?? crypto.randomUUID();
+      setImportId(id);
+      const body = { importId: id, bouts };
+      if (new Blob([JSON.stringify(body)]).size > 100 * 1024) throw new Error('Таблица слишком велика. Разделите её на несколько загрузок.');
+      const { count } = await api.post<ApiSchemas['StudioImportedDto']>(`${studioEventsUrl}/${event.id}/bouts/import`, body);
+      change('');
+      setImported(count);
+      await refresh();
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob(['\uFEFF', boutTemplate, '\r\n'], { type: 'text/tab-separated-values;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.download = 'расписание-схваток.tsv';
+    anchor.href = url;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return <details className="rounded-lg border border-zinc-800 p-4">
+    <summary className="cursor-pointer font-medium text-zinc-100">Импорт из таблицы</summary>
+    <form onSubmit={submit} className="mt-3 space-y-3">
+      <p className="text-sm text-zinc-400">Заполните до 100 строк по шаблону и вставьте их вместе с заголовком или загрузите TSV в UTF-8. Укажите номер ковра и местное время в формате ГГГГ-ММ-ДД ЧЧ:ММ. Для очереди без времени оставьте ячейку пустой.</p>
+      <button type="button" className={buttonClass} onClick={download}>Скачать шаблон TSV</button>
+      <Field label="Файл расписания"><input type="file" accept=".tsv,.txt,text/tab-separated-values" className={inputClass}
+        disabled={busy} onChange={async (selection) => {
+          const file = selection.target.files?.[0];
+          selection.target.value = '';
+          if (!file) return;
+          try {
+            if (file.size > 256_000) throw new Error('Файл должен быть не больше 256 КБ');
+            change(await file.text());
+          } catch (reason) {
+            setError(reason);
+          }
+        }} /></Field>
+      <Field label="Таблица с заголовком"><textarea rows={5} value={text} disabled={busy} required maxLength={256_000} className={`${inputClass} font-mono`}
+        onChange={(e) => change(e.target.value)} /></Field>
+      <ErrorMessage error={error} />
+      {imported > 0 && <p role="status" className="text-sm text-emerald-300">Добавлено схваток: {imported}</p>}
+      <button type="submit" className={primaryClass} disabled={busy || !text.trim()}>{busy ? 'Импортируем…' : 'Импортировать схватки'}</button>
+    </form>
+  </details>;
+}
+
+const athleteName = (athlete: Athlete | null) => athlete ? `${athlete.lastName} ${athlete.firstName}` : 'Участник не указан';
+
+export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: () => Promise<unknown> }) {
+  const [editing, setEditing] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [publishError, setPublishError] = useState<unknown>();
+  const [publishing, setPublishing] = useState(false);
+  const path = `${studioEventsUrl}/${event.id}`;
+  const selected = event.bouts.find(({ id }) => editing === id);
+  const canPublish = event.bouts.length > 0 && event.bouts.every(({ red, blue }) => red && blue && red.id !== blue.id);
+
+  async function remove(bout: Bout) {
+    if (!window.confirm('Удалить схватку из расписания?')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.delete(`${path}/bouts/${bout.id}`);
+      await refresh();
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publish() {
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      await api.post(`${path}/publish`);
+      await refresh();
+    } catch (reason) {
+      setPublishError(reason);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  return <section className={`${panelClass} space-y-4`}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-semibold text-zinc-100">Схватки</h2>
+      <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
+    </div>
+    {editing && <BoutForm key={editing} event={event} bout={selected} refresh={refresh} cancel={() => setEditing(undefined)}
+      saved={async (id) => { await refresh(); setEditing(id); }} />}
+    {!editing && <ImportForm event={event} refresh={refresh} />}
+    {!event.bouts.length && !editing && <p className="text-sm text-zinc-400">В расписании пока нет схваток.</p>}
+    {event.venues.map((venue) => {
+      const bouts = event.bouts.filter(({ venueId }) => venueId === venue.id);
+      if (!bouts.length) return null;
+      return <div key={venue.id} className="space-y-1">
+        <h3 className="text-sm font-semibold text-zinc-300">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
+        <ul className="divide-y divide-zinc-800">
+          {bouts.map((bout) => <li key={bout.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="min-w-0 break-words">
+              <p className="text-zinc-100">{athleteName(bout.red)} — {athleteName(bout.blue)}</p>
+              <p className="text-sm text-zinc-400">
+                {[bout.sequence && `№ ${bout.sequence}`, bout.localTime?.replace('T', ' '), bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={buttonClass} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>
+              {bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
+                onClick={() => void remove(bout)}>Удалить</button>}
+            </div>
+          </li>)}
+        </ul>
+      </div>;
+    })}
+    <ErrorMessage error={error} />
+    {!event.publishedAt && <div className="space-y-2 border-t border-zinc-800 pt-4">
+      <button type="button" className={primaryClass} disabled={!canPublish || publishing || !!editing || busy} onClick={() => void publish()}>
+        {publishing ? 'Публикуем…' : 'Опубликовать турнир'}
+      </button>
+      {!canPublish && <p className="text-sm text-zinc-400">Для публикации укажите обоих спортсменов в каждой схватке.</p>}
+      <ErrorMessage error={publishError} />
+    </div>}
+  </section>;
+}

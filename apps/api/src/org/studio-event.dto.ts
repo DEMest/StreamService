@@ -1,0 +1,196 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
+  Matches, Max, MaxLength, Min, ValidateNested,
+} from 'class-validator';
+import { CursorPage } from '../common/api/cursor';
+import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
+
+export const EVENT_LEVELS = ['local', 'regional', 'international'] as const;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+export class StudioEventInputDto {
+  @ApiProperty({ maxLength: 160 }) @IsString() @Matches(/\S/) @MaxLength(160)
+  title: string;
+
+  @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
+  sport: string;
+
+  @ApiProperty({ enum: EVENT_LEVELS }) @IsIn(EVENT_LEVELS)
+  level: (typeof EVENT_LEVELS)[number];
+
+  @ApiProperty({ type: String, format: 'date' }) @Matches(DATE)
+  startsOn: string;
+
+  @ApiProperty({ type: String, format: 'date' }) @Matches(DATE)
+  endsOn: string;
+
+  @ApiProperty({ example: 'Asia/Novosibirsk' }) @IsString() @MaxLength(64)
+  timeZone: string;
+
+  @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
+  city: string;
+
+  @ApiProperty({ maxLength: 200 }) @IsString() @Matches(/\S/) @MaxLength(200)
+  address: string;
+
+  @ApiProperty({ minimum: -90, maximum: 90 }) @IsNumber() @Min(-90) @Max(90)
+  lat: number;
+
+  @ApiProperty({ minimum: -180, maximum: 180 }) @IsNumber() @Min(-180) @Max(180)
+  lng: number;
+
+  @ApiPropertyOptional({ type: String, maxLength: 32, nullable: true })
+  @IsOptional() @IsString() @MaxLength(32)
+  regionCode?: string | null;
+}
+
+export class StudioVenueInputDto {
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 2147483647 })
+  @IsInt() @Min(1) @Max(2147483647)
+  number: number;
+
+  @ApiPropertyOptional({ type: String, maxLength: 100, nullable: true })
+  @IsOptional() @IsString() @MaxLength(100)
+  name?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional() @Matches(EVENT_ID_PATTERN)
+  streamId?: string | null;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 4, nullable: true })
+  @IsOptional() @IsInt() @Min(1) @Max(4)
+  quad?: number | null;
+}
+
+export class StudioAthleteInputDto {
+  @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
+  lastName: string;
+
+  @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
+  firstName: string;
+
+  @ApiPropertyOptional({ type: String, maxLength: 100, nullable: true })
+  @IsOptional() @IsString() @MaxLength(100)
+  school?: string | null;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, nullable: true })
+  @IsOptional() @IsInt() @Min(1900) @Max(2100)
+  birthYear?: number | null;
+}
+
+export class StudioCornerInputDto {
+  @ApiPropertyOptional({ type: String }) @IsOptional() @Matches(EVENT_ID_PATTERN)
+  athleteId?: string;
+
+  @ApiPropertyOptional({ type: StudioAthleteInputDto })
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => StudioAthleteInputDto)
+  athlete?: StudioAthleteInputDto;
+}
+
+export class StudioBoutInputDto {
+  @ApiProperty() @Matches(EVENT_ID_PATTERN)
+  venueId: string;
+
+  @ApiPropertyOptional({ type: String, pattern: LOCAL_TIME.source, nullable: true, description: 'Время в поясе турнира.' })
+  @IsOptional() @Matches(LOCAL_TIME)
+  localTime?: string | null;
+
+  @ApiPropertyOptional({ type: String, maxLength: 100, nullable: true })
+  @IsOptional() @IsString() @MaxLength(100)
+  weightClass?: string | null;
+
+  @ApiProperty({ type: StudioCornerInputDto }) @IsObject() @ValidateNested() @Type(() => StudioCornerInputDto)
+  red: StudioCornerInputDto;
+
+  @ApiProperty({ type: StudioCornerInputDto }) @IsObject() @ValidateNested() @Type(() => StudioCornerInputDto)
+  blue: StudioCornerInputDto;
+}
+
+export class StudioImportDto {
+  @ApiProperty({ format: 'uuid', description: 'Один ключ на загрузку. Повтор того же запроса не добавляет схватки повторно.' })
+  @IsUUID('4')
+  importId: string;
+
+  @ApiProperty({ type: [StudioBoutInputDto], minItems: 1, maxItems: 100 })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsObject({ each: true })
+  @ValidateNested({ each: true }) @Type(() => StudioBoutInputDto)
+  bouts: StudioBoutInputDto[];
+}
+
+export class StudioScheduledBoutParamsDto extends EventParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN)
+  boutId: string;
+}
+
+export class StudioAthleteParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN)
+  athleteId: string;
+}
+
+export class StudioImageInputDto {
+  @ApiProperty({ type: String, format: 'binary', description: 'JPEG, PNG или WebP до 2 МБ.' })
+  file: string;
+}
+
+export class StudioSavedDto {
+  @ApiProperty()
+  id: string;
+}
+
+export class StudioImportedDto {
+  @ApiProperty({ type: 'integer' })
+  count: number;
+}
+
+export class StudioEventSummaryDto extends StudioSavedDto {
+  @ApiProperty() title: string;
+  @ApiProperty({ type: String, format: 'date' }) startsOn: string;
+  @ApiProperty({ type: String, format: 'date' }) endsOn: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) publishedAt: string | null;
+}
+
+export class StudioEventPageDto extends CursorPage(StudioEventSummaryDto) {}
+
+export class StudioTournamentVenueDto extends StudioSavedDto {
+  @ApiProperty({ type: 'integer' }) number: number;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+  @ApiProperty({ type: String, nullable: true }) streamId: string | null;
+  @ApiProperty({ type: 'integer', nullable: true }) quad: number | null;
+}
+
+export class StudioAthleteDto extends StudioSavedDto {
+  @ApiProperty() lastName: string;
+  @ApiProperty() firstName: string;
+  @ApiProperty({ type: String, nullable: true }) school: string | null;
+  @ApiProperty({ type: 'integer', nullable: true }) birthYear: number | null;
+  @ApiProperty({ type: String, nullable: true }) photoUrl: string | null;
+}
+
+export class StudioScheduledBoutDto extends StudioSavedDto {
+  @ApiProperty() venueId: string;
+  @ApiProperty({ type: 'integer', nullable: true }) sequence: number | null;
+  @ApiProperty({ type: String, nullable: true, pattern: LOCAL_TIME.source }) localTime: string | null;
+  @ApiProperty({ type: String, nullable: true }) weightClass: string | null;
+  @ApiProperty({ type: StudioAthleteDto, nullable: true }) red: StudioAthleteDto | null;
+  @ApiProperty({ type: StudioAthleteDto, nullable: true }) blue: StudioAthleteDto | null;
+  @ApiProperty({ enum: ['waiting', 'live', 'finished'] }) status: 'waiting' | 'live' | 'finished';
+}
+
+export class StudioTournamentDto extends StudioEventSummaryDto {
+  @ApiProperty() sport: string;
+  @ApiProperty() level: string;
+  @ApiProperty({ type: String, nullable: true }) timeZone: string | null;
+  @ApiProperty({ type: String, nullable: true }) city: string | null;
+  @ApiProperty({ type: String, nullable: true }) address: string | null;
+  @ApiProperty({ type: Number, nullable: true }) lat: number | null;
+  @ApiProperty({ type: Number, nullable: true }) lng: number | null;
+  @ApiProperty({ type: String, nullable: true }) regionCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) posterUrl: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) endedAt: string | null;
+  @ApiProperty({ type: [StudioTournamentVenueDto] }) venues: StudioTournamentVenueDto[];
+  @ApiProperty({ type: [StudioScheduledBoutDto] }) bouts: StudioScheduledBoutDto[];
+}
