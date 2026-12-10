@@ -16,7 +16,9 @@ const modes = [
 ] as const;
 
 function eventMode(event: EventCard, now: Date, localDates: Map<string, string>): FeedMode {
-  if (event.isLive) return 'live';
+  const status = 'status' in event ? event.status : undefined;
+  if (status === 'finished') return 'archive';
+  if (status === 'waiting' || status === 'live' || event.isLive) return 'live';
   const timeZone = event.timeZone ?? 'UTC';
   let today = localDates.get(timeZone);
   if (!today) {
@@ -27,7 +29,7 @@ function eventMode(event: EventCard, now: Date, localDates: Map<string, string>)
     }
     localDates.set(timeZone, today);
   }
-  // Публичный DTO пока отдаёт только даты афиши и isLive. Фильтры API — в #142.
+  // Версии API до #141 отдают только даты афиши и isLive.
   return event.endsOn < today ? 'archive' : 'live';
 }
 
@@ -52,6 +54,7 @@ export function TournamentFeed() {
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     staleTime: 15_000,
+    refetchOnMount: 'always',
   });
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
 
@@ -68,7 +71,7 @@ export function TournamentFeed() {
   const lastId = cards.at(-1)?.id;
 
   useLayoutEffect(() => {
-    if (!restoreId || !feed.isSuccess) return;
+    if (!restoreId || !feed.data || isFetching) return;
     if (restoreIndex >= 0) {
       const feedElement = scroller.current;
       const card = feedElement?.children[restoreIndex];
@@ -80,7 +83,7 @@ export function TournamentFeed() {
     }
     setMode(activeMode);
     setRestoreId(null);
-  }, [activeMode, feed.isSuccess, hasNextPage, restoreId, restoreIndex]);
+  }, [activeMode, feed.data, hasNextPage, isFetching, restoreId, restoreIndex]);
 
   useEffect(() => {
     if (!hasNextPage || isFetching || isFetchNextPageError || restoreId === undefined) return;
@@ -105,7 +108,7 @@ export function TournamentFeed() {
     scroller.current?.scrollTo(0, 0);
   }
 
-  const busy = restoreId === undefined || feed.isPending ||
+  const busy = restoreId === undefined || feed.isPending || Boolean(restoreId && isFetching) ||
     (hasNextPage && (lookingForCard || !lastId) && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
