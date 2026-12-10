@@ -61,11 +61,12 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
         onClick={onOpen}
         aria-labelledby={titleId}
         className="group relative isolate flex size-full flex-col overflow-y-auto bg-[#24171a] text-white
+          lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:bg-surface-elevated
           no-underline outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden lg:right-1/2
             bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]"
         >
           {poster ? (
@@ -75,7 +76,7 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
               draggable={false}
               loading="lazy"
               onError={() => setFailedPoster(poster)}
-              className="size-full object-cover object-top"
+              className="size-full object-cover object-top lg:object-contain lg:object-center"
             />
           ) : (
             <div
@@ -83,10 +84,10 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
                 border border-orange-200/20 shadow-[0_0_0_2.75rem_#ffccaa0b,0_0_0_5.5rem_#ffccaa09]"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-[#100b0e]/75 to-[#100b0e]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-[#100b0e]/75 to-[#100b0e] lg:hidden" />
         </div>
 
-        <div className="flex shrink-0 items-center p-5 sm:p-8">
+        <div className="flex shrink-0 items-start p-5 sm:p-8">
           {event.isLive && (
             <span className="flex items-center gap-2 rounded-full bg-[#b62d21] px-3 py-1.5 text-xs font-bold tracking-wider">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
@@ -97,7 +98,7 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
 
         <div
           className="mt-auto flex shrink-0 flex-col gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]
-            sm:gap-4 sm:px-8 sm:pb-8"
+            sm:gap-4 sm:px-8 sm:pb-8 lg:my-auto lg:px-[clamp(2rem,4vw,5rem)] lg:py-8"
         >
           <p className="break-words text-sm font-medium text-orange-100">{details}</p>
           <h2 id={titleId} className="break-words text-3xl font-bold leading-tight tracking-tight sm:text-5xl">

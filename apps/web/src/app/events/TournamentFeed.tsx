@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Trophy } from '@phosphor-icons/react';
 import { api, type ApiSchemas } from '@/lib/api';
 import type { operations } from '@/lib/api-schema';
 import { TournamentControls, type FeedMode, type Filters } from './TournamentControls';
@@ -159,9 +160,9 @@ export function TournamentFeed() {
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
-  let emptyMessage = 'В архиве пока нет турниров';
-  if (showUpcoming) emptyMessage = 'Предстоящих турниров нет';
-  if (q || Object.keys(filters).length > 0) emptyMessage = 'Турниры не найдены';
+  const hasCriteria = Boolean(searchTerm || Object.keys(filters).length);
+  const emptyMessage = hasCriteria ? 'Турниры не найдены'
+    : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
   const boutFilters = new URLSearchParams();
   if (filters.weightClass) boutFilters.set('weightClass', filters.weightClass);
   if (filters.birthYear) boutFilters.set('birthYear', filters.birthYear);
@@ -169,7 +170,8 @@ export function TournamentFeed() {
   const boutQuery = boutFilters.size ? `?${boutFilters}` : '';
 
   return (
-    <main className="mx-auto flex h-dvh max-w-[760px] flex-col bg-surface-primary">
+    <main className="mx-auto flex h-dvh w-full max-w-screen-2xl flex-col bg-surface-primary
+      md:gap-4 md:px-6 md:py-4 xl:px-10 xl:py-6">
       <TournamentControls
         ready={ready}
         mode={activeMode}
@@ -179,10 +181,10 @@ export function TournamentFeed() {
         onSearch={(next) => updateSettings({ q: next })}
         onFilters={(next) => updateSettings({ filters: next })}
       />
-      {canLoad && showUpcoming && (
+      {canLoad && showUpcoming && showCards && (
         <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6" role="status">
           <p className="text-sm font-semibold text-white">Сейчас эфиров нет</p>
-          {showCards && <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>}
+          <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>
         </div>
       )}
       {isFetchNextPageError && showCards && (
@@ -195,7 +197,7 @@ export function TournamentFeed() {
         </button>
       )}
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 overflow-hidden md:rounded-2xl md:border md:border-white/10 md:bg-surface-elevated">
         <div
           ref={scroller}
           tabIndex={showCards ? 0 : undefined}
@@ -203,7 +205,7 @@ export function TournamentFeed() {
           aria-label="Лента турниров"
           aria-busy={feed.isFetchingNextPage}
           className={`relative h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain
-            [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${showCards ? '' : 'invisible'}`}
+            max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden ${showCards ? '' : 'invisible'}`}
         >
           {cards.map((event) => (
             <TournamentPoster
@@ -216,23 +218,36 @@ export function TournamentFeed() {
         </div>
 
         {!showCards && (
-          <div className="absolute inset-0 grid place-content-center gap-3 p-6 text-center">
-            {busy ? (
-              <p role="status" className="text-zinc-400">Загружаем турниры…</p>
-            ) : showError ? (
-              <>
-                <p role="alert" className="text-zinc-300">Не удалось загрузить турниры</p>
-                <button
-                  type="button"
-                  onClick={() => void (isFetchNextPageError ? fetchNextPage() : feed.refetch())}
-                  className="mx-auto rounded-lg bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950"
-                >
-                  Повторить
-                </button>
-              </>
-            ) : (
-              <p className="text-zinc-300">{emptyMessage}</p>
-            )}
+          <div className="absolute inset-0 flex flex-col items-center overflow-y-auto p-5 text-center sm:p-8">
+            <div className="my-auto grid max-w-lg justify-items-center gap-3">
+              {busy ? (
+                <p role="status" className="text-zinc-400">Загружаем турниры…</p>
+              ) : showError ? (
+                <>
+                  <p role="alert" className="text-zinc-300">Не удалось загрузить турниры</p>
+                  <button
+                    type="button"
+                    onClick={() => void (isFetchNextPageError ? fetchNextPage() : feed.refetch())}
+                    className="mx-auto rounded-lg bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950"
+                  >
+                    Повторить
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Trophy aria-hidden="true" size={36} className="mb-1 text-brand" />
+                  <p role="status" className="text-xl font-semibold tracking-tight text-white sm:text-3xl">{emptyMessage}</p>
+                  {showUpcoming && !hasCriteria && <p className="text-sm text-zinc-400">Предстоящих турниров нет</p>}
+                  <button
+                    type="button"
+                    className="mt-1 min-h-11 rounded-xl border border-white/20 px-4 text-sm font-semibold text-white hover:bg-white/10"
+                    onClick={() => updateSettings(hasCriteria ? { q: '', filters: {} } : { mode: activeMode === 'live' ? 'archive' : 'live' })}
+                  >
+                    {hasCriteria ? 'Сбросить поиск и фильтры' : activeMode === 'live' ? 'Открыть архив' : 'Перейти к эфирам'}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
