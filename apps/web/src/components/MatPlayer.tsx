@@ -1,5 +1,5 @@
 'use client';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
 
@@ -7,6 +7,8 @@ interface PropsBase {
   viewMode: PlayerViewMode;
   volume?: number;
   isArchive?: boolean;
+  paused?: boolean;
+  onFirstFrame?: () => void;
   onMutedFallback?: () => void;
   onTimeUpdate?: (current: number, duration: number, isLive: boolean, seekableStart: number) => void;
   onBuffering?: (isBuffering: boolean) => void;
@@ -147,6 +149,8 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     viewMode,
     volume = 1,
     isArchive = false,
+    paused,
+    onFirstFrame,
     onMutedFallback,
     onTimeUpdate,
     onBuffering,
@@ -171,7 +175,25 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const primaryHlsRef   = useRef<Hls | null>(null);
   const modeRef         = useRef(viewMode);
 
+  const pausedRef = useRef(paused);
+  const onFirstFrameRef = useRef(onFirstFrame);
+  const onMutedFallbackRef = useRef(onMutedFallback);
+
   modeRef.current = viewMode;
+  pausedRef.current = paused;
+  onFirstFrameRef.current = onFirstFrame;
+  onMutedFallbackRef.current = onMutedFallback;
+
+  const playWhenActive = useCallback(() => {
+    const video = primaryVideoRef.current;
+    if (!video || pausedRef.current) return;
+    video.play().catch((error: DOMException) => {
+      if (pausedRef.current || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
+      video.muted = true;
+      onMutedFallbackRef.current?.();
+      video.play().catch(() => {});
+    });
+  }, []);
 
   function getActiveVideo(): HTMLVideoElement | null {
     return primaryVideoRef.current;
@@ -282,23 +304,13 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         primaryHlsRef.current = hls;
         hls.loadSource(compositeUrl);
         hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => {
-            video.muted = true;
-            onMutedFallback?.();
-            video.play().catch(() => {});
-          });
-        });
+        hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
         hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
           onQualityChange?.(data.level);
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = compositeUrl;
-        video.play().catch(() => {
-          video.muted = true;
-          onMutedFallback?.();
-          video.play().catch(() => {});
-        });
+        playWhenActive();
       }
     } else if (Hls.isSupported()) {
       hls = new Hls({
@@ -316,17 +328,16 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         maxBufferHole: 1,
         backBufferLength: 600,
         startLevel: -1,
+        ...(pausedRef.current !== undefined && {
+          maxBufferLength: 4,
+          maxMaxBufferLength: 8,
+          backBufferLength: 4,
+        }),
       });
       primaryHlsRef.current = hls;
       hls.loadSource(compositeUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {
-          video.muted = true;
-          onMutedFallback?.();
-          video.play().catch(() => {});
-        });
-      });
+      hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
         onQualityChange?.(data.level);
         onRendition?.(renditionOf(hls?.levels?.[data.level]?.url?.[0]));
@@ -358,7 +369,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         // Прыгаем только если цель конечна и заметно опережает текущую позицию.
         if (pos != null && Number.isFinite(pos) && pos - video.currentTime > 1) {
           video.currentTime = pos;
-          video.play().catch(() => {});
+          if (!pausedRef.current) video.play().catch(() => {});
         }
       };
 
@@ -387,11 +398,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = compositeUrl;
-      video.play().catch(() => {
-        video.muted = true;
-        onMutedFallback?.();
-        video.play().catch(() => {});
-      });
+      playWhenActive();
 
       // Телеметрия для нативного HLS (весь iOS). Событий загрузки фрагментов и
       // списка уровней Safari не даёт, поэтому берём то, что есть: движение
@@ -409,6 +416,10 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       nativeCleanup?.();
       hls?.destroy();
       primaryHlsRef.current = null;
+      if (!hls && pausedRef.current !== undefined) {
+        video.removeAttribute('src');
+        video.load();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrls[0], isArchive]);
@@ -440,6 +451,16 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     video.volume = volume;
     video.muted = volume === 0;
   }, [volume]);
+
+  useEffect(() => {
+    const video = primaryVideoRef.current;
+    if (!video || paused === undefined) return;
+    if (paused) {
+      video.pause();
+      return;
+    }
+    playWhenActive();
+  }, [paused, playWhenActive]);
 
   // ─── Buffering callbacks ──────────────────────────────────────────────
   useEffect(() => {
@@ -478,6 +499,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let animId: number;
+    let hasDrawnFrame = false;
 
     const draw = () => {
       animId = requestAnimationFrame(draw);
@@ -502,18 +524,23 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         // unknown view — full frame
         drawContain(ctx, video, 0, 0, vw, vh, 0, 0, cw, ch);
       }
+      if (!hasDrawnFrame) {
+        hasDrawnFrame = true;
+        onFirstFrameRef.current?.();
+      }
     };
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, []);
+  }, [streamUrls[0]]);
 
   return (
     <div className="relative w-full h-full bg-black">
       <video
         ref={primaryVideoRef}
         crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
-        autoPlay
+        autoPlay={paused === undefined}
+        preload={paused === undefined ? undefined : 'auto'}
         playsInline
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
       />
