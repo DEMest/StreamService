@@ -17,6 +17,7 @@ import { ImageService } from '../storage/image.service';
 import { StatsService } from '../stats/stats.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { LiveAccessCache } from '../recording/live-access-cache';
+import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -92,6 +93,7 @@ describe('StreamController', () => {
         { provide: StatsService, useValue: mockStats },
         { provide: ChatGateway, useValue: mockChatGateway },
         { provide: SeoPingService, useValue: mockSeoPing },
+        { provide: EventLifecycleService, useValue: {} },
         { provide: LiveAccessCache, useValue: mockLiveAccess },
       ],
     })

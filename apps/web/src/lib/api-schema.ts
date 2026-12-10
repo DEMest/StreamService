@@ -102,6 +102,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/scoreboard/events/{eventId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Начать опубликованный турнир */
+        post: operations["studioScoreboardStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/scoreboard/events/{eventId}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Завершить турнир */
+        post: operations["studioScoreboardFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/scoreboard/events/{eventId}/bouts/{boutId}/actions": {
         parameters: {
             query?: never;
@@ -332,10 +366,13 @@ export interface components {
             /** @description Время окончания действия JWT в секундах Unix. */
             exp?: number;
         };
+        /** @enum {string} */
+        EventStatus: "waiting" | "live" | "finished";
         StudioEventDto: {
             id: string;
             title: string;
             isPublished: boolean;
+            status: components["schemas"]["EventStatus"];
         };
         StudioEventsDto: {
             items: components["schemas"]["StudioEventDto"][];
@@ -371,6 +408,7 @@ export interface components {
             id: string;
             title: string;
             isPublished: boolean;
+            status: components["schemas"]["EventStatus"];
             venues: components["schemas"]["StudioVenueDto"][];
         };
         StudioScoreActionDto: {
@@ -452,6 +490,7 @@ export interface components {
             regionCode: string | null;
             posterUrl: string | null;
             isLive: boolean;
+            status: components["schemas"]["EventStatus"];
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
@@ -490,6 +529,7 @@ export interface components {
             regionCode: string | null;
             posterUrl: string | null;
             isLive: boolean;
+            status: components["schemas"]["EventStatus"];
             venues: components["schemas"]["EventVenueDto"][];
         };
         BoutCardDto: {
@@ -789,6 +829,102 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioScoreboardStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioEventDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioScoreboardFinish: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioEventDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

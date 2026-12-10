@@ -4,12 +4,15 @@ import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
+import { EventLifecycleService, eventStateSelect } from '../event/event-lifecycle.service';
+import { eventStatus } from '../event/event-status';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
 import { scoreboardBoutSelect, toScoreboardBout, type ScoreboardBout } from '../event/scoreboard.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { StudioBoutDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto } from './studio-scoreboard.dto';
+import {
+  StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
+} from './studio-scoreboard.dto';
 
-const studioEventSelect = { id: true, title: true, publishedAt: true } satisfies Prisma.EventSelect;
 const studioBoutSelect = {
   ...scoreboardBoutSelect,
   scoreActions: {
@@ -49,12 +52,14 @@ function undoCandidate(bout: StudioBout) {
   return action && sameScore(recordScore(bout), action.after as RecordedScore) ? action : undefined;
 }
 
-function toStudioBout(bout: StudioBout, orgId: string): StudioBoutDto {
-  return { ...toScoreboardBout(bout, orgId), canUndo: undoCandidate(bout) !== undefined };
+function toStudioBout(bout: StudioBout, orgId: string, canStart: boolean): StudioBoutDto {
+  const undo = undoCandidate(bout);
+  const canUndo = !!undo && (canStart || boutStatus(restoreScore(undo.before as RecordedScore)) !== 'live');
+  return { ...toScoreboardBout(bout, orgId), canUndo };
 }
 
-function toStudioEvent({ publishedAt, ...event }: Prisma.EventGetPayload<{ select: typeof studioEventSelect }>) {
-  return { ...event, isPublished: publishedAt !== null };
+function toStudioEvent(event: Prisma.EventGetPayload<{ select: typeof eventStateSelect }>): StudioEventDto {
+  return { id: event.id, title: event.title, isPublished: event.publishedAt !== null, status: eventStatus(event) };
 }
 
 function invalidAction(message: string): never {
@@ -107,13 +112,17 @@ function readEventId(value: unknown): value is { id: string } {
 
 @Injectable()
 export class StudioScoreboardService {
-  constructor(private readonly prisma: PrismaService, private readonly scoreboard: ScoreboardGateway) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scoreboard: ScoreboardGateway,
+    private readonly lifecycle: EventLifecycleService,
+  ) {}
 
   async listEvents(orgId: string, query: CursorQueryDto): Promise<StudioEventsDto> {
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, readEventId);
     const rows = await this.prisma.event.findMany({
       where: { orgId, org: { isActive: true }, id: cursor && { lt: cursor.id } },
-      select: studioEventSelect,
+      select: eventStateSelect,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
     });
@@ -124,7 +133,7 @@ export class StudioScoreboardService {
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, orgId, org: { isActive: true } },
       select: {
-        ...studioEventSelect,
+        ...eventStateSelect,
         venues: {
           select: {
             id: true, number: true, name: true,
@@ -139,15 +148,21 @@ export class StudioScoreboardService {
       },
     });
     if (!event) throw new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
-    const { venues, ...identity } = event;
+    const canStart = Boolean(event.publishedAt && !event.endedAt);
     return {
-      ...toStudioEvent(identity),
-      venues: venues.map(({ bouts, ...venue }) => ({ ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId)) })),
+      ...toStudioEvent(event),
+      venues: event.venues.map(({ bouts, ...venue }) => ({
+        ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId, canStart)),
+      })),
     };
   }
 
+  async changeEventStatus(orgId: string, eventId: string, action: 'start' | 'finish'): Promise<StudioEventDto> {
+    return toStudioEvent(await this.lifecycle.changeStatus({ orgId, eventId }, action));
+  }
+
   async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
-    const { bout, statusChanged } = await this.prisma.$transaction(async (tx) => {
+    const { bout, statusChanged, canStart } = await this.prisma.$transaction(async (tx) => {
       // Ревизия защищает одну схватку. Блокировка ковра сериализует действия
       // над всеми его схватками, включая отмену завершения.
       const [venue] = await tx.$queryRaw<{ id: string }[]>`
@@ -160,14 +175,16 @@ export class StudioScoreboardService {
       `;
       if (!venue) boutNotFound();
       const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, org: { isActive: true } } };
-      const current = await tx.bout.findFirst({ where, select: studioBoutSelect });
+      const current = await tx.bout.findFirst({
+        where, select: { ...studioBoutSelect, event: { select: { publishedAt: true, endedAt: true } } },
+      });
       if (!current) boutNotFound();
       if (current.scoreboardRevision !== action.revision) revisionConflict();
       const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
       const next = nextScore(current, action, undo);
       const currentStatus = boutStatus(current);
       const nextStatus = boutStatus(next);
-      if (currentStatus !== 'live' && nextStatus === 'live') {
+      if (currentStatus !== 'live' && nextStatus === 'live' && next.startedAt) {
         const occupied = await tx.bout.findFirst({
           where: { eventId, venueId: venue.id, id: { not: boutId }, startedAt: { not: null }, endedAt: null },
           select: { id: true },
@@ -175,6 +192,7 @@ export class StudioScoreboardService {
         if (occupied) {
           throw new ApiException(HttpStatus.CONFLICT, 'VENUE_BOUT_LIVE', 'На этом ковре уже идёт другая схватка.');
         }
+        await this.lifecycle.startWithBout(tx, { eventId, orgId, startedAt: next.startedAt });
       }
 
       // Триггер повышает версию вместе со счётом. Из двух запросов с одной
@@ -192,9 +210,12 @@ export class StudioScoreboardService {
         },
       });
       const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
-      return { bout, statusChanged: currentStatus !== nextStatus };
+      return {
+        bout, statusChanged: currentStatus !== nextStatus,
+        canStart: Boolean(current.event.publishedAt && !current.event.endedAt),
+      };
     }, { isolationLevel: 'ReadCommitted' });
     await this.scoreboard.publishBoutUpdate(eventId, boutId, statusChanged ? 'bout_status' : 'bout_score');
-    return toStudioBout(bout, orgId);
+    return toStudioBout(bout, orgId, canStart);
   }
 }
