@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, Timeout } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
 import { execFile } from 'child_process';
@@ -17,6 +18,8 @@ import {
   VOD_PLAYLIST,
 } from './hls-vod';
 import { ByteSource, fileByteSource, indexFmp4 } from './fmp4-index';
+import { boutRecordingPrefix } from './bout-recording-path';
+import { recordingStartMs, RecordingSourceTime } from './recording-timeline';
 
 const execFileAsync = promisify(execFile);
 export const RECORDINGS_ROOT = '/recordings';
@@ -112,7 +115,8 @@ export class RecordingService {
       // Step 1: переместить сегменты в slot-N/, переименовать в стабильный формат.
       // slot-N/ — только исходники склейки: в S3 они не уезжают.
       for (let i = 0; i < files.length; i++) {
-        const stableName = `seg-${String(i + 1).padStart(4, '0')}.mp4`;
+        const suffix = recordingStartMs(files[i]) === undefined ? '.mp4' : `-${files[i]}`;
+        const stableName = `seg-${String(i + 1).padStart(4, '0')}${suffix}`;
         fs.renameSync(path.join(segmentsDir, files[i]), path.join(slotDir, stableName));
       }
       await this.buildAndUpload(recordingId, broadcastId, mediamtxPath, broadcastDir, slotDir);
@@ -146,9 +150,14 @@ export class RecordingService {
     // Step 2: длительности исходников — эталон для сверки склейки; первый
     // сегмент даёт разрешение для master и кадр для превью.
     let expectedDuration = 0;
+    const sourceTimeline: RecordingSourceTime[] = [];
     let first = { duration: 0, width: 0, height: 0 };
     for (let i = 0; i < sources.length; i++) {
       const probe = await this.probeMp4(path.join(slotDir, sources[i]));
+      const startMs = recordingStartMs(sources[i]);
+      if (startMs !== undefined) {
+        sourceTimeline.push({ startMs, durationSeconds: probe.duration, offsetSeconds: expectedDuration });
+      }
       expectedDuration += probe.duration;
       if (i === 0) first = probe;
     }
@@ -183,7 +192,10 @@ export class RecordingService {
     // занимает в хранилище, то есть download.mp4.
     const fileSize = fs.statSync(downloadPath).size;
     const keyPrefix = `archive/${mediamtxPath}/${broadcastId}`;
-    await this.uploadAndFinalize(recordingId, broadcastId, broadcastDir, keyPrefix, fileSize, Math.round(vod.duration));
+    await this.uploadAndFinalize(
+      recordingId, broadcastId, broadcastDir, keyPrefix, fileSize, Math.round(vod.duration),
+      sourceTimeline.length === sources.length ? sourceTimeline : undefined,
+    );
   }
 
   /**
@@ -239,6 +251,7 @@ export class RecordingService {
     keyPrefix: string,
     fileSize: number,
     duration: number,
+    sourceTimeline?: RecordingSourceTime[],
   ): Promise<void> {
     // Проверить ДО rmSync: после заливки scratch удаляется.
     const hasPreview = fs.existsSync(path.join(broadcastDir, PREVIEW_FILE));
@@ -254,6 +267,7 @@ export class RecordingService {
         manifestPath: `${keyPrefix}/${MASTER_PLAYLIST}`,
         fileSize,
         duration,
+        sourceTimeline,
         // Запись, созданная до отключения автоудаления и пересобранная
         // retryFailed, тоже переходит на «без срока».
         expiresAt: null,
@@ -371,6 +385,7 @@ export class RecordingService {
     for (const rec of recordings) {
       if (rec.manifestPath) await this.s3.deleteByPrefix(path.posix.dirname(rec.manifestPath));
     }
+    await this.deleteBoutRecordings({ broadcast: { streamId: { in: streamIds } } });
   }
 
   async deleteRecordingByBroadcastId(broadcastId: string): Promise<void> {
@@ -380,6 +395,22 @@ export class RecordingService {
         const keyPrefix = path.posix.dirname(rec.manifestPath);
         await this.s3.deleteByPrefix(keyPrefix);
       }
+    }
+    await this.deleteBoutRecordings({ broadcastId });
+  }
+
+  private async deleteBoutRecordings(where: Prisma.BoutRecordingWhereInput): Promise<void> {
+    await this.prisma.boutRecording.updateMany({
+      where: { ...where, nextAttemptAt: { not: null } },
+      data: { nextAttemptAt: null },
+    });
+    const recordings = await this.prisma.boutRecording.findMany({
+      where,
+      distinct: ['boutId', 'broadcastId'],
+      select: { boutId: true, broadcastId: true, bout: { select: { eventId: true } } },
+    });
+    for (const { boutId, broadcastId, bout } of recordings) {
+      await this.s3.deleteByPrefix(boutRecordingPrefix(bout.eventId, boutId, broadcastId));
     }
   }
 

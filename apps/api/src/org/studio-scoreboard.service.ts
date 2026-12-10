@@ -209,6 +209,29 @@ export class StudioScoreboardService {
           before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
         },
       });
+      if (next.startedAt && !current.startedAt) {
+        const [source] = await tx.$queryRaw<{ broadcastId: string; quad: number | null }[]>`
+          SELECT b.id AS "broadcastId", CASE WHEN s."feedMode" = 'composite' THEN v.quad END AS quad
+          FROM "Venue" v JOIN "Stream" s ON s.id = v."streamId"
+          JOIN "Broadcast" b ON b.id = s."currentBroadcastId" AND b."streamId" = s.id
+          WHERE v.id = ${venue.id} AND s."orgId" = ${orgId} AND s."isLive" AND s."recordingEnabled"
+            AND b."endedAt" IS NULL
+          FOR KEY SHARE OF b
+        `;
+        if (source) {
+          await tx.boutRecording.upsert({
+            where: { boutId_startedAt: { boutId, startedAt: next.startedAt } },
+            create: { boutId, startedAt: next.startedAt, ...source },
+            update: { ...source, endedAt: null, manifestPath: null, nextAttemptAt: null },
+          });
+        }
+      }
+      if (next.startedAt && current.endedAt?.getTime() !== next.endedAt?.getTime()) {
+        await tx.boutRecording.updateMany({
+          where: { boutId, startedAt: next.startedAt },
+          data: { endedAt: next.endedAt, nextAttemptAt: next.endedAt, manifestPath: null },
+        });
+      }
       const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
       return {
         bout, statusChanged: currentStatus !== nextStatus,

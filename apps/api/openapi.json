@@ -1054,6 +1054,204 @@
         ]
       }
     },
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/{file}": {
+      "get": {
+        "operationId": "eventFeedServeBoutRecording",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endMs",
+            "required": true,
+            "in": "path",
+            "description": "Время окончания схватки в миллисекундах Unix.",
+            "schema": {
+              "pattern": "^\\d{13}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "vod.m3u8",
+                "download.mp4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "302": {
+            "description": "Подписанная ссылка на MP4."
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Запись схватки с открытого потока",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/private/{key}/{endMs}/{file}": {
+      "get": {
+        "operationId": "eventFeedServePrivateBoutRecording",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endMs",
+            "required": true,
+            "in": "path",
+            "description": "Время окончания схватки в миллисекундах Unix.",
+            "schema": {
+              "pattern": "^\\d{13}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "vod.m3u8",
+                "download.mp4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          },
+          "302": {
+            "description": "Подписанная ссылка на MP4."
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Запись схватки с закрытого потока по ключу предпросмотра",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/bout-filters": {
       "get": {
         "operationId": "eventFeedGetBoutFilterOptions",
@@ -4467,6 +4665,25 @@
           "venues"
         ]
       },
+      "BoutRecordingDto": {
+        "type": "object",
+        "properties": {
+          "hlsUrl": {
+            "type": "string",
+            "description": "HLS-плейлист записи схватки."
+          },
+          "quad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "nullable": true
+          }
+        },
+        "required": [
+          "hlsUrl",
+          "quad"
+        ]
+      },
       "BoutCardDto": {
         "type": "object",
         "properties": {
@@ -4526,6 +4743,15 @@
           "blueScore": {
             "type": "integer"
           },
+          "recording": {
+            "nullable": true,
+            "description": "Готовая запись с открытого потока.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoutRecordingDto"
+              }
+            ]
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
@@ -4582,6 +4808,7 @@
           "blueAthlete",
           "redScore",
           "blueScore",
+          "recording",
           "revision",
           "recentActions",
           "scheduledAt",

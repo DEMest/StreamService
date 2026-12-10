@@ -227,6 +227,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Запись схватки с открытого потока */
+        get: operations["eventFeedServeBoutRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/private/{key}/{endMs}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Запись схватки с закрытого потока по ключу предпросмотра */
+        get: operations["eventFeedServePrivateBoutRecording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/bout-filters": {
         parameters: {
             query?: never;
@@ -811,6 +845,11 @@ export interface components {
             status: components["schemas"]["EventStatus"];
             venues: components["schemas"]["EventVenueDto"][];
         };
+        BoutRecordingDto: {
+            /** @description HLS-плейлист записи схватки. */
+            hlsUrl: string;
+            quad: number | null;
+        };
         BoutCardDto: {
             id: string;
             /**
@@ -826,6 +865,8 @@ export interface components {
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             redScore: number;
             blueScore: number;
+            /** @description Готовая запись с открытого потока. */
+            recording: components["schemas"]["BoutRecordingDto"] | null;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
             /** @description До трёх действий, от последнего к первому. */
@@ -1655,6 +1696,109 @@ export interface operations {
             };
             /** @description BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedServeBoutRecording: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+                /** @description Время окончания схватки в миллисекундах Unix. */
+                endMs: string;
+                file: "vod.m3u8" | "download.mp4";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": string;
+                };
+            };
+            /** @description Подписанная ссылка на MP4. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedServePrivateBoutRecording: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+                /** @description Время окончания схватки в миллисекундах Unix. */
+                endMs: string;
+                file: "vod.m3u8" | "download.mp4";
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": string;
+                };
+            };
+            /** @description Подписанная ссылка на MP4. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,6 +26,16 @@ export class EventVenueParamsDto extends EventParamsDto {
   venueId: string;
 }
 
+export class BoutRecordingParamsDto extends EventParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN)
+  boutId: string;
+
+  @ApiProperty({ pattern: '^\\d{13}$', description: 'Время окончания схватки в миллисекундах Unix.' })
+  @Matches(/^\d{13}$/)
+  endMs: string;
+}
+
 export class BoutFilterQueryDto {
   @ApiPropertyOptional({ maxLength: 100, description: 'Часть фамилии спортсмена, без учёта регистра.' })
   @IsOptional()
@@ -266,7 +276,18 @@ export class EventDetailDto extends EventCardDto {
   venues: EventVenueDto[];
 }
 
+export class BoutRecordingDto {
+  @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
+  hlsUrl: string;
+
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 4, nullable: true })
+  quad: number | null;
+}
+
 export class BoutCardDto extends BoutScoreDto {
+  @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
+  recording: BoutRecordingDto | null;
+
   @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
   revision: number;
 

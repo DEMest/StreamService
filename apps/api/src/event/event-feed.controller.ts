@@ -1,12 +1,13 @@
-import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query, Res, StreamableFile } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
+  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CursorQueryDto } from '../common/api/cursor';
 import { ApiErrorDto } from '../common/api/api-error';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
-  EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
+  BoutRecordingParamsDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
@@ -55,6 +56,37 @@ export class EventFeedController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   listBouts(@Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
     return this.feed.listBouts(params.eventId, query);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с открытого потока' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  serveBoutRecording(@Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Res() res: Response) {
+    return this.serveRecording(params, file, res);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/private/:key/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с закрытого потока по ключу предпросмотра' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiParam({ name: 'key', type: String })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  servePrivateBoutRecording(
+    @Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Param('key') key: string, @Res() res: Response,
+  ) {
+    return this.serveRecording(params, file, res, key);
+  }
+
+  private async serveRecording(params: BoutRecordingParamsDto, file: string, res: Response, key?: string) {
+    const result = await this.feed.getBoutRecording(params.eventId, params.boutId, params.endMs, file, key);
+    if (result.redirect) res.redirect(302, result.redirect);
+    else res.type('application/vnd.apple.mpegurl').send(result.playlist);
   }
 
   @Get(':eventId/bout-filters')

@@ -1,10 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { posix } from 'node:path';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
-import { canView, liveHlsUrl } from '../stream/stream-access';
+import { S3Service } from '../storage/s3.service';
+import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
+import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
@@ -12,7 +15,7 @@ import { boutStatus } from './bout-status';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
   BoutFeedQueryDto, EVENT_ID_PATTERN,
-  BoutFilterOptionsDto, BoutScoreDto, EventAthleteDto,
+  BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { EventFeedPosition, eventFeedPage } from './event-feed-page';
@@ -45,6 +48,14 @@ const venueSelect = {
   },
 } satisfies Prisma.VenueSelect;
 
+const readyBoutRecordings = {
+  where: { manifestPath: { not: null } },
+  select: {
+    startedAt: true, endedAt: true, manifestPath: true, quad: true,
+    broadcast: { select: { stream: { select: { orgId: true, isPublic: true, previewKey: true } } } },
+  },
+} satisfies Prisma.Bout$recordingsArgs;
+
 const eventTimingSelect = { startedAt: true, endedAt: true } satisfies Prisma.EventSelect;
 
 const eventCardSelect = {
@@ -65,6 +76,25 @@ type ScoreRow = Prisma.BoutGetPayload<{ select: typeof scoreSelect }>;
 type AthleteRow = Prisma.AthleteGetPayload<{ select: typeof athleteSelect }>;
 type EventIdentity = Pick<EventRow, 'id' | 'orgId'>;
 type EventTiming = Pick<EventRow, keyof typeof eventTimingSelect>;
+type RecordedBout = Prisma.BoutGetPayload<{
+  select: { startedAt: true; endedAt: true; recordings: typeof readyBoutRecordings };
+}>;
+
+function availableRecording(bout: RecordedBout, orgId: string, key?: string) {
+  return bout.startedAt && bout.endedAt && bout.recordings.find((recording) => {
+    const { stream } = recording.broadcast;
+    return recording.startedAt.getTime() === bout.startedAt?.getTime()
+      && recording.endedAt?.getTime() === bout.endedAt?.getTime()
+      && stream.orgId === orgId && canServeMedia(stream, key);
+  });
+}
+
+function recordingMedia(bout: RecordedBout & { id: string }, event: EventIdentity): BoutRecordingDto | null {
+  const recording = availableRecording(bout, event.orgId);
+  if (!recording?.endedAt) return null;
+  const hlsUrl = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}/${VOD_PLAYLIST}`;
+  return { hlsUrl, quad: recording.quad };
+}
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
   return stream.isLive && eventStatus(event) === 'live';
@@ -147,7 +177,12 @@ function venueMedia(
 
 @Injectable()
 export class EventFeedService {
-  constructor(private prisma: PrismaService, private images: ImageService, private thumbnails: ThumbnailService) {}
+  constructor(
+    private prisma: PrismaService,
+    private images: ImageService,
+    private thumbnails: ThumbnailService,
+    private s3: S3Service,
+  ) {}
 
   async listEvents(query: EventFeedQueryDto): Promise<EventFeedPageDto> {
     const { sql, filtersKey } = eventFeedPage(query);
@@ -224,7 +259,7 @@ export class EventFeedService {
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
           ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
-          scoreboardRevision: true, scoreActions: recentScoreActions,
+          scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
           venue: { select: venueSelect },
         },
       });
@@ -237,11 +272,34 @@ export class EventFeedService {
         weightClass: bout.weightClass,
         venueId: bout.venue.id,
         venueNumber: bout.venue.number,
+        recording: recordingMedia(bout, event),
         ...venueMedia(bout.venue, event),
       }]));
       // Prisma IN не обещает порядок. На RepeatableRead обе выборки видят те же строки.
       return { items: page.items.flatMap(({ id }) => cards.get(id) ?? []), nextCursor: page.nextCursor };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async getBoutRecording(eventId: string, boutId: string, endMs: string, file: string, key?: string) {
+    const missing = () => new ApiException(HttpStatus.NOT_FOUND, 'RECORDING_NOT_FOUND', 'Запись схватки не найдена');
+    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE) throw missing();
+    const bout = await this.prisma.bout.findFirst({
+      where: { id: boutId, eventId, event: publicEventWhere, endedAt: new Date(Number(endMs)) },
+      select: {
+        startedAt: true, endedAt: true, recordings: readyBoutRecordings,
+        event: { select: { orgId: true } },
+      },
+    });
+    const recording = bout && availableRecording(bout, bout.event.orgId, key);
+    if (!recording || !recording.manifestPath) throw missing();
+    if (file === VOD_PLAYLIST) {
+      return { playlist: await this.s3.getObjectText(recording.manifestPath) };
+    }
+    const mediaPath = posix.join(posix.dirname(recording.manifestPath), DOWNLOAD_FILE);
+    return { redirect: await this.s3.getPresignedUrl(mediaPath, {
+      expiresInSeconds: 30,
+      responseCacheControl: 'private, no-store',
+    }) };
   }
 
   async getBoutFilterOptions(eventId: string): Promise<BoutFilterOptionsDto> {
