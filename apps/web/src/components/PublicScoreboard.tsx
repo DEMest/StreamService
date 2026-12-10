@@ -8,6 +8,8 @@ import { createScoreboardSocket } from '@/lib/socket';
 
 type Bout = ApiSchemas['ScoreboardBoutDto'];
 type BoutUpdate = Bout & { eventId: string };
+const JOIN_RETRY_DELAY = 1_000;
+const MAX_JOIN_RETRY_DELAY = 15_000;
 
 async function loadSnapshot(url: string): Promise<Bout[]> {
   const bouts: Bout[] = [];
@@ -51,6 +53,10 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   useEffect(() => {
     const socket = createScoreboardSocket();
     const queryKey = ['public-scoreboard', eventId];
+    let joinTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = JOIN_RETRY_DELAY;
+    let connection = 0;
+
     function update(message: BoutUpdate) {
       if (message.eventId !== eventId) return;
       setUpdates((previous) => {
@@ -60,24 +66,41 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
       const current = client.getQueryData<Bout[]>(queryKey);
       if (current && !current.some(({ id }) => id === message.id)) void client.invalidateQueries({ queryKey });
     }
-    async function join() {
-      const connection = socket.id;
-      try {
-        const response = await socket.timeout(1500).emitWithAck('join', { eventId });
-        if (socket.connected && socket.id === connection && response?.ok === true) {
-          setConnected(true);
-          // После подписки снимок закрывает разрыв между предыдущим HTTP-запросом и join.
-          await client.cancelQueries({ queryKey });
-          if (socket.connected && socket.id === connection) void client.invalidateQueries({ queryKey });
-        }
-      } catch {
-        if (socket.connected && socket.id === connection) setConnected(false);
+    async function join(attemptConnection: number) {
+      const response = await socket.timeout(1500).emitWithAck('join', { eventId }).catch(() => undefined);
+      if (attemptConnection !== connection || !socket.connected) return;
+      if (response?.ok === true) {
+        setConnected(true);
+        // После подписки снимок закрывает разрыв между предыдущим HTTP-запросом и join.
+        await client.cancelQueries({ queryKey });
+        if (attemptConnection === connection) void client.invalidateQueries({ queryKey });
+        return;
       }
+      if (response?.code === 'INVALID_EVENT_ID') return;
+
+      // Турнир может стать публичным после открытия страницы, без обрыва сокета.
+      joinTimer = setTimeout(() => void join(attemptConnection), retryDelay);
+      retryDelay = Math.min(retryDelay * 2, MAX_JOIN_RETRY_DELAY);
     }
-    socket.on('connect', join).on('disconnect', () => setConnected(false));
+
+    function stopJoining() {
+      connection += 1;
+      clearTimeout(joinTimer);
+    }
+
+    socket.on('connect', () => {
+      retryDelay = JOIN_RETRY_DELAY;
+      void join(++connection);
+    }).on('disconnect', () => {
+      stopJoining();
+      setConnected(false);
+    });
     socket.on('bout_score', update).on('bout_status', update);
     socket.connect();
-    return () => { socket.removeAllListeners().disconnect(); };
+    return () => {
+      stopJoining();
+      socket.removeAllListeners().disconnect();
+    };
   }, [eventId, client]);
 
   const unavailable = snapshot.error instanceof ApiRequestError && snapshot.error.status === 404;
