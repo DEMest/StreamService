@@ -17,6 +17,7 @@ import { SearchModule } from './search/search.module';
 import { CapacityModule } from './capacity/capacity.module';
 import { AdsModule } from './ads/ads.module';
 import { ScoreboardModule } from './event/scoreboard.module';
+import { PrometheusModule } from '@willsoto/nestjs-prometheus';
 
 @Module({
   imports: [
@@ -37,7 +38,8 @@ import { ScoreboardModule } from './event/scoreboard.module';
     CapacityModule,
     AdsModule,
     ScoreboardModule,
+    PrometheusModule.register(),
   ],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule { }

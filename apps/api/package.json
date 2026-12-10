@@ -51,6 +51,8 @@
     "@nestjs/swagger": "8.1.1",
     "@nestjs/websockets": "^10.0.0",
     "@prisma/client": "^6.19.3",
+    "@prometheus-io/client": "^0.16.1",
+    "@willsoto/nestjs-prometheus": "^7.0.0",
     "axios": "^1.15.0",
     "bcrypt": "^6.0.0",
     "class-transformer": "0.5.1",
