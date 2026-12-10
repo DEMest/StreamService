@@ -80,13 +80,14 @@ docker compose --env-file photon.env -p streamservice-photon -f compose.yml \
 ```
 
 Выполните проверку из того же каталога. У обоих запросов ожидается адрес
-в указанном городе с номером дома и координатами.
+в указанном городе с номером дома и координатами. Русские названия доступны
+через язык по умолчанию. Параметр `lang=ru` с этим дампом возвращает `400`.
 
 ```bash
 for address in 'Новосибирск, Красный проспект 36' 'Москва, Тверская улица 13'; do
   docker compose --env-file photon.env -p streamservice-photon -f compose.yml \
     exec -T photon curl -fsS --max-time 3 -G http://127.0.0.1:2322/api \
-    --data-urlencode "q=$address" --data-urlencode lang=ru --data-urlencode limit=5
+    --data-urlencode "q=$address" --data-urlencode limit=5
   echo
 done
 ```

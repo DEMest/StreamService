@@ -73,7 +73,7 @@ describe('геокодирование в Студии через HTTP', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([{ label: 'Спортивная 1, Новосибирск, Россия', lat: 55.02, lng: 82.93 }]);
     expect(upstream).toHaveBeenCalledWith(providerUrl, expect.objectContaining({
-      params: { q: 'Новосибирск, Спортивная 1', limit: 5, lang: 'ru' }, timeout: 3000,
+      params: { q: 'Новосибирск, Спортивная 1', limit: 5 }, timeout: 3000,
     }));
   });
 

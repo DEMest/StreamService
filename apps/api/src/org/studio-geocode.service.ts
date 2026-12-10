@@ -48,7 +48,8 @@ export class StudioGeocodeService {
     }
     try {
       const { data } = await axios.get<{ features?: (PhotonFeature | null)[] }>(url, {
-        params: { q: address.trim(), limit: LIMIT, lang: 'ru' },
+        // Готовый индекс России возвращает русские названия через язык по умолчанию.
+        params: { q: address.trim(), limit: LIMIT },
         timeout: 3000,
         maxRedirects: 0,
         maxContentLength: 256 * 1024,
