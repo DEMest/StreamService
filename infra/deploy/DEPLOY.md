@@ -65,10 +65,8 @@ renew`, а тот лишь продлевает существующий lineage
 `domains` там не бывает) — набор имён `renew` берёт из текущего сертификата и
 воспроизводит как есть.
 
-Новое имя добавляется разовым `certonly --expand` с **полным** перечнем `-d`:
-перечень заменяет набор целиком, поэтому забытое там имя исчезнет и из
-сертификата. Фактический набор проверяется по самому сертификату, а не по
-конфигу:
+Новое имя добавляется разовым `certonly --expand` с **полным** перечнем `-d`.
+Сверяйте этот перечень с SAN действующего сертификата перед выпуском.
 
 ```bash
 openssl x509 -in /etc/ssl/regru/cert.pem -noout -text | grep -A1 "Subject Alternative Name"
@@ -90,6 +88,69 @@ docker compose stop
 | Тип | Имя | Значение |
 |-----|-----|----------|
 | A   | @   | IP сервера |
+
+### Поддомен API для нативных приложений
+
+После ручной настройки production REST доступен на `https://api.liga-live.ru/v1/…`,
+а транспорт Socket.IO на `https://api.liga-live.ru/socket.io/`. Оба идут напрямую
+в `streamservice-api:3001`. Сайт и PWA продолжают использовать `/api` и
+`/socket.io/` на своём домене. HLS и запись используют основной домен или
+абсолютный адрес CDN из DTO. Запрос HLS к `/v1/.../hls/` на новом имени получает
+`307` на соответствующий `/api/v1/.../hls/` основного домена с исходным путём и
+query. Доступ к приватному видео по-прежнему проверяет существующий обработчик
+по ключу в пути.
+
+1. В Рег.ру добавьте A-запись `api` на тот же IPv4, что у `@`
+   (`158.255.7.195` по сверке 10 декабря 2026). Проверьте ответ обоих
+   авторитетных NS и дождитесь появления записи на публичных резолверах.
+2. На HostKey сохраните копию `~/edge/nginx/conf.d/streamservice.conf` вне
+   `conf.d` и добавьте в конец живого файла только секцию между
+   `# BEGIN api.liga-live.ru` и `# END api.liga-live.ru` из
+   [`nginx-streamservice.conf`](nginx-streamservice.conf). Живой файл содержит
+   собственные маршруты и логи HLS. Выполните `docker exec edge-nginx nginx -t`
+   и затем `docker exec edge-nginx nginx -s reload`. При ошибке проверки
+   восстановите файл из копии. После reload HTTP-01 для нового имени
+   проксируется к `acme-responder`. TLS для `api.liga-live.ru` пройдёт проверку
+   имени после установки расширенного сертификата.
+3. Сверьте SAN `/etc/ssl/regru/cert.pem` и `~/edge/letsencrypt/live/liga-live.ru/fullchain.pem`
+   через `sudo openssl x509 -in <файл> -noout -ext subjectAltName`.
+   Сохраните все текущие имена в команде ниже и выполняйте её вне прогона
+   `renew-certs.sh`, который использует тот же контейнер `acme-responder`.
+   По сверке 10 декабря 2026 новый полный список такой.
+
+   ```bash
+   docker run --rm --name acme-responder --network edge \
+     -v /home/rootuser/edge/letsencrypt:/etc/letsencrypt \
+     -v /home/rootuser/edge/letsencrypt-lib:/var/lib/letsencrypt \
+     certbot/certbot certonly --standalone --non-interactive --expand --cert-name liga-live.ru \
+     -d liga-live.ru -d www.liga-live.ru -d admin.liga-live.ru -d ads.liga-live.ru \
+     -d bot.liga-live.ru -d grafana.liga-live.ru -d hls-origin.liga-live.ru -d api.liga-live.ru
+   ```
+
+4. Проверьте SAN выпущенного `fullchain.pem` и совпадение публичных ключей
+   `fullchain.pem` и `privkey.pem` из этого lineage. Сохраните резервную копию
+   пары `/etc/ssl/regru/{cert,key}.pem` в каталоге, доступном только root.
+   Скопируйте новую пару в `cert.pem.new` и `key.pem.new` с правами `0600`,
+   замените оба рабочих файла и выполните `nginx -t` и затем `reload` теми же
+   командами. При ошибке `nginx -t` верните прежнюю пару до следующего reload.
+   `renew-certs.sh` сравнивает fingerprint lineage до и после `renew`, поэтому
+   ручной выпуск требует ручной установки файлов. Для следующих продлений
+   сохраняйте A-запись и HTTP-01 локацию нового имени, пока оно входит в SAN.
+5. Проверьте TLS для всех имён из SAN. На `api.liga-live.ru` ждите `200` от
+   `/v1/public/events?limit=1` и `/v1/openapi.json`, `401` от `/v1/auth/me`
+   без токена и `404` от `/v1/admin/orgs`, `/v1/internal/mediamtx/auth`,
+   `/health` и `/api/v1/public/events`. Для Socket.IO проверьте ответ Engine.IO
+   на `/socket.io/?EIO=4&transport=polling` и ответ `101` на WebSocket upgrade
+   по `/socket.io/?EIO=4&transport=websocket`. Сравните с исходным состоянием
+   сайта, чата и входа на admin/ads. Проверьте HLS тестового эфира и архив,
+   включая `404` для приватного медиа без ключа и с неверным ключом.
+
+До расширения сертификата для отката достаточно вернуть сохранённый конфиг,
+проверить его через `nginx -t`, сделать `reload` и удалить новую A-запись.
+После расширения сохраняйте HTTP-01 и DNS нового имени для продления общего
+сертификата. Чтобы закрыть REST и Socket.IO, можно убрать только его блок `443`
+и выполнить `nginx -t` и `reload`. Изменения Compose и перезапуск контейнеров
+для этой настройки не требуются.
 
 ## 4. Запустить StreamService
 
@@ -146,31 +207,20 @@ cd ~/arbitrage && docker compose start
 http://web:3000` — алиас из compose-сети проекта, который в сети `edge` не
 резолвится, — так что восстановление конфига отсюда положило бы сайт на 502.
 
-Конфиг опирается на директивы, заданные уровнем выше, в `nginx.conf` стека
-`edge`, — их в этом файле нет и не должно быть: `limit_req_zone` (зоны `global`,
-`qoe`), `limit_conn_zone` (зона `conns`), `map $http_upgrade $connection_upgrade`.
-
-> **Чего на сервере не хватает относительно того, что ждёт приложение.**
-> Найдено при сверке, на проде до сих пор так:
-> 1. В HLS-локациях нет `access_log /var/log/nginx/capacity.log capacity` (и
->    самого `log_format capacity`). Экран `/admin/capacity` из-за этого не видит
->    трафик зрителей — метрики по каналу пустые, хотя ошибок нигде нет. Ровно
->    тот молчаливый отказ, о котором предупреждает CLAUDE.md.
-> 2. Нет отдельной локации `/api/v1/public/qoe` с лимитом `zone=qoe`.
->    Телеметрия плеера идёт через общий `location /` и делит лимит 10r/s с
->    навигацией: зал за одним NAT может выедать его и ловить 429 на обычных
->    переходах.
+На 10 декабря 2026 в `nginx.conf` стека `edge` заданы `limit_req_zone`
+(`global`, `auth`), `limit_conn_zone` (`conns`),
+`map $http_upgrade $connection_upgrade` и `log_format capacity`. В живых
+HLS-локациях для публичных именованных потоков включён лог
+`/var/log/capacity/capacity.log`. Телеметрия `/api/v1/public/qoe` делит
+общий лимит 10 запросов в секунду с навигацией.
 
 Сертификат продлевается `/home/rootuser/edge/renew-certs.sh` (cron, дважды в
 день). Схема не webroot: скрипт поднимает контейнер `acme-responder`, а nginx
 проксирует на него `/.well-known/acme-challenge/`. Каталога `/var/www/certbot`
 на сервере нет.
 
-Блок ACME стоит в обоих `:80`-блоках и в обоих одинаков — сертификат общий, и
-проверка приходит на каждое имя. Потерять его в любом из них значит уронить TLS
-сразу на обоих. **Перед переносом сверьте этот блок с живым конфигом**: он
-восстановлен здесь по тому, что стоит на сервере, и при расхождении правой
-считается живая версия.
+Каждое имя общего сертификата должно направлять HTTP-01 к `acme-responder`.
+Сверяйте эти локации с живым конфигом перед переносом правок.
 
 ### Порядок настройки
 
@@ -188,11 +238,9 @@ http://web:3000` — алиас из compose-сети проекта, котор
 2. **Конфиг** — перенести изменения в `~/edge/nginx/conf.d/streamservice.conf`,
    `nginx -t`, `reload`.
 
-3. **Сертификат.** Отдельный не выпускаем: `admin.liga-live.ru` добавляется
-   вторым именем в существующий (`--expand`), чтобы срок и продление остались
-   общими; имя нужно дописать и в `renew-certs.sh`, иначе следующее продление
-   его потеряет. Оба `server`-блока читают одни и те же
-   `/etc/ssl/regru/{cert,key}.pem`. После выпуска — ещё один `reload`.
+3. **Сертификат.** Добавьте `admin.liga-live.ru` в общий сертификат через
+   `certonly --expand` с полным набором SAN. Установите новую пару
+   `/etc/ssl/regru/{cert,key}.pem`, проверьте `nginx -t` и выполните `reload`.
 
 4. **Мерж PR** — только теперь. К этому моменту поддомен уже отвечает.
 
@@ -262,10 +310,9 @@ DELETE FROM "User" WHERE role = 'ad_manager';
    поддомен рекламы приводит в чужую админку, и войти в кабинет по имени
    нельзя вовсе.
 
-3. **Сертификат** — `certonly --expand` с **полным** перечнем имён
-   (`liga-live.ru`, `www.liga-live.ru`, `admin.liga-live.ru`,
-   `ads.liga-live.ru`), затем дописать новое имя в `renew-certs.sh` — иначе
-   следующее продление его потеряет. После выпуска ещё один `reload`.
+3. **Сертификат.** Добавьте `ads.liga-live.ru` в общий сертификат через
+   `certonly --expand` с полным набором SAN. Установите новую пару
+   `/etc/ssl/regru/{cert,key}.pem`, проверьте `nginx -t` и выполните `reload`.
 
 4. **Мерж PR** — только теперь. Автодеплой перезапустит API, тот заведёт
    аккаунт и пришлёт письмо.
