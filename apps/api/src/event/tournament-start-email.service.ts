@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { publicSiteUrl } from '../seo/site-url';
+import { publicEventWhereSql } from './event-visibility';
 
 interface ClaimedEmail {
   accountId: string;
@@ -32,7 +33,7 @@ export class TournamentStartEmailService {
         JOIN "Event" e ON e.id = n."eventId"
         JOIN "Organization" o ON o.id = e."orgId"
         WHERE n."claimedAt" IS NULL AND a."emailVerifiedAt" IS NOT NULL
-          AND e."publishedAt" IS NOT NULL AND o."isActive"
+          AND ${publicEventWhereSql}
         ORDER BY t."startedAt", n."eventId", n."accountId"
         LIMIT 10
         FOR UPDATE OF n SKIP LOCKED
