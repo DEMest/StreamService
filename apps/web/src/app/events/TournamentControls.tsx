@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, useState, type TouchEvent } from 'react';
-import { MagnifyingGlass, SlidersHorizontal, X } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { ArrowLeft, MagnifyingGlass, SlidersHorizontal, X } from '@phosphor-icons/react';
 
 export type FeedMode = 'live' | 'archive';
 
@@ -64,13 +65,22 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
 
   return (
     <header
-      className="relative z-10 shrink-0 border-b border-white/10 bg-surface-elevated pt-[env(safe-area-inset-top)]"
+      className="relative z-10 grid max-h-[60dvh] shrink-0 items-center overflow-y-auto border-b border-white/10
+        bg-surface-elevated pt-[env(safe-area-inset-top)] md:grid-cols-[auto_minmax(0,1fr)] md:gap-x-4 md:rounded-2xl md:border"
       onTouchStart={beginSwipe}
       onTouchEnd={endSwipe}
       onTouchCancel={() => { touchStart.current = undefined; }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
-        <h1 className="text-lg font-bold tracking-tight text-white">Турниры</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:px-6 md:gap-x-5 md:pr-0">
+        <div className="flex items-center gap-2">
+          <Link href="/" aria-label="На главную" title="На главную"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg text-zinc-300
+              hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 lg:px-3">
+            <ArrowLeft size={20} aria-hidden="true" />
+            <span className="hidden lg:inline">На главную</span>
+          </Link>
+          <h1 className="text-lg font-bold tracking-tight text-white sm:text-2xl">Турниры</h1>
+        </div>
         <div role="group" aria-label="Режим ленты" className="flex gap-1 rounded-xl bg-surface-primary p-1">
           {modes.map(({ id, label }) => (
             <button
@@ -87,7 +97,7 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
           ))}
         </div>
       </div>
-      <div className="flex items-center gap-2 px-4 pb-2 sm:px-6">
+      <div className="flex items-center gap-2 px-3 pb-2 sm:px-6 md:w-full md:max-w-xl md:justify-self-end md:py-3 md:pl-0">
         <label className="relative min-w-0 grow">
           <MagnifyingGlass
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
@@ -118,7 +128,7 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
           Фильтры
         </button>
       </div>
-      <div id="tournament-filters" hidden={!open}>
+      <div id="tournament-filters" hidden={!open} className="md:col-span-2">
         {open && (
           <form
             onSubmit={(event) => {
@@ -134,7 +144,7 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
             className="max-h-[45dvh] space-y-3 overflow-y-auto overscroll-contain border-t border-white/10
               px-4 py-3 sm:px-6"
           >
-            <div className="grid gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3">
+            <div className="grid gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
               {filterFields.map(({ name, label, type, ...attributes }) => (
                 <label key={name} className="min-w-0 space-y-1 text-sm text-zinc-300">
                   <span>{label}</span>
@@ -165,7 +175,7 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
         )}
       </div>
       {!open && Object.keys(filters).length > 0 && (
-        <div aria-label="Выбранные фильтры" className="flex gap-2 overflow-x-auto px-4 pb-2 sm:px-6">
+        <div aria-label="Выбранные фильтры" className="flex gap-2 overflow-x-auto px-3 pb-2 sm:px-6 md:col-span-2">
           {filterFields.map(({ name, label }) => filters[name] && (
             <button
               key={name}
