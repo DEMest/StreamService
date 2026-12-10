@@ -56,8 +56,8 @@ export function EventDetailsForm({ event, save, refresh }: {
         <Field label="Дата окончания"><input type="date" name="endsOn" defaultValue={event?.endsOn} required className={inputClass} /></Field>
         <Field label="Часовой пояс места">
           <input name="timeZone" list="studio-time-zones" defaultValue={event?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} maxLength={64} required className={inputClass} />
-          <datalist id="studio-time-zones">{Intl.supportedValuesOf('timeZone').map((zone) => <option key={zone} value={zone} />)}</datalist>
         </Field>
+        <datalist id="studio-time-zones">{Intl.supportedValuesOf('timeZone').map((zone) => <option key={zone} value={zone} />)}</datalist>
         <Field label="Уровень"><select name="level" defaultValue={event?.level ?? 'local'} required className={inputClass}>
           {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></Field>

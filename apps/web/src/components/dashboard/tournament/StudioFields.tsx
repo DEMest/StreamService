@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { cloneElement, useId, useState, type ReactElement } from 'react';
 import { ApiRequestError, api } from '@/lib/api';
 
 export const studioEventsUrl = '/v1/org/events';
@@ -9,8 +9,12 @@ export const buttonClass = 'inline-flex min-h-10 items-center justify-center rou
 export const primaryClass = 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50';
 export const panelClass = 'rounded-xl border border-zinc-800 bg-surface-elevated p-4 sm:p-5';
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block min-w-0 space-y-1.5 text-sm text-zinc-300"><span>{label}</span>{children}</label>;
+export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+  const id = useId();
+  return <div className="min-w-0 space-y-1.5 text-sm text-zinc-300">
+    <label htmlFor={id} className="block">{label}</label>
+    {cloneElement(children, { id })}
+  </div>;
 }
 
 export function ErrorMessage({ error }: { error: unknown }) {

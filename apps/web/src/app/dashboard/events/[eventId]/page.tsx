@@ -27,15 +27,23 @@ function Steps({ step, available, select }: { step: number; available: number; s
   </nav>;
 }
 
-function TournamentWizard({ event, refresh, startAtDetails }: {
-  event: StudioEvent; refresh: () => Promise<unknown>; startAtDetails: boolean;
+function TournamentWizard({ event, refresh, requestedStep }: {
+  event: StudioEvent; refresh: () => Promise<unknown>; requestedStep?: string;
 }) {
-  const [step, setStep] = useState(startAtDetails ? 0 : event.venues.length ? 2 : 1);
+  const available = event.venues.length ? 2 : 1;
+  const initialStep = requestedStep === '1' ? 0 : requestedStep === '2' ? 1 : available;
+  const [activeStep, setActiveStep] = useState(initialStep);
+  const step = Math.min(activeStep, available);
   const [deleteError, setDeleteError] = useState<unknown>();
   const [deleting, setDeleting] = useState(false);
   const router = useRouter();
   const client = useQueryClient();
   const path = `${studioEventsUrl}/${event.id}`;
+
+  function setStep(next: number) {
+    setActiveStep(next);
+    router.replace(`/dashboard/events/${event.id}?step=${next + 1}`, { scroll: false });
+  }
 
   async function remove() {
     if (!window.confirm(`Удалить турнир «${event.title}» вместе с коврами и расписанием?`)) return;
@@ -61,7 +69,7 @@ function TournamentWizard({ event, refresh, startAtDetails }: {
       </div>
       {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass}>Открыть для зрителей</Link>}
     </header>
-    <Steps step={step} available={event.venues.length ? 2 : 1} select={setStep} />
+    <Steps step={step} available={available} select={setStep} />
     {step === 0 && <EventDetailsForm event={event} refresh={refresh} save={async (input) => {
       await api.patch(path, input);
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['studio-events'] })]);
@@ -111,7 +119,7 @@ export default function StudioEventPage({ params, searchParams }: {
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
           </>}
         </p>}
-        {query.data && <TournamentWizard key={eventId} event={query.data} refresh={() => query.refetch()} startAtDetails={searchParams.step === '1'} />}
+        {query.data && <TournamentWizard key={eventId} event={query.data} refresh={() => query.refetch()} requestedStep={searchParams.step} />}
       </>}
     </div>
   </DashboardLayout>;
