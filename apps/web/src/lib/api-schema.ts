@@ -335,6 +335,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/events/{eventId}/partner/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["eventFeedGetPartnerLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/search": {
         parameters: {
             query?: never;
@@ -512,6 +528,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/{eventId}/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["studioEventSavePartner"];
+        post?: never;
+        delete: operations["studioEventDeletePartner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/partner/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioEventGetPartnerLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/events/athletes/{athleteId}/photo": {
         parameters: {
             query?: never;
@@ -523,6 +571,38 @@ export interface paths {
         put?: never;
         post: operations["studioEventUploadPhoto"];
         delete: operations["studioEventRemovePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publicBoutHighlightsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/bouts/{boutId}/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioBoutHighlightsGet"];
+        put: operations["studioBoutHighlightsUpdate"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -741,6 +821,14 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        EventPartnerDto: {
+            /** @description Строка текста о партнёре турнира. */
+            text: string;
+            /** @description Ссылка на сайт партнёра или канал на платформе. */
+            link: string;
+            /** @description Адрес логотипа на платформе. */
+            logoUrl: string;
+        };
         EventVenueDto: {
             id: string;
             number: number;
@@ -772,6 +860,7 @@ export interface components {
             posterUrl: string | null;
             isLive: boolean;
             status: components["schemas"]["EventStatus"];
+            partner: components["schemas"]["EventPartnerDto"] | null;
             venues: components["schemas"]["EventVenueDto"][];
         };
         BoutCardDto: {
@@ -980,6 +1069,7 @@ export interface components {
             lng: number | null;
             regionCode: string | null;
             posterUrl: string | null;
+            partner: components["schemas"]["EventPartnerDto"] | null;
             /** Format: date-time */
             startedAt: string | null;
             /** Format: date-time */
@@ -1028,6 +1118,48 @@ export interface components {
              * @description JPEG, PNG или WebP до 2 МБ.
              */
             file: string;
+        };
+        StudioPartnerInputDto: {
+            text: string;
+            /** @description HTTP(S) или путь к каналу вида /watch/организация/поток. */
+            link: string;
+            /**
+             * Format: binary
+             * @description JPEG, PNG или WebP до 2 МБ. Обязателен при создании.
+             */
+            file?: string;
+        };
+        BoutHighlightDto: {
+            /** @description ID действия табло. */
+            actionId: string;
+            points: number;
+            /** @enum {string} */
+            corner: "red" | "blue";
+            /**
+             * Format: date-time
+             * @description Начало фрагмента по часам табло, в границах записи схватки.
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description Конец фрагмента по часам табло, в границах записи схватки.
+             */
+            endsAt: string;
+        };
+        PublicBoutHighlightsDto: {
+            /** @description У карточки есть готовая публичная запись. Если список пуст, воспроизводится запись целиком. */
+            recordingAvailable: boolean;
+            highlights: components["schemas"]["BoutHighlightDto"][];
+        };
+        StudioBoutHighlightsDto: {
+            /** @description ID действий в выбранном порядке. null включает автоматическую подборку, [] скрывает все моменты. */
+            actionIds: string[] | null;
+            candidates: components["schemas"]["BoutHighlightDto"][];
+            highlights: components["schemas"]["BoutHighlightDto"][];
+        };
+        StudioBoutHighlightSelectionDto: {
+            /** @description ID действий в выбранном порядке. null включает автоматическую подборку, [] скрывает все моменты. */
+            actionIds: string[] | null;
         };
     };
     responses: never;
@@ -1830,6 +1962,46 @@ export interface operations {
             path: {
                 eventId: string;
                 venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetPartnerLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
             };
             cookie?: never;
         };
@@ -2792,6 +2964,152 @@ export interface operations {
             };
         };
     };
+    studioEventSavePartner: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StudioPartnerInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPartnerDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventDeletePartner: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventGetPartnerLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     studioEventGetPhoto: {
         parameters: {
             query?: never;
@@ -2931,6 +3249,133 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    publicBoutHighlightsGet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBoutHighlightsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioBoutHighlightsGet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioBoutHighlightsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioBoutHighlightsUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioBoutHighlightSelectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioBoutHighlightsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

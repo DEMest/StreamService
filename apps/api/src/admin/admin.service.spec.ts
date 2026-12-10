@@ -97,12 +97,15 @@ describe('AdminService', () => {
     expect(mockMediamtx.deleteStreamPaths).toHaveBeenCalledWith('club', 'tournament');
   });
 
-  it('удаляет архив, афиши и фото из S3 до каскадного удаления', async () => {
+  it('удаляет архив, афиши, логотипы и фото из S3 до каскадного удаления', async () => {
     mockPrisma.organization.findUnique.mockResolvedValue({
       id: 'org',
       streams: [{ id: 's0', slug: '' }, { id: 's1', slug: 'tournament' }],
     });
-    mockPrisma.event.findMany.mockResolvedValue([{ posterPath: 'images/event/draft.jpg' }]);
+    mockPrisma.event.findMany.mockResolvedValue([
+      { posterPath: 'images/event/draft.jpg', partnerLogoPath: null },
+      { posterPath: null, partnerLogoPath: 'images/event-partner/logo.jpg' },
+    ]);
     mockPrisma.athlete.findMany.mockResolvedValue([{ photoPath: 'images/athlete/one.jpg' }]);
     const order: string[] = [];
     mockRecording.deleteRecordingsForStreams.mockImplementation(async () => { order.push('archive'); });
@@ -112,12 +115,12 @@ describe('AdminService', () => {
     await service.deleteOrg('club');
 
     expect(mockRecording.deleteRecordingsForStreams).toHaveBeenCalledWith(['s0', 's1']);
-    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/athlete/one.jpg', 'db']);
+    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/event-partner/logo.jpg', 'images/athlete/one.jpg', 'db']);
   });
 
   it('сохраняет строки организации, если удаление изображения из S3 не удалось', async () => {
     mockPrisma.organization.findUnique.mockResolvedValue({ id: 'org', streams: [] });
-    mockPrisma.event.findMany.mockResolvedValue([{ posterPath: 'images/event/draft.jpg' }]);
+    mockPrisma.event.findMany.mockResolvedValue([{ posterPath: 'images/event/draft.jpg', partnerLogoPath: null }]);
     mockS3.deleteObjects.mockRejectedValue(new Error('S3 unavailable'));
 
     await expect(service.deleteOrg('club')).rejects.toThrow('S3 unavailable');

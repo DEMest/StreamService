@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Query,
+  BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query,
   StreamableFile, UnauthorizedException, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -14,11 +14,12 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
-import { EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
+import { EventBoutParamsDto, EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
+import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioSavedDto,
-  StudioScheduledBoutParamsDto, StudioVenueInputDto,
+  StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
+  StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventService } from './studio-event.service';
 
@@ -123,7 +124,7 @@ export class StudioEventController {
   @Patch(':eventId/bouts/:boutId')
   @ApiOkResponse({ type: StudioSavedDto })
   updateBout(
-    @CurrentUser() user: JwtPayload, @Param() { eventId, boutId }: StudioScheduledBoutParamsDto, @Body() input: StudioBoutInputDto,
+    @CurrentUser() user: JwtPayload, @Param() { eventId, boutId }: EventBoutParamsDto, @Body() input: StudioBoutInputDto,
   ): Promise<StudioSavedDto> {
     return this.studio.saveBout(organization(user), eventId, input, boutId);
   }
@@ -132,7 +133,7 @@ export class StudioEventController {
   @HttpCode(204)
   @ApiNoContentResponse()
   deleteBout(
-    @CurrentUser() user: JwtPayload, @Param() { eventId, boutId }: StudioScheduledBoutParamsDto,
+    @CurrentUser() user: JwtPayload, @Param() { eventId, boutId }: EventBoutParamsDto,
   ): Promise<void> {
     return this.studio.deleteBout(organization(user), eventId, boutId);
   }
@@ -184,6 +185,32 @@ export class StudioEventController {
   @ApiOkResponse({ type: StudioSavedDto })
   removePoster(@CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto): Promise<StudioSavedDto> {
     return this.studio.changePoster(organization(user), eventId);
+  }
+
+  @Put(':eventId/partner')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 2 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ type: StudioPartnerInputDto })
+  @ApiOkResponse({ type: EventPartnerDto })
+  savePartner(
+    @CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto,
+    @Body() input: StudioPartnerInputDto, @UploadedFile() file?: Express.Multer.File,
+  ): Promise<EventPartnerDto> {
+    return this.studio.savePartner(organization(user), eventId, input, file && imageFile(file));
+  }
+
+  @Delete(':eventId/partner')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  deletePartner(@CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto): Promise<void> {
+    return this.studio.deletePartner(organization(user), eventId);
+  }
+
+  @Get(':eventId/partner/logo')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ content: jpeg })
+  async getPartnerLogo(@CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto): Promise<StreamableFile> {
+    return new StreamableFile(await this.studio.getPartnerLogo(organization(user), eventId), { type: 'image/jpeg' });
   }
 
   @Get('athletes/:athleteId/photo')

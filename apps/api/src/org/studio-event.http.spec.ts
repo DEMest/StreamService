@@ -7,6 +7,8 @@ import { PrismaClient } from '@prisma/client';
 import * as sharp from 'sharp';
 import { configureApi } from '../common/api/configure-api';
 import { athleteIdentityKey } from '../event/athlete-identity';
+import { PublicBoutHighlightsController, StudioBoutHighlightsController } from '../event/bout-highlights.controller';
+import { BoutHighlightsService } from '../event/bout-highlights.service';
 import type { EventFeedPageDto } from '../event/event-feed.dto';
 import { EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
@@ -57,9 +59,9 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-event-test' })],
-      controllers: [StudioEventController, EventFeedController],
+      controllers: [StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
       providers: [
-        StudioEventService, EventFeedService, ImageService,
+        StudioEventService, EventFeedService, ImageService, BoutHighlightsService,
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
         { provide: ThumbnailService, useValue: {} },
@@ -353,5 +355,156 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect(images.has(`images/athlete/${redAthleteId}.jpg`)).toBe(true);
     expect((await send(athletePath, 'DELETE')).status).toBe(204);
     expect(images.has(`images/athlete/${redAthleteId}.jpg`)).toBe(false);
+  });
+
+  it('публикует одного партнёра на турнир и защищает логотип черновика', async () => {
+    const id = await create(studioUrl, input);
+    const studio = `${studioUrl}/${id}`;
+    const audience = `${publicUrl}/${id}`;
+    const logo = await sharp({ create: { width: 20, height: 10, channels: 3, background: '#0c7561' } }).png().toBuffer();
+    const partner = `${studio}/partner`;
+    const site = 'https://partner.example/club';
+
+    function save(link: string, bytes?: Uint8Array, token = organizer, text = 'Партнёр турнира') {
+      const body = new FormData();
+      body.set('text', text);
+      body.set('link', link);
+      if (bytes) body.set('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'logo.png');
+      return fetch(base + partner, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body });
+    }
+
+    expect((await save(site, logo, outsider)).status).toBe(404);
+    expect((await save(site, logo, viewer)).status).toBe(403);
+    expect((await save(site)).status).toBe(400);
+    expect((await save('javascript:alert(1)', logo)).status).toBe(400);
+    expect((await save('//partner.example', logo)).status).toBe(400);
+    expect((await save(site, logo, organizer, 'Две\nстроки')).status).toBe(400);
+    expect((await save(site, new Uint8Array(2 * 1024 * 1024 + 1))).status).toBe(413);
+    expect((await save(site, new Uint8Array([0, 0]))).status).toBe(415);
+    expect((await save(site, logo.subarray(0, 8))).status).toBe(400);
+    const saved = await save(site, logo);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ text: 'Партнёр турнира', link: site, logoUrl: `/api${partner}/logo` });
+    const key = (await prisma.event.findUniqueOrThrow({ where: { id } })).partnerLogoPath!;
+    expect(images.has(key)).toBe(true);
+    expect((await send(`${partner}/logo`, 'GET', undefined, outsider)).status).toBe(404);
+    expect((await send(`${partner}/logo`, 'GET')).headers.get('Content-Type')).toContain('image/jpeg');
+    expect((await fetch(`${base}${audience}/partner/logo`)).status).toBe(404);
+
+    const venueId = await create(studio + '/venues', { number: 1 });
+    await create(studio + '/bouts', { venueId, red, blue });
+    expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+
+    const updatedLink = '/watch/partner/club';
+    expect((await save(updatedLink)).status).toBe(200);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id } })).partnerLogoPath).toBe(key);
+    const event = await fetch(base + audience).then((response) => response.json());
+    expect(event.partner).toEqual({ text: 'Партнёр турнира', link: updatedLink, logoUrl: `/api${audience}/partner/logo` });
+    expect(event).not.toHaveProperty('partnerLogoPath');
+    expect((await fetch(`${base}${audience}/partner/logo`)).headers.get('Content-Type')).toContain('image/jpeg');
+
+    s3.putObject.mockRejectedValueOnce(new Error('S3 unavailable'));
+    expect((await save(site, logo)).status).toBe(500);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id } })).partnerLink).toBe(updatedLink);
+    expect(images.has(key)).toBe(true);
+    expect((await save(site, logo)).status).toBe(200);
+    const replacementKey = (await prisma.event.findUniqueOrThrow({ where: { id } })).partnerLogoPath!;
+    expect(replacementKey).not.toBe(key);
+    expect(images.has(key)).toBe(false);
+    expect((await send(partner, 'DELETE', undefined, outsider)).status).toBe(404);
+    expect((await send(partner, 'DELETE')).status).toBe(204);
+    expect(images.has(replacementKey)).toBe(false);
+    expect((await fetch(base + audience).then((response) => response.json())).partner).toBeNull();
+    expect((await fetch(`${base}${audience}/partner/logo`)).status).toBe(404);
+    expect((await save(site, logo)).status).toBe(200);
+    const finalKey = (await prisma.event.findUniqueOrThrow({ where: { id } })).partnerLogoPath!;
+    expect((await send(studio, 'DELETE')).status).toBe(204);
+    expect(images.has(finalKey)).toBe(false);
+  });
+
+  it('выбирает реальные действия и показывает их только с актуальной публичной записью', async () => {
+    const id = await create(studioUrl, input);
+    const venueId = await create(`${studioUrl}/${id}/venues`, { number: 1, streamId: fullStreamId });
+    const boutId = await create(`${studioUrl}/${id}/bouts`, { venueId, red, blue });
+    const emptyBoutId = await create(`${studioUrl}/${id}/bouts`, { venueId, red, blue });
+    const studio = `${studioUrl}/${id}/bouts/${boutId}/highlights`;
+    const audience = `${publicUrl}/${id}/bouts/${boutId}/highlights`;
+    const startedAt = new Date('2026-12-10T09:00:00Z');
+    const endedAt = new Date('2026-12-10T09:01:00Z');
+    const time = (second: number) => new Date(startedAt.getTime() + second * 1000);
+    await prisma.bout.updateMany({ where: { id: { in: [boutId, emptyBoutId] } }, data: { startedAt, endedAt } });
+    const actions = [
+      { id: 'one-early', second: 2, red: 1, blue: 0 },
+      { id: 'five', second: 12, red: 0, blue: 5 },
+      { id: 'three', second: 20, red: 3, blue: 0 },
+      { id: 'one-a', second: 24, red: 1, blue: 0 },
+      { id: 'one-b', second: 30, red: 1, blue: 0 },
+      { id: 'one-c', second: 33, red: 1, blue: 0 },
+      { id: 'one-late', second: 58, red: 1, blue: 0 },
+      { id: 'two-corners', second: 34, red: 100, blue: 100 },
+      { id: 'correction', second: 40, red: -1, blue: 0 },
+      { id: 'undone', second: 45, red: 0, blue: 100 },
+      { id: 'late', second: 64, red: 100, blue: 0 },
+      { id: 'finish', second: 60, red: 100, blue: 0, kind: 'finish' },
+    ];
+    await prisma.boutScoreAction.createMany({ data: actions.map((action, index) => ({
+      id: action.id, boutId, source: 'studio', kind: action.kind ?? 'score', revision: index + 1,
+      before: { redScore: 4, blueScore: 1 }, after: { redScore: 4 + action.red, blueScore: 1 + action.blue },
+      createdAt: time(action.second),
+    })) });
+    await prisma.boutScoreAction.create({
+      data: { boutId, source: 'studio', kind: 'undo', revision: actions.length + 1, undoesActionId: 'undone',
+        before: { redScore: 4, blueScore: 101 }, after: { redScore: 4, blueScore: 1 }, createdAt: time(46) },
+    });
+    expect((await fetch(base + audience)).status).toBe(404);
+    expect((await send(studio, 'GET', undefined, outsider)).status).toBe(404);
+    expect((await send(studio, 'PUT', { actionIds: ['one-late'] }, outsider)).status).toBe(404);
+    expect((await send(studio, 'PUT', {})).status).toBe(400);
+    expect((await send(studio, 'PUT', { actionIds: ['one-late', 'one-late'] })).status).toBe(400);
+    expect((await send(studio, 'PUT', { actionIds: ['undone'] })).status).toBe(400);
+    const initial = await send(studio, 'GET').then((response) => response.json());
+    expect(initial.candidates).toHaveLength(7);
+    expect(initial.highlights.map(({ actionId }) => actionId)).toEqual(['five', 'three', 'one-early', 'one-a', 'one-b', 'one-c']);
+    expect(initial.highlights[0]).toEqual({
+      actionId: 'five', corner: 'blue', points: 5, startsAt: time(2).toISOString(), endsAt: time(17).toISOString(),
+    });
+    expect(initial.highlights[2].startsAt).toBe(startedAt.toISOString());
+    expect((await send(`${studioUrl}/${id}/publish`, 'POST')).status).toBe(200);
+    const publicHighlights = () => fetch(base + audience).then((response) => response.json());
+    expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
+
+    // Контракт отдельной миграции #146. Когда она стоит, используется её таблица.
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS "BoutRecording" (
+        id TEXT PRIMARY KEY, "boutId" TEXT NOT NULL, "broadcastId" TEXT NOT NULL,
+        "startedAt" TIMESTAMP(3) NOT NULL, "endedAt" TIMESTAMP(3), "manifestPath" TEXT
+      )
+    `;
+    const broadcast = await prisma.broadcast.create({ data: { streamId: fullStreamId, title: 'Эфир ковра', startedAt, endedAt } });
+    for (const id of [boutId, emptyBoutId]) {
+      await prisma.$executeRaw`
+        INSERT INTO "BoutRecording" (id, "boutId", "broadcastId", "startedAt", "endedAt", "manifestPath")
+        SELECT b.id, b.id, ${broadcast.id}, b."startedAt", b."endedAt", 'bout-recordings/fixture/index.m3u8'
+        FROM "Bout" b WHERE b.id = ${id}
+      `;
+    }
+    expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: initial.highlights });
+    const empty = await fetch(base + `${publicUrl}/${id}/bouts/${emptyBoutId}/highlights`).then((response) => response.json());
+    expect(empty).toEqual({ recordingAvailable: true, highlights: [] });
+
+    expect((await send(studio, 'PUT', { actionIds: ['one-late'] })).status).toBe(200);
+    expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: [{
+      actionId: 'one-late', corner: 'red', points: 1, startsAt: time(48).toISOString(), endsAt: endedAt.toISOString(),
+    }] });
+    expect((await send(studio, 'PUT', { actionIds: [] })).status).toBe(200);
+    expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: [] });
+    expect((await send(studio, 'PUT', { actionIds: null })).status).toBe(200);
+    expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: initial.highlights });
+
+    await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: false } });
+    expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
+    await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: true } });
+    await prisma.bout.update({ where: { id: boutId }, data: { endedAt: time(59) } });
+    expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
   });
 });

@@ -16,6 +16,7 @@ import {
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { EventFeedPosition, eventFeedPage } from './event-feed-page';
+import { eventPartnerSelect, toEventPartner } from './event-partner';
 import { eventStatus } from './event-status';
 import { publicEventWhere } from './event-visibility';
 import { recentScoreActions, toRecentScoreActions } from './scoreboard.service';
@@ -185,6 +186,7 @@ export class EventFeedService {
       where: { ...publicEventWhere, id: eventId },
       select: {
         ...eventCardSelect,
+        ...eventPartnerSelect,
         venues: { orderBy: { number: 'asc' }, select: venueSelect },
         bouts: liveBouts,
       },
@@ -194,6 +196,7 @@ export class EventFeedService {
     const scores = liveScores(event, event.bouts);
     return {
       ...card,
+      partner: toEventPartner(event, `${FEED_URL}/${eventId}`),
       venues: event.venues.map((venue) => ({
         id: venue.id, number: venue.number, name: venue.name,
         liveBout: card.isLive ? scores.get(venue.id) ?? null : null,
@@ -372,6 +375,13 @@ export class EventFeedService {
       if (snapshot) return snapshot;
     }
     return this.getImage(stream.previewImagePath);
+  }
+
+  async getPartnerLogo(eventId: string): Promise<Buffer> {
+    const event = await this.prisma.event.findFirst({
+      where: { ...publicEventWhere, id: eventId }, select: { partnerLogoPath: true },
+    });
+    return this.getImage(event?.partnerLogoPath);
   }
 
   private async getImage(path: string | null | undefined): Promise<Buffer> {

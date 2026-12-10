@@ -114,10 +114,16 @@ export class AdminService implements OnModuleInit {
       `;
       if (!locked) throw new NotFoundException(`Org '${slug}' not found`);
       const [events, athletes] = await Promise.all([
-        tx.event.findMany({ where: { orgId: org.id, posterPath: { not: null } }, select: { posterPath: true } }),
+        tx.event.findMany({
+          where: { orgId: org.id, OR: [{ posterPath: { not: null } }, { partnerLogoPath: { not: null } }] },
+          select: { posterPath: true, partnerLogoPath: true },
+        }),
         tx.athlete.findMany({ where: { orgId: org.id, photoPath: { not: null } }, select: { photoPath: true } }),
       ]);
-      const imageKeys = new Set([...events.map((event) => event.posterPath), ...athletes.map((athlete) => athlete.photoPath)]);
+      const imageKeys = new Set([
+        ...events.flatMap((event) => [event.posterPath, event.partnerLogoPath]),
+        ...athletes.map((athlete) => athlete.photoPath),
+      ]);
       await this.s3.deleteObjects([...imageKeys].filter((key): key is string => key !== null));
       await tx.organization.delete({ where: { id: org.id } });
     }, { timeout: 60_000, maxWait: 10_000 });
