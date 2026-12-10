@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      GEOCODER_URL: ${GEOCODER_URL:-}
+    networks:
+      - geocoder
+
+networks:
+  geocoder:
+    external: true
+    name: ${PHOTON_NETWORK:-streamservice-geocoder}
