@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowsClockwise, ArrowsOut, ChatCircle, Heart, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
 import { Chat } from './Chat';
-import MatPlayer, { type MatPlayerHandle } from './MatPlayer';
+import type { MatPlayerHandle } from './MatPlayer';
 
 type Bout = ApiSchemas['BoutCardDto'];
 type Athlete = Bout['redAthlete'];
@@ -31,22 +32,6 @@ function AthleteFace({ athlete, red }: { athlete: Athlete; red?: boolean }) {
   );
 }
 
-function BoutTime({ startedAt, endedAt, active }: Pick<Bout, 'startedAt' | 'endedAt'> & { active: boolean }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!active || !startedAt || endedAt) return;
-    setNow(Date.now());
-    const clock = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(clock);
-  }, [startedAt, endedAt, active]);
-
-  const seconds = startedAt
-    ? Math.max(0, Math.floor(((endedAt ? Date.parse(endedAt) : now) - Date.parse(startedAt)) / 1000))
-    : 0;
-  const time = [Math.floor(seconds / 60), seconds % 60].map((value) => String(value).padStart(2, '0')).join(':');
-  return <time className="text-xs tabular-nums text-zinc-400" aria-label="Прошло с начала схватки">{time}</time>;
-}
-
 function Action({ label, children, onClick, pressed }: {
   label: string;
   children: ReactNode;
@@ -68,47 +53,6 @@ function Action({ label, children, onClick, pressed }: {
   );
 }
 
-function BoutVideo({ hlsUrl, thumbnailUrl, viewMode, active, muted, player, onMutedFallback }: {
-  hlsUrl: string;
-  thumbnailUrl: string | null;
-  viewMode: ReturnType<typeof boutMedia>['viewMode'];
-  active: boolean;
-  muted: boolean;
-  player: Ref<MatPlayerHandle>;
-  onMutedFallback: () => void;
-}) {
-  const [hasFrame, setHasFrame] = useState(false);
-  return (
-    <>
-      {thumbnailUrl && !hasFrame && (
-        <div className="absolute inset-0 overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt=""
-            className={`absolute max-w-none object-cover ${viewMode === 'multicam' ? 'size-full' : 'size-[200%]'}`}
-            style={{
-              left: viewMode === 'cam2' || viewMode === 'cam4' ? '-100%' : 0,
-              top: viewMode === 'cam3' || viewMode === 'cam4' ? '-100%' : 0,
-            }}
-            src={thumbnailUrl}
-          />
-        </div>
-      )}
-      <div className={`absolute inset-0 ${hasFrame ? '' : 'opacity-0'}`} data-video-ready={hasFrame}>
-        <MatPlayer
-          ref={player}
-          streamUrl={hlsUrl}
-          viewMode={viewMode}
-          paused={!active}
-          volume={active && !muted ? 1 : 0}
-          onFirstFrame={() => setHasFrame(true)}
-          onMutedFallback={onMutedFallback}
-        />
-      </div>
-    </>
-  );
-}
-
 export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }: {
   bout: Bout;
   active: boolean;
@@ -124,8 +68,9 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string>();
   const muted = !sound || audioBlocked;
-  const canPlay = !!hlsUrl && (active || warm);
+  const playback = active ? 'active' : warm ? 'preload' : 'idle';
 
   useEffect(() => {
     if (chatOpen && (!hlsUrl || !active)) chatDialog.current?.close();
@@ -155,57 +100,84 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
     onSound(muted);
   }
 
+  const pending = thumbnailUrl && thumbnailUrl !== failedThumbnailUrl ? (
+    <div className="absolute inset-0 overflow-hidden">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt=""
+        className={`absolute max-w-none object-cover ${viewMode === 'multicam' ? 'size-full' : 'size-[200%]'}`}
+        style={{
+          left: viewMode === 'cam2' || viewMode === 'cam4' ? '-100%' : 0,
+          top: viewMode === 'cam3' || viewMode === 'cam4' ? '-100%' : 0,
+        }}
+        src={thumbnailUrl}
+        onError={() => setFailedThumbnailUrl(thumbnailUrl)}
+      />
+    </div>
+  ) : null;
+
+  function renderFrame(media: ReactNode, showVideo: boolean) {
+    return (
+      <>
+        {showVideo && (
+          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
+              <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
+              <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
+                {BOUT_STATUS_LABELS[bout.status]}
+              </span>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+              <AthleteFace key={bout.redAthlete?.photoUrl} athlete={bout.redAthlete} red />
+              <div className="flex flex-col items-center">
+                <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl" aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
+                  {bout.redScore} <span className="text-zinc-500">:</span> {bout.blueScore}
+                </span>
+                <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
+              </div>
+              <AthleteFace key={bout.blueAthlete?.photoUrl} athlete={bout.blueAthlete} />
+            </div>
+          </div>
+        )}
+        <div className={expanded && showVideo
+          ? 'fixed inset-0 z-50 overflow-hidden bg-black'
+          : `relative overflow-hidden rounded-xl bg-zinc-900 ${showVideo ? 'aspect-video' : ''}`
+        }>
+          {media}
+          {back && (
+            <div className="absolute inset-0 grid place-content-center gap-2 bg-zinc-900 p-4 text-center">
+              <p className="font-semibold">{bout.redAthlete?.lastName ?? 'Красный угол'} — {bout.blueAthlete?.lastName ?? 'Синий угол'}</p>
+              <p className="text-sm text-zinc-400">
+                {[bout.sequence && `Схватка № ${bout.sequence}`, bout.weightClass].filter(Boolean).join(' · ') || `Ковёр ${bout.venueNumber}`}
+              </p>
+            </div>
+          )}
+          {expanded && (
+            <button
+              type="button"
+              className="absolute right-4 top-4 rounded-full bg-zinc-800 p-3 text-white"
+              aria-label="Закрыть полноэкранный режим"
+              onClick={() => setExpanded(false)}
+            >
+              <X size={20} />
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="flex w-full max-w-3xl flex-col gap-3 sm:gap-4">
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4">
-        <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
-          <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
-          <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
-            {BOUT_STATUS_LABELS[bout.status]}
-          </span>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-          <AthleteFace key={bout.redAthlete?.photoUrl} athlete={bout.redAthlete} red />
-          <div className="flex flex-col items-center">
-            <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl" aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
-              {bout.redScore} <span className="text-zinc-500">:</span> {bout.blueScore}
-            </span>
-            <BoutTime startedAt={bout.startedAt} endedAt={bout.endedAt} active={active} />
-          </div>
-          <AthleteFace key={bout.blueAthlete?.photoUrl} athlete={bout.blueAthlete} />
-        </div>
-      </div>
-
-      {(hlsUrl || back) && <div className={expanded
-        ? 'fixed inset-0 z-50 overflow-hidden bg-black'
-        : 'relative aspect-video overflow-hidden rounded-xl bg-zinc-900'
-      }>
-        {canPlay && (
-          <BoutVideo
-            key={hlsUrl}
-            hlsUrl={hlsUrl}
-            thumbnailUrl={thumbnailUrl}
-            viewMode={viewMode}
-            player={player}
-            active={active}
-            muted={muted}
-            onMutedFallback={() => setAudioBlocked(true)}
-          />
-        )}
-        {back && (
-          <div className="absolute inset-0 grid place-content-center gap-2 bg-zinc-900 p-4 text-center">
-            <p className="font-semibold">{bout.redAthlete?.lastName ?? 'Красный угол'} — {bout.blueAthlete?.lastName ?? 'Синий угол'}</p>
-            <p className="text-sm text-zinc-400">
-              {[bout.sequence && `Схватка № ${bout.sequence}`, bout.weightClass].filter(Boolean).join(' · ') || `Ковёр ${bout.venueNumber}`}
-            </p>
-          </div>
-        )}
-        {expanded && (
-          <button type="button" className="absolute right-4 top-4 rounded-full bg-zinc-800 p-3 text-white" aria-label="Закрыть полноэкранный режим" onClick={() => setExpanded(false)}>
-            <X size={20} />
-          </button>
-        )}
-      </div>}
+      <BoutCardMedia
+        bout={bout}
+        playback={playback}
+        volume={muted ? 0 : 1}
+        playerRef={player}
+        pending={pending}
+        onMutedFallback={() => setAudioBlocked(true)}
+        renderFrame={renderFrame}
+      />
 
       <div className="flex justify-center gap-2.5" aria-label="Действия со схваткой">
         <Action label="Лайки пока недоступны"><Heart size={20} /></Action>
@@ -213,7 +185,7 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
           chatDialog.current?.showModal();
           setChatOpen(true);
         } : undefined}><ChatCircle size={20} /></Action>
-        <Action label={back ? 'К видео' : 'О схватке'} pressed={back} onClick={active ? () => setBack(!back) : undefined}>
+        <Action label={back ? 'К схватке' : 'О схватке'} pressed={back} onClick={active ? () => setBack(!back) : undefined}>
           <ArrowsClockwise size={20} />
         </Action>
         <Action label={muted ? 'Включить звук' : 'Выключить звук'} onClick={active && hlsUrl ? toggleSound : undefined}>

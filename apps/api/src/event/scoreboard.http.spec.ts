@@ -16,6 +16,7 @@ const baseBout = {
   redScore: 0,
   blueScore: 1,
   scoreboardRevision: 0,
+  scoreActions: [] as { revision: number; kind: string; after: { redScore: number; blueScore: number } }[],
   startedAt: startsAt,
   endedAt: null as Date | null,
 };
@@ -109,6 +110,7 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     expect(first.items).toEqual([{
       id: 'bout-1', revision: 0, venueNumber: 2, redLastName: 'Иванов', blueLastName: null,
       redScore: 0, blueScore: 1, status: 'live', startedAt: startsAt.toISOString(), endedAt: null,
+      recentActions: [],
     }]);
     const next = `?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`;
     expect(await (await snapshot('event-a', next)).json()).toMatchObject({
@@ -131,10 +133,17 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
 
     row.redScore = 2;
     row.scoreboardRevision = 1;
+    row.scoreActions = [
+      { revision: 2, kind: 'score', after: { redScore: 4, blueScore: 1 } },
+      { revision: 1, kind: 'score', after: { redScore: 2, blueScore: 1 } },
+    ];
     await expect(Promise.all([
       receive(spectator, 'bout_score'),
       gateway.publishBoutUpdate('event-a', row.id, 'bout_score'),
-    ])).resolves.toMatchObject([{ eventId: 'event-a', id: 'bout-1', revision: 1, redScore: 2 }, undefined]);
+    ])).resolves.toMatchObject([{
+      eventId: 'event-a', id: 'bout-1', revision: 1, redScore: 2,
+      recentActions: [{ revision: 1, kind: 'score', redScore: 2, blueScore: 1 }],
+    }, undefined]);
     spectator.disconnect();
 
     row.redScore = 4;
@@ -142,7 +151,16 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     await gateway.publishBoutUpdate('event-a', row.id, 'bout_score');
     const reconnected = await connect();
     await expect(join(reconnected, 'event-a')).resolves.toEqual({ ok: true });
-    expect(await (await snapshot('event-a')).json()).toMatchObject({ items: [{ revision: 2, redScore: 4 }, {}] });
+    expect(await (await snapshot('event-a')).json()).toMatchObject({
+      items: [{
+        revision: 2,
+        redScore: 4,
+        recentActions: [
+          { revision: 2, kind: 'score', redScore: 4, blueScore: 1 },
+          { revision: 1, kind: 'score', redScore: 2, blueScore: 1 },
+        ],
+      }, {}],
+    });
 
     row.endedAt = new Date('2026-12-10T09:03:00Z');
     row.scoreboardRevision = 3;

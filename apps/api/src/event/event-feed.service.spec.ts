@@ -90,7 +90,10 @@ describe('публичная лента турниров', () => {
       .mockResolvedValueOnce(ended)
       .mockResolvedValueOnce(event);
     db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [position] }]);
-    db.bout.findMany.mockResolvedValue([{ id: position.id, startedAt: null, endedAt: null, venue }]);
+    db.bout.findMany.mockResolvedValue([{
+      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7,
+      scoreActions: [{ revision: 7, kind: 'score', after: { redScore: 2, blueScore: 1 } }],
+    }]);
     prisma.venue.findFirst.mockResolvedValueOnce({ ...venue, event: ended })
       .mockResolvedValueOnce({ ...venue, event });
     thumbnails.getSnapshot.mockResolvedValue(Buffer.from('current'));
@@ -106,7 +109,10 @@ describe('публичная лента турниров', () => {
       items: [{ hlsUrl: null, thumbnailUrl: null }],
     });
     await expect(service.listBouts(event.id, { limit: 1 })).resolves.toMatchObject({
-      items: [{ hlsUrl: currentCard.venues[0].hlsUrl, thumbnailUrl: currentCard.venues[0].thumbnailUrl }],
+      items: [{
+        hlsUrl: currentCard.venues[0].hlsUrl, thumbnailUrl: currentCard.venues[0].thumbnailUrl,
+        revision: 7, recentActions: [{ revision: 7, kind: 'score', redScore: 2, blueScore: 1 }],
+      }],
     });
 
     await expect(service.getVenueThumbnail(ended.id, venue.id)).rejects.toMatchObject({ status: 404 });

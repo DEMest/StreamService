@@ -37,4 +37,25 @@ export class ScoreboardBoutDto {
   endedAt: string | null;
 }
 
-export class ScoreboardPageDto extends CursorPage(ScoreboardBoutDto) {}
+export const SCORE_ACTION_KINDS = ['start', 'score', 'finish', 'undo'] as const;
+
+export class BoutRecentActionDto {
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  revision: number;
+
+  @ApiProperty({ enum: SCORE_ACTION_KINDS })
+  kind: (typeof SCORE_ACTION_KINDS)[number];
+
+  @ApiProperty({ type: 'integer' })
+  redScore: number;
+
+  @ApiProperty({ type: 'integer' })
+  blueScore: number;
+}
+
+export class PublicScoreboardBoutDto extends ScoreboardBoutDto {
+  @ApiProperty({ type: [BoutRecentActionDto], description: 'До трёх действий, от последнего к первому.' })
+  recentActions: BoutRecentActionDto[];
+}
+
+export class ScoreboardPageDto extends CursorPage(PublicScoreboardBoutDto) {}

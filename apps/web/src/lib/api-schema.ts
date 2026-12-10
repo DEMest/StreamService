@@ -421,7 +421,14 @@ export interface components {
             redScore?: number;
             blueScore?: number;
         };
-        ScoreboardBoutDto: {
+        BoutRecentActionDto: {
+            revision: number;
+            /** @enum {string} */
+            kind: "start" | "score" | "finish" | "undo";
+            redScore: number;
+            blueScore: number;
+        };
+        PublicScoreboardBoutDto: {
             id: string;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
@@ -436,9 +443,11 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             endedAt: string | null;
+            /** @description До трёх действий, от последнего к первому. */
+            recentActions: components["schemas"]["BoutRecentActionDto"][];
         };
         ScoreboardPageDto: {
-            items: components["schemas"]["ScoreboardBoutDto"][];
+            items: components["schemas"]["PublicScoreboardBoutDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
@@ -547,6 +556,10 @@ export interface components {
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             redScore: number;
             blueScore: number;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            /** @description До трёх действий, от последнего к первому. */
+            recentActions: components["schemas"]["BoutRecentActionDto"][];
             /** Format: date-time */
             scheduledAt: string | null;
             sequence: number | null;

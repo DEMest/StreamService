@@ -3,10 +3,9 @@ import { IsIn, IsInt, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { CursorPage } from '../common/api/cursor';
 import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
 import { EVENT_STATUSES, type EventStatus } from '../event/event-status';
-import { ScoreboardBoutDto } from '../event/scoreboard.dto';
+import { SCORE_ACTION_KINDS, ScoreboardBoutDto } from '../event/scoreboard.dto';
 
 const MAX_INT = 2147483647;
-const SCORE_ACTIONS = ['start', 'score', 'finish', 'undo'] as const;
 
 export class StudioBoutParamsDto extends EventParamsDto {
   @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
@@ -15,9 +14,9 @@ export class StudioBoutParamsDto extends EventParamsDto {
 }
 
 export class StudioScoreActionDto {
-  @ApiProperty({ enum: SCORE_ACTIONS, description: 'Неизвестный тип действия отклоняется.' })
-  @IsIn(SCORE_ACTIONS)
-  kind: (typeof SCORE_ACTIONS)[number];
+  @ApiProperty({ enum: SCORE_ACTION_KINDS, description: 'Неизвестный тип действия отклоняется.' })
+  @IsIn(SCORE_ACTION_KINDS)
+  kind: (typeof SCORE_ACTION_KINDS)[number];
 
   @ApiProperty({ type: 'integer', minimum: 0, maximum: MAX_INT })
   @IsInt()

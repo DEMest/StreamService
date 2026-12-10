@@ -9,6 +9,7 @@ interface PropsBase {
   isArchive?: boolean;
   paused?: boolean;
   onFirstFrame?: () => void;
+  onPlaybackError?: () => void;
   onMutedFallback?: () => void;
   onTimeUpdate?: (current: number, duration: number, isLive: boolean, seekableStart: number) => void;
   onBuffering?: (isBuffering: boolean) => void;
@@ -151,6 +152,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     isArchive = false,
     paused,
     onFirstFrame,
+    onPlaybackError,
     onMutedFallback,
     onTimeUpdate,
     onBuffering,
@@ -382,6 +384,10 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
           return;
         }
         if (!data.fatal) return;
+        if (onPlaybackError) {
+          onPlaybackError();
+          return;
+        }
         switch (data.type) {
           case Hls.ErrorTypes.NETWORK_ERROR:
             hls!.startLoad();
@@ -541,6 +547,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
         autoPlay={paused === undefined}
         preload={paused === undefined ? undefined : 'auto'}
+        onError={onPlaybackError}
         playsInline
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
       />
