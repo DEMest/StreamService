@@ -179,7 +179,7 @@ export interface paths {
         };
         /**
          * Лента опубликованных турниров
-         * @description Сначала турниры с более поздней датой афиши.
+         * @description Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с теми же режимом и фильтрами.
          */
         get: operations["eventFeedListEvents"];
         put?: never;
@@ -1404,19 +1404,19 @@ export interface operations {
                 cursor?: string;
                 /** @description Сколько элементов в порции. */
                 limit?: number;
-                /** @description Режим ленты. Фильтрация появится в #142. */
-                mode?: "live" | "archive";
-                /** @description Поиск по названию и городу. Фильтрация появится в #142. */
+                /** @description live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все. */
+                mode?: "live" | "archive" | "upcoming";
+                /** @description Поиск по части названия или города. */
                 q?: string;
-                /** @description Вид спорта. Фильтрация появится в #142. */
+                /** @description Вид спорта целиком, без учёта регистра. */
                 sport?: string;
-                /** @description Код региона. Фильтрация появится в #142. */
+                /** @description Код региона целиком, без учёта регистра. */
                 regionCode?: string;
-                /** @description Фамилия спортсмена. Фильтрация появится в #142. */
+                /** @description Поиск по части фамилии спортсмена. */
                 lastName?: string;
-                /** @description Весовая категория. Фильтрация появится в #142. */
+                /** @description Весовая категория схватки целиком, без учёта регистра. */
                 weightClass?: string;
-                /** @description Год рождения. Фильтрация появится в #142. */
+                /** @description Год рождения. */
                 birthYear?: number;
             };
             header?: {

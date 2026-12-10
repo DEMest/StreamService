@@ -82,45 +82,45 @@ export class BoutFilterOptionsDto {
   schools: string[];
 }
 
-const EVENT_MODES = ['live', 'archive'] as const;
+const EVENT_MODES = ['live', 'archive', 'upcoming'] as const;
 
 export class EventFeedQueryDto extends CursorQueryDto {
-  @ApiPropertyOptional({ enum: EVENT_MODES, description: 'Режим ленты. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ enum: EVENT_MODES, description: 'live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все.' })
   @IsOptional()
   @IsIn(EVENT_MODES)
   mode?: (typeof EVENT_MODES)[number];
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по названию и городу. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   sport?: string;
 
-  @ApiPropertyOptional({ maxLength: 32, description: 'Код региона. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 32, description: 'Код региона целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(32)
   regionCode?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Фамилия спортсмена. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части фамилии спортсмена.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   lastName?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория схватки целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   weightClass?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

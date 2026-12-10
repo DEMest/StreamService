@@ -35,26 +35,17 @@ describe('публичная лента турниров', () => {
 
   beforeEach(() => jest.resetAllMocks());
 
-  it('отдаёт календарные даты и продолжает ленту на той же дате по id', async () => {
-    prisma.event.findMany.mockResolvedValueOnce([{ ...event, venues: [] }, { ...event, id: 'next', venues: [] }])
-      .mockResolvedValueOnce([{ ...event, id: 'next', venues: [] }]);
-    const page = await service.listEvents({ limit: 1 });
-    expect(page.items).toMatchObject([{
-      id: 'event', startsOn: '2026-12-02', endsOn: '2026-12-03',
-      posterUrl: '/api/v1/public/events/event/poster', isLive: true,
-    }]);
+  it('сохраняет порядок порции и отдаёт календарные даты без ключа хранилища', async () => {
+    const next = { ...event, id: 'next', posterPath: null, venues: [] };
+    db.$queryRaw.mockResolvedValue([event, next]);
+    prisma.event.findMany.mockResolvedValue([next, { ...event, venues: [] }]);
+
+    const page = await service.listEvents({ limit: 2 });
+    expect(page.items).toMatchObject([
+      { id: 'event', startsOn: '2026-12-02', endsOn: '2026-12-03', posterUrl: '/api/v1/public/events/event/poster' },
+      { id: 'next', posterUrl: null },
+    ]);
     expect(page.items[0]).not.toHaveProperty('posterPath');
-    expect(page.nextCursor).toEqual(expect.any(String));
-    const next = await service.listEvents({ limit: 1, cursor: page.nextCursor! });
-    expect(next.items.map(({ id }) => id)).toEqual(['next']);
-    expect(next.nextCursor).toBeNull();
-    expect(prisma.event.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: {
-        org: { isActive: true }, publishedAt: { not: null },
-        OR: [{ startsOn: { lt: event.startsOn } }, { startsOn: event.startsOn, id: { gt: 'event' } }],
-      },
-      take: 2,
-    }));
   });
 
   it('скрывает видео и стоп-кадр закрытого или чужого потока, сохраняя ковёр', async () => {

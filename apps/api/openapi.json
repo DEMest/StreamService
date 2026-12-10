@@ -701,7 +701,7 @@
     },
     "/v1/public/events": {
       "get": {
-        "description": "Сначала турниры с более поздней датой афиши.",
+        "description": "Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с теми же режимом и фильтрами.",
         "operationId": "eventFeedListEvents",
         "parameters": [
           {
@@ -729,11 +729,12 @@
             "name": "mode",
             "required": false,
             "in": "query",
-            "description": "Режим ленты. Фильтрация появится в #142.",
+            "description": "live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все.",
             "schema": {
               "enum": [
                 "live",
-                "archive"
+                "archive",
+                "upcoming"
               ],
               "type": "string"
             }
@@ -742,7 +743,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Поиск по названию и городу. Фильтрация появится в #142.",
+            "description": "Поиск по части названия или города.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -752,7 +753,7 @@
             "name": "sport",
             "required": false,
             "in": "query",
-            "description": "Вид спорта. Фильтрация появится в #142.",
+            "description": "Вид спорта целиком, без учёта регистра.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -762,7 +763,7 @@
             "name": "regionCode",
             "required": false,
             "in": "query",
-            "description": "Код региона. Фильтрация появится в #142.",
+            "description": "Код региона целиком, без учёта регистра.",
             "schema": {
               "maxLength": 32,
               "type": "string"
@@ -772,7 +773,7 @@
             "name": "lastName",
             "required": false,
             "in": "query",
-            "description": "Фамилия спортсмена. Фильтрация появится в #142.",
+            "description": "Поиск по части фамилии спортсмена.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -782,7 +783,7 @@
             "name": "weightClass",
             "required": false,
             "in": "query",
-            "description": "Весовая категория. Фильтрация появится в #142.",
+            "description": "Весовая категория схватки целиком, без учёта регистра.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -792,7 +793,7 @@
             "name": "birthYear",
             "required": false,
             "in": "query",
-            "description": "Год рождения. Фильтрация появится в #142.",
+            "description": "Год рождения.",
             "schema": {
               "minimum": 1900,
               "maximum": 2100,

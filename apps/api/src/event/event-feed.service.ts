@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
-import { decodeCursor, toCursorPage } from '../common/api/cursor';
+import { toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { canView, liveHlsUrl } from '../stream/stream-access';
@@ -11,9 +11,10 @@ import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order
 import { boutStatus } from './bout-status';
 import {
   BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto, BoutFeedQueryDto,
-  BoutFilterOptionsDto, BoutScoreDto, EVENT_ID_PATTERN, EventAthleteDto,
+  BoutFilterOptionsDto, BoutScoreDto, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
+import { EventFeedPosition, eventFeedPage } from './event-feed-page';
 import { eventStatus } from './event-status';
 import { publicEventWhere } from './event-visibility';
 import { recentScoreActions, toRecentScoreActions } from './scoreboard.service';
@@ -66,20 +67,6 @@ type EventTiming = Pick<EventRow, keyof typeof eventTimingSelect>;
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
   return stream.isLive && eventStatus(event) === 'live';
-}
-
-interface EventCursor {
-  id: string;
-  startsOn: string;
-}
-
-function isEventCursor(value: unknown): value is EventCursor {
-  if (!value || typeof value !== 'object') return false;
-  const { id, startsOn } = value as Partial<EventCursor>;
-  if (typeof id !== 'string' || !EVENT_ID_PATTERN.test(id)
-      || typeof startsOn !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(startsOn)) return false;
-  const date = new Date(startsOn);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === startsOn;
 }
 
 function eventNotFound(): ApiException {
@@ -162,40 +149,34 @@ export class EventFeedService {
   constructor(private prisma: PrismaService, private images: ImageService, private thumbnails: ThumbnailService) {}
 
   async listEvents(query: EventFeedQueryDto): Promise<EventFeedPageDto> {
-    const position = query.cursor === undefined ? undefined : decodeCursor(query.cursor, isEventCursor);
-    const startsOn = position ? new Date(position.startsOn) : undefined;
-    const events = await this.prisma.event.findMany({
-      where: {
-        ...publicEventWhere,
-        OR: position && [
-          { startsOn: { lt: startsOn } },
-          { startsOn, id: { gt: position.id } },
-        ],
-      },
-      orderBy: [{ startsOn: 'desc' }, { id: 'asc' }],
-      take: query.limit + 1,
-      select: {
-        ...eventCardSelect,
-        venues: { orderBy: { number: 'asc' }, select: venueSummarySelect },
-        bouts: liveBouts,
-      },
-    });
-    const page = toCursorPage(events, query.limit, (event) => ({
-      id: event.id, startsOn: event.startsOn.toISOString().slice(0, 10),
-    }));
-    return {
-      nextCursor: page.nextCursor,
-      items: page.items.map((event) => {
+    const { sql, filtersKey } = eventFeedPage(query);
+    return this.prisma.$transaction(async (db) => {
+      const positions = await db.$queryRaw<EventFeedPosition[]>(sql);
+      const page = toCursorPage(positions, query.limit, ({ id, startsOn }) => ({
+        id, startsOn: startsOn.toISOString().slice(0, 10), filtersKey,
+      }));
+      if (!page.items.length) return { items: [], nextCursor: null };
+
+      const events = await db.event.findMany({
+        where: { ...publicEventWhere, id: { in: page.items.map(({ id }) => id) } },
+        select: {
+          ...eventCardSelect,
+          venues: { orderBy: { number: 'asc' }, select: venueSummarySelect },
+          bouts: liveBouts,
+        },
+      });
+      const cards = new Map(events.map((event) => {
         const card = toEventCard(event);
         const scores = liveScores(event, event.bouts);
-        return {
+        return [event.id, {
           ...card,
           venues: card.isLive ? event.venues.map((venue): EventVenueSummaryDto => ({
             ...venue, liveBout: scores.get(venue.id) ?? null,
           })) : [],
-        };
-      }),
-    };
+        }] as const;
+      }));
+      return { nextCursor: page.nextCursor, items: page.items.flatMap(({ id }) => cards.get(id) ?? []) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   async getEvent(eventId: string): Promise<EventDetailDto> {

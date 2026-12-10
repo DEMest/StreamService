@@ -20,7 +20,11 @@ export class EventFeedController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Лента опубликованных турниров', description: 'Сначала турниры с более поздней датой афиши.' })
+  @ApiOperation({
+    summary: 'Лента опубликованных турниров',
+    description: 'Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. ' +
+      'Передавайте курсор с теми же режимом и фильтрами.',
+  })
   @ApiOkResponse({ type: EventFeedPageDto })
   listEvents(@Query() query: EventFeedQueryDto): Promise<EventFeedPageDto> {
     return this.feed.listEvents(query);
