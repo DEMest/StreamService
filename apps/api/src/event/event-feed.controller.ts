@@ -4,7 +4,8 @@ import {
 } from '@nestjs/swagger';
 import { ApiErrorDto } from '../common/api/api-error';
 import {
-  BoutFeedPageDto, BoutFeedQueryDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
+  BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto, BoutFeedQueryDto, BoutFilterOptionsDto,
+  EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
@@ -38,7 +39,8 @@ export class EventFeedController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Лента схваток турнира',
-    description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.',
+    description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. '
+      + 'Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.',
   })
   @ApiOkResponse({ type: BoutFeedPageDto })
   @ApiConflictResponse({
@@ -48,6 +50,29 @@ export class EventFeedController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   listBouts(@Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
     return this.feed.listBouts(params.eventId, query);
+  }
+
+  @Get(':eventId/bout-filters')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Весовые категории и школы в расписании турнира' })
+  @ApiOkResponse({ type: BoutFilterOptionsDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getBoutFilterOptions(@Param() params: EventParamsDto): Promise<BoutFilterOptionsDto> {
+    return this.feed.getBoutFilterOptions(params.eventId);
+  }
+
+  @Get(':eventId/athlete-suggestions')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Подсказки поиска спортсменов турнира',
+    description: 'До 12 участников подходящих схваток, уникальных по ID. Пустая фамилия даёт пустой результат.',
+  })
+  @ApiOkResponse({ type: [BoutAthleteSuggestionDto] })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  suggestBoutAthletes(
+    @Param() params: EventParamsDto, @Query() query: BoutAthleteSuggestionQueryDto,
+  ): Promise<BoutAthleteSuggestionDto[]> {
+    return this.feed.suggestBoutAthletes(params.eventId, query);
   }
 
   @Get(':eventId/poster')

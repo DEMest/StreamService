@@ -133,6 +133,18 @@ describe('публичная лента турниров', () => {
     expect(db.bout.findMany).not.toHaveBeenCalled();
   });
 
+  it('проверяет видимость турнира до выборки ленты, фильтров и подсказок', async () => {
+    prisma.event.findFirst.mockResolvedValue(null);
+    await expect(service.listBouts('hidden', { limit: 1, q: 'Орлов' })).rejects.toMatchObject({ status: 404 });
+    await expect(service.getBoutFilterOptions('hidden')).rejects.toMatchObject({ status: 404 });
+    await expect(service.suggestBoutAthletes('hidden', { q: 'Орлов' })).rejects.toMatchObject({ status: 404 });
+    expect(prisma.event.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'hidden', org: { isActive: true }, publishedAt: { not: null } },
+      select: { orgId: true },
+    });
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
   it('запрашивает полный кадр и подставляет загруженное превью, если кадр ещё недоступен', async () => {
     prisma.venue.findFirst.mockResolvedValue({
       ...venue, event, stream: { ...publicStream, previewImagePath: 'preview' },
