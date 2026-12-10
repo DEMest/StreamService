@@ -443,10 +443,28 @@ model Bout {
   /// заведена руками; NULL'ы уникальности не мешают.
   externalId    String?
   createdAt     DateTime  @default(now())
+  scoreActions  BoutScoreAction[]
 
   @@unique([eventId, externalId])
   @@index([eventId, scheduledAt])
   @@index([venueId, sequence])
   @@index([redAthleteId])
   @@index([blueAthleteId])
+}
+
+model BoutScoreAction {
+  id              String   @id @default(cuid())
+  boutId          String
+  bout            Bout     @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  source          String
+  kind            String
+  revision        Int
+  before          Json
+  after           Json
+  undoesActionId  String?  @unique
+  undoesAction    BoutScoreAction? @relation("BoutScoreUndo", fields: [undoesActionId], references: [id], onDelete: NoAction)
+  undoneBy        BoutScoreAction? @relation("BoutScoreUndo")
+  createdAt       DateTime @default(now())
+
+  @@unique([boutId, revision])
 }

@@ -1,0 +1,174 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { ApiException } from '../common/api/api-error';
+import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
+import { boutStatus } from '../event/bout-status';
+import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
+import { ScoreboardGateway } from '../event/scoreboard.gateway';
+import { scoreboardBoutSelect, toScoreboardBout, type ScoreboardBout } from '../event/scoreboard.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { StudioBoutDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto } from './studio-scoreboard.dto';
+
+const studioEventSelect = { id: true, title: true, publishedAt: true } satisfies Prisma.EventSelect;
+const studioBoutSelect = {
+  ...scoreboardBoutSelect,
+  scoreActions: {
+    where: { kind: { not: 'undo' }, undoneBy: null },
+    orderBy: { revision: 'desc' },
+    take: 1,
+    select: { id: true, before: true, after: true },
+  },
+} satisfies Prisma.BoutSelect;
+
+type StudioBout = Prisma.BoutGetPayload<{ select: typeof studioBoutSelect }>;
+type ScoreState = Pick<ScoreboardBout, 'redScore' | 'blueScore' | 'startedAt' | 'endedAt'>;
+
+function recordScore({ redScore, blueScore, startedAt, endedAt }: ScoreState) {
+  return { redScore, blueScore, startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null };
+}
+
+type RecordedScore = ReturnType<typeof recordScore>;
+
+function restoreScore(score: RecordedScore): ScoreState {
+  const { redScore, blueScore, startedAt, endedAt } = score;
+  return {
+    redScore, blueScore,
+    startedAt: startedAt ? new Date(startedAt) : null,
+    endedAt: endedAt ? new Date(endedAt) : null,
+  };
+}
+
+function sameScore(current: RecordedScore, previous: RecordedScore): boolean {
+  return current.redScore === previous.redScore && current.blueScore === previous.blueScore
+    && current.startedAt === previous.startedAt && current.endedAt === previous.endedAt;
+}
+
+function undoCandidate(bout: StudioBout) {
+  const action = bout.scoreActions[0];
+  // Запись извне могла изменить счёт с момента последнего действия в Студии.
+  return action && sameScore(recordScore(bout), action.after as RecordedScore) ? action : undefined;
+}
+
+function toStudioBout(bout: StudioBout, orgId: string): StudioBoutDto {
+  return { ...toScoreboardBout(bout, orgId), canUndo: undoCandidate(bout) !== undefined };
+}
+
+function toStudioEvent({ publishedAt, ...event }: Prisma.EventGetPayload<{ select: typeof studioEventSelect }>) {
+  return { ...event, isPublished: publishedAt !== null };
+}
+
+function invalidAction(message: string): never {
+  throw new ApiException(HttpStatus.BAD_REQUEST, 'INVALID_SCORE_ACTION', message);
+}
+
+function revisionConflict(): never {
+  throw new ApiException(HttpStatus.CONFLICT, 'SCOREBOARD_CHANGED', 'Счёт уже изменился. Проверьте обновлённое табло.');
+}
+
+function nextScore(bout: StudioBout, action: StudioScoreActionDto, undo: ReturnType<typeof undoCandidate>): ScoreState {
+  const { kind, redScore, blueScore } = action;
+  const status = boutStatus(bout);
+  const hasScore = redScore !== undefined && blueScore !== undefined;
+  if ((redScore === undefined) !== (blueScore === undefined)) invalidAction('Укажите счёт обоих участников.');
+  if (hasScore && (kind === 'start' || kind === 'undo')) invalidAction('Для этого действия счёт не передаётся.');
+
+  switch (kind) {
+    case 'undo':
+      if (!undo) invalidAction('Нет действия, которое можно отменить.');
+      return restoreScore(undo.before as RecordedScore);
+    case 'start':
+      if (status !== 'waiting') invalidAction('Схватка уже началась или завершилась.');
+      return { redScore: bout.redScore, blueScore: bout.blueScore, startedAt: new Date(), endedAt: null };
+    case 'score':
+      if (status !== 'live') invalidAction('Менять текущий счёт можно во время схватки.');
+      if (!hasScore) invalidAction('Укажите счёт обоих участников.');
+      if (redScore === bout.redScore && blueScore === bout.blueScore) invalidAction('Счёт не изменился.');
+      return { redScore, blueScore, startedAt: bout.startedAt, endedAt: bout.endedAt };
+    case 'finish':
+      if (status === 'finished') invalidAction('Схватка уже завершилась.');
+      if (!hasScore && status === 'waiting') invalidAction('Укажите итоговый счёт обоих участников.');
+      return {
+        redScore: redScore ?? bout.redScore,
+        blueScore: blueScore ?? bout.blueScore,
+        startedAt: bout.startedAt,
+        endedAt: new Date(Math.max(Date.now(), bout.startedAt?.getTime() ?? 0)),
+      };
+  }
+}
+
+function readEventId(value: unknown): value is { id: string } {
+  if (!value || typeof value !== 'object' || !('id' in value)) return false;
+  return typeof value.id === 'string' && EVENT_ID_PATTERN.test(value.id);
+}
+
+@Injectable()
+export class StudioScoreboardService {
+  constructor(private readonly prisma: PrismaService, private readonly scoreboard: ScoreboardGateway) {}
+
+  async listEvents(orgId: string, query: CursorQueryDto): Promise<StudioEventsDto> {
+    const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, readEventId);
+    const rows = await this.prisma.event.findMany({
+      where: { orgId, org: { isActive: true }, id: cursor && { lt: cursor.id } },
+      select: studioEventSelect,
+      orderBy: { id: 'desc' },
+      take: query.limit + 1,
+    });
+    return toCursorPage(rows.map(toStudioEvent), query.limit, ({ id }) => ({ id }));
+  }
+
+  async getEvent(orgId: string, eventId: string): Promise<StudioScoreboardDto> {
+    const event = await this.prisma.event.findFirst({
+      where: { id: eventId, orgId, org: { isActive: true } },
+      select: {
+        ...studioEventSelect,
+        venues: {
+          select: {
+            id: true, number: true, name: true,
+            bouts: {
+              where: { eventId },
+              select: studioBoutSelect,
+              orderBy: [{ sequence: { sort: 'asc', nulls: 'last' } }, { scheduledAt: 'asc' }, { id: 'asc' }],
+            },
+          },
+          orderBy: { number: 'asc' },
+        },
+      },
+    });
+    if (!event) throw new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
+    const { venues, ...identity } = event;
+    return {
+      ...toStudioEvent(identity),
+      venues: venues.map(({ bouts, ...venue }) => ({ ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId)) })),
+    };
+  }
+
+  async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
+    const where = { id: boutId, eventId, event: { orgId, org: { isActive: true } }, venue: { eventId } };
+    const { bout, statusChanged } = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.bout.findFirst({ where, select: studioBoutSelect });
+      if (!current) throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
+      if (current.scoreboardRevision !== action.revision) revisionConflict();
+      const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
+      const next = nextScore(current, action, undo);
+
+      // Триггер повышает версию вместе со счётом. Из двух запросов с одной
+      // версией только один меняет строку и попадает в журнал.
+      const [updated] = await tx.bout.updateManyAndReturn({
+        where: { ...where, scoreboardRevision: action.revision },
+        data: next,
+        select: { scoreboardRevision: true },
+      });
+      if (!updated) revisionConflict();
+      await tx.boutScoreAction.create({
+        data: {
+          boutId, kind: action.kind, source: 'studio', revision: updated.scoreboardRevision,
+          before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
+        },
+      });
+      const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
+      return { bout, statusChanged: boutStatus(current) !== boutStatus(bout) };
+    });
+    await this.scoreboard.publishBoutUpdate(eventId, boutId, statusChanged ? 'bout_status' : 'bout_score');
+    return toStudioBout(bout, orgId);
+  }
+}
