@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
+import { BoutRecentActionDto } from './scoreboard.dto';
 
 export const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -240,6 +241,12 @@ export class EventDetailDto extends EventCardDto {
 }
 
 export class BoutCardDto extends BoutScoreDto {
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  revision: number;
+
+  @ApiProperty({ type: [BoutRecentActionDto], description: 'До трёх действий, от последнего к первому.' })
+  recentActions: BoutRecentActionDto[];
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   scheduledAt: Date | null;
 

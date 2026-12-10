@@ -1536,7 +1536,37 @@
           "revision"
         ]
       },
-      "ScoreboardBoutDto": {
+      "BoutRecentActionDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "score",
+              "finish",
+              "undo"
+            ]
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "redScore",
+          "blueScore"
+        ]
+      },
+      "PublicScoreboardBoutDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -1581,6 +1611,13 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "recentActions": {
+            "description": "До трёх действий, от последнего к первому.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutRecentActionDto"
+            }
           }
         },
         "required": [
@@ -1593,7 +1630,8 @@
           "blueScore",
           "status",
           "startedAt",
-          "endedAt"
+          "endedAt",
+          "recentActions"
         ]
       },
       "ScoreboardPageDto": {
@@ -1602,7 +1640,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScoreboardBoutDto"
+              "$ref": "#/components/schemas/PublicScoreboardBoutDto"
             }
           },
           "nextCursor": {
@@ -2051,6 +2089,18 @@
           "blueScore": {
             "type": "integer"
           },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "recentActions": {
+            "description": "До трёх действий, от последнего к первому.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutRecentActionDto"
+            }
+          },
           "scheduledAt": {
             "type": "string",
             "format": "date-time",
@@ -2095,6 +2145,8 @@
           "blueAthlete",
           "redScore",
           "blueScore",
+          "revision",
+          "recentActions",
           "scheduledAt",
           "sequence",
           "weightClass",

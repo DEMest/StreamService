@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretLeft } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { useBoutCards } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { BoutCard } from './BoutCard';
 
@@ -30,12 +31,7 @@ export function BoutFeed({ eventId }: { eventId: string }) {
   const [activeId, setActiveId] = useState<string>();
   const [sound, setSound] = useState(false);
 
-  const seen = new Set<string>();
-  const bouts = feed.data?.pages.flatMap(({ items }) => items).filter(({ id }) => {
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  }) ?? [];
+  const bouts = useBoutCards(eventId, feed.data?.pages.flatMap(({ items }) => items) ?? []);
   const activeIndex = Math.max(0, bouts.findIndex((bout) => bout.id === activeId));
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
 
@@ -69,7 +65,7 @@ export function BoutFeed({ eventId }: { eventId: string }) {
     } else if (isFetchNextPageError) {
       void fetchNextPage();
     } else {
-      if (event.isError) void event.refetch();
+      if (event.isLoadingError) void event.refetch();
       if (feed.isError) void feed.refetch();
     }
   }
@@ -106,7 +102,7 @@ export function BoutFeed({ eventId }: { eventId: string }) {
               {feed.isPending ? 'Загружаем схватки…' : 'В расписании пока нет схваток.'}
             </p>
           )}
-          {(feed.isError || event.isError) && (
+          {(feed.isError || event.isLoadingError) && (
             <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm text-zinc-300" role="status">
               {cursorExpired ? 'Расписание изменилось.' : 'Не удалось загрузить данные турнира.'}
               <button type="button" className="rounded-md bg-zinc-800 px-3 py-2 text-white" onClick={retry}>

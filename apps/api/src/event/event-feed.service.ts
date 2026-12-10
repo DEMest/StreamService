@@ -13,6 +13,7 @@ import {
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { publicEventWhere } from './event-visibility';
+import { recentScoreActions, toRecentScoreActions } from './scoreboard.service';
 
 const FEED_URL = '/api/v1/public/events';
 
@@ -240,11 +241,14 @@ export class EventFeedService {
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
           ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
+          scoreboardRevision: true, scoreActions: recentScoreActions,
           venue: { select: venueSelect },
         },
       });
       const cards = new Map(bouts.map((bout): [string, BoutCardDto] => [bout.id, {
         ...toScore(bout, event),
+        revision: bout.scoreboardRevision,
+        recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
         scheduledAt: bout.scheduledAt,
         sequence: bout.sequence,
         weightClass: bout.weightClass,

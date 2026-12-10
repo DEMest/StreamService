@@ -1,46 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
-import { createScoreboardSocket } from '@/lib/socket';
 
-type Bout = ApiSchemas['ScoreboardBoutDto'];
-type BoutUpdate = Bout & { eventId: string };
-
-async function loadSnapshot(url: string): Promise<Bout[]> {
-  const bouts: Bout[] = [];
-  let cursor: string | null = null;
-  do {
-    const query = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100';
-    const page: ApiSchemas['ScoreboardPageDto'] = await api.get(`${url}/scoreboard${query}`);
-    bouts.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return bouts;
-}
-
-function mergeUpdates(snapshot: Bout[], updates: Map<string, Bout>): Bout[] {
-  return snapshot.map((current) => {
-    const update = updates.get(current.id);
-    if (!update || update.revision <= current.revision) return current;
-    const { revision, status, startedAt, endedAt, redScore, blueScore } = update;
-    return { ...current, revision, status, startedAt, endedAt, redScore, blueScore };
-  });
-}
+type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 
 export function PublicScoreboard({ eventId }: { eventId: string }) {
-  const client = useQueryClient();
   const url = `/v1/public/events/${encodeURIComponent(eventId)}`;
-  const [connected, setConnected] = useState(false);
-  const [updates, setUpdates] = useState<Map<string, Bout>>(() => new Map());
-  const snapshot = useQuery({
-    queryKey: ['public-scoreboard', eventId],
-    queryFn: () => loadSnapshot(url),
-    refetchInterval: connected ? 30_000 : 2_000,
-    retry: false,
-  });
+  const { snapshot, connected, bouts: latest } = usePublicScoreboard(eventId);
   const title = useQuery({
     queryKey: ['public-scoreboard-title', eventId],
     queryFn: async () => (await api.get<ApiSchemas['EventDetailDto']>(url)).title,
@@ -48,40 +17,8 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
     retry: false,
   });
 
-  useEffect(() => {
-    const socket = createScoreboardSocket();
-    const queryKey = ['public-scoreboard', eventId];
-    function update(message: BoutUpdate) {
-      if (message.eventId !== eventId) return;
-      setUpdates((previous) => {
-        const existing = previous.get(message.id);
-        return existing && existing.revision >= message.revision ? previous : new Map(previous).set(message.id, message);
-      });
-      const current = client.getQueryData<Bout[]>(queryKey);
-      if (current && !current.some(({ id }) => id === message.id)) void client.invalidateQueries({ queryKey });
-    }
-    async function join() {
-      const connection = socket.id;
-      try {
-        const response = await socket.timeout(1500).emitWithAck('join', { eventId });
-        if (socket.connected && socket.id === connection && response?.ok === true) {
-          setConnected(true);
-          // После подписки снимок закрывает разрыв между предыдущим HTTP-запросом и join.
-          await client.cancelQueries({ queryKey });
-          if (socket.connected && socket.id === connection) void client.invalidateQueries({ queryKey });
-        }
-      } catch {
-        if (socket.connected && socket.id === connection) setConnected(false);
-      }
-    }
-    socket.on('connect', join).on('disconnect', () => setConnected(false));
-    socket.on('bout_score', update).on('bout_status', update);
-    socket.connect();
-    return () => { socket.removeAllListeners().disconnect(); };
-  }, [eventId, client]);
-
   const unavailable = snapshot.error instanceof ApiRequestError && snapshot.error.status === 404;
-  const bouts = mergeUpdates(snapshot.data ?? [], updates);
+  const bouts = (snapshot.data ?? []).map((bout) => latest.get(bout.id) ?? bout);
   const venues = new Map<number, Bout[]>();
   for (const bout of bouts) {
     const group = venues.get(bout.venueNumber);
