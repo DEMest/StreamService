@@ -9,7 +9,7 @@ import { publicEventWhere } from './event-visibility';
 import { ScoreboardBoutDto, ScoreboardPageDto } from './scoreboard.dto';
 
 const athleteSelect = { orgId: true, lastName: true } satisfies Prisma.AthleteSelect;
-const scoreboardBoutSelect = {
+export const scoreboardBoutSelect = {
   id: true,
   scoreboardRevision: true,
   venue: { select: { number: true } },
@@ -21,9 +21,9 @@ const scoreboardBoutSelect = {
   endedAt: true,
 } satisfies Prisma.BoutSelect;
 
-type ScoreboardBout = Prisma.BoutGetPayload<{ select: typeof scoreboardBoutSelect }>;
+export type ScoreboardBout = Prisma.BoutGetPayload<{ select: typeof scoreboardBoutSelect }>;
 
-function toScoreboardBout(row: ScoreboardBout, orgId: string): ScoreboardBoutDto {
+export function toScoreboardBout(row: ScoreboardBout, orgId: string): ScoreboardBoutDto {
   return {
     id: row.id,
     revision: row.scoreboardRevision,

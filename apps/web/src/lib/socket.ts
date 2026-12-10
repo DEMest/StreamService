@@ -8,6 +8,10 @@ let chatSocket: Socket | null = null;
 // NEXT_PUBLIC_SOCKET_URL задаёт прямой URL до api.
 const SOCKET_BASE = process.env.NEXT_PUBLIC_SOCKET_URL ?? '';
 
+export function createScoreboardSocket(): Socket {
+  return io(`${SOCKET_BASE}/scoreboard`, { transports: ['websocket', 'polling'], autoConnect: false });
+}
+
 /**
  * Returns a singleton `/chat` namespace socket. Used by the viewer-side chat UI.
  */

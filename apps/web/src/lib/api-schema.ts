@@ -68,6 +68,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/scoreboard/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Турниры организации в Студии */
+        get: operations["studioScoreboardList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/scoreboard/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ковры и схватки турнира для ведения счёта */
+        get: operations["studioScoreboardGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/scoreboard/events/{eventId}/bouts/{boutId}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Начать или завершить схватку, изменить счёт либо отменить последнее действие */
+        post: operations["studioScoreboardApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/scoreboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Снимок табло публичного турнира */
+        get: operations["scoreboardSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events": {
         parameters: {
             query?: never;
@@ -193,23 +261,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/public/events/{eventId}/scoreboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Снимок табло публичного турнира */
-        get: operations["scoreboardSnapshot"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -280,6 +331,78 @@ export interface components {
             iat?: number;
             /** @description Время окончания действия JWT в секундах Unix. */
             exp?: number;
+        };
+        StudioEventDto: {
+            id: string;
+            title: string;
+            isPublished: boolean;
+        };
+        StudioEventsDto: {
+            items: components["schemas"]["StudioEventDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        /** @enum {string} */
+        BoutStatus: "waiting" | "live" | "finished";
+        StudioBoutDto: {
+            id: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            venueNumber: number;
+            redLastName: string | null;
+            blueLastName: string | null;
+            redScore: number;
+            blueScore: number;
+            /** @description Неизвестное значение показывается как waiting. */
+            status: components["schemas"]["BoutStatus"];
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            canUndo: boolean;
+        };
+        StudioVenueDto: {
+            id: string;
+            number: number;
+            name: string | null;
+            bouts: components["schemas"]["StudioBoutDto"][];
+        };
+        StudioScoreboardDto: {
+            id: string;
+            title: string;
+            isPublished: boolean;
+            venues: components["schemas"]["StudioVenueDto"][];
+        };
+        StudioScoreActionDto: {
+            /**
+             * @description Неизвестный тип действия отклоняется.
+             * @enum {string}
+             */
+            kind: "start" | "score" | "finish" | "undo";
+            revision: number;
+            redScore?: number;
+            blueScore?: number;
+        };
+        ScoreboardBoutDto: {
+            id: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            venueNumber: number;
+            redLastName: string | null;
+            blueLastName: string | null;
+            redScore: number;
+            blueScore: number;
+            /** @description Неизвестное значение показывается как waiting. */
+            status: components["schemas"]["BoutStatus"];
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+        };
+        ScoreboardPageDto: {
+            items: components["schemas"]["ScoreboardBoutDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
         };
         EventAthleteDto: {
             id: string;
@@ -451,29 +574,6 @@ export interface components {
             streams: components["schemas"]["SearchStreamHitDto"][];
             broadcasts: components["schemas"]["SearchBroadcastHitDto"][];
         };
-        /** @enum {string} */
-        BoutStatus: "waiting" | "live" | "finished";
-        ScoreboardBoutDto: {
-            id: string;
-            /** @description Версия счёта и статуса этой схватки. */
-            revision: number;
-            venueNumber: number;
-            redLastName: string | null;
-            blueLastName: string | null;
-            redScore: number;
-            blueScore: number;
-            /** @description Неизвестное значение показывается как waiting. */
-            status: components["schemas"]["BoutStatus"];
-            /** Format: date-time */
-            startedAt: string | null;
-            /** Format: date-time */
-            endedAt: string | null;
-        };
-        ScoreboardPageDto: {
-            items: components["schemas"]["ScoreboardBoutDto"][];
-            /** @description Курсор следующей порции; `null` — это последняя порция. */
-            nextCursor: string | null;
-        };
     };
     responses: never;
     parameters: never;
@@ -614,6 +714,179 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioScoreboardList: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioEventsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioScoreboardGet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScoreboardDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioScoreboardApply: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioScoreActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    scoreboardSnapshot: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreboardPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -923,51 +1196,6 @@ export interface operations {
             };
             /** @description `VALIDATION_FAILED` — `q` передан не строкой. */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-        };
-    };
-    scoreboardSnapshot: {
-        parameters: {
-            query?: {
-                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
-                cursor?: string;
-                /** @description Сколько элементов в порции. */
-                limit?: number;
-            };
-            header?: {
-                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
-                "X-Client-Version"?: string;
-            };
-            path: {
-                eventId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScoreboardPageDto"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

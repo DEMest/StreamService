@@ -221,6 +221,326 @@
         ]
       }
     },
+    "/v1/org/scoreboard/events": {
+      "get": {
+        "operationId": "studioScoreboardList",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEventsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Турниры организации в Студии",
+        "tags": [
+          "studio-scoreboard"
+        ]
+      }
+    },
+    "/v1/org/scoreboard/events/{eventId}": {
+      "get": {
+        "operationId": "studioScoreboardGet",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioScoreboardDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ковры и схватки турнира для ведения счёта",
+        "tags": [
+          "studio-scoreboard"
+        ]
+      }
+    },
+    "/v1/org/scoreboard/events/{eventId}/bouts/{boutId}/actions": {
+      "post": {
+        "operationId": "studioScoreboardApply",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioScoreActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Начать или завершить схватку, изменить счёт либо отменить последнее действие",
+        "tags": [
+          "studio-scoreboard"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/scoreboard": {
+      "get": {
+        "operationId": "scoreboardSnapshot",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreboardPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Снимок табло публичного турнира",
+        "tags": [
+          "scoreboard"
+        ]
+      }
+    },
     "/v1/public/events": {
       "get": {
         "description": "Сначала турниры с более поздней датой афиши.",
@@ -819,88 +1139,6 @@
           "search"
         ]
       }
-    },
-    "/v1/public/events/{eventId}/scoreboard": {
-      "get": {
-        "operationId": "scoreboardSnapshot",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "pattern": "^[A-Za-z0-9_-]{1,128}$",
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Сколько элементов в порции.",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Client-Version",
-            "required": false,
-            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScoreboardPageDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Снимок табло публичного турнира",
-        "tags": [
-          "scoreboard"
-        ]
-      }
     }
   },
   "info": {
@@ -1098,6 +1336,284 @@
         "required": [
           "sub",
           "role"
+        ]
+      },
+      "StudioEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "isPublished": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "isPublished"
+        ]
+      },
+      "StudioEventsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioEventDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "BoutStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "live",
+          "finished"
+        ]
+      },
+      "StudioBoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "redLastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueLastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "status": {
+            "description": "Неизвестное значение показывается как waiting.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoutStatus"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canUndo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "venueNumber",
+          "redLastName",
+          "blueLastName",
+          "redScore",
+          "blueScore",
+          "status",
+          "startedAt",
+          "endedAt",
+          "canUndo"
+        ]
+      },
+      "StudioVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "bouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioBoutDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "bouts"
+        ]
+      },
+      "StudioScoreboardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioVenueDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "isPublished",
+          "venues"
+        ]
+      },
+      "StudioScoreActionDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "score",
+              "finish",
+              "undo"
+            ],
+            "description": "Неизвестный тип действия отклоняется."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "kind",
+          "revision"
+        ]
+      },
+      "ScoreboardBoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "redLastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueLastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "status": {
+            "description": "Неизвестное значение показывается как waiting.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoutStatus"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "venueNumber",
+          "redLastName",
+          "blueLastName",
+          "redScore",
+          "blueScore",
+          "status",
+          "startedAt",
+          "endedAt"
+        ]
+      },
+      "ScoreboardPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreboardBoutDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "EventAthleteDto": {
@@ -1785,94 +2301,6 @@
           "organizations",
           "streams",
           "broadcasts"
-        ]
-      },
-      "BoutStatus": {
-        "type": "string",
-        "enum": [
-          "waiting",
-          "live",
-          "finished"
-        ]
-      },
-      "ScoreboardBoutDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Версия счёта и статуса этой схватки."
-          },
-          "venueNumber": {
-            "type": "integer"
-          },
-          "redLastName": {
-            "type": "string",
-            "nullable": true
-          },
-          "blueLastName": {
-            "type": "string",
-            "nullable": true
-          },
-          "redScore": {
-            "type": "integer"
-          },
-          "blueScore": {
-            "type": "integer"
-          },
-          "status": {
-            "description": "Неизвестное значение показывается как waiting.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BoutStatus"
-              }
-            ]
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "endedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "revision",
-          "venueNumber",
-          "redLastName",
-          "blueLastName",
-          "redScore",
-          "blueScore",
-          "status",
-          "startedAt",
-          "endedAt"
-        ]
-      },
-      "ScoreboardPageDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScoreboardBoutDto"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true,
-            "description": "Курсор следующей порции; `null` — это последняя порция."
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
         ]
       }
     }
