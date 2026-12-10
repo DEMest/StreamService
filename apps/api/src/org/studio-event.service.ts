@@ -11,6 +11,7 @@ import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { toEventPartner } from '../event/event-partner';
 import { PrismaService } from '../prisma/prisma.service';
+import { BOUT_RECORDINGS_PREFIX } from '../recording/bout-recording-path';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import {
@@ -174,6 +175,7 @@ export class StudioEventService {
       if (!event) throw eventNotFound();
       if (event.startedAt && !event.endedAt) throw new ConflictException('Завершите турнир перед удалением');
       if (event.posterPath) await this.s3.deleteObject(event.posterPath);
+      await this.deleteBoutMedia(tx, eventId);
       await tx.event.delete({ where: { id: eventId, orgId } });
       return event.partnerLogoPath;
     });
@@ -257,6 +259,7 @@ export class StudioEventService {
     return this.inEvent(orgId, eventId, async (tx) => {
       const bout = await this.boutForUpdate(tx, orgId, eventId, boutId);
       if (bout.startedAt || bout.endedAt) throw new ConflictException('Начавшуюся схватку удалить нельзя');
+      await this.deleteBoutMedia(tx, eventId, boutId);
       await tx.bout.delete({ where: { id: boutId, eventId } });
     });
   }
@@ -377,6 +380,15 @@ export class StudioEventService {
     const target = path ?? key;
     await this.images.upload(target, file.buffer, ...size, 'contain');
     return target;
+  }
+
+  private async deleteBoutMedia(tx: Prisma.TransactionClient, eventId: string, boutId?: string): Promise<void> {
+    const where = { boutId, bout: { eventId } };
+    const locked = await tx.boutRecording.updateMany({ where, data: { nextAttemptAt: null } });
+    if (locked.count) {
+      const eventPrefix = `${BOUT_RECORDINGS_PREFIX}/${eventId}/`;
+      await this.s3.deleteByPrefix(boutId ? `${eventPrefix}${boutId}/` : eventPrefix);
+    }
   }
 
   private inOrg<T>(orgId: string, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

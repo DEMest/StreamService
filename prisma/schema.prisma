@@ -84,6 +84,7 @@ model Broadcast {
   previewImagePath String?
   createdAt        DateTime    @default(now())
   recordings       Recording[]
+  boutRecordings   BoutRecording[]
 }
 
 model ChatMessage {
@@ -117,6 +118,8 @@ model Recording {
   // Наружу отдаётся как number — см. toRecordingSummary (BigInt не сериализуется в JSON).
   fileSize     BigInt?
   duration     Int?
+  /// Связь часов табло с таймлайном архива после склейки исходников.
+  sourceTimeline Json?
   // Новые записи его не получают: автоудаление отключено, запись живёт, пока
   // орга не удалит трансляцию. Непустое значение осталось только у записей
   // со времён 7-дневного срока и служит маркером «архив ещё не переведён на
@@ -449,12 +452,32 @@ model Bout {
   externalId    String?
   createdAt     DateTime  @default(now())
   scoreActions  BoutScoreAction[]
+  recordings    BoutRecording[]
 
   @@unique([eventId, externalId])
   @@index([eventId, scheduledAt])
   @@index([venueId, sequence])
   @@index([redAthleteId])
   @@index([blueAthleteId])
+}
+
+/// Источник и четверть кадра фиксируются при старте схватки. После отмены
+/// старта или финиша публичный API сверяет обе границы с текущим табло.
+model BoutRecording {
+  id            String    @id @default(cuid())
+  boutId        String
+  bout          Bout      @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  broadcastId   String
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  startedAt     DateTime
+  endedAt       DateTime?
+  quad          Int?
+  nextAttemptAt DateTime?
+  manifestPath  String?
+
+  @@unique([boutId, startedAt])
+  @@index([broadcastId])
+  @@index([nextAttemptAt])
 }
 
 model BoutScoreAction {

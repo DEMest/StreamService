@@ -79,11 +79,14 @@ export class S3Service {
    * записи на высоком битрейте превышает и лимит Buffer (2 GiB), и потолок
    * одиночного PutObject (5 GB); readFileSync здесь нельзя.
    */
-  async uploadFiles(localDir: string, fileNames: string[], keyPrefix: string): Promise<void> {
+  async uploadFiles(
+    localDir: string, fileNames: string[], keyPrefix: string, abortController?: AbortController,
+  ): Promise<void> {
     for (const name of fileNames) {
       const meta = metaFor(name);
       const upload = new Upload({
         client: this.client,
+        abortController,
         params: {
           Bucket: this.bucket,
           Key: `${keyPrefix}/${name}`,
@@ -167,14 +170,21 @@ export class S3Service {
    */
   async getPresignedUrl(
     key: string,
-    opts?: { expiresInSeconds?: number; responseContentDisposition?: string },
+    opts?: {
+      expiresInSeconds?: number;
+      responseContentDisposition?: string;
+      responseCacheControl?: string;
+      internal?: boolean;
+    },
   ): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
       ResponseContentDisposition: opts?.responseContentDisposition,
+      ResponseCacheControl: opts?.responseCacheControl,
     });
-    return getSignedUrl(this.presignClient, command, { expiresIn: opts?.expiresInSeconds ?? 300 });
+    const client = opts?.internal ? this.client : this.presignClient;
+    return getSignedUrl(client, command, { expiresIn: opts?.expiresInSeconds ?? 300 });
   }
 
   /** Листинг + пакетное удаление всех объектов под префиксом (аналог rm -rf для S3). */

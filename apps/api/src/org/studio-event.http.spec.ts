@@ -473,21 +473,12 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     const publicHighlights = () => fetch(base + audience).then((response) => response.json());
     expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
 
-    // Контракт отдельной миграции #146. Когда она стоит, используется её таблица.
-    await prisma.$executeRaw`
-      CREATE TABLE IF NOT EXISTS "BoutRecording" (
-        id TEXT PRIMARY KEY, "boutId" TEXT NOT NULL, "broadcastId" TEXT NOT NULL,
-        "startedAt" TIMESTAMP(3) NOT NULL, "endedAt" TIMESTAMP(3), "manifestPath" TEXT
-      )
-    `;
     const broadcast = await prisma.broadcast.create({ data: { streamId: fullStreamId, title: 'Эфир ковра', startedAt, endedAt } });
-    for (const id of [boutId, emptyBoutId]) {
-      await prisma.$executeRaw`
-        INSERT INTO "BoutRecording" (id, "boutId", "broadcastId", "startedAt", "endedAt", "manifestPath")
-        SELECT b.id, b.id, ${broadcast.id}, b."startedAt", b."endedAt", 'bout-recordings/fixture/index.m3u8'
-        FROM "Bout" b WHERE b.id = ${id}
-      `;
-    }
+    await prisma.boutRecording.createMany({
+      data: [boutId, emptyBoutId].map((id) => ({
+        boutId: id, broadcastId: broadcast.id, startedAt, endedAt, manifestPath: 'bout-recordings/fixture/index.m3u8',
+      })),
+    });
     expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: initial.highlights });
     const empty = await fetch(base + `${publicUrl}/${id}/bouts/${emptyBoutId}/highlights`).then((response) => response.json());
     expect(empty).toEqual({ recordingAvailable: true, highlights: [] });

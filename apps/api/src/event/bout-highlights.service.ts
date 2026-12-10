@@ -75,21 +75,14 @@ async function getBout(db: Prisma.TransactionClient, eventId: string, boutId: st
 
 async function hasPublicRecording(db: Prisma.TransactionClient, bout: Bout): Promise<boolean> {
   if (!bout.startedAt || !bout.endedAt || bout.endedAt <= bout.startedAt) return false;
-  // Хранилище записей схваток добавляется отдельной миграцией #146.
-  const [schema] = await db.$queryRaw<{ available: boolean }[]>`
-    SELECT to_regclass('"BoutRecording"') IS NOT NULL AS available
-  `;
-  if (!schema.available) return false;
-  const [recording] = await db.$queryRaw<{ available: boolean }[]>`
-    SELECT EXISTS (
-      SELECT 1 FROM "BoutRecording" r
-      JOIN "Bout" bout ON bout.id = r."boutId" AND bout."startedAt" = r."startedAt" AND bout."endedAt" = r."endedAt"
-      JOIN "Broadcast" b ON b.id = r."broadcastId"
-      JOIN "Stream" s ON s.id = b."streamId"
-      WHERE r."boutId" = ${bout.id} AND r."manifestPath" IS NOT NULL AND s."orgId" = ${bout.event.orgId} AND s."isPublic"
-    ) AS available
-  `;
-  return recording.available;
+  const recording = await db.boutRecording.findFirst({
+    where: {
+      boutId: bout.id, startedAt: bout.startedAt, endedAt: bout.endedAt, manifestPath: { not: null },
+      broadcast: { stream: { orgId: bout.event.orgId, isPublic: true } },
+    },
+    select: { id: true },
+  });
+  return recording !== null;
 }
 
 @Injectable()

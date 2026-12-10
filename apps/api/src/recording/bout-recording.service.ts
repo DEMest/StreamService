@@ -1,0 +1,168 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import { promisify } from 'node:util';
+import { PrismaService } from '../prisma/prisma.service';
+import { S3Service } from '../storage/s3.service';
+import { boutRecordingPrefix } from './bout-recording-path';
+import { fileByteSource, indexFmp4 } from './fmp4-index';
+import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments, VOD_PLAYLIST } from './hls-vod';
+import { RECORDINGS_ROOT } from './recording.service';
+import { recordingStartMs, RecordingSourceTime, recordingWindow } from './recording-timeline';
+
+const run = promisify(execFile);
+const RETRY_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 90_000;
+const LEASE_MS = 5 * 60_000;
+const RETENTION_MS = 48 * 60 * 60_000;
+const jobInclude = {
+  bout: { select: { eventId: true, startedAt: true, endedAt: true, event: { select: { orgId: true } } } },
+  broadcast: { include: {
+    stream: { select: { orgId: true, slug: true, org: { select: { slug: true } } } },
+    recordings: {
+      where: { slotIndex: 1, status: 'ready' },
+      select: { manifestPath: true, sourceTimeline: true },
+    },
+  } },
+} satisfies Prisma.BoutRecordingInclude;
+
+type Job = Prisma.BoutRecordingGetPayload<{ include: typeof jobInclude }>;
+type Window = NonNullable<ReturnType<typeof recordingWindow>>;
+
+function isTimelineEntry(value: Prisma.JsonValue): value is RecordingSourceTime {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && typeof value.startMs === 'number' && Number.isFinite(value.startMs)
+    && typeof value.durationSeconds === 'number' && value.durationSeconds > 0
+    && typeof value.offsetSeconds === 'number' && value.offsetSeconds >= 0;
+}
+
+@Injectable()
+export class BoutRecordingService {
+  private readonly logger = new Logger(BoutRecordingService.name);
+
+  constructor(private readonly prisma: PrismaService, private readonly s3: S3Service) {}
+
+  @Cron('*/10 * * * * *', { waitForCompletion: true })
+  async processDue(): Promise<void> {
+    const now = new Date();
+    const jobs = await this.prisma.boutRecording.findMany({
+      where: { nextAttemptAt: { lte: now }, manifestPath: null },
+      orderBy: { nextAttemptAt: 'asc' },
+      take: 8,
+      include: jobInclude,
+    });
+    for (const job of jobs) await this.process(job);
+  }
+
+  private async process(job: Job): Promise<void> {
+    const lease = new Date(Date.now() + LEASE_MS);
+    const claimed = await this.prisma.boutRecording.updateMany({
+      where: { id: job.id, nextAttemptAt: job.nextAttemptAt },
+      data: { nextAttemptAt: lease },
+    });
+    if (!claimed.count) return;
+
+    const start = job.startedAt.getTime();
+    const end = job.endedAt?.getTime();
+    const where = { id: job.id, nextAttemptAt: lease };
+    let nextAttemptAt: Date | null = null;
+    let manifestPath: string | null = null;
+    let prefix: string | undefined;
+    let dir: string | undefined;
+    try {
+      if (!end || end <= start || job.bout.startedAt?.getTime() !== start || job.bout.endedAt?.getTime() !== end
+        || job.bout.event.orgId !== job.broadcast.stream.orgId || end + RETENTION_MS < Date.now()) return;
+
+      nextAttemptAt = new Date(Date.now() + RETRY_MS);
+      const source = await this.findSource(job, start, end);
+      if (!source) {
+        // У готового архива таймлайн уже не изменится.
+        if (job.broadcast.recordings.length) nextAttemptAt = null;
+        return;
+      }
+
+      dir = await mkdtemp(path.join(tmpdir(), 'bout-recording-'));
+      if (!await this.buildClip(source, dir)) return;
+      prefix = boutRecordingPrefix(job.bout.eventId, job.boutId, job.broadcastId) + randomUUID();
+      const controller = new AbortController();
+      const uploadTimer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+      try {
+        await this.s3.uploadFiles(dir, [DOWNLOAD_FILE, VOD_PLAYLIST], prefix, controller);
+      } finally {
+        clearTimeout(uploadTimer);
+      }
+      manifestPath = `${prefix}/${VOD_PLAYLIST}`;
+      nextAttemptAt = null;
+    } catch (error) {
+      this.logger.warn(`Запись схватки ${job.boutId}: ${error instanceof Error ? error.name : 'ошибка'}`);
+    } finally {
+      if (dir) await rm(dir, { recursive: true, force: true }).catch((error) => this.logger.warn(error.message));
+      const saved = await this.prisma.boutRecording.updateMany({ where, data: { nextAttemptAt, manifestPath } });
+      if (prefix && (!saved.count || !manifestPath)) {
+        await this.s3.deleteByPrefix(`${prefix}/`).catch(() => this.logger.warn(`Не очищена запись схватки ${job.boutId}`));
+      }
+    }
+  }
+
+  private async findSource(job: Job, start: number, end: number): Promise<(Window & { input: string }) | undefined> {
+    const { broadcast } = job;
+    const archive = broadcast.recordings[0];
+    if (archive?.manifestPath) {
+      const timeline = archive.sourceTimeline;
+      if (!Array.isArray(timeline) || !timeline.every(isTimelineEntry)) return;
+      const window = recordingWindow(timeline, start, end, 1000);
+      if (!window) return;
+      const key = path.posix.join(path.posix.dirname(archive.manifestPath), DOWNLOAD_FILE);
+      return { ...window, input: await this.s3.getPresignedUrl(key, { internal: true }) };
+    }
+    if (broadcast.endedAt) return;
+
+    const { stream } = broadcast;
+    const dir = path.join(RECORDINGS_ROOT, 'live', stream.org.slug, stream.slug);
+    const names = await readdir(dir).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const candidate = names.sort().reverse().find((name) => {
+      const time = recordingStartMs(name);
+      return time !== undefined && time <= start && time >= broadcast.startedAt.getTime() - 1_000;
+    });
+    if (!candidate) return;
+    const input = path.join(dir, candidate);
+    const { stdout } = await run('ffprobe', [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', input,
+    ], { timeout: 15_000 });
+    const window = recordingWindow([{
+      startMs: recordingStartMs(candidate)!, durationSeconds: Number(stdout.trim()), offsetSeconds: 0,
+    }], start, end);
+    if (window) return { ...window, input };
+  }
+
+  private async buildClip(source: Window & { input: string }, dir: string): Promise<boolean> {
+    const file = path.join(dir, DOWNLOAD_FILE);
+    await run('ffmpeg', [
+      '-nostdin', '-nostats', '-loglevel', 'error',
+      '-ss', source.offsetSeconds.toFixed(3), '-i', source.input,
+      '-t', source.durationSeconds.toFixed(3),
+      '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
+      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+      file,
+    ], { timeout: 90_000, killSignal: 'SIGKILL' });
+    const bytes = await fileByteSource(file);
+    try {
+      const index = await indexFmp4(bytes);
+      const chunks = groupFragments(index.fragments);
+      const duration = chunks.reduce((seconds, chunk) => seconds + chunk.duration, 0);
+      if (duration <= 0 || duration < source.durationSeconds - 0.5) return false;
+      await writeFile(path.join(dir, VOD_PLAYLIST), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
+      return true;
+    } finally {
+      await bytes.close();
+    }
+  }
+}
