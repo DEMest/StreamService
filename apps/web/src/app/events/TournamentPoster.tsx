@@ -41,8 +41,14 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   );
 }
 
-export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
+export function TournamentPoster({ event, href, onOpen, first }: {
+  event: EventCard;
+  href: string;
+  onOpen: () => void;
+  first: boolean;
+}) {
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
+  const [failedMobilePoster, setFailedMobilePoster] = useState<string | null>(null);
   const titleId = `tournament-${event.id}`;
   const start = new Date(event.startsOn);
   const end = new Date(event.endsOn);
@@ -53,6 +59,7 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
+  const mobilePoster = poster ? `${poster}/mobile` : null;
 
   return (
     <article className="relative h-full snap-start snap-always">
@@ -71,14 +78,25 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
             bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]"
         >
           {poster ? (
-            <img
-              src={poster}
-              alt=""
-              draggable={false}
-              loading="lazy"
-              onError={() => setFailedPoster(poster)}
-              className="size-full object-cover object-top lg:object-contain lg:object-center"
-            />
+            <picture className="block size-full">
+              {mobilePoster && mobilePoster !== failedMobilePoster && (
+                <source media="(max-width: 767px)" type="image/webp" srcSet={mobilePoster} />
+              )}
+              <img
+                src={poster}
+                alt=""
+                draggable={false}
+                loading={first ? 'eager' : 'lazy'}
+                onError={({ currentTarget }) => {
+                  if (mobilePoster && currentTarget.currentSrc.endsWith(mobilePoster)) {
+                    setFailedMobilePoster(mobilePoster);
+                  } else {
+                    setFailedPoster(poster);
+                  }
+                }}
+                className="size-full object-cover object-top lg:object-contain lg:object-center"
+              />
+            </picture>
           ) : (
             <div
               className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full

@@ -217,10 +217,11 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
           className={`relative h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain
             max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden ${showCards ? '' : 'invisible'}`}
         >
-          {cards.map((event) => (
+          {cards.map((event, index) => (
             <TournamentPoster
               key={event.id}
               event={event}
+              first={index === 0}
               href={`/events/${encodeURIComponent(event.id)}${boutQuery}`}
               onOpen={() => saveFeed(settings, event.id)}
             />
