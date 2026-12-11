@@ -7,11 +7,15 @@ import { StreamModule } from '../stream/stream.module';
 import { RecordingModule } from '../recording/recording.module';
 import { ChatModule } from '../chat/chat.module';
 import { StorageModule } from '../storage/storage.module';
+import { EventLifecycleModule } from '../event/event-lifecycle.module';
+import { ScoreboardModule } from '../event/scoreboard.module';
+import { StudioScoreboardController } from './studio-scoreboard.controller';
+import { StudioScoreboardService } from './studio-scoreboard.service';
 
 @Module({
-  imports: [PrismaModule, StreamModule, RecordingModule, ChatModule, StorageModule],
-  providers: [OrgService],
-  controllers: [OrgController, MediamtxWebhookController],
+  imports: [PrismaModule, StreamModule, RecordingModule, ChatModule, StorageModule, ScoreboardModule, EventLifecycleModule],
+  providers: [OrgService, StudioScoreboardService],
+  controllers: [OrgController, MediamtxWebhookController, StudioScoreboardController],
   exports: [OrgService],
 })
 export class OrgModule {}

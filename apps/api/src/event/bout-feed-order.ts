@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { decodeCursor } from '../common/api/cursor';
+import { eventBoutsSql } from './bout-feed-filters';
 import { EVENT_ID_PATTERN } from './event-feed.dto';
 
 const RECENT_BOUT_MS = 15 * 60 * 1000;
@@ -55,6 +56,7 @@ export function boutFeedPageSql(
   asOf: number,
   limit: number,
   cursor?: BoutFeedPosition,
+  filters: Prisma.Sql = Prisma.empty,
 ): Prisma.Sql {
   const before = new Date(asOf).toISOString().slice(0, -1);
   const since = new Date(asOf - RECENT_BOUT_MS).toISOString().slice(0, -1);
@@ -73,9 +75,8 @@ export function boutFeedPageSql(
           WHEN b."startedAt" <= ${before}::timestamp AND (b."endedAt" IS NULL OR b."endedAt" > ${before}::timestamp) THEN 0
           ELSE 2
         END AS "group"
-      FROM "Bout" b
-      JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = b."eventId"
-      WHERE b."eventId" = ${eventId}
+      ${eventBoutsSql(eventId)}
+      ${filters}
     ), ranked AS (
       SELECT id, "group", "venueNumber",
         COALESCE(

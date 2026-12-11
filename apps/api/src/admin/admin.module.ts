@@ -5,9 +5,10 @@ import { AuthModule } from '../auth/auth.module';
 import { ContactModule } from '../contact/contact.module';
 import { FeedbackModule } from '../feedback/feedback.module';
 import { RecordingModule } from '../recording/recording.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
-  imports: [AuthModule, ContactModule, FeedbackModule, RecordingModule],
+  imports: [AuthModule, ContactModule, FeedbackModule, RecordingModule, StorageModule],
   controllers: [AdminController],
   providers: [AdminService],
 })

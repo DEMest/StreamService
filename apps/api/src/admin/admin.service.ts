@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '
 import { PrismaService } from '../prisma/prisma.service';
 import { MediamtxService } from '../mediamtx/mediamtx.service';
 import { RecordingService } from '../recording/recording.service';
+import { S3Service } from '../storage/s3.service';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -10,6 +11,7 @@ export class AdminService implements OnModuleInit {
     private prisma: PrismaService,
     private mediamtx: MediamtxService,
     private recording: RecordingService,
+    private s3: S3Service,
   ) {}
 
   async onModuleInit() {
@@ -98,30 +100,35 @@ export class AdminService implements OnModuleInit {
   }
 
   async deleteOrg(slug: string) {
-    // Сначала прочитать конфиг всех Stream'ов орги, чтобы знать какие пути удалять в MediaMTX.
-    // (После delete каскадом Stream'ы исчезнут — будет поздно.)
     const org = await this.prisma.organization.findUnique({
       where: { slug },
-      select: {
-        streams: { select: { id: true, slug: true } },
-      },
+      select: { id: true, streams: { select: { id: true, slug: true } } },
     });
+    if (!org) throw new NotFoundException(`Org '${slug}' not found`);
 
-    // Архив записей в S3 — тоже до каскада, по той же причине.
-    if (org) await this.recording.deleteRecordingsForStreams(org.streams.map((s) => s.id));
+    await this.recording.deleteRecordingsForStreams(org.streams.map((stream) => stream.id));
+    await this.prisma.$transaction(async (tx) => {
+      // Та же блокировка строки, что у Студии: после выборки картинки не заменятся.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Organization" WHERE id = ${org.id} FOR UPDATE
+      `;
+      if (!locked) throw new NotFoundException(`Org '${slug}' not found`);
+      const [events, athletes] = await Promise.all([
+        tx.event.findMany({
+          where: { orgId: org.id, OR: [{ posterPath: { not: null } }, { partnerLogoPath: { not: null } }] },
+          select: { posterPath: true, partnerLogoPath: true },
+        }),
+        tx.athlete.findMany({ where: { orgId: org.id, photoPath: { not: null } }, select: { photoPath: true } }),
+      ]);
+      const imageKeys = new Set([
+        ...events.flatMap((event) => [event.posterPath, event.partnerLogoPath]),
+        ...athletes.map((athlete) => athlete.photoPath),
+      ]);
+      await this.s3.deleteObjects([...imageKeys].filter((key): key is string => key !== null));
+      await tx.organization.delete({ where: { id: org.id } });
+    }, { timeout: 60_000, maxWait: 10_000 });
 
-    try {
-      await this.prisma.organization.delete({ where: { slug } });
-    } catch (e: any) {
-      if (e.code === 'P2025') throw new NotFoundException(`Org '${slug}' not found`);
-      throw e;
-    }
-
-    if (org?.streams) {
-      await Promise.all(org.streams.map((s) =>
-        this.mediamtx.deleteStreamPaths(slug, s.slug),
-      ));
-    }
+    await Promise.all(org.streams.map((stream) => this.mediamtx.deleteStreamPaths(slug, stream.slug)));
     return { ok: true };
   }
 }

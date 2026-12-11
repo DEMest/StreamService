@@ -19,6 +19,41 @@ model User {
   ads          Ad[]
 }
 
+model Account {
+  id                String           @id @default(cuid())
+  email             String           @unique
+  passwordHash      String
+  displayName       String
+  avatarPath        String?
+  emailVerifiedAt   DateTime?
+  consentAt         DateTime?
+  consentVersion    String?
+  preferredOrgId    String?
+  contextSelected   Boolean          @default(false)
+  credentialVersion Int              @default(0)
+  verifyTokenHash   String?          @unique
+  verifyExpiresAt   DateTime?
+  resetTokenHash    String?          @unique
+  resetExpiresAt    DateTime?
+  createdAt         DateTime         @default(now())
+  organizations     Organization[]
+  sessions          AccountSession[]
+  boutLikes         BoutLike[]
+  tournamentSubscriptions TournamentSubscription[]
+}
+
+model AccountSession {
+  id                String   @id
+  accountId         String
+  account           Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  credentialVersion Int
+  refreshNonce      String
+  expiresAt         DateTime
+  orgId             String?
+
+  @@index([accountId, expiresAt])
+}
+
 model Organization {
   id             String        @id @default(cuid())
   slug           String        @unique
@@ -31,12 +66,16 @@ model Organization {
   // S3-ключ картинки организации (`images/org/<orgId>.jpg`); NULL — не загружена.
   // Показывается на карточках каталога/архива вместо стримовых thumbnail'ов.
   imagePath      String?
+  ownerAccountId String?
+  ownerAccount   Account?      @relation(fields: [ownerAccountId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   // Relations
   streams        Stream[]
   messages       ChatMessage[]
   events         Event[]
   athletes       Athlete[]
+
+  @@index([ownerAccountId])
 }
 
 model Stream {
@@ -84,6 +123,7 @@ model Broadcast {
   previewImagePath String?
   createdAt        DateTime    @default(now())
   recordings       Recording[]
+  boutRecordings   BoutRecording[]
 }
 
 model ChatMessage {
@@ -117,6 +157,8 @@ model Recording {
   // Наружу отдаётся как number — см. toRecordingSummary (BigInt не сериализуется в JSON).
   fileSize     BigInt?
   duration     Int?
+  /// Связь часов табло с таймлайном архива после склейки исходников.
+  sourceTimeline Json?
   // Новые записи его не получают: автоудаление отключено, запись живёт, пока
   // орга не удалит трансляцию. Непустое значение осталось только у записей
   // со времён 7-дневного срока и служит маркером «архив ещё не переведён на
@@ -321,6 +363,9 @@ model Event {
   /// Каскад от организации строку удалит, а объект в S3 — нет: чистить его
   /// нужно до удаления строки, как архив в `deleteRecordingsForStreams`.
   posterPath    String?
+  partnerText     String?
+  partnerLink     String?
+  partnerLogoPath String?
   /// NULL — черновик: турнир заводится в несколько шагов и до публикации не
   /// виден ни в ленте, ни на карте, ни по прямой ссылке.
   publishedAt   DateTime?
@@ -332,6 +377,8 @@ model Event {
   // Relations
   venues        Venue[]
   bouts         Bout[]
+  subscriptions TournamentSubscription[]
+  tournamentStarted TournamentStarted?
 
   @@index([orgId])
 }
@@ -434,6 +481,10 @@ model Bout {
   endedAt       DateTime?
   redScore      Int       @default(0)
   blueScore     Int       @default(0)
+  /// NULL — автоматическая подборка. Массив содержит ID выбранных действий, [] скрывает все моменты.
+  highlightActionIds Json?
+  /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
+  scoreboardRevision Int @default(0)
   /// 'red' | 'blue'. NULL — схватка не завершена или победитель не назван.
   winner        String?
   /// Номер схватки в программе секретаря. Связывает пришедшие из неё данные с
@@ -441,10 +492,90 @@ model Bout {
   /// заведена руками; NULL'ы уникальности не мешают.
   externalId    String?
   createdAt     DateTime  @default(now())
+  scoreActions  BoutScoreAction[]
+  likes         BoutLike[]
+  recordings    BoutRecording[]
 
   @@unique([eventId, externalId])
   @@index([eventId, scheduledAt])
   @@index([venueId, sequence])
   @@index([redAthleteId])
   @@index([blueAthleteId])
+}
+
+/// Источник и четверть кадра фиксируются при старте схватки. После отмены
+/// старта или финиша публичный API сверяет обе границы с текущим табло.
+model BoutRecording {
+  id            String    @id @default(cuid())
+  boutId        String
+  bout          Bout      @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  broadcastId   String
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  startedAt     DateTime
+  endedAt       DateTime?
+  quad          Int?
+  nextAttemptAt DateTime?
+  manifestPath  String?
+
+  @@unique([boutId, startedAt])
+  @@index([broadcastId])
+  @@index([nextAttemptAt])
+}
+
+model BoutScoreAction {
+  id              String   @id @default(cuid())
+  boutId          String
+  bout            Bout     @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  source          String
+  kind            String
+  revision        Int
+  before          Json
+  after           Json
+  undoesActionId  String?  @unique
+  undoesAction    BoutScoreAction? @relation("BoutScoreUndo", fields: [undoesActionId], references: [id], onDelete: NoAction)
+  undoneBy        BoutScoreAction? @relation("BoutScoreUndo")
+  createdAt       DateTime @default(now())
+
+  @@unique([boutId, revision])
+}
+
+model BoutLike {
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  boutId    String
+  bout      Bout    @relation(fields: [boutId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, boutId])
+  @@index([boutId])
+}
+
+model TournamentSubscription {
+  accountId  String
+  account    Account               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventId    String
+  event      Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  startEmail TournamentStartEmail?
+
+  @@id([accountId, eventId])
+  @@index([eventId])
+}
+
+/// Факт первого старта. Создаётся в той же транзакции, что и startedAt.
+model TournamentStarted {
+  eventId   String                 @id
+  event     Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  startedAt DateTime
+  emails    TournamentStartEmail[]
+}
+
+model TournamentStartEmail {
+  accountId    String
+  eventId      String
+  subscription TournamentSubscription @relation(fields: [accountId, eventId], references: [accountId, eventId], onDelete: Cascade)
+  start        TournamentStarted      @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  claimedAt    DateTime?
+  sentAt       DateTime?
+
+  @@id([accountId, eventId])
+  @@index([eventId])
 }

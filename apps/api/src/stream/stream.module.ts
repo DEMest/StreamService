@@ -5,10 +5,11 @@ import { MediamtxModule } from '../mediamtx/mediamtx.module';
 import { RecordingModule } from '../recording/recording.module';
 import { ChatModule } from '../chat/chat.module';
 import { StorageModule } from '../storage/storage.module';
+import { EventLifecycleModule } from '../event/event-lifecycle.module';
 import { SeoModule } from '../seo/seo.module';
 
 @Module({
-  imports: [MediamtxModule, RecordingModule, ChatModule, StorageModule, SeoModule],
+  imports: [MediamtxModule, RecordingModule, ChatModule, StorageModule, SeoModule, EventLifecycleModule],
   controllers: [StreamController],
   providers: [StreamService],
   exports: [StreamService],

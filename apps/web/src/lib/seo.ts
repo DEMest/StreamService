@@ -18,8 +18,7 @@
 
 import { headers } from 'next/headers';
 
-/** Внутренний адрес API — тот же, которым пользуется прокси Next.js. */
-const API_BASE = process.env.API_UPSTREAM ?? 'http://localhost:3001';
+import { API_UPSTREAM } from './server-api';
 
 /** Адрес сайта из env; null — не задан. */
 export function siteUrlFromEnv(): string | null {
@@ -109,7 +108,7 @@ export interface SeoPageMeta {
  */
 export async function fetchSitemapUrls(): Promise<SitemapUrl[]> {
   try {
-    const res = await fetch(`${API_BASE}/v1/public/seo/sitemap`, {
+    const res = await fetch(`${API_UPSTREAM}/v1/public/seo/sitemap`, {
       next: { revalidate: 600 },
     });
     if (!res.ok) return [];
@@ -129,7 +128,7 @@ export async function fetchPageMeta(orgSlug: string, streamSlug?: string): Promi
   if (streamSlug) params.set('stream', streamSlug);
 
   try {
-    const res = await fetch(`${API_BASE}/v1/public/seo/page-meta?${params.toString()}`, {
+    const res = await fetch(`${API_UPSTREAM}/v1/public/seo/page-meta?${params.toString()}`, {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;

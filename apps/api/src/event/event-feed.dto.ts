@@ -1,8 +1,11 @@
-import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, IntersectionType, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
+import { EventPartnerDto } from './event-partner.dto';
+import { EVENT_STATUSES, type EventStatus } from './event-status';
+import { BoutRecentActionDto } from './scoreboard.dto';
 
 export const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -24,14 +27,26 @@ export class EventVenueParamsDto extends EventParamsDto {
   venueId: string;
 }
 
-export class BoutFeedQueryDto extends CursorQueryDto {
-  @ApiPropertyOptional({ maxLength: 100, description: 'Фамилия спортсмена. Фильтрация появится в #143.' })
+export class EventBoutParamsDto extends EventParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN)
+  boutId: string;
+}
+
+export class BoutRecordingParamsDto extends EventBoutParamsDto {
+  @ApiProperty({ pattern: '^\\d{13}$', description: 'Время окончания схватки в миллисекундах Unix.' })
+  @Matches(/^\d{13}$/)
+  endMs: string;
+}
+
+export class BoutFilterQueryDto {
+  @ApiPropertyOptional({ maxLength: 100, description: 'Часть фамилии спортсмена, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483647, description: 'Номер ковра. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483647, description: 'Номер ковра.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -39,66 +54,86 @@ export class BoutFeedQueryDto extends CursorQueryDto {
   @Max(2147483647)
   venueNumber?: number;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   weightClass?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Школа. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Школа.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   school?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения. Фильтрация появится в #143.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1900)
   @Max(2100)
   birthYear?: number;
+
+  @ApiPropertyOptional({
+    pattern: EVENT_ID_PATTERN.source,
+    description: 'ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла.',
+  })
+  @IsOptional()
+  @Matches(EVENT_ID_PATTERN)
+  athleteId?: string;
 }
 
-const EVENT_MODES = ['live', 'archive'] as const;
+export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
+
+export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {}
+
+export class BoutFilterOptionsDto {
+  @ApiProperty({ type: [String] })
+  weightClasses: string[];
+
+  @ApiProperty({ type: [String] })
+  schools: string[];
+}
+
+const EVENT_MODES = ['live', 'archive', 'upcoming'] as const;
 
 export class EventFeedQueryDto extends CursorQueryDto {
-  @ApiPropertyOptional({ enum: EVENT_MODES, description: 'Режим ленты. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ enum: EVENT_MODES, description: 'live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все.' })
   @IsOptional()
   @IsIn(EVENT_MODES)
   mode?: (typeof EVENT_MODES)[number];
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по названию и городу. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   sport?: string;
 
-  @ApiPropertyOptional({ maxLength: 32, description: 'Код региона. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 32, description: 'Код региона целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(32)
   regionCode?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Фамилия спортсмена. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части фамилии спортсмена.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   lastName?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Весовая категория схватки целиком, без учёта регистра.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   weightClass?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения. Фильтрация появится в #142.' })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1900, maximum: 2100, description: 'Год рождения.' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -126,6 +161,8 @@ export class EventAthleteDto {
   @ApiProperty({ type: String, nullable: true })
   photoUrl: string | null;
 }
+
+export class BoutAthleteSuggestionDto extends OmitType(EventAthleteDto, ['photoUrl'] as const) {}
 
 const nullableObject = (model: typeof EventAthleteDto | typeof BoutScoreDto) => ({
   type: Object,
@@ -227,6 +264,12 @@ export class EventCardDto {
 
   @ApiProperty()
   isLive: boolean;
+
+  @ApiProperty({ enum: EVENT_STATUSES, enumName: 'EventStatus' })
+  status: EventStatus;
+
+  @ApiProperty({ description: 'Подписан ли текущий аккаунт. Для гостя false.' })
+  subscribed: boolean;
 }
 
 export class EventFeedCardDto extends EventCardDto {
@@ -235,11 +278,37 @@ export class EventFeedCardDto extends EventCardDto {
 }
 
 export class EventDetailDto extends EventCardDto {
+  @ApiProperty({ type: EventPartnerDto, nullable: true })
+  partner: EventPartnerDto | null;
+
   @ApiProperty({ type: [EventVenueDto] })
   venues: EventVenueDto[];
 }
 
+export class BoutRecordingDto {
+  @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
+  hlsUrl: string;
+
+  @ApiProperty({ type: 'integer', minimum: 1, maximum: 4, nullable: true })
+  quad: number | null;
+}
+
 export class BoutCardDto extends BoutScoreDto {
+  @ApiProperty({ description: 'Поставил ли текущий аккаунт лайк. Для гостя false.' })
+  liked: boolean;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  likeCount: number;
+
+  @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
+  recording: BoutRecordingDto | null;
+
+  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  revision: number;
+
+  @ApiProperty({ type: [BoutRecentActionDto], description: 'До трёх действий, от последнего к первому.' })
+  recentActions: BoutRecentActionDto[];
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   scheduledAt: Date | null;
 
@@ -268,3 +337,27 @@ export class BoutCardDto extends BoutScoreDto {
 export class EventFeedPageDto extends CursorPage(EventFeedCardDto) {}
 
 export class BoutFeedPageDto extends CursorPage(BoutCardDto) {}
+
+export class AthleteBoutDto extends BoutScoreDto {
+  @ApiProperty()
+  eventId: string;
+
+  @ApiProperty()
+  eventTitle: string;
+
+  @ApiProperty({ type: 'integer' })
+  venueNumber: number;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  scheduledAt: Date | null;
+}
+
+export class AthleteBoutPageDto extends CursorPage(AthleteBoutDto) {}
+
+export class AthleteProfileDto {
+  @ApiProperty({ type: EventAthleteDto })
+  athlete: EventAthleteDto;
+
+  @ApiProperty({ type: AthleteBoutPageDto })
+  bouts: AthleteBoutPageDto;
+}
