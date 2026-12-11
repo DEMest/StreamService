@@ -12,6 +12,7 @@ import { FeedbackModal } from '@/components/FeedbackModal';
 
 interface Me { sub: string; role: string; orgSlug?: string }
 
+// Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/events', label: 'Турниры' },
@@ -71,7 +72,7 @@ export function Header() {
     <header className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center">
         {/* Logo — left */}
-        <Link href="/" className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
+        <Link prefetch={false} href="/" className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
           Liga Live
         </Link>
 
@@ -79,6 +80,7 @@ export function Header() {
         <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
           {NAV_LINKS.map((link) => (
             <Link
+              prefetch={false}
               key={link.href}
               href={link.href}
               className={`px-3 py-1.5 rounded-lg text-sm no-underline transition-colors ${
@@ -92,6 +94,7 @@ export function Header() {
           ))}
           <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />
           <Link
+            prefetch={false}
             href="/search"
             aria-label="Поиск"
             title="Поиск"
@@ -111,6 +114,7 @@ export function Header() {
             <>
               {me.orgSlug && (
                 <Link
+                  prefetch={false}
                   href={`/watch/${me.orgSlug}`}
                   className="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 no-underline text-sm transition-colors px-2 py-1.5 rounded-lg hover:bg-zinc-800/50"
                 >
@@ -120,6 +124,7 @@ export function Header() {
               )}
               {home && HomeIcon && (
                 <Link
+                  prefetch={false}
                   href={homeHref}
                   className="flex items-center gap-1.5 bg-brand hover:bg-brand-hover text-white no-underline text-sm font-medium px-3 py-1.5 rounded-lg transition-all duration-200 active:scale-[0.98]"
                 >
@@ -137,6 +142,7 @@ export function Header() {
             </>
           ) : (
             <Link
+              prefetch={false}
               href="/login"
               className="flex items-center gap-1.5 text-zinc-300 hover:text-white no-underline bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 active:scale-[0.98]"
             >
@@ -163,6 +169,7 @@ export function Header() {
           <nav className="flex flex-col p-3 gap-0.5">
             {NAV_LINKS.map((link) => (
               <Link
+                prefetch={false}
                 key={link.href}
                 href={link.href}
                 onClick={() => setMenuOpen(false)}
@@ -176,6 +183,7 @@ export function Header() {
               </Link>
             ))}
             <Link
+              prefetch={false}
               href="/search"
               onClick={() => setMenuOpen(false)}
               className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
@@ -196,13 +204,13 @@ export function Header() {
               {me ? (
                 <>
                   {me.orgSlug && (
-                    <Link href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
+                    <Link prefetch={false} href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40 transition-colors">
                       <Monitor size={16} /> Моя страница
                     </Link>
                   )}
                   {home && HomeIcon && (
-                    <Link href={homeHref} onClick={() => setMenuOpen(false)}
+                    <Link prefetch={false} href={homeHref} onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-4 py-3 text-brand no-underline text-sm font-medium rounded-lg hover:bg-brand/10 transition-colors">
                       <HomeIcon size={16} weight="fill" /> {home.label}
                     </Link>
@@ -213,7 +221,7 @@ export function Header() {
                   </button>
                 </>
               ) : (
-                <Link href="/login" onClick={() => setMenuOpen(false)}
+                <Link prefetch={false} href="/login" onClick={() => setMenuOpen(false)}
                   className="flex items-center gap-2 px-4 py-3 text-zinc-300 no-underline text-sm font-medium rounded-lg hover:bg-zinc-800/40 transition-colors">
                   <SignIn size={16} /> Войти
                 </Link>
