@@ -13,9 +13,9 @@ export MONITORING_CONFIG_REVISION
 docker compose --env-file .env -p streamservice-monitoring -f infra/monitoring/compose.yml \
   up -d --wait --wait-timeout 90
 
-# Дождаться первого сбора обоих экспортёров, включая данные именованных
-# Docker-контейнеров. Сам cAdvisor может отвечать, видя лишь корневую cgroup.
-query='count(up{job=~"node-exporter|cadvisor"} == 1) == 2
+# Дождаться первого сбора метрик API и обоих экспортёров. Сам cAdvisor
+# может отвечать, видя лишь корневую cgroup.
+query='count(up{job=~"api|node-exporter|cadvisor"} == 1) == 3
   and count(container_memory_working_set_bytes{job="cadvisor",name!="",image!=""}) > 0
   and count(node_network_receive_bytes_total{job="node-exporter",device!="lo"}) > 0'
 deadline=$((SECONDS + 90))

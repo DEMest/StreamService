@@ -399,13 +399,17 @@ layout-пресетами (сейчас — один композитный по
 ```bash
 cp .env.example .env
 docker network create edge   # один раз, если сети ещё нет
+docker network create monitoring   # один раз, если сети ещё нет
 docker compose up -d --build
 ```
 
 Сервисы: веб — `:3000` (порт из `WEB_PORT`), API — за nginx/веб-проксёй,
 SRT-ингест — `:8890/udp`, RTMP — `:1935`.
 
-Мониторинг на Linux использует отдельный Compose-проект, один на Docker-хост.
+Мониторинг на Linux использует отдельный Compose-проект и общую с API сеть
+`monitoring`. Если на хосте есть межсетевой экран, разрешите подключения к
+Node Exporter на порту 9100 с интерфейса сети `monitoring` до адреса Docker
+host gateway. Доступ с внешних интерфейсов оставьте закрытым.
 Для автоматической выкатки задайте однострочный секрет `GRAFANA_ADMIN_PASSWORD`
 в окружении GitHub Actions `production`. Для ручного запуска задайте его
 в окружении оболочки или в корневом `.env`.
@@ -418,8 +422,8 @@ bash infra/monitoring/up.sh
 
 Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
 через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
-дашборды «Хост» и «Контейнеры Docker». Prometheus показывает состояние
-экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
+дашборды «Хост», «Контейнеры Docker» и «NodeJS Application Dashboard». Prometheus
+показывает состояние API и экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
 первого администратора при создании базы Grafana. Для существующей базы
 смените пароль в самой Grafana.
 
