@@ -55,7 +55,7 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
 
   return (
-    <article className="h-full snap-start snap-always">
+    <article className="relative h-full snap-start snap-always">
       <Link
         href={href}
         prefetch={false}
@@ -132,6 +132,11 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
           </span>
         </div>
       </Link>
+      {event.isLive && <Link prefetch={false} onClick={onOpen} href={`/events/${encodeURIComponent(event.id)}/multiview`}
+        aria-label={`Мультивью · ${event.title}`}
+        className="absolute right-4 top-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-950/90 px-4 text-sm font-semibold text-white hover:bg-zinc-800">
+        Мультивью <ArrowUpRight size={16} aria-hidden />
+      </Link>}
     </article>
   );
 }

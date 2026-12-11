@@ -12,9 +12,9 @@ type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 export function PublicScoreboard({ eventId }: { eventId: string }) {
   const url = `/v1/public/events/${encodeURIComponent(eventId)}`;
   const { snapshot, connected, bouts: latest } = usePublicScoreboard(eventId);
-  const title = useQuery({
-    queryKey: ['public-scoreboard-title', eventId],
-    queryFn: async () => (await api.get<ApiSchemas['EventDetailDto']>(url)).title,
+  const event = useQuery({
+    queryKey: ['public-event', eventId],
+    queryFn: () => api.get<ApiSchemas['EventDetailDto']>(url),
     staleTime: 30_000,
     retry: false,
   });
@@ -38,7 +38,9 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
         >
           <CaretLeft size={16} aria-hidden /> К схваткам
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{!unavailable && title.data ? title.data : 'Табло турнира'}</h1>
+        {!unavailable && event.data?.isLive && <Link prefetch={false} href={`/events/${encodeURIComponent(eventId)}/multiview`}
+          className="ml-3 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold hover:bg-zinc-800">Мультивью</Link>}
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{(!unavailable && event.data?.title) || 'Табло турнира'}</h1>
         {!unavailable && snapshot.data && <p className="text-sm text-zinc-400" role="status">
           {snapshot.isError ? 'Восстанавливаем связь с табло…' : connected ? 'Обновление в реальном времени' : 'Обновление по HTTP'}
         </p>}

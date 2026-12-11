@@ -118,9 +118,9 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
 
   function renderFrame(media: ReactNode, showVideo: boolean) {
     return (
-      <>
+      <div className={showVideo ? 'flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center' : ''}>
         {showVideo && (
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4">
+          <div className="lg:col-start-2 lg:row-start-1 rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4">
             <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
               <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
               <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
@@ -141,7 +141,7 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
         )}
         <div className={expanded && showVideo
           ? 'fixed inset-0 z-50 overflow-hidden bg-black'
-          : `relative overflow-hidden rounded-xl bg-zinc-900 ${showVideo ? 'aspect-video' : ''}`
+          : `relative overflow-hidden rounded-xl bg-zinc-900 ${showVideo ? 'aspect-video lg:col-start-1 lg:row-start-1' : ''}`
         }>
           {media}
           {back && (
@@ -163,12 +163,12 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
             </button>
           )}
         </div>
-      </>
+      </div>
     );
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-3 sm:gap-4">
+    <div className="flex w-full max-w-3xl lg:max-w-[min(100%,calc(155dvh_-_8rem))] flex-col gap-3 sm:gap-4">
       <BoutCardMedia
         bout={bout}
         playback={playback}

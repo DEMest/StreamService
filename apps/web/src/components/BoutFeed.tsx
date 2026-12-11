@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CaretLeft, SquaresFour } from '@phosphor-icons/react';
+import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useBoutCards } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
@@ -139,7 +139,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950">
-        <div className="mx-auto flex min-h-14 max-w-3xl items-center gap-2 px-3">
+        <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
             href="/events"
@@ -156,14 +156,16 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
             <CaretLeft size={16} aria-hidden /> К турнирам
           </Link>
           <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
-          {!missing && event.data && <Link
-            prefetch={false}
-            href={`/events/${id}/scoreboard`}
-            title="Табло всех ковров"
-            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-zinc-800 px-2.5 text-sm"
-          >
-            <SquaresFour size={16} aria-hidden /> Табло
-          </Link>}
+          {!missing && event.data && <>
+            <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-zinc-300 hover:bg-zinc-800">
+              <ListNumbers size={18} aria-hidden /><span className="hidden sm:inline">Табло</span>
+            </Link>
+            {event.data.isLive && <Link prefetch={false} href={`/events/${id}/multiview`}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
+              <SquaresFour size={18} aria-hidden /> Мультивью
+            </Link>}
+          </>}
         </div>
         {!missing && event.data && filters && <BoutFeedControls
           eventUrl={eventUrl}
@@ -199,7 +201,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
               aria-label="Результаты поиска схваток"
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
             >
-              <ul className="mx-auto max-w-3xl divide-y divide-white/10">
+              <ul className="mx-auto max-w-3xl lg:max-w-[1600px] divide-y divide-white/10">
                 {bouts.map((bout) => (
                   <li key={bout.id}>
                     <button
@@ -241,7 +243,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                 aria-current={index === activeIndex ? true : undefined}
                 className="flex h-full snap-start snap-always flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
               >
-                <div className="my-auto flex w-full max-w-3xl justify-center">
+                <div className="my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center">
                   <BoutCard
                     bout={bout}
                     active={index === activeIndex}
