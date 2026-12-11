@@ -7,6 +7,7 @@ import { ChatService } from '../chat/chat.service';
 import { ImageService } from '../storage/image.service';
 import { StatsService } from '../stats/stats.service';
 import { ChatGateway } from '../chat/chat.gateway';
+import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -25,6 +26,7 @@ const mockPrisma = {
     findMany: jest.fn(),
     findFirst: jest.fn(),
   },
+  event: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   organization: {
     findUniqueOrThrow: jest.fn(),
   },
@@ -55,10 +57,11 @@ describe('StreamService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     mockRecording.onStreamEnded.mockResolvedValue(undefined);
+    mockPrisma.event.updateMany.mockResolvedValue({ count: 0 });
     mockRecording.deleteRecordingsForStreams.mockResolvedValue(undefined);
     const module = await Test.createTestingModule({
       providers: [
-        StreamService,
+        StreamService, EventLifecycleService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: MediamtxService, useValue: mockMediamtx },
         { provide: RecordingService, useValue: mockRecording },
@@ -442,7 +445,10 @@ describe('StreamService', () => {
       mockPrisma.stream.findFirst.mockResolvedValueOnce(stream);
     }
 
-    it('publish → ensureAutoRecording + startBroadcast', async () => {
+    it('publish открывает эфир и освобождает webhook до записи статуса турнира', async () => {
+      let finishEventUpdate!: (value: { count: number }) => void;
+      const eventUpdate = new Promise<{ count: number }>((resolve) => { finishEventUpdate = resolve; });
+      mockPrisma.event.updateMany.mockReturnValueOnce(eventUpdate);
       const stream = { id: 's1', orgId: 'o1', slug: '' };
       mockResolveReturning(stream);
       // ensureAutoRecording: findUnique — recordingMode='manual' → early return
@@ -461,6 +467,11 @@ describe('StreamService', () => {
       await service.handleWebhook('live/a', 'publish');
 
       expect(mockPrisma.broadcast.create).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.event.updateMany).not.toHaveBeenCalled();
+
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(mockPrisma.event.updateMany).toHaveBeenCalledTimes(1);
+      finishEventUpdate({ count: 1 });
     });
 
     it('publish когда stream уже live → startBroadcast идемпотентен (alreadyLive)', async () => {
@@ -480,6 +491,8 @@ describe('StreamService', () => {
       await service.handleWebhook('live/a', 'publish');
 
       expect(mockPrisma.broadcast.create).not.toHaveBeenCalled();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(mockPrisma.event.updateMany).not.toHaveBeenCalled();
     });
 
     it('unpublish → endBroadcast', async () => {
@@ -555,6 +568,8 @@ describe('StreamService', () => {
 
       // Broadcast создан строго один раз (второй видит isLive=true → alreadyLive).
       expect(mockPrisma.broadcast.create).toHaveBeenCalledTimes(1);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(mockPrisma.event.updateMany).toHaveBeenCalledTimes(1);
     });
   });
 

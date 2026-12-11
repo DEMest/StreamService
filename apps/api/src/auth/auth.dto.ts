@@ -1,11 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Allow, IsString } from 'class-validator';
+import { AccountStateDto } from './account.dto';
 import type { JwtPayload } from './auth.service';
 
-const roles: JwtPayload['role'][] = ['superadmin', 'org_admin', 'ad_manager'];
+const roles: JwtPayload['role'][] = ['superadmin', 'org_admin', 'ad_manager', 'account'];
 
 export class LoginDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Почта аккаунта или прежний логин организации / служебной учётной записи.' })
   @IsString()
   login: string;
 
@@ -31,7 +32,10 @@ export class SessionDto {
   @ApiProperty({ type: String, nullable: true })
   orgId: string | null;
 
-  @ApiPropertyOptional({ description: 'Access JWT, выдаётся вместе с refreshToken в режиме приложения.' })
+  @ApiPropertyOptional({ type: AccountStateDto })
+  account?: AccountStateDto;
+
+  @ApiPropertyOptional({ description: 'Access JWT приложения. При смене контекста refreshToken сохраняется.' })
   accessToken?: string;
 
   @ApiPropertyOptional({ description: 'Refresh JWT, выдаётся вместе с accessToken в режиме приложения.' })
@@ -53,6 +57,12 @@ export class CurrentUserDto {
 
   @ApiPropertyOptional({ enum: ['access'], description: 'Отсутствует у старых access-токенов.' })
   type?: 'access';
+
+  @ApiPropertyOptional()
+  accountId?: string;
+
+  @ApiPropertyOptional({ type: AccountStateDto })
+  account?: AccountStateDto;
 
   @ApiPropertyOptional({ type: 'integer', description: 'Время выпуска JWT в секундах Unix.' })
   iat?: number;

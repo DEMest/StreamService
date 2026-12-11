@@ -18,6 +18,8 @@ import { CapacityModule } from './capacity/capacity.module';
 import { AdsModule } from './ads/ads.module';
 import { ScoreboardModule } from './event/scoreboard.module';
 import { PrometheusModule } from '@willsoto/nestjs-prometheus';
+import { BoutHighlightsModule } from './event/bout-highlights.controller';
+import { StudioEventModule } from './org/studio-event.module';
 
 @Module({
   imports: [
@@ -39,6 +41,8 @@ import { PrometheusModule } from '@willsoto/nestjs-prometheus';
     AdsModule,
     ScoreboardModule,
     PrometheusModule.register(),
+    StudioEventModule,
+    BoutHighlightsModule,
   ],
   controllers: [HealthController],
 })

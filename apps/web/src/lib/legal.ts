@@ -1,3 +1,5 @@
+import legalVersion from '../../../api/src/common/legal-version.json';
+
 /**
  * Реквизиты владельца сайта и текущая редакция правовых документов.
  *
@@ -20,7 +22,7 @@ export const LEGAL = {
    * обязательно менять при любой правке текстов — иначе в базе останется
    * ссылка на редакцию, которой никогда не существовало.
    */
-  version: '2026-10-07',
+  version: legalVersion.version,
   versionLabel: '7 октября 2026 г.',
 } as const;
 

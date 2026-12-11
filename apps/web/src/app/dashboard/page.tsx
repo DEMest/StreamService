@@ -148,9 +148,14 @@ export default function DashboardPage() {
       <div className="max-w-[920px] mx-auto px-6 py-8 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">{profile?.name} — Панель управления</h1>
-          <Link href="/dashboard/scoreboard" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-brand">
-            Табло турниров <ArrowRight size={14} />
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/dashboard/events" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-brand">
+              Турниры <ArrowRight size={14} />
+            </Link>
+            <Link href="/dashboard/scoreboard" className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-brand">
+              Табло турниров <ArrowRight size={14} />
+            </Link>
+          </div>
         </div>
 
         {/* Streams list */}

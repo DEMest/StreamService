@@ -1,3 +1,4 @@
+import { S3Service } from '../storage/s3.service';
 import { encodeCursor } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
@@ -25,36 +26,67 @@ describe('публичная лента турниров', () => {
     venue: { findFirst: jest.fn() },
     athlete: { findFirst: jest.fn() },
   };
-  const db = { event: prisma.event, bout: { findMany: jest.fn() }, $queryRaw: jest.fn() };
+  const db = { event: prisma.event, athlete: prisma.athlete, bout: { findMany: jest.fn() }, $queryRaw: jest.fn() };
   const transaction = { ...prisma, $transaction: (run: (tx: typeof db) => unknown) => run(db) };
   const images = { serve: jest.fn() };
   const thumbnails = { getSnapshot: jest.fn() };
   const service = new EventFeedService(
-    transaction as unknown as PrismaService, images as unknown as ImageService, thumbnails as unknown as ThumbnailService,
+    transaction as unknown as PrismaService, images as unknown as ImageService,
+    thumbnails as unknown as ThumbnailService, {} as S3Service,
   );
 
   beforeEach(() => jest.resetAllMocks());
 
-  it('отдаёт календарные даты и продолжает ленту на той же дате по id', async () => {
-    prisma.event.findMany.mockResolvedValueOnce([{ ...event, venues: [] }, { ...event, id: 'next', venues: [] }])
-      .mockResolvedValueOnce([{ ...event, id: 'next', venues: [] }]);
-    const page = await service.listEvents({ limit: 1 });
-    expect(page.items).toMatchObject([{
-      id: 'event', startsOn: '2026-12-02', endsOn: '2026-12-03',
-      posterUrl: '/api/v1/public/events/event/poster', isLive: true,
+  it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
+    const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
+    db.event.findFirst.mockResolvedValue(event);
+    db.athlete.findFirst.mockResolvedValue(athlete);
+    db.$queryRaw.mockResolvedValueOnce([{ id: 'b1' }, { id: 'b2' }]).mockResolvedValueOnce([{ id: 'b2' }]);
+    const firstBout = {
+      id: 'b1', event: { ...event, id: 'other-event' }, venue, redAthlete: athlete,
+      blueAthlete: { ...athlete, orgId: 'other' }, startedAt: null, endedAt: null, scheduledAt: null,
+    };
+    db.bout.findMany.mockResolvedValueOnce([firstBout]).mockResolvedValueOnce([{ ...firstBout, id: 'b2' }]);
+
+    const first = await service.getAthleteProfile('event', 'a', { limit: 1 });
+    expect(first.athlete.photoUrl).toBe('/api/v1/public/events/event/athletes/a/photo');
+    expect(first.bouts.items).toMatchObject([{
+      id: 'b1', eventId: 'other-event', redAthlete: { photoUrl: '/api/v1/public/events/other-event/athletes/a/photo' },
+      blueAthlete: null, status: 'waiting',
     }]);
+    expect(db.athlete.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'a', orgId: 'org', OR: [
+        { redBouts: { some: { eventId: 'event', venue: { eventId: 'event' } } } },
+        { blueBouts: { some: { eventId: 'event', venue: { eventId: 'event' } } } },
+      ],
+    });
+    const query = { limit: 1, cursor: first.bouts.nextCursor! };
+    await expect(service.getAthleteProfile('event', 'other', query)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getAthleteProfile('other-event', 'a', query)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getAthleteProfile('event', 'a', query)).resolves.toMatchObject({
+      bouts: { items: [{ id: 'b2' }], nextCursor: null },
+    });
+  });
+
+  it('скрывает профиль при закрытом турнире или отсутствии участника в его схватках', async () => {
+    db.event.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(event);
+    db.athlete.findFirst.mockResolvedValue(null);
+    await expect(service.getAthleteProfile('draft', 'a', { limit: 20 })).rejects.toMatchObject({ status: 404 });
+    await expect(service.getAthleteProfile('event', 'a', { limit: 20 })).rejects.toMatchObject({ status: 404 });
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('сохраняет порядок порции и отдаёт календарные даты без ключа хранилища', async () => {
+    const next = { ...event, id: 'next', posterPath: null, venues: [] };
+    db.$queryRaw.mockResolvedValue([{ ...event, subscribed: false }, { ...next, subscribed: false }]);
+    prisma.event.findMany.mockResolvedValue([next, { ...event, venues: [] }]);
+
+    const page = await service.listEvents({ limit: 2 });
+    expect(page.items).toMatchObject([
+      { id: 'event', startsOn: '2026-12-02', endsOn: '2026-12-03', posterUrl: '/api/v1/public/events/event/poster' },
+      { id: 'next', posterUrl: null },
+    ]);
     expect(page.items[0]).not.toHaveProperty('posterPath');
-    expect(page.nextCursor).toEqual(expect.any(String));
-    const next = await service.listEvents({ limit: 1, cursor: page.nextCursor! });
-    expect(next.items.map(({ id }) => id)).toEqual(['next']);
-    expect(next.nextCursor).toBeNull();
-    expect(prisma.event.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: {
-        org: { isActive: true }, publishedAt: { not: null },
-        OR: [{ startsOn: { lt: event.startsOn } }, { startsOn: event.startsOn, id: { gt: 'event' } }],
-      },
-      take: 2,
-    }));
   });
 
   it('скрывает видео и стоп-кадр закрытого или чужого потока, сохраняя ковёр', async () => {
@@ -90,7 +122,10 @@ describe('публичная лента турниров', () => {
       .mockResolvedValueOnce(ended)
       .mockResolvedValueOnce(event);
     db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [position] }]);
-    db.bout.findMany.mockResolvedValue([{ id: position.id, startedAt: null, endedAt: null, venue }]);
+    db.bout.findMany.mockResolvedValue([{
+      id: position.id, startedAt: null, endedAt: null, venue, scoreboardRevision: 7, recordings: [], _count: { likes: 0 },
+      scoreActions: [{ revision: 7, kind: 'score', after: { redScore: 2, blueScore: 1 } }],
+    }]);
     prisma.venue.findFirst.mockResolvedValueOnce({ ...venue, event: ended })
       .mockResolvedValueOnce({ ...venue, event });
     thumbnails.getSnapshot.mockResolvedValue(Buffer.from('current'));
@@ -106,7 +141,10 @@ describe('публичная лента турниров', () => {
       items: [{ hlsUrl: null, thumbnailUrl: null }],
     });
     await expect(service.listBouts(event.id, { limit: 1 })).resolves.toMatchObject({
-      items: [{ hlsUrl: currentCard.venues[0].hlsUrl, thumbnailUrl: currentCard.venues[0].thumbnailUrl }],
+      items: [{
+        hlsUrl: currentCard.venues[0].hlsUrl, thumbnailUrl: currentCard.venues[0].thumbnailUrl,
+        revision: 7, recentActions: [{ revision: 7, kind: 'score', redScore: 2, blueScore: 1 }],
+      }],
     });
 
     await expect(service.getVenueThumbnail(ended.id, venue.id)).rejects.toMatchObject({ status: 404 });
@@ -125,6 +163,18 @@ describe('публичная лента турниров', () => {
       status: 409, response: { code: 'BOUT_FEED_CHANGED' },
     });
     expect(db.bout.findMany).not.toHaveBeenCalled();
+  });
+
+  it('проверяет видимость турнира до выборки ленты, фильтров и подсказок', async () => {
+    prisma.event.findFirst.mockResolvedValue(null);
+    await expect(service.listBouts('hidden', { limit: 1, q: 'Орлов' })).rejects.toMatchObject({ status: 404 });
+    await expect(service.getBoutFilterOptions('hidden')).rejects.toMatchObject({ status: 404 });
+    await expect(service.suggestBoutAthletes('hidden', { q: 'Орлов' })).rejects.toMatchObject({ status: 404 });
+    expect(prisma.event.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'hidden', org: { isActive: true }, publishedAt: { not: null } },
+      select: { orgId: true },
+    });
+    expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('запрашивает полный кадр и подставляет загруженное превью, если кадр ещё недоступен', async () => {

@@ -1,15 +1,25 @@
-import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/common';
+import { applyDecorators, Controller, Get, Header, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
+  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
+  ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiSecurity, ApiTags,
 } from '@nestjs/swagger';
+import type { AccountRequest } from '../auth/account-identity';
+import type { Response } from 'express';
 import { ApiErrorDto } from '../common/api/api-error';
+import { CursorQueryDto } from '../common/api/cursor';
 import {
-  BoutFeedPageDto, BoutFeedQueryDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
+  AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto,
+  BoutFeedQueryDto, BoutFilterOptionsDto,
+  BoutRecordingParamsDto, EventAthleteParamsDto, EventDetailDto, EventFeedPageDto,
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
+import { OptionalEventSessionGuard } from './optional-event-session.guard';
 
 const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
+const OptionalEventSession = () => applyDecorators(
+  UseGuards(OptionalEventSessionGuard), ApiSecurity({}), ApiBearerAuth(), ApiCookieAuth('accessCookie'),
+);
 
 @ApiTags('event-feed')
 @ApiBadRequestResponse({ type: ApiErrorDto })
@@ -18,27 +28,35 @@ export class EventFeedController {
   constructor(private feed: EventFeedService) {}
 
   @Get()
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Лента опубликованных турниров', description: 'Сначала турниры с более поздней датой афиши.' })
+  @ApiOperation({
+    summary: 'Лента опубликованных турниров',
+    description: 'Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. '
+      + 'Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.',
+  })
   @ApiOkResponse({ type: EventFeedPageDto })
-  listEvents(@Query() query: EventFeedQueryDto): Promise<EventFeedPageDto> {
-    return this.feed.listEvents(query);
+  listEvents(@Query() query: EventFeedQueryDto, @Req() req: AccountRequest): Promise<EventFeedPageDto> {
+    return this.feed.listEvents(query, req.accountSession?.accountId);
   }
 
   @Get(':eventId')
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Шапка турнира и ковры' })
   @ApiOkResponse({ type: EventDetailDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  getEvent(@Param() params: EventParamsDto): Promise<EventDetailDto> {
-    return this.feed.getEvent(params.eventId);
+  getEvent(@Param() params: EventParamsDto, @Req() req: AccountRequest): Promise<EventDetailDto> {
+    return this.feed.getEvent(params.eventId, req.accountSession?.accountId);
   }
 
   @Get(':eventId/bouts')
+  @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Лента схваток турнира',
-    description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию.',
+    description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. '
+      + 'Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.',
   })
   @ApiOkResponse({ type: BoutFeedPageDto })
   @ApiConflictResponse({
@@ -46,8 +64,64 @@ export class EventFeedController {
     description: 'BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor.',
   })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  listBouts(@Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto): Promise<BoutFeedPageDto> {
-    return this.feed.listBouts(params.eventId, query);
+  listBouts(
+    @Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto, @Req() req: AccountRequest,
+  ): Promise<BoutFeedPageDto> {
+    return this.feed.listBouts(params.eventId, query, req.accountSession?.accountId);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с открытого потока' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  serveBoutRecording(@Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Res() res: Response) {
+    return this.serveRecording(params, file, res);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/private/:key/:endMs/:file')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Запись схватки с закрытого потока по ключу предпросмотра' })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiParam({ name: 'key', type: String })
+  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  servePrivateBoutRecording(
+    @Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Param('key') key: string, @Res() res: Response,
+  ) {
+    return this.serveRecording(params, file, res, key);
+  }
+
+  private async serveRecording(params: BoutRecordingParamsDto, file: string, res: Response, key?: string) {
+    const result = await this.feed.getBoutRecording(params.eventId, params.boutId, params.endMs, file, key);
+    if (result.redirect) res.redirect(302, result.redirect);
+    else res.type('application/vnd.apple.mpegurl').send(result.playlist);
+  }
+
+  @Get(':eventId/bout-filters')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Весовые категории и школы в расписании турнира' })
+  @ApiOkResponse({ type: BoutFilterOptionsDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getBoutFilterOptions(@Param() params: EventParamsDto): Promise<BoutFilterOptionsDto> {
+    return this.feed.getBoutFilterOptions(params.eventId);
+  }
+
+  @Get(':eventId/athlete-suggestions')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Подсказки поиска спортсменов турнира',
+    description: 'До 12 участников подходящих схваток, уникальных по ID. Пустая фамилия даёт пустой результат.',
+  })
+  @ApiOkResponse({ type: [BoutAthleteSuggestionDto] })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  suggestBoutAthletes(
+    @Param() params: EventParamsDto, @Query() query: BoutAthleteSuggestionQueryDto,
+  ): Promise<BoutAthleteSuggestionDto[]> {
+    return this.feed.suggestBoutAthletes(params.eventId, query);
   }
 
   @Get(':eventId/poster')
@@ -59,7 +133,21 @@ export class EventFeedController {
     return new StreamableFile(await this.feed.getPoster(params.eventId), { type: 'image/jpeg' });
   }
 
+  @Get(':eventId/athletes/:athleteId')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOperation({
+    summary: 'Спортсмен и его схватки на опубликованных турнирах организации',
+    description: 'Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.',
+  })
+  @ApiOkResponse({ type: AthleteProfileDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getAthleteProfile(@Param() params: EventAthleteParamsDto, @Query() query: CursorQueryDto): Promise<AthleteProfileDto> {
+    return this.feed.getAthleteProfile(params.eventId, params.athleteId, query);
+  }
+
   @Get(':eventId/athletes/:athleteId/photo')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Фотография участника турнира' })
   @ApiOkResponse({ content: jpeg })
@@ -75,5 +163,13 @@ export class EventFeedController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   async getVenueThumbnail(@Param() params: EventVenueParamsDto): Promise<StreamableFile> {
     return new StreamableFile(await this.feed.getVenueThumbnail(params.eventId, params.venueId), { type: 'image/jpeg' });
+  }
+
+  @Get(':eventId/partner/logo')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ content: jpeg })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  async getPartnerLogo(@Param() { eventId }: EventParamsDto): Promise<StreamableFile> {
+    return new StreamableFile(await this.feed.getPartnerLogo(eventId), { type: 'image/jpeg' });
   }
 }

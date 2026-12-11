@@ -272,7 +272,24 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   таблице жил один суперадмин; вернув её, вы выдадите менеджеру полный
   доступ к админке.
 - Cookies: `access_token` (HttpOnly, 1h) + `refresh_token` (HttpOnly, 90d). `POST /v1/auth/refresh` rotates both. `JwtAuthGuard` reads the access cookie; `apps/web/src/lib/api.ts` auto-refreshes once on a 401 and otherwise redirects to `/login`.
-- `AuthService.login` tries `User` (superadmin) first, then `Organization` by slug (org_admin).
+- `AuthService.login` проверяет служебный `User`, затем логин `Organization` по
+  слагу и вход `Account` по почте. Личный аккаунт получает роль `account`
+  либо `org_admin` при выбранной организации. В обоих контекстах JWT несёт
+  `accountId`. `JwtAuthGuard` проверяет сессию и доступ к выбранной организации,
+  `AccountGuard` проверяет актуальность согласия.
+- После схемной миграции запустите в контейнере API бэкфилл владельцев.
+  Команда создаёт аккаунты `<slug>@legacy.local` без согласия и сохраняет старые
+  пароли и вход по слагу. Для передачи организации реальному владельцу
+  добавьте аргументы `assign <slug> <email>`. Адрес должен быть предварительно
+  подтверждён владельцем. Бэкфилл можно запускать повторно.
+
+  ```bash
+  docker compose exec -T api pnpm --filter api exec ts-node --project ../../prisma/tsconfig.seed.json ../../prisma/data/004-backfill-account-owners.ts
+  ```
+
+- Письма аккаунтов используют действующий SMTP и адрес сайта из `SITE_URL`.
+  Ссылки открывают экран `/profile` с токеном во фрагменте. Публичный контракт
+  описан в [документации API](docs/api-contract.md#аккаунты-зрителей).
 - On HTTP test stands set `COOKIE_SECURE=false`, otherwise the browser drops the cookie and `/v1/org/me` returns 401.
 - **Админка суперадмина отвечает только на `admin.liga-live.ru`**: на основном
   домене `/admin` уезжает 301-м на поддомен, а `/api/v1/admin` отдаёт 404. Это

@@ -1,0 +1,260 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CaretLeft, SquaresFour } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { useBoutCards } from '@/hooks/useBoutCards';
+import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
+import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
+import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { BoutCard } from './BoutCard';
+import { BoutFeedControls } from './BoutFeedControls';
+
+export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
+  const id = encodeURIComponent(eventId);
+  const eventUrl = `/v1/public/events/${id}`;
+  const client = useQueryClient();
+  const filterStorageKey = `bout-feed:filters:${eventId}`;
+  const [filters, setFilters] = useState<BoutFilters>();
+  const [showResults, setShowResults] = useState(false);
+  const filterQuery = boutFilterParams(filters ?? {}).toString();
+  const feedKey = ['public-bouts', eventId, filterQuery];
+
+  useEffect(() => {
+    const incoming = readBoutFilters(new URLSearchParams(incomingQuery));
+    try {
+      const explicit = boutFilterParams(incoming).toString();
+      if (explicit) {
+        localStorage.setItem(filterStorageKey, explicit);
+      } else {
+        setFilters(readBoutFilters(new URLSearchParams(localStorage.getItem(filterStorageKey) ?? '')));
+        return;
+      }
+    } catch {
+      // Ссылка с фильтрами работает и без доступа к хранилищу.
+    }
+    setFilters(incoming);
+  }, [filterStorageKey, incomingQuery]);
+  const event = useQuery({
+    queryKey: ['public-event', eventId],
+    queryFn: () => api.get<ApiSchemas['EventDetailDto']>(eventUrl),
+    retry: false,
+  });
+  const feed = useInfiniteQuery({
+    queryKey: feedKey,
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams(filterQuery);
+      if (pageParam) params.set('cursor', pageParam);
+      const query = params.toString();
+      return api.get<ApiSchemas['BoutFeedPageDto']>(`${eventUrl}/bouts${query ? `?${query}` : ''}`, { signal });
+    },
+    enabled: filters !== undefined,
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    retry: false,
+  });
+  const viewport = useRef<HTMLDivElement>(null);
+  const openTarget = useRef<string>();
+  const [activeId, setActiveId] = useState<string>();
+  const [sound, setSound] = useState(false);
+
+  const bouts = useBoutCards(eventId, feed.data?.pages.flatMap(({ items }) => items) ?? []);
+  const activeIndex = Math.max(0, bouts.findIndex((bout) => bout.id === activeId));
+  const chosenAthlete = filters?.athleteId
+    ? bouts.flatMap(({ redAthlete, blueAthlete }) => [redAthlete, blueAthlete])
+      .find((athlete) => athlete?.id === filters.athleteId) ?? undefined
+    : undefined;
+  const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
+
+  useLayoutEffect(() => {
+    const root = viewport.current;
+    const target = openTarget.current;
+    if (showResults || !root || !target) return;
+    const article = root.querySelector<HTMLElement>(`[data-bout-id="${CSS.escape(target)}"]`);
+    if (article) {
+      root.scrollTop = article.offsetTop;
+      root.focus({ preventScroll: true });
+    }
+    openTarget.current = undefined;
+  }, [showResults]);
+
+  useEffect(() => {
+    const root = viewport.current;
+    if (showResults || !root || !data) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) setActiveId((entry.target as HTMLElement).dataset.boutId);
+      }
+    }, { root, threshold: 0.6 });
+    root.querySelectorAll('[data-bout-id]').forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [data, showResults]);
+
+  useEffect(() => {
+    if (!showResults && hasNextPage && !isFetching && !isFetchNextPageError && activeIndex >= bouts.length - 2) {
+      void fetchNextPage();
+    }
+  }, [activeIndex, bouts.length, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, showResults]);
+
+  const missing = [event.error, feed.error].some((error) => error instanceof ApiRequestError && error.status === 404);
+  const cursorExpired = feed.error instanceof ApiRequestError && feed.error.code === 'BOUT_FEED_CHANGED';
+  const hasBouts = !missing && bouts.length > 0;
+
+  function changeFilters(next: BoutFilters, results = showResults) {
+    const query = boutFilterParams(next).toString();
+    if (query !== filterQuery) {
+      openTarget.current = undefined;
+      setActiveId(undefined);
+      setFilters(next);
+      updateBoutFilterUrl(next);
+      try {
+        localStorage.setItem(filterStorageKey, query);
+      } catch {
+        // Фильтры остаются в адресе страницы.
+      }
+    }
+    setShowResults(Boolean(next.q) && results);
+  }
+
+  function openBout(boutId: string) {
+    openTarget.current = boutId;
+    setActiveId(boutId);
+    setShowResults(false);
+  }
+
+  function retry() {
+    if (cursorExpired) {
+      setActiveId(undefined);
+      viewport.current?.scrollTo(0, 0);
+      void client.resetQueries({ queryKey: feedKey, exact: true });
+    } else if (isFetchNextPageError) {
+      void fetchNextPage();
+    } else {
+      if (event.isLoadingError) void event.refetch();
+      if (feed.isError) void feed.refetch();
+    }
+  }
+
+  return (
+    <main className="flex h-[100dvh] flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex min-h-14 max-w-3xl items-center gap-2 px-3">
+          <Link
+            href="/events"
+            onClick={() => {
+              if (missing || !event.data) return;
+              try {
+                sessionStorage.setItem('tournament-feed:selected-event', eventId);
+              } catch {
+                // Возврат работает и без хранилища, но позиция не восстановится.
+              }
+            }}
+            aria-label="Назад к турнирам"
+            className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-zinc-800"
+          >
+            <CaretLeft size={22} />
+          </Link>
+          <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
+          {!missing && event.data && <Link
+            href={`/events/${id}/scoreboard`}
+            title="Табло всех ковров"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-zinc-800 px-2.5 text-sm"
+          >
+            <SquaresFour size={16} aria-hidden /> Мультивью
+          </Link>}
+        </div>
+        {!missing && event.data && filters && <BoutFeedControls
+          eventUrl={eventUrl}
+          venues={event.data.venues}
+          filters={filters}
+          chosenAthlete={chosenAthlete}
+          viewingResults={showResults}
+          onChange={changeFilters}
+          onShowResults={() => setShowResults(true)}
+        />}
+      </header>
+
+      {missing ? (
+        <p className="m-auto p-4 text-zinc-300" role="status">Турнир недоступен.</p>
+      ) : (
+        <>
+          {!hasBouts && (feed.isPending || feed.isSuccess) && (
+            <p className="m-auto p-4 text-zinc-300" role="status">
+              {feed.isPending ? 'Загружаем схватки…' : filterQuery ? 'Подходящих схваток нет.' : 'В расписании пока нет схваток.'}
+            </p>
+          )}
+          {(feed.isError || event.isLoadingError) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm text-zinc-300" role="status">
+              {cursorExpired ? 'Расписание изменилось.' : 'Не удалось загрузить данные турнира.'}
+              <button type="button" className="rounded-md bg-zinc-800 px-3 py-2 text-white" onClick={retry}>
+                {cursorExpired ? 'Обновить ленту' : 'Повторить'}
+              </button>
+            </div>
+          )}
+          {showResults ? hasBouts && (
+            <section
+              key={filterQuery}
+              aria-label="Результаты поиска схваток"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
+            >
+              <ul className="mx-auto max-w-3xl divide-y divide-white/10">
+                {bouts.map((bout) => (
+                  <li key={bout.id}>
+                    <button
+                      type="button"
+                      onClick={() => openBout(bout.id)}
+                      className="w-full rounded-lg px-3 py-3 text-left hover:bg-zinc-900 focus-visible:bg-zinc-900"
+                    >
+                      <span className="block font-medium">
+                        {bout.redAthlete?.lastName ?? 'Красный'} — {bout.blueAthlete?.lastName ?? 'Синий'}
+                      </span>
+                      <span className="block text-xs text-zinc-400">
+                        {[`Ковёр ${bout.venueNumber}`, bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {hasNextPage && !isFetchNextPageError && <button
+                type="button"
+                disabled={feed.isFetchingNextPage}
+                onClick={() => void fetchNextPage()}
+                className="mx-auto my-2 block rounded-lg bg-zinc-800 px-4 py-2 text-sm disabled:opacity-50"
+              >
+                {feed.isFetchingNextPage ? 'Загружаем…' : 'Ещё схватки'}
+              </button>}
+            </section>
+          ) : <div
+            key={filterQuery}
+            ref={viewport}
+            className={`relative min-h-0 ${hasBouts ? 'flex-1' : ''} snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]`}
+            tabIndex={hasBouts ? 0 : undefined}
+            role="region"
+            aria-label="Лента схваток"
+          >
+            {bouts.map((bout, index) => (
+              <article
+                key={bout.id}
+                data-bout-id={bout.id}
+                aria-current={index === activeIndex ? true : undefined}
+                className="flex h-full snap-start snap-always flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+              >
+                <div className="my-auto flex w-full max-w-3xl justify-center">
+                  <BoutCard
+                    bout={bout}
+                    active={index === activeIndex}
+                    warm={index === activeIndex + 1}
+                    sound={sound}
+                    onSound={setSound}
+                    onAccessChanged={() => void feed.refetch()}
+                  />
+                </div>
+              </article>
+            ))}
+          </div>}
+        </>
+      )}
+    </main>
+  );
+}

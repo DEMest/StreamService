@@ -1,0 +1,190 @@
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { version } from '../common/legal-version.json';
+import { PrismaService } from '../prisma/prisma.service';
+import { assertCurrentConsent, needsConsent } from './account-identity';
+import type { AccountStateDto } from './account.dto';
+import type { JwtPayload } from './auth.service';
+
+const ACCESS_TTL = '1h';
+const REFRESH_DAYS = 90;
+const REFRESH_TTL = `${REFRESH_DAYS}d`;
+const REFRESH_MAX_AGE_MS = REFRESH_DAYS * 24 * 60 * 60 * 1000;
+
+const accountSelect = {
+  id: true,
+  email: true,
+  emailVerifiedAt: true,
+  credentialVersion: true,
+  consentAt: true,
+  consentVersion: true,
+  preferredOrgId: true,
+  contextSelected: true,
+  organizations: {
+    where: { isActive: true },
+    select: { id: true, slug: true, name: true },
+    orderBy: { slug: 'asc' },
+  },
+} satisfies Prisma.AccountSelect;
+
+type SessionAccount = Prisma.AccountGetPayload<{ select: typeof accountSelect }>;
+const sessionInclude = { account: { select: accountSelect } } satisfies Prisma.AccountSessionInclude;
+export type AccountSessionRecord = Prisma.AccountSessionGetPayload<{ include: typeof sessionInclude }>;
+
+export const LEGACY_ACCOUNT_DOMAIN = '@legacy.local';
+
+export function accountState(account: SessionAccount): AccountStateDto {
+  const preferred = account.preferredOrgId;
+  return {
+    id: account.id,
+    needsConsent: needsConsent(account),
+    consentVersion: version,
+    needsContextSelection: account.organizations.length > 0 &&
+      (!account.contextSelected || (!!preferred && !account.organizations.some((org) => org.id === preferred))),
+    organizations: account.organizations,
+  };
+}
+
+function activeContext(account: SessionAccount, orgId: string | null) {
+  return needsConsent(account) ? undefined : account.organizations.find((org) => org.id === orgId);
+}
+
+@Injectable()
+export class AccountSessionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+  ) {}
+
+  async open(accountId: string, credentialVersion: number) {
+    const account = await this.prisma.account.findUniqueOrThrow({
+      where: { id: accountId },
+      select: accountSelect,
+    });
+    if (credentialVersion !== account.credentialVersion || !this.canAuthenticate(account)) {
+      throw new UnauthorizedException('Войдите заново');
+    }
+    await this.prisma.accountSession.deleteMany({ where: { accountId, expiresAt: { lte: new Date() } } });
+    const data = await this.prisma.accountSession.create({
+      data: {
+        id: randomUUID(),
+        accountId,
+        credentialVersion,
+        refreshNonce: randomUUID(),
+        expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS),
+        orgId: activeContext(account, account.preferredOrgId)?.id ?? null,
+      },
+    });
+    return this.sessionTokens({ ...data, account });
+  }
+
+  private canAuthenticate(account: SessionAccount): boolean {
+    return !!account.emailVerifiedAt ||
+      (account.email.endsWith(LEGACY_ACCOUNT_DOMAIN) && account.organizations.length > 0);
+  }
+
+  private async load(payload: JwtPayload): Promise<AccountSessionRecord> {
+    if (!payload.sessionId || payload.accountId !== payload.sub) {
+      throw new UnauthorizedException('Недействительная сессия аккаунта');
+    }
+    const session = await this.prisma.accountSession.findUnique({
+      where: { id: payload.sessionId },
+      include: sessionInclude,
+    });
+    if (!session || session.accountId !== payload.accountId || session.expiresAt <= new Date() ||
+        session.credentialVersion !== session.account.credentialVersion || !this.canAuthenticate(session.account)) {
+      throw new UnauthorizedException('Сессия аккаунта завершена');
+    }
+    return session;
+  }
+
+  async access(payload: JwtPayload): Promise<AccountSessionRecord> {
+    const session = await this.load(payload);
+    const org = activeContext(session.account, session.orgId);
+    if (payload.role !== (org ? 'org_admin' : 'account') || payload.orgId !== org?.id || payload.orgSlug !== org?.slug) {
+      throw new UnauthorizedException('Контекст сессии изменился');
+    }
+    return session;
+  }
+
+  async refresh(payload: JwtPayload) {
+    const session = await this.load(payload);
+    if (!payload.jti || session.refreshNonce !== payload.jti) {
+      throw new UnauthorizedException('Недействительный токен обновления');
+    }
+    const data = { refreshNonce: randomUUID(), expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS) };
+    const tokens = await this.sessionTokens({ ...session, ...data });
+    const updated = await this.prisma.accountSession.updateMany({
+      where: { id: session.id, refreshNonce: payload.jti },
+      data,
+    });
+    if (updated.count !== 1) throw new UnauthorizedException('Недействительный токен обновления');
+    return tokens;
+  }
+
+  async revoke(payload: JwtPayload): Promise<void> {
+    if (payload.type !== 'refresh' || !payload.sessionId || payload.accountId !== payload.sub) return;
+    await this.prisma.accountSession.deleteMany({ where: { id: payload.sessionId, accountId: payload.sub } });
+  }
+
+  async selectContext(session: AccountSessionRecord, orgId: string | null) {
+    assertCurrentConsent(session.account);
+    const selected = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.account.updateMany({
+        where: { id: session.accountId, credentialVersion: session.credentialVersion },
+        data: { preferredOrgId: orgId, contextSelected: true },
+      });
+      if (updated.count !== 1) throw new UnauthorizedException('Сессия аккаунта завершена');
+      if (orgId !== null && !await tx.organization.findFirst({
+        where: { id: orgId, ownerAccountId: session.accountId, isActive: true },
+        select: { id: true },
+      })) {
+        throw new NotFoundException('Организация не найдена');
+      }
+      const changed = await tx.accountSession.updateMany({
+        where: { id: session.id, expiresAt: { gt: new Date() } },
+        data: { orgId },
+      });
+      if (changed.count !== 1) throw new UnauthorizedException('Сессия аккаунта завершена');
+      return tx.accountSession.findUniqueOrThrow({ where: { id: session.id }, include: sessionInclude });
+    });
+    return this.accessResult(selected);
+  }
+
+  private async accessResult(session: AccountSessionRecord) {
+    const org = activeContext(session.account, session.orgId);
+    const claims: JwtPayload = {
+      accountId: session.accountId,
+      sub: session.accountId,
+      sessionId: session.id,
+      type: 'access',
+      role: org ? 'org_admin' : 'account',
+      ...(org && { orgId: org.id, orgSlug: org.slug }),
+    };
+    return {
+      accessToken: await this.jwt.signAsync(claims, { expiresIn: ACCESS_TTL }),
+      role: claims.role,
+      orgId: claims.orgId,
+      login: session.account.email,
+      account: accountState(session.account),
+    };
+  }
+
+  private async sessionTokens(session: AccountSessionRecord) {
+    const result = await this.accessResult(session);
+    const refresh: JwtPayload = {
+      sub: session.accountId,
+      accountId: session.accountId,
+      sessionId: session.id,
+      jti: session.refreshNonce,
+      type: 'refresh',
+      role: 'account',
+    };
+    return {
+      ...result,
+      refreshToken: await this.jwt.signAsync(refresh, { expiresIn: REFRESH_TTL }),
+    };
+  }
+}

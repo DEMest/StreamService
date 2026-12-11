@@ -17,6 +17,7 @@ import { StreamStatsSnapshot } from '../stats/stats.types';
 import { ChatService } from '../chat/chat.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ImageService } from '../storage/image.service';
+import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { newPreviewKey } from './stream-access';
 import { randomBytes } from 'crypto';
@@ -179,6 +180,7 @@ export class StreamService {
     private chatGateway: ChatGateway,
     private seoPing: SeoPingService,
     private liveAccess: LiveAccessCache,
+    private eventLifecycle: EventLifecycleService,
   ) {}
 
   /**
@@ -481,10 +483,10 @@ export class StreamService {
   async handleWebhook(path: string, action: 'publish' | 'unpublish') {
     const resolved = await this.resolvePathToStream(path);
     if (!resolved) { this.logger.warn(`Webhook ${action}: unable to resolve path "${path}"`); return; }
-    const streamId = resolved.stream.id;
+    const { id: streamId, orgId } = resolved.stream;
     const previous = this.webhookLocks.get(streamId) ?? Promise.resolve();
     const next = previous.catch(() => undefined)
-      .then(() => this.handleWebhookInternal(streamId, action))
+      .then(() => this.handleWebhookInternal(streamId, orgId, action))
       .catch((e) => this.logger.error(`webhook handler ${streamId} (${action}): ${e?.message ?? e}`));
     this.webhookLocks.set(streamId, next);
     try { await next; } finally { if (this.webhookLocks.get(streamId) === next) this.webhookLocks.delete(streamId); }
@@ -493,13 +495,16 @@ export class StreamService {
   /**
    * Внутренняя реализация webhook handler'а — выполняется под per-stream mutex'ом.
    */
-  private async handleWebhookInternal(streamId: string, action: 'publish' | 'unpublish'): Promise<void> {
+  private async handleWebhookInternal(streamId: string, orgId: string, action: 'publish' | 'unpublish'): Promise<void> {
     if (action === 'publish') {
       await this.ensureAutoRecording(streamId);
       const started = await this.startBroadcast(streamId); // идемпотентен (isLive guard)
       // Пинг поисковикам — только на фактической смене состояния: повторный
       // webhook по уже живому стриму ничего на странице не меняет.
-      if (!('alreadyLive' in started)) this.seoPing.streamStateChanged(streamId);
+      if (!('alreadyLive' in started)) {
+        this.eventLifecycle.onStreamPublished({ streamId, orgId });
+        this.seoPing.streamStateChanged(streamId);
+      }
     } else {
       const ended = await this.endBroadcast(streamId);   // идемпотентен (alreadyOff guard)
       if (!('alreadyOff' in ended)) this.seoPing.streamStateChanged(streamId);
