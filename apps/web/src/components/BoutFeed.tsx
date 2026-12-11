@@ -137,10 +137,11 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   }
 
   return (
-    <main className="flex h-[100dvh] flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)]">
+    <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950">
         <div className="mx-auto flex min-h-14 max-w-3xl items-center gap-2 px-3">
           <Link
+            prefetch={false}
             href="/events"
             onClick={() => {
               if (missing || !event.data) return;
@@ -150,18 +151,18 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                 // Возврат работает и без хранилища, но позиция не восстановится.
               }
             }}
-            aria-label="Назад к турнирам"
-            className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-zinc-800"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
           >
-            <CaretLeft size={22} />
+            <CaretLeft size={16} aria-hidden /> К турнирам
           </Link>
           <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
           {!missing && event.data && <Link
+            prefetch={false}
             href={`/events/${id}/scoreboard`}
             title="Табло всех ковров"
             className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-zinc-800 px-2.5 text-sm"
           >
-            <SquaresFour size={16} aria-hidden /> Мультивью
+            <SquaresFour size={16} aria-hidden /> Табло
           </Link>}
         </div>
         {!missing && event.data && filters && <BoutFeedControls

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { CaretLeft } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
@@ -27,8 +29,15 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   }
 
   return (
-    <main className="mx-auto min-h-[100dvh] max-w-5xl space-y-5 px-4 py-8 text-zinc-100 sm:px-6">
+    <main className="mx-auto min-h-0 w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-4 pb-8 pt-3 text-zinc-100 sm:px-6">
       <header className="space-y-1.5">
+        <Link
+          prefetch={false}
+          href={`/events/${encodeURIComponent(eventId)}`}
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
+        >
+          <CaretLeft size={16} aria-hidden /> К схваткам
+        </Link>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{!unavailable && title.data ? title.data : 'Табло турнира'}</h1>
         {!unavailable && snapshot.data && <p className="text-sm text-zinc-400" role="status">
           {snapshot.isError ? 'Восстанавливаем связь с табло…' : connected ? 'Обновление в реальном времени' : 'Обновление по HTTP'}
