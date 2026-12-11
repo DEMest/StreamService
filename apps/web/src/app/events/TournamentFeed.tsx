@@ -180,8 +180,8 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
   const boutQuery = boutFilters.size ? `?${boutFilters}` : '';
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-screen-2xl flex-col bg-surface-primary
-      md:gap-4 md:px-6 md:py-4 xl:px-10 xl:py-6">
+    <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col
+      md:gap-4 md:px-6 md:py-6">
       <TournamentControls
         ready={ready}
         mode={activeMode}
