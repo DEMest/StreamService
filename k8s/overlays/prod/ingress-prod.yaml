@@ -7,6 +7,7 @@
 # Приоритет задан явно (аннотация router.priority):
 #   200  точные редиректы (ads: «/»)
 #   150  защитные маршруты основного домена (/admin, /api/v1/admin)
+#   120  специальные маршруты основного домена (/socket.io, /static)
 #   100  обычные маршруты
 #    50  ads: /admin → кабинет (уступает /admin/ads, который 100)
 #     1  catch-all'ы поддоменов и http→https
@@ -49,7 +50,7 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd
-    traefik.ingress.kubernetes.io/router.priority: "100"
+    traefik.ingress.kubernetes.io/router.priority: "120"
 spec:
   ingressClassName: traefik
   tls:
@@ -77,7 +78,7 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.middlewares: streamservice-static-to-bucket@kubernetescrd,streamservice-security-headers@kubernetescrd
-    traefik.ingress.kubernetes.io/router.priority: "100"
+    traefik.ingress.kubernetes.io/router.priority: "120"
 spec:
   ingressClassName: traefik
   tls:

@@ -13,6 +13,9 @@ metadata:
 spec:
   # Только внутри кластера: control-API (9997) дёргает один api, наружу его
   # публиковать нельзя (в compose он тоже не публикуется).
+  # API должен восстановить пути до готовности pod. Входной Service ниже
+  # по-прежнему маршрутизирует только к готовому MediaMTX.
+  publishNotReadyAddresses: true
   selector:
     app.kubernetes.io/name: mediamtx
   ports:
@@ -101,8 +104,18 @@ spec:
               mountPath: /recordings
             - name: hls
               mountPath: /hls
-          # Control-API требует basic auth (authInternalUsers), поэтому проверяем
-          # только что порт слушается, а не ответ.
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - |
+                  curl -fsS --max-time 2 http://127.0.0.1:9997/v3/config/paths/list >/dev/null
+                  curl -fsS --max-time 55 -X POST -H "Authorization: Bearer ${MEDIAMTX_WEBHOOK_SECRET:?}" \
+                    http://api:3001/v1/internal/mediamtx/restore-paths >/dev/null
+            timeoutSeconds: 60
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: control-api

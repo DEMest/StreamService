@@ -8,6 +8,12 @@ if [[ ! "$sha" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$sha^{commit}"; then
   exit 2
 fi
 : "${SITE_URL:?Укажите SITE_URL стенда или production}"
+component=${RELEASE_COMPONENT:-all}
+case "$component" in
+  all) components=(api web mediamtx) ;;
+  web) components=(web) ;;
+  *) printf 'RELEASE_COMPONENT должен быть all или web.\n' >&2; exit 2 ;;
+esac
 if [ -n "${RELEASE_IMAGES_FILE:-}" ]; then
   : "${REGISTRY_PREFIX:?Укажите префикс реестра для публикации образов}"
   release_file=$(realpath -m "$RELEASE_IMAGES_FILE")
@@ -23,8 +29,10 @@ web="streamservice-web:$sha"
 media="streamservice-mediamtx:$sha"
 revision="org.opencontainers.image.revision=$sha"
 
-docker build --label "$revision" -t "$api" -f apps/api/Dockerfile .
-docker run --rm --network none --entrypoint pnpm "$api" --filter api test --runInBand
+if [[ "$component" = all ]]; then
+  docker build --label "$revision" -t "$api" -f apps/api/Dockerfile .
+  docker run --rm --network none --entrypoint pnpm "$api" --filter api test --runInBand
+fi
 
 docker build --label "$revision" -t "$web" -f apps/web/Dockerfile \
   --build-arg "SITE_URL=$SITE_URL" \
@@ -34,13 +42,17 @@ docker build --label "$revision" -t "$web" -f apps/web/Dockerfile \
   --build-arg "YANDEX_VERIFICATION=${YANDEX_VERIFICATION:-}" .
 docker run --rm --network none --entrypoint pnpm "$web" --filter web exec tsc --noEmit
 
-docker build --label "$revision" -t "$media" infra/mediamtx
-printf 'Проверенные локальные образы:\n%s\n%s\n%s\n' "$api" "$web" "$media"
+if [[ "$component" = all ]]; then
+  docker build --label "$revision" -t "$media" infra/mediamtx
+  printf 'Проверенные локальные образы:\n%s\n%s\n%s\n' "$api" "$web" "$media"
+else
+  printf 'Проверенный локальный образ Web: %s\n' "$web"
+fi
 
 if [ -n "${release_file:-}" ]; then
   output=$(mktemp "${release_file}.XXXXXX")
   trap 'rm -rf -- "$source_dir"; rm -f -- "$output"' EXIT
-  for component in api web mediamtx; do
+  for component in "${components[@]}"; do
     repository="${REGISTRY_PREFIX%/}/streamservice-$component"
     target="$repository:$sha"
     docker tag "streamservice-$component:$sha" "$target"

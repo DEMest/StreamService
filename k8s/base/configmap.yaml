@@ -16,6 +16,7 @@ data:
   # (authHTTPAddress: http://api:3001), on-ready.sh и build-arg API_UPSTREAM
   # образа web. Переименуешь сервис — сломается связка.
   MEDIAMTX_API_URL: "http://mediamtx:9997"
+  MEDIAMTX_PUBLISH_BLOCK_FILE: "/hls/.streamservice-publish-blocked"
   S3_ENDPOINT: "http://minio:9000"
 
   # Задаются оверлеями (пусто = как в compose по умолчанию).
