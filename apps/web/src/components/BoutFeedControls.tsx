@@ -86,7 +86,7 @@ export function BoutFeedControls({
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-2 px-3 pb-2">
+    <div className="mx-auto max-w-3xl lg:max-w-[1600px] space-y-2 px-3 pb-2">
       <div className="flex items-start gap-2">
         <form
           className="relative min-w-0 flex-1"
