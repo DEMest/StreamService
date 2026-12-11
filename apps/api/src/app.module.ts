@@ -17,6 +17,7 @@ import { SearchModule } from './search/search.module';
 import { CapacityModule } from './capacity/capacity.module';
 import { AdsModule } from './ads/ads.module';
 import { ScoreboardModule } from './event/scoreboard.module';
+import { PrometheusModule } from '@willsoto/nestjs-prometheus';
 import { BoutHighlightsModule } from './event/bout-highlights.controller';
 import { StudioEventModule } from './org/studio-event.module';
 
@@ -39,9 +40,10 @@ import { StudioEventModule } from './org/studio-event.module';
     CapacityModule,
     AdsModule,
     ScoreboardModule,
+    PrometheusModule.register(),
     StudioEventModule,
     BoutHighlightsModule,
   ],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule { }
