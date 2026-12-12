@@ -87,13 +87,18 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
         exitTransition = { if (targetState.destination.route == "vertical/{id}") ExitTransition.None else null },
         popEnterTransition = { if (initialState.destination.route == "vertical/{id}") EnterTransition.None else null }
       ) {
-        Feed(s, vm, onVertical = { nav.navigate("vertical/$it") }) { nav.navigate("bout/$it") }
+        Feed(
+          s.toFeedUiState(), vm::search, vm::applyFilter,
+          onRetry = { vm.feed() }, onMore = { vm.feed(more = true) },
+          onVertical = { nav.navigate("vertical/$it") }, open = { nav.navigate("bout/$it") },
+          observe = vm::observe
+        )
       }
       composable("vertical/{id}", enterTransition = { EnterTransition.None },
         exitTransition = { ExitTransition.None }) { destination ->
         val id = destination.arguments?.getString("id")
         val bout = s.bouts.find { it.id == id }
-        if (bout != null) ObserveScoreboard(vm, bout.eventId)
+        if (bout != null) ObserveScoreboard(vm::observe, bout.eventId)
         VerticalLive(bout) { nav.popBackStack() }
       }
       composable("bout/{id}") { route ->
@@ -102,7 +107,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
         val current = s.currentLive?.takeIf { it.id == id && (row == null || it.revision >= row.revision) } ?: row
         val bout = rememberPipSource(pip, current)
         if (bout != null) {
-          ObserveScoreboard(vm, bout.eventId)
+          ObserveScoreboard(vm::observe, bout.eventId)
           BoutDetailScreen(bout, hidden, s.busy, s.error, { fullscreen = it },
             onMultiview = { openGrid(bout) },
             onBack = { nav.popBackStack() }, onLike = { vm.like(bout) },

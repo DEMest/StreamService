@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.*
 import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
 import ru.ligalive.android.domain.repository.AccountRepository
-import ru.ligalive.android.domain.repository.FeedRepository
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.domain.feed.*
 import javax.inject.Inject
@@ -16,7 +15,8 @@ import javax.inject.Inject
 @HiltViewModel
 class LigaViewModel @Inject constructor(
   private val accounts: AccountRepository,
-  private val feedRepository: FeedRepository,
+  private val toggleBoutLike: ToggleBoutLike,
+  private val observeScores: ObserveScores,
   private val loadFeed: LoadFeed
 ) : ViewModel() {
   private val state = MutableStateFlow(State())
@@ -138,20 +138,12 @@ class LigaViewModel @Inject constructor(
 
   fun like(bout: Bout) {
     runTask {
-      val result = feedRepository.like(bout)
-      fun applyLike(row: Bout) = if (row.id == bout.id) row.copy(like = result) else row
-      state.update { it.copy(bouts = it.bouts.map(::applyLike), currentLive = it.currentLive?.let(::applyLike)) }
+      val result = toggleBoutLike(bout)
+      state.update { it.withLike(bout.id, result) }
     }
   }
 
   suspend fun observe(event: String) {
-    feedRepository.scores(event).collect { update ->
-      state.update { current ->
-        val bouts = current.bouts.withUpdate(update)
-        val live = current.currentLive?.update(update)
-        if (bouts === current.bouts && live === current.currentLive) current
-        else current.copy(bouts = bouts, currentLive = live)
-      }
-    }
+    observeScores(event).collect { update -> state.update { it.withScore(update) } }
   }
 }

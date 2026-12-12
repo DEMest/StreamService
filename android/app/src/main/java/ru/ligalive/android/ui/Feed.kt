@@ -153,22 +153,23 @@ private fun FilterSheet(
 }
 
 @Composable
-private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) -> Unit) {
+private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) -> Unit, modifier: Modifier = Modifier) {
   val angle = remember(bout.id) { Animatable(0f) }
-  var flipping by remember { mutableStateOf(false) }
+  val showVertical by rememberUpdatedState(onVertical)
+  var flipping by remember(bout.id) { mutableStateOf(false) }
   val live = bout.status == BoutStatus.Live
-  LaunchedEffect(flipping, live) {
+  LaunchedEffect(bout.id, flipping, live) {
     if (flipping && live) {
       angle.animateTo(-62f, tween(220))
       delay(100)
       angle.animateTo(-90f, tween(100))
-      onVertical(bout.id)
+      showVertical(bout.id)
     }
     angle.snapTo(0f)
     flipping = false
   }
   val gesture = if (live) Modifier.verticalSwipe(down = true) { flipping = true } else Modifier
-  Column(gesture.graphicsLayer {
+  Column(modifier.then(gesture).graphicsLayer {
     rotationX = angle.value
     cameraDistance = 400 * density
   }.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(16.dp))
@@ -181,18 +182,23 @@ private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) 
 }
 
 @Composable
-fun Feed(s: State, vm: LigaViewModel, onVertical: (String) -> Unit, open: (String) -> Unit) {
+internal fun Feed(
+  s: FeedUiState, onSearch: (String) -> Unit, onApply: (FeedFilter, Set<String>) -> Unit,
+  onRetry: () -> Unit, onMore: () -> Unit, onVertical: (String) -> Unit, open: (String) -> Unit,
+  observe: suspend (String) -> Unit, modifier: Modifier = Modifier
+) {
+  val loadMore by rememberUpdatedState(onMore)
   val list = rememberLazyListState()
   var previousFilters by remember { mutableStateOf(s.filters) }
   LaunchedEffect(s.filters) {
     if (previousFilters != s.filters) list.scrollToItem(0)
     previousFilters = s.filters
   }
-  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Text("Лента", Modifier.padding(start = 16.dp, top = 14.dp), fontSize = 28.sp, fontWeight = Bold)
-    FilterBar(s.filters, s.options, vm::search, vm::applyFilter)
-    Hint(s.error) { vm.feed() }
-    if (s.bouts.isEmpty() && !s.busy && s.error == null) Hint("Схваток пока нет") { vm.feed() }
+    FilterBar(s.filters, s.options, onSearch, onApply)
+    Hint(s.error, onRetry)
+    if (s.showEmpty) Hint("Схваток пока нет", onRetry)
     LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       items(s.bouts, key = { it.id }) { b ->
@@ -200,28 +206,33 @@ fun Feed(s: State, vm: LigaViewModel, onVertical: (String) -> Unit, open: (Strin
       }
       item {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (!s.busy && s.cursor != null && s.error == null) {
-          LaunchedEffect(vm, s.cursor) { vm.feed(more = true) }
+        s.nextPage?.let { cursor ->
+          LaunchedEffect(cursor) { loadMore() }
         }
       }
     }
-    val visibleEvents by remember(list, s.bouts) {
-      derivedStateOf {
-        list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-          s.bouts.getOrNull(item.index)?.takeIf { it.status != BoutStatus.Finished }?.eventId
-        }.distinct()
-      }
+  }
+  VisibleScoreboards(list, s.bouts, observe)
+}
+
+@Composable
+private fun VisibleScoreboards(list: LazyListState, bouts: List<Bout>, observe: suspend (String) -> Unit) {
+  val visibleEvents by remember(list, bouts) {
+    derivedStateOf {
+      list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+        bouts.getOrNull(item.index)?.takeIf { it.status != BoutStatus.Finished }?.eventId
+      }.distinct()
     }
-    visibleEvents.forEach { event ->
-      key(event) { ObserveScoreboard(vm, event) }
-    }
+  }
+  visibleEvents.forEach { event ->
+    key(event) { ObserveScoreboard(observe, event) }
   }
 }
 
 @Composable
-fun ObserveScoreboard(vm: LigaViewModel, event: String) {
+fun ObserveScoreboard(observe: suspend (String) -> Unit, event: String) {
   val owner = LocalLifecycleOwner.current
-  LaunchedEffect(owner, vm, event) {
-    owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.observe(event) }
+  LaunchedEffect(owner, observe, event) {
+    owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { observe(event) }
   }
 }

@@ -7,7 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import ru.ligalive.android.BuildConfig
 import ru.ligalive.android.data.*
-import ru.ligalive.android.domain.feed.LoadFeed
+import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.repository.AccountRepository
 import ru.ligalive.android.domain.repository.BroadcastRepository
 import ru.ligalive.android.domain.repository.BoutRepository
@@ -22,4 +22,6 @@ object AppModule {
   @Provides fun broadcast(impl: DefaultBroadcastRepository): BroadcastRepository = impl
   @Provides fun feed(impl: DefaultFeedRepository): FeedRepository = impl
   @Provides fun loadFeed(repository: FeedRepository) = LoadFeed(repository)
+  @Provides fun toggleBoutLike(repository: FeedRepository) = ToggleBoutLike(repository)
+  @Provides fun observeScores(repository: FeedRepository) = ObserveScores(repository)
 }
