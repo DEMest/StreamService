@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -ne 5 ]; then
+  printf 'Usage: %s CONTEXT SITE_URL API_IMAGE WEB_IMAGE MEDIAMTX_IMAGE (or - WEB_IMAGE -)\n' "$0" >&2
+  exit 2
+fi
+context=$1 site=$2 api=$3 web=$4 media=$5
+timeout=${ROLLOUT_TIMEOUT:-180s}
+publish_block=/hls/.streamservice-publish-blocked
+if [[ "$web" = - ]]; then
+  printf 'Нужен образ Web.\n' >&2
+  exit 2
+fi
+if [[ "$api" = - || "$media" = - ]]; then
+  if [[ "$api" != - || "$media" != - ]]; then
+    printf 'Для выпуска только Web укажите «-» для API и MediaMTX одновременно.\n' >&2
+    exit 2
+  fi
+fi
+for image in "$api" "$web" "$media"; do
+  if [[ "$image" = - ]]; then continue; fi
+  if [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9./_-]+@sha256:[a-f0-9]{64}$ ]]; then
+    continue
+  fi
+  if [[ "${ALLOW_LOCAL_RELEASE_IMAGES:-0}" = 1 && "$context" = k3d-* && "$image" =~ ^streamservice-(api|web|mediamtx):[a-z0-9-]+$ ]]; then
+    continue
+  fi
+  printf 'Нужен образ по digest из реестра.\n' >&2
+  exit 2
+done
+
+k() { kubectl --context "$context" -n streamservice "$@"; }
+wait_for() { k rollout status "deployment/$1" --timeout="$timeout"; }
+deployment_image() {
+  k get "deployment/$1" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$1\")].image}"
+}
+media_state() {
+  k exec deploy/mediamtx -- curl -fsS --max-time 5 "http://127.0.0.1:9997/v3/$1/paths/list?itemsPerPage=1000"
+}
+media_exec() { k exec deploy/mediamtx -- "$@"; }
+verify_gate() {
+  local status
+  status=$(media_exec curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+    -H 'Content-Type: application/json' --data '{"action":"publish","protocol":"srt"}' \
+    http://api:3001/v1/internal/mediamtx/auth)
+  [[ "$status" = 503 ]]
+}
+db_query() {
+  k exec sts/postgres -- sh -ec 'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"
+}
+ensure_idle() {
+  media_exec curl -fsS --max-time 5 'http://127.0.0.1:9997/v3/paths/list?itemsPerPage=1000' |
+    python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(int(d["pageCount"]>1 or any(x["ready"] for x in d["items"])))' || return 1
+  # Подключение может быть уже авторизовано, но ещё не иметь готового пути.
+  local protocol
+  for protocol in srt rtmp; do
+    # Старые версии MediaMTX публиковали этот список без / между протоколом и conns.
+    { media_exec curl -fs --max-time 5 "http://127.0.0.1:9997/v3/$protocol/conns/list" ||
+      media_exec curl -fsS --max-time 5 "http://127.0.0.1:9997/v3/${protocol}conns/list"; } |
+      python3 -c 'import json,sys; sys.exit(int(json.load(sys.stdin)["itemCount"]!=0))' || return 1
+  done
+  [ "$(db_query 'SELECT (SELECT count(*) FROM "Broadcast" WHERE "endedAt" IS NULL) + (SELECT count(*) FROM "Recording" WHERE status='"'"'processing'"'"');')" = 0 ]
+}
+verify() {
+  k exec deploy/api -c api -- wget -qO /dev/null http://127.0.0.1:3001/health &&
+    [ "$(curl -fsS --max-time 8 -o /dev/null -w '%{http_code}' "${site%/}/")" = 200 ]
+}
+verify_paths() {
+  local count
+  count=$(db_query 'SELECT count(*) FROM "Stream"')
+  media_state config | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(int(d.get("pageCount",1)>1 or d["itemCount"]!=int(sys.argv[1])))' "$count"
+}
+
+lock=streamservice-release-lock
+check="migration-check-$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
+api_changed=0 web_changed=0 media_changed=0 check_created=0 gate_created=0
+cleanup() {
+  local result=$?
+  trap - EXIT
+  set +e
+  if (( result != 0 && (api_changed || web_changed || media_changed) )); then
+    printf 'Выкатка прервана. Восстанавливаем предыдущие образы изменённых сервисов.\n' >&2
+    local ok=0
+    if (( web_changed )); then
+      k set image deploy/web "web=$old_web" "publish-static=$old_web" && wait_for web || ok=1
+    fi
+    if (( media_changed )); then
+      # До смены образа приём уже закрыт на общем томе. Control API
+      # неисправного пода для возврата предыдущего образа не требуется.
+      k set image deploy/mediamtx "mediamtx=$old_media" || ok=1
+    fi
+    if (( api_changed )); then k set image deploy/api "api=$old_api" && wait_for api || ok=1; fi
+    if (( media_changed )); then wait_for mediamtx || ok=1; fi
+    if (( api_changed || media_changed )); then verify_gate && verify_paths || ok=1; fi
+    if (( ok == 0 )) && verify; then
+      printf 'Проверка предыдущих версий прошла.\n'
+    else
+      printf 'Восстановление требует проверки оператора.\n' >&2
+      result=3
+    fi
+  fi
+  if (( check_created )); then k delete pod "$check" --ignore-not-found --wait=false >/dev/null; fi
+  if (( result != 3 && gate_created )); then
+    media_exec rm -- "$publish_block" || result=3
+  fi
+  if (( result != 3 )); then
+    k delete configmap "$lock" --ignore-not-found >/dev/null || result=3
+  fi
+  exit "$result"
+}
+k create configmap "$lock" --from-literal="operation=$check" >/dev/null
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+old_api=$(deployment_image api)
+old_web=$(deployment_image web)
+old_media=$(deployment_image mediamtx)
+test -n "$old_api" && test -n "$old_web" && test -n "$old_media"
+test "$(k get deploy/web -o 'jsonpath={.spec.template.spec.initContainers[?(@.name=="publish-static")].image}')" = "$old_web"
+if [[ "$api" = - ]]; then api=$old_api media=$old_media; fi
+verify
+
+if [[ "$api" != "$old_api" ]]; then
+  check_created=1
+  k get deploy/api -o json | python3 -c '
+import json,sys
+src=json.load(sys.stdin)["spec"]["template"]["spec"]
+env=next(x for x in src["containers"] if x["name"]=="api")
+pod={"apiVersion":"v1","kind":"Pod","metadata":{"name":sys.argv[1]},
+     "spec":{"restartPolicy":"Never","automountServiceAccountToken":False,
+             "imagePullSecrets":src.get("imagePullSecrets",[]),
+             "containers":[{"name":"prisma","image":sys.argv[2],"imagePullPolicy":"IfNotPresent",
+                            "env":env.get("env",[]),"envFrom":env.get("envFrom",[]),
+                            "command":["pnpm","--filter","api","exec","prisma","migrate","status"]}]}}
+json.dump(pod,sys.stdout)
+' "$check" "$api" | k create -f - >/dev/null
+  k wait "pod/$check" --for='jsonpath={.status.phase}=Succeeded' --timeout="$timeout" || {
+    printf 'Не удалось подтвердить совместимость схемы. Сначала примените миграции отдельной операцией.\n' >&2
+    exit 1
+  }
+fi
+
+if [[ "$api" != "$old_api" || "$media" != "$old_media" ]]; then
+  # Запрещаем новые publish до проверки простоя, не отключая текущие сеансы.
+  media_exec sh -ec 'set -C; : > "$1"' sh "$publish_block"
+  gate_created=1
+  if ! verify_gate; then
+    printf 'API не подтвердил блокировку новых подключений. Выкатка остановлена.\n' >&2
+    exit 1
+  fi
+  if ! ensure_idle; then
+    printf 'Активен эфир, обрабатывается запись или статус недоступен. Выкатка остановлена.\n' >&2
+    exit 1
+  fi
+  if [[ "$media" != "$old_media" ]]; then
+    media_changed=1
+    k set image deploy/mediamtx "mediamtx=$media"
+    wait_for mediamtx
+  fi
+  if [[ "$api" != "$old_api" ]]; then
+    api_changed=1
+    k set image deploy/api "api=$api"
+    wait_for api
+  fi
+  verify_gate
+  verify_paths
+fi
+
+if [[ "$web" != "$old_web" ]]; then
+  web_changed=1
+  k set image deploy/web "web=$web" "publish-static=$web"
+  wait_for web
+fi
+verify
+printf 'Выкатка завершена. API и сайт отвечают.\n'
