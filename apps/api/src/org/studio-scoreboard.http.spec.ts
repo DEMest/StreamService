@@ -110,7 +110,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
 
   function apply(kind: string, revision: number, {
     id = boutId, token = organizer, ...score
-  }: { id?: string; token?: string; redScore?: number | null; blueScore?: number } = {}) {
+  }: { id?: string; token?: string; durationSeconds?: number; redScore?: number | null; blueScore?: number } = {}) {
     return fetch(`${orgUrl()}/bouts/${id}/actions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: `access_token=${token}` },
@@ -235,6 +235,26 @@ describePostgres('ручной ввод счёта через HTTP и доста
     await expect(restored.json()).resolves.toMatchObject({ status: 'live', revision: 3, redScore: 2 });
     expect((await apply('finish', 3, { id: first.id })).status).toBe(200);
     expect((await apply('start', 0)).status).toBe(200);
+  });
+
+  it('синхронизирует таймер через сокет и снимок, не меняя счёт и историю отмен', async () => {
+    expect((await apply('start', 0)).status).toBe(200);
+    socket = io(`${baseUrl}/scoreboard`, { transports: ['websocket'] });
+    await receive(socket, 'connect');
+    await socket.timeout(2000).emitWithAck('join', { eventId });
+    expect((await apply('resetClock', 1, { durationSeconds: 0 })).status).toBe(400);
+    expect((await apply('resumeClock', 1, { token: outsider })).status).toBe(404);
+    const [message, response] = await Promise.all([receive(socket, 'bout_score'), apply('resumeClock', 1)]);
+    expect(response.status).toBe(200);
+    expect(message).toMatchObject({ revision: 2, clock: { period: 1, running: true, durationSeconds: 180 } });
+    expect((await apply('pauseClock', 1)).status).toBe(409);
+    const paused = await (await apply('pauseClock', 2)).json();
+    expect(paused.clock.running).toBe(false);
+    expect((await snapshot()).items[0].clock).toEqual(paused.clock);
+    const next = await (await apply('nextPeriod', 3, { durationSeconds: 90 })).json();
+    expect(next).toMatchObject({ revision: 4, redScore: 0, blueScore: 0, canUndo: true,
+      clock: { period: 2, running: false, remainingMs: 90000 } });
+    expect((await apply('undo', 4)).status).toBe(200);
   });
 
   it('записывает начало, счёт и итог и доставляет их зрителю за две секунды', async () => {

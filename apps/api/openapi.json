@@ -6166,6 +6166,29 @@
           "nextCursor"
         ]
       },
+      "BoutClockDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "remainingMs": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "period",
+          "durationSeconds",
+          "remainingMs",
+          "running"
+        ]
+      },
       "BoutStatus": {
         "type": "string",
         "enum": [
@@ -6177,6 +6200,9 @@
       "StudioBoutDto": {
         "type": "object",
         "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/BoutClockDto"
+          },
           "id": {
             "type": "string"
           },
@@ -6302,13 +6328,22 @@
       "StudioScoreActionDto": {
         "type": "object",
         "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483
+          },
           "kind": {
             "type": "string",
             "enum": [
               "start",
               "score",
               "finish",
-              "undo"
+              "undo",
+              "resumeClock",
+              "pauseClock",
+              "resetClock",
+              "nextPeriod"
             ],
             "description": "Неизвестный тип действия отклоняется."
           },
@@ -6366,6 +6401,9 @@
       "PublicScoreboardBoutDto": {
         "type": "object",
         "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/BoutClockDto"
+          },
           "id": {
             "type": "string"
           },

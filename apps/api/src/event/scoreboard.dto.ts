@@ -1,8 +1,25 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CursorPage } from '../common/api/cursor';
 import type { BoutStatus } from './bout-status';
 
+export class BoutClockDto {
+  @ApiProperty({ type: 'integer' })
+  period: number;
+
+  @ApiProperty({ type: 'integer' })
+  durationSeconds: number;
+
+  @ApiProperty({ type: 'integer' })
+  remainingMs: number;
+
+  @ApiProperty()
+  running: boolean;
+}
+
 export class ScoreboardBoutDto {
+  @ApiPropertyOptional({ type: BoutClockDto })
+  clock?: BoutClockDto;
+
   @ApiProperty()
   id: string;
 

@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
+import { clockSnapshot, type ClockState } from '../event/bout-clock';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { EventLifecycleService, eventStateSelect } from '../event/event-lifecycle.service';
@@ -74,6 +75,28 @@ function boutNotFound(): never {
   throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
 }
 
+export function changeClock(row: ClockState, action: StudioScoreActionDto, now = new Date()): Partial<ClockState> {
+  const clock = clockSnapshot(row, now.getTime());
+  if (action.redScore !== undefined || action.blueScore !== undefined) invalidAction('Передайте счёт отдельно.');
+  switch (action.kind) {
+    case 'resumeClock':
+      if (clock.running || !clock.remainingMs) invalidAction('Таймер уже идёт или период завершён.');
+      return { clockStartedAt: now };
+    case 'pauseClock':
+      if (!row.clockStartedAt) invalidAction('Таймер остановлен.');
+      return { clockStartedAt: null, remainingMs: clock.remainingMs };
+    case 'resetClock':
+    case 'nextPeriod': {
+      const seconds = action.durationSeconds ?? row.periodSeconds;
+      return {
+        clockStartedAt: null, periodSeconds: seconds, remainingMs: seconds * 1000,
+        periodNumber: row.periodNumber + (action.kind === 'nextPeriod' ? 1 : 0),
+      };
+    }
+    default: return invalidAction('Неизвестная команда таймера.');
+  }
+}
+
 function nextScore(bout: StudioBout, action: StudioScoreActionDto, undo: ReturnType<typeof undoCandidate>): ScoreState {
   const { kind, redScore, blueScore } = action;
   const status = boutStatus(bout);
@@ -82,6 +105,7 @@ function nextScore(bout: StudioBout, action: StudioScoreActionDto, undo: ReturnT
   if (hasScore && (kind === 'start' || kind === 'undo')) invalidAction('Для этого действия счёт не передаётся.');
 
   switch (kind) {
+    default: return invalidAction('Неизвестное действие со счётом.');
     case 'undo':
       if (!undo) invalidAction('Нет действия, которое можно отменить.');
       return restoreScore(undo.before as RecordedScore);
@@ -180,6 +204,22 @@ export class StudioScoreboardService {
       });
       if (!current) boutNotFound();
       if (current.scoreboardRevision !== action.revision) revisionConflict();
+      if (action.durationSeconds !== undefined && action.kind !== 'resetClock' && action.kind !== 'nextPeriod') {
+        invalidAction('Длительность задаётся при сбросе или смене периода.');
+      }
+      if (['resumeClock', 'pauseClock', 'resetClock', 'nextPeriod'].includes(action.kind)) {
+        if (boutStatus(current) !== 'live' || current.event.endedAt || !current.event.publishedAt) {
+          invalidAction('Таймер доступен только во время схватки опубликованного турнира.');
+        }
+        // Триггер версии отслеживает только счёт и границы схватки.
+        const result = await tx.bout.updateMany({
+          where: { ...where, scoreboardRevision: action.revision },
+          data: { ...changeClock(current, action), scoreboardRevision: { increment: 1 } },
+        });
+        if (!result.count) revisionConflict();
+        const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
+        return { bout, statusChanged: false, canStart: true };
+      }
       const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
       const next = nextScore(current, action, undo);
       const currentStatus = boutStatus(current);
@@ -199,7 +239,13 @@ export class StudioScoreboardService {
       // версией только один меняет строку и попадает в журнал.
       const [updated] = await tx.bout.updateManyAndReturn({
         where: { ...where, scoreboardRevision: action.revision },
-        data: next,
+        data: {
+          ...next,
+          ...(currentStatus === 'live' && nextStatus !== 'live' && {
+            clockStartedAt: null, remainingMs: clockSnapshot(current).remainingMs,
+          }),
+          ...(nextStatus === 'waiting' && { periodNumber: 1, remainingMs: current.periodSeconds * 1000 }),
+        },
         select: { scoreboardRevision: true },
       });
       if (!updated) revisionConflict();

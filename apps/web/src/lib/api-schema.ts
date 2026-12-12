@@ -1035,9 +1035,16 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        BoutClockDto: {
+            period: number;
+            durationSeconds: number;
+            remainingMs: number;
+            running: boolean;
+        };
         /** @enum {string} */
         BoutStatus: "waiting" | "live" | "finished";
         StudioBoutDto: {
+            clock?: components["schemas"]["BoutClockDto"];
             id: string;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
@@ -1068,11 +1075,12 @@ export interface components {
             venues: components["schemas"]["StudioVenueDto"][];
         };
         StudioScoreActionDto: {
+            durationSeconds?: number;
             /**
              * @description Неизвестный тип действия отклоняется.
              * @enum {string}
              */
-            kind: "start" | "score" | "finish" | "undo";
+            kind: "start" | "score" | "finish" | "undo" | "resumeClock" | "pauseClock" | "resetClock" | "nextPeriod";
             revision: number;
             redScore?: number;
             blueScore?: number;
@@ -1085,6 +1093,7 @@ export interface components {
             blueScore: number;
         };
         PublicScoreboardBoutDto: {
+            clock?: components["schemas"]["BoutClockDto"];
             id: string;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
