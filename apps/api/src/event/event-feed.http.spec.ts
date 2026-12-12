@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import * as sharp from 'sharp';
 import { configureApi } from '../common/api/configure-api';
 import { PrismaService } from '../prisma/prisma.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
@@ -16,7 +17,7 @@ import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { EventFeedController } from './event-feed.controller';
 import { EventFeedService } from './event-feed.service';
 
-describe('HLS из карточки турнира', () => {
+describe('Медиа публичного турнира', () => {
   const prisma = {
     event: {
       findFirst: jest.fn().mockResolvedValue({
@@ -31,6 +32,7 @@ describe('HLS из карточки турнира', () => {
     stream: { findFirst: jest.fn() },
   };
   const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\nhd/index.m3u8\n';
+  const s3 = { getObjectBuffer: jest.fn() };
   let app: INestApplication;
   let base: string;
   let fixtureDir: string;
@@ -41,10 +43,10 @@ describe('HLS из карточки турнира', () => {
       providers: [
         EventFeedService, LiveAccessCache,
         { provide: PrismaService, useValue: prisma },
-        { provide: ImageService, useValue: {} },
+        ImageService,
         { provide: ThumbnailService, useValue: {} },
         { provide: RecordingService, useValue: {} },
-        { provide: S3Service, useValue: {} },
+        { provide: S3Service, useValue: s3 },
         { provide: JwtService, useValue: {} },
       ],
     }).compile();
@@ -72,6 +74,41 @@ describe('HLS из карточки турнира', () => {
     jest.restoreAllMocks();
     await app?.close();
     if (fixtureDir) fs.rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it('отдаёт мобильную афишу в WebP и сохраняет оригинал в JPEG', async () => {
+    const source = await sharp({
+      create: { width: 900, height: 1125, channels: 3, background: '#843f34' },
+    }).jpeg().toBuffer();
+    prisma.event.findFirst.mockResolvedValueOnce({ posterPath: 'images/event/event.jpg' })
+      .mockResolvedValueOnce({ posterPath: 'images/event/event.jpg' });
+    s3.getObjectBuffer.mockResolvedValue(source);
+    const posterUrl = `${base}/v1/public/events/event/poster`;
+
+    const [original, mobile] = await Promise.all([fetch(posterUrl), fetch(`${posterUrl}/mobile`)]);
+
+    expect(original.status).toBe(200);
+    expect(original.headers.get('content-type')).toBe('image/jpeg');
+    expect(Buffer.from(await original.arrayBuffer())).toEqual(source);
+    expect(mobile.status).toBe(200);
+    expect(mobile.headers.get('content-type')).toBe('image/webp');
+    expect(mobile.headers.get('cache-control')).toBe('no-store');
+    const image = Buffer.from(await mobile.arrayBuffer());
+    expect(image.length).toBeLessThan(source.length);
+    expect(await sharp(image).metadata()).toMatchObject({ format: 'webp', width: 540, height: 675 });
+  });
+
+  it('не читает файл мобильной афиши неопубликованного турнира', async () => {
+    prisma.event.findFirst.mockResolvedValueOnce(null);
+    s3.getObjectBuffer.mockClear();
+    const response = await fetch(`${base}/v1/public/events/draft/poster/mobile`);
+
+    expect(response.status).toBe(404);
+    expect(prisma.event.findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'draft', publishedAt: { not: null }, org: { isActive: true } },
+      select: { posterPath: true },
+    });
+    expect(s3.getObjectBuffer).not.toHaveBeenCalled();
   });
 
   it('открывает master из карточки, вложенный плейлист и сегмент по HTTP', async () => {

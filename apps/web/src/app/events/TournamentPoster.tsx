@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
 
 type EventCard = ApiSchemas['EventFeedCardDto'];
+const mobilePosterMedia = '(max-width: 767px)';
 
 const levels: Record<string, string> = {
   international: 'Международный',
@@ -41,8 +42,15 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   );
 }
 
-export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
+export function TournamentPoster({ event, href, onOpen, first }: {
+  event: EventCard;
+  href: string;
+  onOpen: () => void;
+  first: boolean;
+}) {
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
+  const [failedMobilePoster, setFailedMobilePoster] = useState<string | null>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const titleId = `tournament-${event.id}`;
   const start = new Date(event.startsOn);
   const end = new Date(event.endsOn);
@@ -53,6 +61,23 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
+  const mobilePoster = poster ? `${poster}/mobile` : null;
+  const mobileSource = mobilePoster !== failedMobilePoster ? mobilePoster : null;
+
+  const handlePosterError = useCallback((image: HTMLImageElement) => {
+    if (mobileSource && (image.currentSrc.endsWith(mobileSource)
+      || (!image.currentSrc && window.matchMedia(mobilePosterMedia).matches))) {
+      setFailedMobilePoster(mobileSource);
+    } else {
+      setFailedPoster(poster);
+    }
+  }, [mobileSource, poster]);
+
+  useEffect(() => {
+    // При прямом открытии eager-картинка может завершиться ошибкой до гидратации.
+    const image = imageRef.current;
+    if (image?.complete && image.naturalWidth === 0) handlePosterError(image);
+  }, [handlePosterError]);
 
   return (
     <article className="relative h-full snap-start snap-always">
@@ -71,14 +96,21 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
             bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]"
         >
           {poster ? (
-            <img
-              src={poster}
-              alt=""
-              draggable={false}
-              loading="lazy"
-              onError={() => setFailedPoster(poster)}
-              className="size-full object-cover object-top lg:object-contain lg:object-center"
-            />
+            <picture className="block size-full">
+              {mobileSource && (
+                <source media={mobilePosterMedia} type="image/webp" srcSet={mobileSource} />
+              )}
+              <img
+                key={mobileSource ?? poster}
+                ref={imageRef}
+                src={poster}
+                alt=""
+                draggable={false}
+                loading={first ? 'eager' : 'lazy'}
+                onError={({ currentTarget }) => handlePosterError(currentTarget)}
+                className="size-full object-cover object-top lg:object-contain lg:object-center"
+              />
+            </picture>
           ) : (
             <div
               className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full
