@@ -61,3 +61,8 @@ dependencies {
   testImplementation("junit:junit:4.13.2")
   testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
+
+tasks.withType<Test>().configureEach {
+  // При явном запуске с локальным API запросы должны дойти до сервера.
+  if (System.getenv("LIGA_TEST_API") != null) outputs.upToDateWhen { false }
+}
