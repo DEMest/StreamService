@@ -1,3 +1,4 @@
+import { globalPageSql, GlobalBoutsPage, GlobalBoutsQuery, Position } from './global-bouts';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
@@ -177,6 +178,33 @@ function venueMedia(
   };
 }
 
+function cardSelect(accountId?: string) {
+  return {
+    ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
+    scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
+    venue: { select: venueSelect },
+    _count: { select: { likes: true } },
+    likes: accountId ? { where: { accountId }, select: { accountId: true } } : false,
+  } satisfies Prisma.BoutSelect;
+}
+
+function toCard(bout: Prisma.BoutGetPayload<{ select: ReturnType<typeof cardSelect> }>, event: EventIdentity & EventTiming): BoutCardDto {
+  return {
+    ...toScore(bout, event),
+    liked: Boolean(bout.likes?.length),
+    likeCount: bout._count.likes,
+    revision: bout.scoreboardRevision,
+    recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
+    scheduledAt: bout.scheduledAt,
+    sequence: bout.sequence,
+    weightClass: bout.weightClass,
+    venueId: bout.venue.id,
+    venueNumber: bout.venue.number,
+    recording: recordingMedia(bout, event),
+    ...venueMedia(bout.venue, event),
+  };
+}
+
 @Injectable()
 export class EventFeedService {
   constructor(
@@ -246,6 +274,29 @@ export class EventFeedService {
     };
   }
 
+  async globalBouts(query: GlobalBoutsQuery, accountId?: string): Promise<GlobalBoutsPage> {
+    return this.prisma.$transaction(async db => {
+      const rows = await db.$queryRaw<Position[]>(globalPageSql(query));
+      const page = toCursorPage(rows, query.limit, last => ({ ...last }));
+      if (!page.items.length) return { items: [], nextCursor: null };
+      const bouts = await db.bout.findMany({
+        where: { id: { in: page.items.map(row => row.id) }, event: publicEventWhere },
+        select: {
+          ...cardSelect(accountId),
+          event: { select: { id: true, orgId: true, title: true, sport: true, ...eventTimingSelect, ...eventPartnerSelect } },
+        },
+      });
+      const cards = new Map(bouts.map(bout => {
+        const { event } = bout;
+        return [bout.id, {
+          ...toCard(bout, event), eventId: event.id, title: event.title, sport: event.sport,
+          partner: toEventPartner(event, `${FEED_URL}/${event.id}`),
+        }];
+      }));
+      return { items: page.items.flatMap(row => cards.get(row.id) ?? []), nextCursor: page.nextCursor };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
   async listBouts(eventId: string, query: BoutFeedQueryDto, accountId?: string): Promise<BoutFeedPageDto> {
     const cursor = query.cursor === undefined ? undefined : readBoutCursor(query.cursor, eventId);
     const asOf = cursor?.asOf ?? Date.now();
@@ -266,28 +317,9 @@ export class EventFeedService {
 
       const bouts = await db.bout.findMany({
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
-        select: {
-          ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
-          scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
-          venue: { select: venueSelect },
-          _count: { select: { likes: true } },
-          likes: accountId ? { where: { accountId }, select: { accountId: true } } : false,
-        },
+        select: cardSelect(accountId),
       });
-      const cards = new Map(bouts.map((bout): [string, BoutCardDto] => [bout.id, {
-        ...toScore(bout, event),
-        liked: Boolean(bout.likes?.length),
-        likeCount: bout._count.likes,
-        revision: bout.scoreboardRevision,
-        recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
-        scheduledAt: bout.scheduledAt,
-        sequence: bout.sequence,
-        weightClass: bout.weightClass,
-        venueId: bout.venue.id,
-        venueNumber: bout.venue.number,
-        recording: recordingMedia(bout, event),
-        ...venueMedia(bout.venue, event),
-      }]));
+      const cards = new Map(bouts.map(bout => [bout.id, toCard(bout, event)]));
       // Prisma IN не обещает порядок. На RepeatableRead обе выборки видят те же строки.
       return { items: page.items.flatMap(({ id }) => cards.get(id) ?? []), nextCursor: page.nextCursor };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
