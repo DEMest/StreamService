@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import axios from 'axios';
 import * as fs from 'fs';
-import { parseFfmpegProgress } from './ffmpeg-progress';
+import { FfmpegProgress, parseFfmpegProgress } from './ffmpeg-progress';
+import { StatsMetrics } from './stats.metrics';
 import { StatsSample, StreamStatsSnapshot } from './stats.types';
 
 /** Шаг опроса MediaMTX. 2 с — «реальное время» на глаз, но 30 запросов/мин, а не 120. */
@@ -86,7 +87,7 @@ export class StatsService implements OnModuleDestroy {
   /** Удался ли последний опрос: отличает «эфира нет» от «мы не знаем». */
   private lastPollOk = false;
 
-  constructor() {
+  constructor(private readonly metrics: StatsMetrics) {
     // setInterval, а не @Interval: сервис должен работать и в юнит-тестах без
     // ScheduleModule, а таймер тут ровно один и снимается в onModuleDestroy.
     this.timer = setInterval(() => {
@@ -112,6 +113,15 @@ export class StatsService implements OnModuleDestroy {
       const conns = live.some((p) => p.ready && p.source) ? await this.fetchConns() : new Map();
       for (const p of live) {
         this.recordSample(p, now, conns.get(p.name) ?? null);
+      }
+      // Ряды Prometheus живут отдельно от кольца дашборда: путь, которого уже
+      // нет в списке MediaMTX, забываем сразу, а не через PATH_TTL. Сбой
+      // реестра не должен ронять lastPollOk — опрос MediaMTX уже удался.
+      try {
+        this.metrics.forgetAbsent(live.map((p) => p.name));
+        this.metrics.setWorstEncodeSpeed(this.worstEncodeSpeed());
+      } catch (metricsErr: any) {
+        this.ignoreMetricsError(metricsErr);
       }
       this.evictStale(now);
       this.lastPollOk = true;
@@ -141,7 +151,10 @@ export class StatsService implements OnModuleDestroy {
         lastPath: p,
         lastConn: conn,
       });
-      return; // Первая точка — только база для дельты, битрейт из неё не посчитать.
+      // Первая точка — только база для дельты, битрейт из неё не посчитать.
+      // В Prometheus она тоже только база, но скорость можно отдать сразу.
+      this.publishMetrics(p, conn, p.ready ? this.readProgress(p.name) : null);
+      return;
     }
 
     const dtSec = (now - prev.lastSampleAt) / 1000;
@@ -178,6 +191,50 @@ export class StatsService implements OnModuleDestroy {
     prev.lastBytesReceived = bytesReceived;
     prev.lastBytesSent = bytesSent;
     prev.lastSampleAt = now;
+    this.publishMetrics(p, conn, progress);
+  }
+
+  /**
+   * Параллельный выход в Prometheus. Кэш дашборда к этому моменту уже
+   * записан; ошибка реестра его не откатывает и опрос не помечает неудачным.
+   */
+  private publishMetrics(
+    p: MtxPath,
+    conn: MtxConn | null,
+    progress: Pick<FfmpegProgress, 'speed' | 'dropFrames'> | null,
+  ): void {
+    try {
+      this.metrics.observe({
+        path: p.name,
+        bytesReceived: p.bytesReceived ?? 0,
+        framesInError: p.inboundFramesInError ?? 0,
+        speed: progress?.speed ?? null,
+        dropFrames: progress?.dropFrames ?? null,
+        srt: this.srtReport(p, conn),
+      });
+    } catch (err: any) {
+      this.ignoreMetricsError(err);
+    }
+  }
+
+  /**
+   * `keep`, а не `none`, когда список коннектов не пришёл: иначе следующий
+   * удачный опрос принял бы уже накопленные пакеты за новую базу и потерял бы
+   * дельту. `none` — публикации нет или это не SRT, прошлый RTT здесь ни при чём.
+   */
+  private srtReport(p: MtxPath, conn: MtxConn | null) {
+    if (p.source?.type !== 'srtConn') return 'none' as const;
+    if (!conn) return 'keep' as const;
+    return {
+      packetsReceived: conn.packetsReceived ?? 0,
+      packetsLost: conn.packetsReceivedLoss ?? 0,
+      packetsDropped: conn.packetsReceivedDrop ?? 0,
+      rttMs: conn.msRTT ?? null,
+    };
+  }
+
+  private ignoreMetricsError(err: any): void {
+    this.logger.debug(`Prometheus stream metrics failed: ${err?.message ?? err}`);
   }
 
   /**
@@ -231,7 +288,13 @@ export class StatsService implements OnModuleDestroy {
 
   private evictStale(now: number): void {
     for (const [name, st] of this.paths) {
-      if (now - st.lastSeenAt > PATH_TTL_MS) this.paths.delete(name);
+      if (now - st.lastSeenAt <= PATH_TTL_MS) continue;
+      this.paths.delete(name);
+      try {
+        this.metrics.forget(name);
+      } catch (err: any) {
+        this.ignoreMetricsError(err);
+      }
     }
   }
 
