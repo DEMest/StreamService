@@ -18,7 +18,7 @@ private val Context.sessionStore by preferencesDataStore("session")
 
 @Singleton class Vault @Inject constructor(@ApplicationContext context: Context) {
   private val store = context.sessionStore
-  private val field = byteArrayPreferencesKey("refresh")
+  private val field = byteArrayPreferencesKey("refresh:" + ru.ligalive.android.BuildConfig.API)
   private val key by lazy {
     val alias = "liga.session"
     val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
