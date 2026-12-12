@@ -410,9 +410,12 @@ docker compose up -d --build
 SRT-ингест — `:8890/udp`, RTMP — `:1935`.
 
 Мониторинг на Linux использует отдельный Compose-проект и общую с API сеть
-`monitoring`. Если на хосте есть межсетевой экран, разрешите подключения к
-Node Exporter на порту 9100 с интерфейса сети `monitoring` до адреса Docker
-host gateway. Доступ с внешних интерфейсов оставьте закрытым.
+`monitoring`. Скрипт `infra/monitoring/up.sh` сам определяет IPv4-адрес шлюза
+сети Docker `bridge` и передаёт его в Compose как `NODE_EXPORTER_IP`.
+Node Exporter слушает только этот адрес. Разрешите подключения к нему на порт
+9100 с интерфейса сети `monitoring`. Доступ с внешних интерфейсов оставьте
+закрытым. Публичный nginx должен возвращать 404 для `/api/metrics`.
+Prometheus получает метрики напрямую с `api:3001/metrics` внутри `monitoring`.
 Для автоматической выкатки задайте однострочный секрет `GRAFANA_ADMIN_PASSWORD`
 в окружении GitHub Actions `production`. Для ручного запуска задайте его
 в окружении оболочки или в корневом `.env`.

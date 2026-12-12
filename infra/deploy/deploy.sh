@@ -201,6 +201,9 @@ if [ -n "$DEPLOY_SHA" ] && [ "$TARGET_SHA" != "$DEPLOY_SHA" ]; then
   fail "Проверенный коммит $DEPLOY_SHA уже позади текущего checkout. Выкатка отменена."
 fi
 
+docker network inspect monitoring >/dev/null \
+  || fail "Проверьте доступ к Docker. Если нет сети monitoring, выполните docker network create monitoring."
+
 if [ "$DEPLOYED_SHA" = "$TARGET_SHA" ]; then
   log "$(git rev-parse --short HEAD) уже выкачен — проверяем мониторинг"
   exec bash infra/monitoring/up.sh

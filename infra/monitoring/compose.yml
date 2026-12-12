@@ -9,7 +9,7 @@ services:
     labels:
       monitoring.config-revision: ${MONITORING_CONFIG_REVISION:-local}
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:${NODE_EXPORTER_IP:?Run bash infra/monitoring/up.sh}"
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
@@ -41,7 +41,7 @@ services:
     pid: host
     command:
       - --path.rootfs=/host
-      - --web.listen-address=0.0.0.0:9100
+      - --web.listen-address=${NODE_EXPORTER_IP:?Run bash infra/monitoring/up.sh}:9100
     volumes:
       - /:/host:ro,rslave
     restart: unless-stopped
