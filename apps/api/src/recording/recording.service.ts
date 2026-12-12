@@ -76,9 +76,18 @@ export class RecordingService {
       return;
     }
 
-    const files = fs.readdirSync(segmentsDir)
-      .filter((f: string) => f.endsWith('.mp4'))
-      .sort();
+    const snapshot = fs.readdirSync(segmentsDir).filter((f) => f.endsWith('.mp4'));
+    if (!snapshot.length) return;
+    // После сбоя переноса в live/ могут остаться файлы предыдущего эфира.
+    const pending = await this.prisma.recording.findMany({
+      where: {
+        status: { in: ['processing', 'failed'] },
+        broadcast: { stream: { broadcasts: { some: { id: broadcastId } } } },
+      },
+      select: { sourceFiles: true },
+    });
+    const reserved = new Set(pending.flatMap((rec) => rec.sourceFiles));
+    const files = snapshot.filter((f) => !reserved.has(f)).sort();
 
     if (files.length === 0) {
       this.logger.warn(`No recording segments found for ${basePath}`);
@@ -86,7 +95,7 @@ export class RecordingService {
     }
 
     const recording = await this.prisma.recording.create({
-      data: { broadcastId, slotIndex: 1, status: 'processing' },
+      data: { broadcastId, slotIndex: 1, status: 'processing', sourceFiles: files },
     });
 
     this.convertRecording(recording.id, basePath, broadcastId, 1, files, segmentsDir).catch(err => {
@@ -108,17 +117,20 @@ export class RecordingService {
   ): Promise<void> {
     const broadcastDir = path.join(ARCHIVE_ROOT, mediamtxPath, broadcastId);
     const slotDir = path.join(broadcastDir, `slot-${slotIndex}`);
-    fs.mkdirSync(slotDir, { recursive: true });
 
     try {
+      fs.mkdirSync(slotDir, { recursive: true });
       // Step 1: переместить сегменты в slot-N/, переименовать в стабильный формат.
       // slot-N/ — только исходники склейки: в S3 они не уезжают.
-      for (let i = 0; i < files.length; i++) {
-        const suffix = recordingStartMs(files[i]) === undefined ? '.mp4' : `-${files[i]}`;
-        const stableName = `seg-${String(i + 1).padStart(4, '0')}${suffix}`;
-        fs.renameSync(path.join(segmentsDir, files[i]), path.join(slotDir, stableName));
+      const moved = new Set(this.listSourceSegments(slotDir));
+      const expected = files.map((file, i) => this.segmentName(file, i));
+      for (const [index, file] of files.entries()) {
+        if (path.basename(file) !== file || !file.endsWith('.mp4')) throw new Error('Invalid segment name');
+        if (!moved.has(expected[index])) {
+          fs.renameSync(path.join(segmentsDir, file), path.join(slotDir, expected[index]));
+        }
       }
-      await this.buildAndUpload(recordingId, broadcastId, mediamtxPath, broadcastDir, slotDir);
+      await this.buildAndUpload(recordingId, broadcastId, mediamtxPath, broadcastDir, slotDir, expected);
     } catch (err: any) {
       this.logger.error(`Conversion/upload failed for ${recordingId}: ${err.message}`);
       // Локальный broadcastDir НЕ удаляем при ошибке (ни конверсии, ни заливки) —
@@ -142,8 +154,12 @@ export class RecordingService {
     mediamtxPath: string,
     broadcastDir: string,
     slotDir: string,
+    expected?: string[],
   ): Promise<void> {
     const sources = this.listSourceSegments(slotDir);
+    if (expected && (sources.length !== expected.length || sources.some((file, i) => file !== expected[i]))) {
+      throw new Error(`Segment set mismatch in ${slotDir}`);
+    }
     if (sources.length === 0) throw new Error(`no source segments in ${slotDir}`);
 
     // Step 2: длительности исходников — эталон для сверки склейки; первый
@@ -230,6 +246,11 @@ export class RecordingService {
     }
   }
 
+  private segmentName(file: string, index: number): string {
+    const suffix = recordingStartMs(file) === undefined ? '.mp4' : `-${file}`;
+    return `seg-${String(index + 1).padStart(4, '0')}${suffix}`;
+  }
+
   private listSourceSegments(slotDir: string): string[] {
     if (!fs.existsSync(slotDir)) return [];
     return fs.readdirSync(slotDir)
@@ -258,11 +279,11 @@ export class RecordingService {
     // того, на что он ссылается.
     const files = [DOWNLOAD_FILE, VOD_PLAYLIST, MASTER_PLAYLIST, ...(hasPreview ? [PREVIEW_FILE] : [])];
     await this.s3.uploadFiles(broadcastDir, files, keyPrefix);
-    fs.rmSync(broadcastDir, { recursive: true, force: true });
     await this.prisma.recording.update({
       where: { id: recordingId },
       data: {
         status: 'ready',
+        sourceFiles: [],
         manifestPath: `${keyPrefix}/${MASTER_PLAYLIST}`,
         fileSize,
         duration,
@@ -272,6 +293,11 @@ export class RecordingService {
         expiresAt: null,
       },
     });
+    try {
+      fs.rmSync(broadcastDir, { recursive: true, force: true });
+    } catch (err) {
+      this.logger.warn(`Scratch cleanup failed for ${recordingId}: ${err}`);
+    }
     if (hasPreview) {
       await this.prisma.broadcast.update({
         where: { id: broadcastId },
@@ -438,12 +464,26 @@ export class RecordingService {
       const { stream } = rec.broadcast;
       const basePath = stream.slug === '' ? stream.org.slug : `${stream.org.slug}/${stream.slug}`;
 
-      // Первая попытка уже перенесла сегменты из live/ в scratch — архив
+      const broadcastDir = path.join(ARCHIVE_ROOT, basePath, rec.broadcastId);
+      const slotDir = path.join(broadcastDir, `slot-${rec.slotIndex}`);
+      // Новый формат фиксирует весь набор до первого rename. После рестарта
+      // трогаем только полностью перенесённые наборы, остальные дождутся крона.
+      if (rec.sourceFiles?.length) {
+        if (onlyIds) {
+          const moved = new Set(this.listSourceSegments(slotDir));
+          if (!rec.sourceFiles.every((file, i) => moved.has(this.segmentName(file, i)))) continue;
+        }
+        if (await this.claimForRetry(rec.id)) {
+          await this.convertRecording(rec.id, basePath, rec.broadcastId, rec.slotIndex,
+            rec.sourceFiles, path.join(RECORDINGS_ROOT, 'live', basePath));
+        }
+        continue;
+      }
+
+      // Старые записи без списка файлов. Первая попытка уже перенесла сегменты из live/ в scratch — архив
       // пересобирается из них целиком (склейка, плейлисты, заливка). В live/
       // при этом не смотрим: там может лежать СЛЕДУЮЩАЯ трансляция этого
       // стрима, и её сегменты уехали бы в чужой broadcastDir (cross-contamination).
-      const broadcastDir = path.join(ARCHIVE_ROOT, basePath, rec.broadcastId);
-      const slotDir = path.join(broadcastDir, `slot-${rec.slotIndex}`);
       if (this.listSourceSegments(slotDir).length > 0) {
         if (!(await this.claimForRetry(rec.id))) continue;
         try {
@@ -484,7 +524,7 @@ export class RecordingService {
         continue;
       }
 
-      if (!(await this.claimForRetry(rec.id))) continue;
+      if (!(await this.claimForRetry(rec.id, files))) continue;
       try {
         await this.convertRecording(rec.id, basePath, rec.broadcastId, rec.slotIndex, files, segmentsDir);
       } catch (err: any) {
@@ -502,10 +542,10 @@ export class RecordingService {
    * resumeInterrupted могут выбрать одну запись одновременно — пересобрать
    * её должен кто-то один.
    */
-  private async claimForRetry(recordingId: string): Promise<boolean> {
+  private async claimForRetry(recordingId: string, sourceFiles?: string[]): Promise<boolean> {
     const { count } = await this.prisma.recording.updateMany({
       where: { id: recordingId, status: 'failed' },
-      data: { status: 'processing' },
+      data: { status: 'processing', sourceFiles },
     });
     return count === 1;
   }
