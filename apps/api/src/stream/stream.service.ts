@@ -26,6 +26,7 @@ const VALID_PREVIEW_MODES = ['multicam', 'cam1', 'cam2', 'cam3', 'cam4'];
 
 /** Свежие эфиры сверка не трогает: publish мог опередить выставление ready. */
 const GRACE_MS = 3 * 60_000;
+const GLUE_TIMEOUT_MINUTES = parseInt(process.env.RECORDING_GLUE_TIMEOUT_MINUTES ?? '60', 10);
 
 const STREAM_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STREAM_SLUG_MAX_LEN = 32;
@@ -156,13 +157,8 @@ export interface ResolvedPath {
 export class StreamService {
   private readonly logger = new Logger(StreamService.name);
 
-  /**
-   * Per-streamId mutex для handleWebhook (см. spec §7).
-   * Гарантирует последовательную обработку publish/unpublish одного Stream'а —
-   * исключает race, когда два webhook'а одновременно читают wasActive=0 и
-   * создают двойной Broadcast.
-   */
-  private readonly webhookLocks = new Map<string, Promise<void>>();
+  // Возобновление эфира и финализация его паузы исключают друг друга.
+  private readonly streamLocks = new Map<string, Promise<void>>();
 
   /**
    * Stream'ы, которых не нашлось в MediaMTX на прошлом проходе сверки.
@@ -403,39 +399,54 @@ export class StreamService {
     return { ok: true };
   }
 
-  /**
-   * Финализация склеиваемой записи (manual): закрыть открытый Broadcast
-   * (endedAt = момент последнего обрыва, не время финализации), отвязать от
-   * Stream'а, запустить сборку архива. Вызывается из setRecording (REC off /
-   * смена режима на auto при открытой паузе). Cron-таймаут делает то же самое
-   * на стороне RecordingService (см. finalizeStaleGlue).
-   */
-  private async finalizeGluedBroadcast(stream: {
-    id: string;
-    slug: string;
-    currentBroadcastId: string | null;
-    org: { slug: string };
-  }): Promise<void> {
-    if (!stream.currentBroadcastId) return;
-    const broadcast = await this.prisma.broadcast.findFirst({
-      where: { id: stream.currentBroadcastId, endedAt: null },
-      select: { id: true, pausedAt: true },
+  @Cron('*/5 * * * *')
+  async finalizeStaleGlue(): Promise<void> {
+    const cutoff = new Date(Date.now() - GLUE_TIMEOUT_MINUTES * 60_000);
+    const stale = await this.prisma.broadcast.findMany({
+      where: { endedAt: null, pausedAt: { not: null, lt: cutoff } },
+      select: { id: true, streamId: true },
     });
-    if (!broadcast) return;
+    for (const { id, streamId } of stale) {
+      await this.finalizeGluedBroadcast(streamId, { id, cutoff });
+    }
+  }
 
-    await this.prisma.broadcast.update({
-      where: { id: broadcast.id },
-      data: { endedAt: broadcast.pausedAt ?? new Date(), pausedAt: null },
-    });
-    await this.prisma.stream.update({
-      where: { id: stream.id },
-      data: { currentBroadcastId: null },
-    });
+  private async finalizeGluedBroadcast(streamId: string, timeout?: { id: string; cutoff: Date }): Promise<void> {
+    await this.withStreamLock(streamId, async () => {
+      // За время ожидания publish мог продолжить эфир, а unpublish — начать новую паузу.
+      const stream = await this.prisma.stream.findUnique({
+        where: { id: streamId },
+        select: {
+          slug: true, isLive: true, currentBroadcastId: true,
+          org: { select: { slug: true } },
+        },
+      });
+      if (!stream?.currentBroadcastId || stream.isLive) return;
+      if (timeout && stream.currentBroadcastId !== timeout.id) return;
+      const broadcast = await this.prisma.broadcast.findFirst({
+        where: {
+          id: stream.currentBroadcastId, streamId, endedAt: null,
+          ...(timeout && { pausedAt: { lt: timeout.cutoff } }),
+        },
+        select: { id: true, pausedAt: true },
+      });
+      if (!broadcast) return;
 
-    const basePath = mediamtxPathForStream(stream.org.slug, stream.slug);
-    this.recording.onStreamEnded(broadcast.id, basePath).catch((err) =>
-      this.logger.error(`glue finalize onStreamEnded failed for ${broadcast.id}: ${err?.message ?? err}`),
-    );
+      await this.prisma.broadcast.update({
+        where: { id: broadcast.id },
+        data: { endedAt: broadcast.pausedAt ?? new Date(), pausedAt: null },
+      });
+      await this.prisma.stream.update({
+        where: { id: streamId },
+        data: { currentBroadcastId: null },
+      });
+
+      // onStreamEnded переносит исходники до возврата, сама конвертация идёт в фоне.
+      const basePath = mediamtxPathForStream(stream.org.slug, stream.slug);
+      await this.recording.onStreamEnded(broadcast.id, basePath).catch((err) =>
+        this.logger.error(`glue finalize onStreamEnded failed for ${broadcast.id}: ${err?.message ?? err}`),
+      );
+    });
   }
 
   /**
@@ -484,12 +495,19 @@ export class StreamService {
     const resolved = await this.resolvePathToStream(path);
     if (!resolved) { this.logger.warn(`Webhook ${action}: unable to resolve path "${path}"`); return; }
     const { id: streamId, orgId } = resolved.stream;
-    const previous = this.webhookLocks.get(streamId) ?? Promise.resolve();
-    const next = previous.catch(() => undefined)
-      .then(() => this.handleWebhookInternal(streamId, orgId, action))
+    await this.withStreamLock(streamId, () => this.handleWebhookInternal(streamId, orgId, action))
       .catch((e) => this.logger.error(`webhook handler ${streamId} (${action}): ${e?.message ?? e}`));
-    this.webhookLocks.set(streamId, next);
-    try { await next; } finally { if (this.webhookLocks.get(streamId) === next) this.webhookLocks.delete(streamId); }
+  }
+
+  private async withStreamLock(streamId: string, run: () => Promise<void>): Promise<void> {
+    const previous = this.streamLocks.get(streamId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(run);
+    this.streamLocks.set(streamId, next);
+    try {
+      await next;
+    } finally {
+      if (this.streamLocks.get(streamId) === next) this.streamLocks.delete(streamId);
+    }
   }
 
   /**
@@ -680,18 +698,7 @@ export class StreamService {
     // только в manual, так что доп. проверка режима не нужна. Если стрим В
     // ЭФИРЕ — только флаги: финализация случится при закрытии Broadcast'а.
     const wantsFinalize = body.enabled === false || body.mode === 'auto';
-    if (wantsFinalize) {
-      const fresh = await this.prisma.stream.findUnique({
-        where: { id: streamId },
-        select: {
-          id: true, slug: true, isLive: true, currentBroadcastId: true,
-          org: { select: { slug: true } },
-        },
-      });
-      if (fresh && !fresh.isLive && fresh.currentBroadcastId) {
-        await this.finalizeGluedBroadcast(fresh);
-      }
-    }
+    if (wantsFinalize) await this.finalizeGluedBroadcast(streamId);
 
     return this.toDto(updated);
   }
