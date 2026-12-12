@@ -133,11 +133,55 @@ describe('RecordingService', () => {
   });
 
   describe('onStreamEnded', () => {
+    beforeEach(() => {
+      mockPrisma.recording.findMany.mockResolvedValue([]);
+      mockPrisma.recording.create.mockResolvedValue({ id: 'r' });
+      mockPrisma.recording.update.mockResolvedValue({});
+    });
+
+    it('при ошибке создания каталога запись доступна для повтора', async () => {
+      withSources(spyExistsSync, spyReaddirSync);
+      spyMkdirSync.mockImplementationOnce(() => { throw new Error('ENOSPC'); });
+      await service.onStreamEnded('b', 'org');
+      await flush();
+      expect(mockPrisma.recording.update).toHaveBeenCalledWith({ where: { id: 'r' }, data: { status: 'failed' } });
+    });
+
+    it('сохраняет исходники, если БД не подтвердила ready после загрузки в S3', async () => {
+      withSources(spyExistsSync, spyReaddirSync);
+      mockPrisma.recording.update.mockRejectedValueOnce(new Error('DB offline'));
+      await service.onStreamEnded('b', 'org');
+      await flush();
+      expect(mockS3.uploadFiles).toHaveBeenCalled();
+      expect(spyRmSync).not.toHaveBeenCalled();
+      expect(mockPrisma.recording.update).toHaveBeenLastCalledWith({ where: { id: 'r' }, data: { status: 'failed' } });
+    });
+
+    it('ошибка удаления scratch не отменяет ready', async () => {
+      withSources(spyExistsSync, spyReaddirSync);
+      spyRmSync.mockImplementationOnce(() => { throw new Error('EIO'); });
+      await service.onStreamEnded('b', 'org');
+      await flush();
+      expect(mockPrisma.recording.update.mock.calls.map(([q]) => q.data.status)).toEqual(['ready']);
+    });
+
+    it('следующий эфир не забирает оставшиеся файлы предыдущего', async () => {
+      spyExistsSync.mockReturnValue(true);
+      spyReaddirSync.mockImplementation((p) => String(p).includes('/live/')
+        ? ['old.mp4', 'new.mp4'] : spyRenameSync.mock.calls.length ? ['seg-0001.mp4'] : []);
+      mockPrisma.recording.findMany.mockResolvedValue([{ sourceFiles: ['old.mp4'] }]);
+      await service.onStreamEnded('b', 'org');
+      await flush();
+      expect(mockPrisma.recording.create.mock.calls[0][0].data.sourceFiles).toEqual(['new.mp4']);
+      expect(spyRenameSync).toHaveBeenCalledTimes(1);
+      expect(spyRenameSync.mock.calls[0][0]).toBe('/recordings/live/org/new.mp4');
+    });
+
     it('creates Recording with slotIndex:1 when segments exist', async () => {
       spyExistsSync.mockReturnValue(true);
       spyReaddirSync.mockImplementation((_p: any, opts?: any) => {
         if (opts && (opts as any).withFileTypes) return [];
-        return ['seg-001.mp4', 'seg-002.mp4'] as any;
+        return ['seg-0001.mp4', 'seg-0002.mp4'] as any;
       });
 
       mockPrisma.recording.create.mockResolvedValue({ id: 'r1', slotIndex: 1 });
@@ -176,7 +220,7 @@ describe('RecordingService', () => {
       spyExistsSync.mockReturnValue(true);
       spyReaddirSync.mockImplementation((_p: any, opts?: any) => {
         if (opts && (opts as any).withFileTypes) return [];
-        return ['seg-001.mp4'] as any;
+        return ['seg-0001.mp4'] as any;
       });
 
       mockPrisma.recording.create.mockResolvedValue({ id: 'r2', slotIndex: 1 });
@@ -213,7 +257,7 @@ describe('RecordingService', () => {
       spyExistsSync.mockReturnValue(true);
       spyReaddirSync.mockImplementation((_p: any, opts?: any) => {
         if (opts && (opts as any).withFileTypes) return [];
-        return ['seg-001.mp4'] as any;
+        return ['seg-0001.mp4'] as any;
       });
 
       mockPrisma.recording.create.mockResolvedValue({ id: 'r-fail', slotIndex: 1 });
@@ -236,7 +280,7 @@ describe('RecordingService', () => {
       spyExistsSync.mockReturnValue(true);
       spyReaddirSync.mockImplementation((_p: any, opts?: any) => {
         if (opts && (opts as any).withFileTypes) return [];
-        return ['seg-001.mp4'] as any;
+        return ['seg-0001.mp4'] as any;
       });
 
       let nextId = 1;
@@ -444,6 +488,35 @@ describe('RecordingService', () => {
       },
     };
 
+    it('после обрыва переноса не публикует часть архива и добирает ровно недостающий сегмент', async () => {
+      const live = ['a.mp4', 'b.mp4'];
+      const slot: string[] = [];
+      let diskFailure = true;
+      spyExistsSync.mockReturnValue(true);
+      spyReaddirSync.mockImplementation((p) => String(p).includes('/live/') ? [...live] : [...slot]);
+      spyRenameSync.mockImplementation((from, to) => {
+        if (String(from).endsWith('/b.mp4') && diskFailure) throw new Error('EIO');
+        slot.push(path.basename(to));
+        live.splice(live.indexOf(path.basename(from)), 1);
+      });
+      mockPrisma.recording.findMany.mockResolvedValueOnce([]);
+      mockPrisma.recording.create.mockResolvedValue({ id: failedRow.id });
+      await service.onStreamEnded(failedRow.broadcastId, 'org1/court-a');
+      await flush();
+      const { sourceFiles } = mockPrisma.recording.create.mock.calls[0][0].data;
+      expect(sourceFiles).toEqual(['a.mp4', 'b.mp4']);
+      mockPrisma.recording.findMany.mockResolvedValue([{ ...failedRow, sourceFiles }]);
+      await service.retryFailed();
+      expect(mockS3.uploadFiles).not.toHaveBeenCalled();
+      expect(mockPrisma.recording.update.mock.calls.map(([q]) => q.data.status)).toEqual(['failed', 'failed']);
+      diskFailure = false;
+      live.push('next.mp4');
+      await service.retryFailed();
+      expect(live).toEqual(['next.mp4']);
+      expect(slot).toEqual(['seg-0001.mp4', 'seg-0002.mp4']);
+      expect(mockPrisma.recording.update.mock.calls.at(-1)?.[0].data.status).toBe('ready');
+    });
+
     it('skips recordings where broadcast.stream is null', async () => {
       mockPrisma.recording.findMany.mockResolvedValue([
         {
@@ -597,7 +670,8 @@ describe('RecordingService', () => {
         mockPrisma.recording.update.mockResolvedValue({});
         spyExistsSync.mockReturnValue(true);
         // scratch пуст, в live/ лежит сегмент.
-        spyReaddirSync.mockImplementation((p: any) => (String(p) === liveDir ? [liveSegment] : []) as any);
+        spyReaddirSync.mockImplementation((p) => String(p) === liveDir ? [liveSegment]
+          : spyRenameSync.mock.calls.length ? ['seg-0001.mp4'] : []);
       });
 
       it('забирает сегменты из live/, если стрим после этой трансляции в эфир не выходил', async () => {
@@ -609,7 +683,7 @@ describe('RecordingService', () => {
         });
         expect(mockPrisma.recording.updateMany).toHaveBeenCalledWith({
           where: { id: 'rec-resume', status: 'failed' },
-          data: { status: 'processing' },
+          data: { status: 'processing', sourceFiles: [liveSegment] },
         });
         expect(spyRenameSync).toHaveBeenCalledWith(
           path.join(liveDir, liveSegment),
@@ -721,6 +795,16 @@ describe('RecordingService', () => {
           where: { id: 'rec-cut' },
           data: expect.objectContaining({ status: 'ready' }),
         }));
+      });
+
+      it('не публикует часть исходников при восстановлении после рестарта', async () => {
+        await bootWithInterrupted();
+        mockPrisma.recording.findMany.mockResolvedValueOnce([{ ...interrupted, sourceFiles: ['a.mp4', 'b.mp4'] }]);
+        withSources(spyExistsSync, spyReaddirSync);
+        await service.resumeInterrupted();
+        expect(spyRenameSync).not.toHaveBeenCalled();
+        expect(mockS3.uploadFiles).not.toHaveBeenCalled();
+        expect(mockPrisma.recording.updateMany).not.toHaveBeenCalled();
       });
 
       it('без scratch в live/ не заглядывает: после деплоя там пишется идущий эфир', async () => {
