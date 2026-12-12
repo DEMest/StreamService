@@ -34,6 +34,7 @@ import kotlin.math.abs
 fun BoutDetailScreen(
   bout: Bout, hidden: Boolean, busy: Boolean, error: String?, expand: (Boolean) -> Unit,
   onBack: () -> Unit, onLike: () -> Unit, onLive: (Bout) -> Unit,
+  onMultiview: () -> Unit,
   vm: BoutDetailViewModel = hiltViewModel()
 ) {
   val state by vm.ui.collectAsStateWithLifecycle()
@@ -71,7 +72,7 @@ fun BoutDetailScreen(
       IconButton(onBack, Modifier.width(32.dp)) { Glyph("back", "Назад") }
       Text("${bout.redAthlete?.lastName ?: "—"} — ${bout.blueAthlete?.lastName ?: "—"}",
         Modifier.weight(1f), fontSize = 19.sp, fontWeight = Bold)
-      FilledTonalButton({}, enabled = false) { Glyph("multi", null); Text(" Мультивью") }
+      FilledTonalButton(onMultiview) { Glyph("multi", null); Text(" Мультивью") }
     }
     val angle by animateFloatAsState(if (back) 180f else 0f, tween(360), label = "Переворот")
     val reverse = angle > 90f

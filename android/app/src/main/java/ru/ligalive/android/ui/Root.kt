@@ -48,6 +48,11 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
     else -> 0
   }
   var gridRequest by remember { mutableIntStateOf(0) }
+  fun openGrid() {
+    vm.dismiss()
+    if (nav.currentDestination?.route == "broadcast") gridRequest++
+    else nav.navigate("broadcast") { popUpTo("feed") }
+  }
   var fullscreen by remember { mutableStateOf(false) }
   val hidden = fullscreen || pip
   LaunchedEffect(vm) { vm.feed() }
@@ -61,6 +66,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
         if (bout != null) {
           ObserveScoreboard(vm, bout.eventId)
           BoutDetailScreen(bout, hidden, s.busy, s.error, { fullscreen = it },
+            onMultiview = ::openGrid,
             onBack = { nav.popBackStack() }, onLike = { vm.like(bout) },
             onLive = { live ->
               vm.openLive(live)
@@ -80,11 +86,12 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
       }
     }
     if (!hidden) HomeTabs(active, { i ->
-      vm.dismiss()
-      if (i == 0) {
-        if (entry?.destination?.route == "feed") vm.feed() else nav.popBackStack("feed", false)
-      } else if (i == 2 && active == 2) gridRequest++
-      else if (i != active) nav.navigate(if (i == 2) "broadcast" else "profile") { popUpTo("feed") }
+      if (i == 2) openGrid() else {
+        vm.dismiss()
+        if (i == 0) {
+          if (entry?.destination?.route == "feed") vm.feed() else nav.popBackStack("feed", false)
+        } else if (i != active) nav.navigate("profile") { popUpTo("feed") }
+      }
     })
   }
 }
