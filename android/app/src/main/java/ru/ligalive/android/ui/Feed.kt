@@ -1,38 +1,35 @@
 package ru.ligalive.android.ui
-import androidx.lifecycle.repeatOnLifecycle
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.*
-import androidx.compose.ui.text.input.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.*
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
-import ru.ligalive.android.*
-import ru.ligalive.android.domain.*
-
-import androidx.compose.foundation.lazy.*
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
+import ru.ligalive.android.domain.model.*
+import ru.ligalive.android.ui.detail.clock
+import ru.ligalive.android.ui.detail.winnerName
 
 @Composable
-fun Badge(b: Bout) {
+fun Badge(b: Bout, modifier: Modifier = Modifier) {
   val (text, color) = when (b.status) {
-    "live" -> "●  LIVE" to Red
-    "finished" -> "АРХИВ" to Color(0xFF2E323C)
-    else -> "●  ОЖИДАНИЕ" to Green
+    BoutStatus.Live -> "●  LIVE" to Red
+    BoutStatus.Finished -> "АРХИВ" to Color(0xFF2E323C)
+    BoutStatus.Waiting -> "●  ОЖИДАНИЕ" to Green
   }
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(text, Modifier.background(color, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
       fontSize = 11.sp, color = if (color == Green) Ink else Color.White)
     Text(b.title, fontSize = 12.sp, color = Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -40,7 +37,7 @@ fun Badge(b: Bout) {
 }
 
 @Composable
-private fun Corner(person: Athlete?, red: Boolean, large: Boolean, modifier: Modifier) {
+private fun Corner(person: Athlete?, red: Boolean, large: Boolean, modifier: Modifier = Modifier) {
   Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val ring = if (red) Color(0xFFD32F2F) else Color(0xFF1976D2)
     Box(Modifier.size(if (large) 56.dp else 40.dp).clip(CircleShape).border(if (large) 3.dp else 2.dp, ring, CircleShape),
@@ -55,13 +52,17 @@ private fun Corner(person: Athlete?, red: Boolean, large: Boolean, modifier: Mod
 }
 
 @Composable
-fun ScoreRow(b: Bout, large: Boolean = false) {
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun ScoreRow(b: Bout, large: Boolean = false, modifier: Modifier = Modifier) {
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Corner(b.redAthlete, true, large, Modifier.weight(1f))
     Column(Modifier.weight(1.15f), horizontalAlignment = Alignment.CenterHorizontally) {
-      val score = if (b.status in listOf("live", "finished")) "${b.redScore} : ${b.blueScore}" else "– : –"
+      val score = if (b.status != BoutStatus.Waiting) "${b.score.red} : ${b.score.blue}" else "– : –"
       Text(score, fontSize = if (large) 40.sp else 28.sp, fontWeight = Extra, maxLines = 1)
-      if (b.status != "live") Text(if (b.status == "finished") "итог" else "скоро", color = Gold, fontSize = 12.sp)
+      if (large && b.status == BoutStatus.Finished) {
+        val duration = b.archive?.durationMs?.clock()
+        Text(listOfNotNull("итог", duration).joinToString(" · "), fontSize = 14.sp)
+        b.winnerName()?.let { Text("победа: $it", color = Gold, fontSize = 11.sp, textAlign = TextAlign.Center) }
+      } else if (b.status != BoutStatus.Live) Text(if (b.status == BoutStatus.Finished) "итог" else "скоро", color = Gold, fontSize = 12.sp)
     }
     Corner(b.blueAthlete, false, large, Modifier.weight(1f))
   }
@@ -69,67 +70,91 @@ fun ScoreRow(b: Bout, large: Boolean = false) {
 
 fun Bout.caption() = listOfNotNull(sport, weightClass).joinToString(" · ")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilterBar(s: State, vm: LigaViewModel) {
-  var opened by remember { mutableIntStateOf(-1) }
-  val filters = s.filters
-  var input by remember { mutableStateOf(filters.q) }
+private fun FilterBar(
+  filters: Filters, options: Options, onSearch: (String) -> Unit,
+  onApply: (FeedFilter, Set<String>) -> Unit, modifier: Modifier = Modifier
+) {
+  var opened by remember { mutableStateOf<FeedFilter?>(null) }
+  var input by remember { mutableStateOf(filters.query) }
   var search by remember { mutableStateOf(input.isNotEmpty()) }
-  val names = listOf("Спорт", "Регион", "Возраст")
-  val sets = listOf(filters.sports, filters.regions, filters.years.map(Int::toString).toSet())
-  var selected by remember { mutableStateOf(emptySet<String>()) }
-  LaunchedEffect(input) {
-    if (input != filters.q) {
+  val submit by rememberUpdatedState(onSearch)
+  LaunchedEffect(input, filters.query) {
+    if (input != filters.query) {
       delay(350)
-      vm.feed(vm.ui.value.filters.copy(q = input))
+      submit(input)
     }
   }
-  Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+  Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    IconButton({ search = !search; if (!search) input = "" }, Modifier.background(Field, CircleShape)) {
+    IconButton({
+      search = !search
+      if (!search) input = ""
+    }, Modifier.background(Field, CircleShape)) {
       Glyph("search", "Поиск")
     }
-    names.forEachIndexed { index, name ->
-      Row(Modifier.height(48.dp).clip(CircleShape).background(Panel).clickable {
-        selected = sets[index]
-        opened = index
-      }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val n = sets[index].size
-        Text(if (n > 0) "$name · $n" else name, color = if (n > 0) Gold else Color.White)
-        Glyph("down", null)
-      }
+    FeedFilter.entries.forEach { filter ->
+      val count = remember(filter, filters) { filter.selection(filters).size }
+      FilterButton(filter.label, count, { opened = filter })
     }
   }
   if (search) OutlinedTextField(input, { input = it.take(120) },
     Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
     placeholder = { Text("Спортсмен, турнир или клуб") })
-  if (opened >= 0) ModalBottomSheet(onDismissRequest = { opened = -1 }) {
-    val index = opened.coerceAtLeast(0)
-    val options = listOf(s.options.sports, s.options.regionCodes, s.options.birthYears.map(Int::toString))[index]
+  opened?.let { filter ->
+    var selected by remember(filter) { mutableStateOf(filter.selection(filters)) }
+    val values = remember(filter, options) { filter.values(options) }
+    FilterSheet(filter.heading, values, selected, { selected = it }, { opened = null }, {
+      onApply(filter, selected)
+      opened = null
+    })
+  }
+}
+
+@Composable
+private fun FilterButton(label: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  Row(modifier.height(48.dp).clip(CircleShape).background(Panel).clickable(onClick = onClick)
+    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(if (count > 0) "$label · $count" else label, color = if (count > 0) Gold else Color.White)
+    Glyph("down", null)
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(
+  title: String, values: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit,
+  onDismiss: () -> Unit, onApply: () -> Unit, modifier: Modifier = Modifier
+) {
+  ModalBottomSheet(onDismissRequest = onDismiss, modifier = modifier) {
     Column(Modifier.padding(20.dp)) {
-      Text(if (index == 2) "Год рождения" else names[index], fontWeight = Bold, fontSize = 22.sp)
-      if (options.isEmpty()) Hint("Нет доступных значений")
+      Text(title, fontWeight = Bold, fontSize = 22.sp)
+      if (values.isEmpty()) Hint("Нет доступных значений")
       LazyColumn(Modifier.heightIn(max = 340.dp)) {
-        items(options) { value ->
+        itemsIndexed(values, key = { index, value -> "$index:$value" }) { _, value ->
+          val checked = value in selected
           Row(Modifier.fillMaxWidth().clickable {
-            selected = if (value in selected) selected - value else selected + value
+            onChange(if (checked) selected - value else selected + value)
           }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(value in selected, null)
+            Checkbox(checked, null)
             Text(value, Modifier.padding(start = 16.dp))
           }
         }
       }
-      TextButton({ selected = emptySet() }) { Text("Сбросить") }
-      Primary("Применить") {
-        vm.feed(when (index) {
-          0 -> filters.copy(sports = selected)
-          1 -> filters.copy(regions = selected)
-          else -> filters.copy(years = selected.map(String::toInt).toSet())
-        })
-        opened = -1
-      }
+      TextButton({ onChange(emptySet()) }) { Text("Сбросить") }
+      Primary("Применить", click = onApply)
     }
+  }
+}
+
+@Composable
+private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+  Column(modifier.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(16.dp))
+    .background(Panel).clickable { onOpen(bout.id) }.padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+    Badge(bout)
+    ScoreRow(bout)
+    Text(bout.caption(), color = Gray, fontSize = 12.sp)
   }
 }
 
@@ -139,31 +164,25 @@ fun Feed(s: State, vm: LigaViewModel, open: (String) -> Unit) {
   LaunchedEffect(s.filters) { list.scrollToItem(0) }
   Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Text("Лента", Modifier.padding(start = 16.dp, top = 14.dp), fontSize = 28.sp, fontWeight = Bold)
-    FilterBar(s, vm)
+    FilterBar(s.filters, s.options, vm::search, vm::applyFilter)
     Hint(s.error) { vm.feed() }
     if (s.bouts.isEmpty() && !s.busy && s.error == null) Hint("Схваток пока нет") { vm.feed() }
     LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       items(s.bouts, key = { it.id }) { b ->
-        Column(Modifier.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(16.dp))
-          .background(Panel).clickable { open(b.id) }.padding(12.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-          Badge(b)
-          ScoreRow(b)
-          Text(b.caption(), color = Gray, fontSize = 12.sp)
-        }
+        BoutCard(b, open)
       }
       item {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!s.busy && s.cursor != null && s.error == null) {
-          LaunchedEffect(s.cursor) { vm.feed(more = true) }
+          LaunchedEffect(vm, s.cursor) { vm.feed(more = true) }
         }
       }
     }
-    val visibleEvents by remember(s.bouts) {
+    val visibleEvents by remember(list, s.bouts) {
       derivedStateOf {
         list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-          s.bouts.getOrNull(item.index)?.takeIf { it.status != "finished" }?.eventId
+          s.bouts.getOrNull(item.index)?.takeIf { it.status != BoutStatus.Finished }?.eventId
         }.distinct()
       }
     }
@@ -176,7 +195,7 @@ fun Feed(s: State, vm: LigaViewModel, open: (String) -> Unit) {
 @Composable
 fun ObserveScoreboard(vm: LigaViewModel, event: String) {
   val owner = LocalLifecycleOwner.current
-  LaunchedEffect(owner, event) {
+  LaunchedEffect(owner, vm, event) {
     owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.observe(event) }
   }
 }

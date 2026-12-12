@@ -3,22 +3,18 @@ package ru.ligalive.android.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.*
-import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.*
-import coil.compose.AsyncImage
-import ru.ligalive.android.*
-import ru.ligalive.android.domain.*
-
 import androidx.navigation.compose.*
+import coil.compose.AsyncImage
+import ru.ligalive.android.ui.broadcast.BroadcastScreen
+import ru.ligalive.android.ui.detail.BoutDetailScreen
 
 @Composable
 fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
@@ -36,7 +32,7 @@ fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
         Hint(s.error, vm::restore)
         TextButton(vm::logout) { Text("Выйти") }
       }
-      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm) }
+      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter) }
       Stage.Home -> Home(s, vm, pip)
     }
   }
@@ -46,48 +42,80 @@ fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
 private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
   val nav = rememberNavController()
   val entry by nav.currentBackStackEntryAsState()
-  val profile = entry?.destination?.route == "profile"
+  val active = when (entry?.destination?.route) {
+    "broadcast" -> 2
+    "profile" -> 3
+    else -> 0
+  }
+  var gridRequest by remember { mutableIntStateOf(0) }
   var fullscreen by remember { mutableStateOf(false) }
   val hidden = fullscreen || pip
-  LaunchedEffect(Unit) { vm.feed() }
+  LaunchedEffect(vm) { vm.feed() }
   Column(if (hidden) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
     NavHost(nav, "feed", Modifier.weight(1f)) {
       composable("feed") { Feed(s, vm) { nav.navigate("bout/$it") } }
       composable("bout/{id}") { route ->
-        val bout = s.bouts.find { it.id == route.arguments?.getString("id") }
+        val id = route.arguments?.getString("id")
+        val row = s.bouts.find { it.id == id }
+        val bout = s.currentLive?.takeIf { it.id == id && (row == null || it.revision >= row.revision) } ?: row
         if (bout != null) {
-          Detail(bout, vm, s, hidden, { fullscreen = it }, { nav.popBackStack() })
+          ObserveScoreboard(vm, bout.eventId)
+          BoutDetailScreen(bout, hidden, s.busy, s.error, { fullscreen = it },
+            onBack = { nav.popBackStack() }, onLike = { vm.like(bout) },
+            onLive = { live ->
+              vm.openLive(live)
+              nav.navigate("bout/${live.id}") { popUpTo("feed") }
+            })
         } else if (!s.busy) Hint("Схватка недоступна") { nav.popBackStack() }
       }
+      composable("broadcast") {
+        BroadcastScreen(hidden, gridRequest, { fullscreen = it }, { bout ->
+          vm.openLive(bout)
+          nav.navigate("bout/${bout.id}")
+        })
+      }
       composable("profile") {
-        LaunchedEffect(Unit) { vm.profile() }
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Text("Профиль", fontSize = 28.sp, fontWeight = Bold)
-          if (s.busy) LinearProgressIndicator()
-          Hint(s.error, vm::profile)
-          s.profile?.let {
-            it.avatarUrl?.let { path -> AsyncImage(media(path), null, Modifier.size(72.dp).clip(CircleShape)) }
-            Text(it.displayName, fontSize = 22.sp)
-            Text(it.email, color = Gray)
-          }
-          Primary("Выйти", !s.busy, vm::logout)
-        }
+        LaunchedEffect(vm) { vm.profile() }
+        ProfileScreen(s, vm::profile, vm::logout)
       }
     }
-    if (!hidden) Row(Modifier.fillMaxWidth().background(Panel).height(64.dp)) {
-      val labels = listOf("Лента", "Карта", "Эфир", "Профиль")
-      listOf("feed", "map", "live", "person").forEachIndexed { i, icon ->
-        val active = i == if (profile) 3 else 0
-        Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = i == 0 || i == 3) {
-          vm.dismiss()
-          if (i == 0) {
-            if (entry?.destination?.route == "feed") vm.feed() else nav.popBackStack("feed", false)
-          } else if (!profile) nav.navigate("profile") { popUpTo("feed") }
-        }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-          Box(Modifier.size(48.dp, 32.dp).background(if (active) Gold else Color.Transparent, CircleShape),
-            contentAlignment = Alignment.Center) { Glyph(icon, null, if (active) Ink else Color.White) }
-          Text(labels[i], fontSize = 11.sp, color = if (active) Gold else Gray)
-        }
+    if (!hidden) HomeTabs(active, { i ->
+      vm.dismiss()
+      if (i == 0) {
+        if (entry?.destination?.route == "feed") vm.feed() else nav.popBackStack("feed", false)
+      } else if (i == 2 && active == 2) gridRequest++
+      else if (i != active) nav.navigate(if (i == 2) "broadcast" else "profile") { popUpTo("feed") }
+    })
+  }
+}
+
+@Composable
+private fun ProfileScreen(s: State, retry: () -> Unit, logout: () -> Unit, modifier: Modifier = Modifier) {
+  Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Text("Профиль", fontSize = 28.sp, fontWeight = Bold)
+    if (s.busy) LinearProgressIndicator()
+    Hint(s.error, retry)
+    s.profile?.let {
+      it.avatarUrl?.let { path -> AsyncImage(media(path), null, Modifier.size(72.dp).clip(CircleShape)) }
+      Text(it.displayName, fontSize = 22.sp)
+      Text(it.email, color = Gray)
+    }
+    Primary("Выйти", !s.busy, logout)
+  }
+}
+
+@Composable
+private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+  Row(modifier.fillMaxWidth().background(Panel).height(64.dp)) {
+    val labels = listOf("Лента", "Карта", "Эфир", "Профиль")
+    listOf("feed", "map", "live", "person").forEachIndexed { i, icon ->
+      val active = i == selected
+      Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = i != 1) {
+        onSelect(i)
+      }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(48.dp, 32.dp).background(if (active) Gold else Color.Transparent, CircleShape),
+          contentAlignment = Alignment.Center) { Glyph(icon, null, if (active) Ink else Color.White) }
+        Text(labels[i], fontSize = 11.sp, color = if (active) Gold else Gray)
       }
     }
   }

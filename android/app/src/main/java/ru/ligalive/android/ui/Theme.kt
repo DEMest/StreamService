@@ -1,29 +1,23 @@
 package ru.ligalive.android.ui
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.*
-import androidx.compose.ui.text.input.*
-import androidx.compose.ui.unit.*
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.lifecycle.compose.*
-import coil.compose.AsyncImage
-import ru.ligalive.android.R
-import ru.ligalive.android.BuildConfig
-import ru.ligalive.android.domain.*
-
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
-import androidx.compose.ui.graphics.ColorFilter
+import ru.ligalive.android.BuildConfig
+import ru.ligalive.android.R
 
 val Gold = Color(0xFFF7D154)
 val Ink = Color(0xFF0D0E10)
@@ -53,12 +47,17 @@ fun LigaTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun Glyph(name: String, description: String?, tint: Color = Color.White, size: Int = 24) {
+  Asset(name, Modifier.size(size.dp), description, ColorFilter.tint(tint))
+}
+
+@Composable
+internal fun Asset(name: String, modifier: Modifier, description: String? = null, filter: ColorFilter? = null) {
   val context = LocalContext.current
-  val request = remember(name) {
+  val request = remember(context, name) {
     ImageRequest.Builder(context).data("file:///android_asset/$name.svg")
       .decoderFactory(SvgDecoder.Factory()).build()
   }
-  AsyncImage(request, description, Modifier.size(size.dp), colorFilter = ColorFilter.tint(tint))
+  AsyncImage(request, description, modifier, colorFilter = filter)
 }
 
 fun media(path: String) = if (path.startsWith("/")) BuildConfig.SITE + path else path
@@ -81,4 +80,4 @@ fun Hint(message: String?, retry: (() -> Unit)? = null) {
 }
 
 @Composable
-fun Mark() = Box(Modifier.size(32.dp, 3.dp).background(Gold, CircleShape))
+fun Mark(modifier: Modifier = Modifier) = Box(modifier.size(32.dp, 3.dp).background(Gold, CircleShape))

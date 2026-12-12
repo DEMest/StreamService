@@ -6,7 +6,8 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import ru.ligalive.android.data.*
-import ru.ligalive.android.domain.*
+import ru.ligalive.android.data.dto.*
+import ru.ligalive.android.domain.model.*
 
 class ContractTest {
   private val card = """{"id":"b","eventId":"e","title":"Кубок","sport":"Самбо","status":"live",
@@ -28,19 +29,50 @@ class ContractTest {
       assertEquals(listOf("2010", "2012"), url.queryParameterValues("birthYear"))
       assertEquals("first", url.queryParameter("cursor"))
       assertEquals("second", page.nextCursor)
-      assertEquals(Video("/api/live.m3u8?key=test", 2), page.items.single().video)
+      assertEquals(Video("/api/live.m3u8?key=test", 2), page.toDomain().items.single().video)
     }
   }
 
   @Test fun ignoresStaleScoresAndNeverPlaysNextBoutForArchive() {
-    val live = json.decodeFromString<Bout>(card)
-    assertSame(live, live.update(Score("b", 2, 0, 0, "waiting")))
-    val finished = live.update(Score("b", 4, 4, 2, "finished"))
-    assertEquals(4, finished.redScore)
+    val live = json.decodeFromString<BoutDto>(card).toDomain()
+    assertSame(live, live.update(BoutUpdate("b", 2, Score(0, 0), BoutStatus.Waiting)))
+    val finished = live.update(BoutUpdate("b", 4, Score(4, 2), BoutStatus.Finished))
+    assertEquals(Score(4, 2), finished.score)
     assertNull(finished.video)
     val recording = Video("https://cdn.example.org/vod.m3u8")
     assertEquals(recording, finished.copy(recording = recording).video)
-    assertNull(live.copy(status = "waiting").video)
+    assertNull(live.copy(status = BoutStatus.Waiting).video)
+  }
+
+  @Test fun selectsSourceFromStatusWithoutMixingQuads() {
+    val dto = json.decodeFromString<BoutDto>(card).copy(recording = VideoDto("/vod", 4))
+    val bout = dto.toDomain()
+    assertEquals(Video("/api/live.m3u8?key=test", 2), bout.live)
+    assertSame(bout.live, bout.video)
+    val finished = bout.update(ScoreDto("b", 4, 3, 2, "finished").toDomain())
+    assertEquals(Video("/vod", 4), finished.recording)
+    assertSame(finished.recording, finished.video)
+    assertNull(dto.copy(hlsUrl = null).toDomain().video)
+  }
+
+  @Test fun unknownStatusHidesVideoInFeedAndScoreUpdates() {
+    val dto = json.decodeFromString<BoutDto>(card)
+    val unknown = dto.copy(status = "future").toDomain()
+    assertEquals(BoutStatus.Waiting, unknown.status)
+    assertNull(unknown.video)
+    val updated = dto.toDomain().update(ScoreDto("b", 4, 0, 0, "future").toDomain())
+    assertEquals(BoutStatus.Waiting, updated.status)
+    assertNull(updated.video)
+  }
+
+  @Test fun mapsNestedScoreAndLikeWithoutChangingTheWireFormat() {
+    val bout = json.decodeFromString<BoutDto>(card).toDomain()
+    assertEquals(Score(1, 2), bout.score)
+    assertEquals(Like(false, 4), bout.like)
+    val result = json.decodeFromString<LikeDto>("""{"liked":true,"likeCount":5}""").toDomain()
+    val liked = bout.copy(like = result)
+    assertEquals(Like(true, 5), liked.like)
+    assertSame(bout.score, liked.score)
   }
 
   @Test fun registrationIncludesConsent() {
@@ -58,8 +90,14 @@ class ContractTest {
     val api = Network.create(requireNotNull(base), Access())
     runBlocking {
       val filters = api.options()
-      val first = api.page(null, filters.sports, emptyList(), emptyList(), null)
+      val first = api.page(null, filters.sports, emptyList(), emptyList(), null).toDomain()
       first.items.firstOrNull()?.let { api.scoreboard(it.eventId, null) }
+      first.items.firstOrNull { it.status == BoutStatus.Finished }?.let { archive ->
+        api.highlights(archive.eventId, archive.id).toDomain(archive.archive)
+        val number = requireNotNull(archive.venueNumber)
+        val mat = api.matBouts(archive.eventId, number).items.map { it.toDomain(archive) }
+        assertTrue(mat.all { it.venueNumber == number && it.eventId == archive.eventId })
+      }
       first.nextCursor?.let { cursor ->
         val next = api.page(null, filters.sports, emptyList(), emptyList(), cursor)
         assertTrue(next.items.none { row -> first.items.any { it.id == row.id } })
