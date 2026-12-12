@@ -1,7 +1,7 @@
 package ru.ligalive.android.ui.broadcast
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.*
@@ -25,16 +25,32 @@ data class BroadcastState(
 
 @HiltViewModel
 class BroadcastViewModel @Inject constructor(
-  private val repository: BroadcastRepository, private val feed: FeedRepository
+  private val repository: BroadcastRepository, private val feed: FeedRepository,
+  private val saved: SavedStateHandle
 ) : ViewModel() {
-  private val state = MutableStateFlow(BroadcastState())
+  private val state = MutableStateFlow(BroadcastState(
+    number = saved.get<Int>("mat")?.takeIf { it >= 0 },
+    expanded = saved["expanded"] ?: false
+  ))
   private val refresh = Channel<Unit>(Channel.CONFLATED)
   val ui = state.asStateFlow()
 
   fun retry() { refresh.trySend(Unit) }
-  fun grid() = state.update { it.copy(expanded = false) }
-  fun open(number: Int) = state.update { it.copy(number = number, expanded = true) }
-  fun sound(number: Int) = state.update { it.copy(number = number, muted = it.number == number && !it.muted) }
+  fun grid() {
+    saved["expanded"] = false
+    state.update { it.copy(expanded = false) }
+  }
+
+  fun open(number: Int) {
+    saved["mat"] = number
+    saved["expanded"] = true
+    state.update { it.copy(number = number, expanded = true) }
+  }
+
+  fun sound(number: Int) {
+    saved["mat"] = number
+    state.update { it.copy(number = number, muted = it.number == number && !it.muted) }
+  }
 
   suspend fun observe() = coroutineScope {
     launch {
@@ -56,7 +72,9 @@ class BroadcastViewModel @Inject constructor(
     }
     while (isActive) {
       try {
-        val fresh = repository.firstLive()
+        // Порядок активных турниров меняется. Номер ковра уникален только внутри турнира.
+        val fresh = repository.live(saved["eventId"])
+        if (fresh != null) saved["eventId"] = fresh.eventId
         state.update { old ->
           val same = old.broadcast?.eventId == fresh?.eventId
           val mats = fresh?.mats.orEmpty().map { mat ->
@@ -66,9 +84,9 @@ class BroadcastViewModel @Inject constructor(
               mat.copy(clock = previous.clock, current = if (current.revision > mat.current.revision) current else mat.current)
             } else mat
           }
-          val selected = mats.find { same && it.number == old.number }
-          val first = selected ?: mats.firstOrNull { it.video != null } ?: mats.firstOrNull()
-          old.copy(broadcast = fresh?.copy(mats = mats), number = first?.number,
+          val selected = if (old.number != null) mats.find { it.number == old.number }
+            else mats.firstOrNull { it.video != null } ?: mats.firstOrNull()
+          old.copy(broadcast = fresh?.copy(mats = mats), number = selected?.number ?: old.number,
             expanded = old.expanded && selected != null, loading = false, failed = false)
         }
       } catch (_: RepositoryException) {

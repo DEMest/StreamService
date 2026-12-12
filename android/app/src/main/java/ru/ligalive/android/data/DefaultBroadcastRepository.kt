@@ -8,9 +8,10 @@ import ru.ligalive.android.domain.repository.BroadcastRepository
 class DefaultBroadcastRepository @Inject constructor(
   private val api: Api, private val sessions: SessionManager
 ) : BroadcastRepository {
-  override suspend fun firstLive(): Broadcast? = repositoryCall {
-    val id = sessions.authorized { api.liveEvents() }.items.firstOrNull()?.id ?: return@repositoryCall null
+  override suspend fun live(eventId: String?): Broadcast? = repositoryCall {
+    val id = eventId ?: sessions.authorized { api.liveEvents() }.items.firstOrNull()?.id ?: return@repositoryCall null
     val event = sessions.authorized { api.event(id) }
+    if (!event.isLive) return@repositoryCall null
     val queue = mutableMapOf<Int, MutableList<ScheduledBout>>()
     var cursor: String? = null
     // API сначала отдаёт текущие схватки, затем расписание с вкраплениями архива.

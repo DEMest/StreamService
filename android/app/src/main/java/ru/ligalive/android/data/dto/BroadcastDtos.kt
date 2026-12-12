@@ -7,7 +7,7 @@ data class EventIdDto(val id: String)
 
 @Serializable
 data class LiveEventDto(
-  val id: String, val title: String, val sport: String, val venues: List<MatDto>,
+  val id: String, val isLive: Boolean, val title: String, val sport: String, val venues: List<MatDto>,
   val partner: PartnerDto? = null
 )
 

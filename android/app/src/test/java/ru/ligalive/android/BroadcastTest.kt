@@ -1,6 +1,11 @@
 package ru.ligalive.android
 
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import ru.ligalive.android.domain.repository.BroadcastRepository
+import ru.ligalive.android.domain.repository.FeedRepository
+import ru.ligalive.android.ui.broadcast.BroadcastViewModel
 import org.junit.Assert.*
 import ru.ligalive.android.data.Access
 import ru.ligalive.android.data.Network
@@ -10,6 +15,37 @@ import ru.ligalive.android.data.json
 import ru.ligalive.android.domain.model.*
 
 class BroadcastTest {
+  @Test fun multiviewRetainsEventAndMatAcrossRefreshAndRestore() = runBlocking {
+    val saved = SavedStateHandle(mapOf("eventId" to "volkov", "mat" to 1))
+    val requests = mutableListOf<String?>()
+    val repo = object : BroadcastRepository {
+      override suspend fun live(eventId: String?): Broadcast {
+        requests.add(eventId)
+        val id = eventId ?: "kozlov"
+        return Broadcast(id, listOf(2, 1).map { BroadcastMat(it, Video("/$id/$it"), null, emptyList()) })
+      }
+    }
+    val feed = object : FeedRepository {
+      override fun scores(eventId: String) = emptyFlow<BoutUpdate>()
+      override suspend fun page(filters: Filters, cursor: String?) = error("unused")
+      override suspend fun options() = error("unused")
+      override suspend fun like(bout: Bout) = error("unused")
+    }
+    repeat(2) { index ->
+      val vm = BroadcastViewModel(repo, feed, saved)
+      val job = launch(start = CoroutineStart.UNDISPATCHED) { vm.observe() }
+      assertEquals("/volkov/1", vm.ui.value.selected?.video?.hlsUrl)
+      assertEquals(index == 1, vm.ui.value.expanded)
+      vm.open(1)
+      vm.retry()
+      yield()
+      assertEquals("/volkov/1", vm.ui.value.selected?.video?.hlsUrl)
+      job.cancelAndJoin()
+    }
+    assertTrue(requests.size >= 3)
+    assertTrue(requests.all { it == "volkov" })
+  }
+
   @Test fun liveEventContract() {
     val base = System.getenv("LIGA_TEST_API")
     org.junit.Assume.assumeTrue(!base.isNullOrEmpty())

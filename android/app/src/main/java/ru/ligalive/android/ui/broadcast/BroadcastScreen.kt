@@ -26,10 +26,11 @@ internal val MatShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun BroadcastScreen(
-  hidden: Boolean, gridRequest: Int, fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit,
+  hidden: Boolean, pip: Boolean, gridRequest: Int, fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit,
   vm: BroadcastViewModel = hiltViewModel()
 ) {
-  val state by vm.ui.collectAsStateWithLifecycle()
+  val current by vm.ui.collectAsStateWithLifecycle()
+  val state = rememberPipSource(pip, current)
   val owner = LocalLifecycleOwner.current
   val grid = rememberLazyGridState()
   var handled by rememberSaveable { mutableIntStateOf(gridRequest) }
@@ -42,6 +43,10 @@ internal fun BroadcastScreen(
   }
   BackHandler(state.expanded || hidden) { if (hidden) fullscreen(false) else vm.grid() }
   val mat = state.selected
+  LaunchedEffect(state.broadcast?.eventId) {
+    val index = state.broadcast?.mats?.indexOfFirst { it.number == state.number } ?: -1
+    if (index >= 4 && !state.expanded) grid.scrollToItem(index)
+  }
   LaunchedEffect(mat?.video, state.expanded) {
     if (!state.expanded || mat?.video == null) fullscreen(false)
   }

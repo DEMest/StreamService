@@ -12,6 +12,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.*
 import androidx.navigation.compose.*
+import androidx.navigation.navArgument
+import androidx.navigation.NavType
+import androidx.compose.runtime.saveable.rememberSaveable
+import ru.ligalive.android.domain.model.Bout
+import ru.ligalive.android.domain.model.BoutStatus
 import coil.compose.AsyncImage
 import ru.ligalive.android.ui.broadcast.BroadcastScreen
 import ru.ligalive.android.ui.detail.BoutDetailScreen
@@ -38,20 +43,28 @@ fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
   }
 }
 
+private const val BroadcastRoute = "broadcast?eventId={eventId}&mat={mat}"
+
 @Composable
 private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
   val nav = rememberNavController()
   val entry by nav.currentBackStackEntryAsState()
   val active = when (entry?.destination?.route) {
-    "broadcast" -> 2
+    BroadcastRoute -> 2
     "profile" -> 3
     else -> 0
   }
-  var gridRequest by remember { mutableIntStateOf(0) }
-  fun openGrid() {
+  var gridRequest by rememberSaveable { mutableIntStateOf(0) }
+  fun openGrid(bout: Bout? = null) {
     vm.dismiss()
-    if (nav.currentDestination?.route == "broadcast") gridRequest++
-    else nav.navigate("broadcast") { popUpTo("feed") }
+    if (nav.currentDestination?.route == BroadcastRoute) {
+      gridRequest++
+      return
+    }
+    val target = if (bout?.status == BoutStatus.Live) {
+      "broadcast?eventId=${android.net.Uri.encode(bout.eventId)}&mat=${bout.venueNumber ?: -1}"
+    } else "broadcast"
+    nav.navigate(target) { popUpTo("feed") }
   }
   var fullscreen by remember { mutableStateOf(false) }
   val hidden = fullscreen || pip
@@ -62,11 +75,12 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
       composable("bout/{id}") { route ->
         val id = route.arguments?.getString("id")
         val row = s.bouts.find { it.id == id }
-        val bout = s.currentLive?.takeIf { it.id == id && (row == null || it.revision >= row.revision) } ?: row
+        val current = s.currentLive?.takeIf { it.id == id && (row == null || it.revision >= row.revision) } ?: row
+        val bout = rememberPipSource(pip, current)
         if (bout != null) {
           ObserveScoreboard(vm, bout.eventId)
           BoutDetailScreen(bout, hidden, s.busy, s.error, { fullscreen = it },
-            onMultiview = ::openGrid,
+            onMultiview = { openGrid(bout) },
             onBack = { nav.popBackStack() }, onLike = { vm.like(bout) },
             onLive = { live ->
               vm.openLive(live)
@@ -74,8 +88,11 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
             })
         } else if (!s.busy) Hint("Схватка недоступна") { nav.popBackStack() }
       }
-      composable("broadcast") {
-        BroadcastScreen(hidden, gridRequest, { fullscreen = it }, { bout ->
+      composable(BroadcastRoute, arguments = listOf(
+        navArgument("eventId") { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument("mat") { type = NavType.IntType; defaultValue = -1 }
+      )) {
+        BroadcastScreen(hidden, pip, gridRequest, { fullscreen = it }, { bout ->
           vm.openLive(bout)
           nav.navigate("bout/${bout.id}")
         })
@@ -126,4 +143,12 @@ private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier 
       }
     }
   }
+}
+
+
+// При смене данных в фоне мини-плеер должен сохранить исходный HLS и область кадра.
+@Composable
+internal fun <T> rememberPipSource(pip: Boolean, current: T): T {
+  val source = remember(pip) { current }
+  return if (pip) source else current
 }
