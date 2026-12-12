@@ -11,7 +11,7 @@
 
 Известные устаревшие утверждения, которые нельзя возвращать в код без отдельного продуктового решения:
 
-- `Event`/`EventStream` удалены миграцией `20260702000000_drop_event`.
+- Старые `Event`/`EventStream` удалены миграцией `20260702000000_drop_event`. С миграции `20261120120000_tournament_model` новый `Event` — турнир с коврами (`Venue`) и схватками (`Bout`).
 - Multistream, slots, layout presets и Studio gateway удалены. У Stream один ingest-feed; актуальный `feedMode` — `single | composite`.
 - Новые Stream создаются только с непустым slug. Старый `slug=''` и путь `live/<org>` поддерживаются местами как legacy, но обязательного default Stream больше нет и `AdminService.createOrg` его не создаёт.
 - При `HLS_LQ_ENABLED=true` live ABR состоит из original/HD-copy и 720p/480p/240p, а не из одной 540p-копии.
@@ -67,7 +67,7 @@ Live-путь обычного Stream: `live/<orgSlug>/<streamSlug>`. Bare `live
 ## Карта кода
 
 - `apps/api/src/stream` — CRUD Stream, ingest paths, webhook lifecycle, recording controls, live reconciliation.
-- `apps/api/src/recording` — live/archive HLS endpoints, VOD-сборка, cron cleanup/retry/glue timeout.
+- `apps/api/src/recording` — live/archive HLS endpoints, VOD-сборка и повтор обработки записей. Таймаут склеиваемой паузы обрабатывает `StreamService`.
 - `apps/api/src/mediamtx` — MediaMTX control API и динамические paths.
 - `apps/api/src/public` — публичный каталог, watch/archive DTO, thumbnails.
 - `apps/api/src/auth`, `admin`, `org`, `ads` — роли и закрытые API.
@@ -116,7 +116,7 @@ Live-путь обычного Stream: `live/<orgSlug>/<streamSlug>`. Bare `live
 - Для filesystem/S3 операций сохраняй порядок «внешний результат подтверждён → DB ready → cleanup» либо документируй компенсирующий retry.
 - На frontend используй относительные `/api/...` URL через существующий client; не зашивай внутренние Docker hostnames.
 - Проверяй mobile/tablet layout, loading/error/empty states и анонимный режим публичных страниц.
-- Не добавляй несуществующие Event/multistream/layout abstractions ради предполагаемого будущего.
+- Не добавляй старые модели EventStream, multistream и пресетов раскладки ради предполагаемого будущего.
 
 ## Команды
 
@@ -149,11 +149,12 @@ pnpm install --frozen-lockfile
 pnpm --filter api exec prisma generate
 pnpm --filter api build
 pnpm --filter api test
+pnpm --filter web test
 pnpm --filter web exec tsc --noEmit
 pnpm --filter web build
 ```
 
-После любого изменения сначала запускай самые узкие релевантные проверки, затем полный набор по затронутой области. Для документации достаточно проверить diff/ссылки и выполнить `git diff --check`; отсутствие code tests укажи в отчёте. Frontend test suite не настроен, поэтому для UI обязательны `tsc`, build и по возможности browser smoke test.
+После любого изменения сначала запускай самые узкие релевантные проверки, затем полный набор по затронутой области. Для документации достаточно проверить diff/ссылки и выполнить `git diff --check`; отсутствие code tests укажи в отчёте. Для UI запускай затронутые Jest-тесты, `tsc`, build и по возможности browser smoke test.
 
 ## Production safety и Git
 
@@ -174,6 +175,6 @@ pnpm --filter web build
 - Если deploy после merge упал, изучи логи и сообщи фактическое состояние production. Не маскируй ошибку повторным ручным рестартом; безопасное исправление оформляй новым PR через тот же pipeline.
 - Не добавляй `Co-Authored-By`, подписи Codex/Claude или attribution в commit/PR.
 - Репозиторий использует squash merge. Не смешивай несколько независимых задач в один PR.
-- `AGENTS.md` намеренно указан в `.gitignore`: это локальная инструкция Codex. Не форсируй его добавление в git без отдельной просьбы.
+- Корневой `AGENTS.md` уже отслеживается Git. Не добавляй игнорируемые локальные инструкции через `git add -f` без отдельной просьбы.
 
 Файлы `.claude/agents/*`, `.claude/skills/*` и slash-команды описывают workflow Claude Code. Их проверки полезны как чек-лист, но отсутствие соответствующих Claude sub-agent инструментов не блокирует Codex: воспроизведи проверку непосредственно доступными командами и ревью diff.
