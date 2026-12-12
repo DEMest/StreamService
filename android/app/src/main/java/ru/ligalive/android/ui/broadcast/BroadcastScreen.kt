@@ -7,17 +7,12 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.*
-import androidx.lifecycle.repeatOnLifecycle
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
 
@@ -26,21 +21,10 @@ internal val MatShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun BroadcastScreen(
-  hidden: Boolean, pip: Boolean, gridRequest: Int, fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit,
-  vm: BroadcastViewModel = hiltViewModel()
+  state: BroadcastState, vm: BroadcastViewModel, playback: Playback?, hidden: Boolean,
+  fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit
 ) {
-  val current by vm.ui.collectAsStateWithLifecycle()
-  val state = rememberPipSource(pip, current)
-  val owner = LocalLifecycleOwner.current
   val grid = rememberLazyGridState()
-  var handled by rememberSaveable { mutableIntStateOf(gridRequest) }
-  LaunchedEffect(gridRequest) {
-    if (handled != gridRequest) vm.grid()
-    handled = gridRequest
-  }
-  LaunchedEffect(owner, vm) {
-    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.observe() }
-  }
   BackHandler(state.expanded || hidden) { if (hidden) fullscreen(false) else vm.grid() }
   val mat = state.selected
   LaunchedEffect(state.broadcast?.eventId) {
@@ -60,7 +44,7 @@ internal fun BroadcastScreen(
     when {
       state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
       mat == null -> if (!state.failed) Text("Сейчас нет прямых эфиров", color = Gray)
-      state.expanded -> ExpandedMat(state, mat, hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
+      state.expanded -> ExpandedMat(state, mat, playback, hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
       else -> {
         MatGrid(state, grid, vm::open, vm::sound, Modifier.weight(1f))
         ScorePanel(mat, !state.muted && mat.video != null)

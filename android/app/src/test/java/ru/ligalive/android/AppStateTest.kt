@@ -10,6 +10,15 @@ class AppStateTest {
   private val bout = Bout("b", "e", "Кубок", "Самбо", BoutStatus.Live, score = Score(1, 2),
     revision = 3, like = Like(false, 0))
 
+  @Test fun livePeriodUsesSameRevisionSnapshotAndClearsAtFinish() {
+    val update = BoutUpdate("b", 3, bout.score, BoutStatus.Live, PeriodClock(2, 90000, true, 0))
+    val synced = bout.update(update)
+    assertEquals(2, synced.period)
+    assertSame(synced, synced.update(update))
+    assertSame(synced, synced.update(update.copy(revision = 2)))
+    assertNull(synced.update(update.copy(revision = 4, status = BoutStatus.Finished)).period)
+  }
+
   @Test fun registrationUsesUtf8ByteLimit() {
     val form = AuthForm(true, "a@example.org", "я".repeat(36), "Имя", true)
     assertTrue(form.isValid(true))

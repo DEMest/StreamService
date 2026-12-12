@@ -1,5 +1,7 @@
 package ru.ligalive.android.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -12,13 +14,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.*
 import androidx.navigation.compose.*
-import androidx.navigation.navArgument
-import androidx.navigation.NavType
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import ru.ligalive.android.domain.model.Bout
-import ru.ligalive.android.domain.model.BoutStatus
 import coil.compose.AsyncImage
-import ru.ligalive.android.ui.broadcast.BroadcastScreen
+import ru.ligalive.android.ui.broadcast.*
 import ru.ligalive.android.ui.detail.BoutDetailScreen
 
 @Composable
@@ -43,10 +44,10 @@ fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
   }
 }
 
-private const val BroadcastRoute = "broadcast?eventId={eventId}&mat={mat}"
+private const val BroadcastRoute = "broadcast"
 
 @Composable
-private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
+private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: BroadcastViewModel = hiltViewModel()) {
   val nav = rememberNavController()
   val entry by nav.currentBackStackEntryAsState()
   val active = when (entry?.destination?.route) {
@@ -54,24 +55,49 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
     "profile" -> 3
     else -> 0
   }
-  var gridRequest by rememberSaveable { mutableIntStateOf(0) }
+  val current by broadcast.ui.collectAsStateWithLifecycle()
+  val live = rememberPipSource(pip, current)
+  val route = entry?.destination?.route
+  val owner = LocalLifecycleOwner.current
+  val watching = route == BroadcastRoute || (route == "feed" && live.session != 0)
+  LaunchedEffect(owner, watching, live.session) {
+    if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
+  }
+  val mini = live.returnMat?.takeIf { route == "feed" }
+  // Развёрнутый ковёр и миниатюра используют один плеер, в том числе при смене вкладки.
+  val video = if (route == BroadcastRoute && live.expanded) live.selected?.video else mini?.video
+  val playback = video?.let { rememberPlayback(it, true) }
+  LaunchedEffect(playback, live.muted) {
+    if (playback != null && playback.muted != live.muted) playback.toggleMute()
+  }
   fun openGrid(bout: Bout? = null) {
     vm.dismiss()
-    if (nav.currentDestination?.route == BroadcastRoute) {
-      gridRequest++
+    if (route == BroadcastRoute) {
+      broadcast.grid()
       return
     }
-    val target = if (bout?.status == BoutStatus.Live) {
-      "broadcast?eventId=${android.net.Uri.encode(bout.eventId)}&mat=${bout.venueNumber ?: -1}"
-    } else "broadcast"
-    nav.navigate(target) { popUpTo("feed") }
+    broadcast.select(bout)
+    nav.navigate(BroadcastRoute) { popUpTo("feed") }
   }
   var fullscreen by remember { mutableStateOf(false) }
   val hidden = fullscreen || pip
+  val vertical = route == "vertical/{id}"
   LaunchedEffect(vm) { vm.feed() }
   Column(if (hidden) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
     NavHost(nav, "feed", Modifier.weight(1f)) {
-      composable("feed") { Feed(s, vm) { nav.navigate("bout/$it") } }
+      composable("feed",
+        exitTransition = { if (targetState.destination.route == "vertical/{id}") ExitTransition.None else null },
+        popEnterTransition = { if (initialState.destination.route == "vertical/{id}") EnterTransition.None else null }
+      ) {
+        Feed(s, vm, onVertical = { nav.navigate("vertical/$it") }) { nav.navigate("bout/$it") }
+      }
+      composable("vertical/{id}", enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None }) { destination ->
+        val id = destination.arguments?.getString("id")
+        val bout = s.bouts.find { it.id == id }
+        if (bout != null) ObserveScoreboard(vm, bout.eventId)
+        VerticalLive(bout) { nav.popBackStack() }
+      }
       composable("bout/{id}") { route ->
         val id = route.arguments?.getString("id")
         val row = s.bouts.find { it.id == id }
@@ -88,21 +114,22 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean) {
             })
         } else if (!s.busy) Hint("Схватка недоступна") { nav.popBackStack() }
       }
-      composable(BroadcastRoute, arguments = listOf(
-        navArgument("eventId") { type = NavType.StringType; nullable = true; defaultValue = null },
-        navArgument("mat") { type = NavType.IntType; defaultValue = -1 }
-      )) {
-        BroadcastScreen(hidden, pip, gridRequest, { fullscreen = it }, { bout ->
+      composable(BroadcastRoute) {
+        BroadcastScreen(live, broadcast, playback, hidden, { fullscreen = it }, { bout ->
           vm.openLive(bout)
           nav.navigate("bout/${bout.id}")
         })
       }
       composable("profile") {
         LaunchedEffect(vm) { vm.profile() }
-        ProfileScreen(s, vm::profile, vm::logout)
+        ProfileScreen(s, vm::profile, { broadcast.clear(); vm.logout() })
       }
     }
-    if (!hidden) HomeTabs(active, { i ->
+    if (!hidden && mini != null) ReturnToLive(mini, playback) {
+      broadcast.open(mini.number)
+      nav.navigate(BroadcastRoute) { launchSingleTop = true }
+    }
+    if (!hidden && !vertical) HomeTabs(active, { i ->
       if (i == 2) openGrid() else {
         vm.dismiss()
         if (i == 0) {

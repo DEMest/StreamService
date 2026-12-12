@@ -82,7 +82,7 @@ private fun CornerName(athlete: Athlete?, accent: Color, modifier: Modifier) {
 }
 
 @Composable
-internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, hidden: Boolean,
+internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Playback?, hidden: Boolean,
   fullscreen: (Boolean) -> Unit, sound: (Int) -> Unit, grid: () -> Unit, open: (Int) -> Unit, card: (Bout) -> Unit) {
   val others = state.broadcast?.mats.orEmpty().filter { it.number != mat.number }
   BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -92,10 +92,8 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, hidden: Boole
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.fillMaxWidth().height(height).clip(if (hidden) RectangleShape else MatShape).background(MatSurface)) {
         val video = mat.video
-        if (video == null) NoVideo(mat) else {
-          val playback = rememberPlayback(video, true)
+        if (video == null || playback == null) NoVideo(mat) else {
           var controls by remember(playback) { mutableStateOf(false) }
-          LaunchedEffect(playback, state.muted) { if (playback.muted != state.muted) playback.toggleMute() }
           if (playback.failure == null) {
             Box(Modifier.fillMaxSize().clickable { controls = !controls }) {
               PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls || hidden, volume = false)

@@ -14,12 +14,14 @@ import ru.ligalive.android.domain.repository.FeedRepository
 
 data class BroadcastState(
   val broadcast: Broadcast? = null,
+  val session: Int = 0,
   val loading: Boolean = true,
   val failed: Boolean = false,
   val number: Int? = null,
   val muted: Boolean = false,
   val expanded: Boolean = false
 ) {
+  val returnMat get() = selected?.takeIf { it.video != null || it.current != null }
   val selected get() = broadcast?.mats?.find { it.number == number }
 }
 
@@ -29,11 +31,29 @@ class BroadcastViewModel @Inject constructor(
   private val saved: SavedStateHandle
 ) : ViewModel() {
   private val state = MutableStateFlow(BroadcastState(
+    session = saved["session"] ?: 0,
+    muted = saved["muted"] ?: false,
     number = saved.get<Int>("mat")?.takeIf { it >= 0 },
     expanded = saved["expanded"] ?: false
   ))
   private val refresh = Channel<Unit>(Channel.CONFLATED)
   val ui = state.asStateFlow()
+
+  fun select(bout: Bout? = null) {
+    val live = bout?.takeIf { it.status == BoutStatus.Live }
+    val session = state.value.session + 1
+    saved["session"] = session
+    saved["eventId"] = live?.eventId
+    saved["mat"] = live?.venueNumber
+    saved["expanded"] = false
+    saved["muted"] = false
+    state.value = BroadcastState(session = session, number = live?.venueNumber)
+  }
+
+  fun clear() {
+    listOf("eventId", "mat", "expanded", "muted", "session").forEach { saved.remove<Any>(it) }
+    state.value = BroadcastState()
+  }
 
   fun retry() { refresh.trySend(Unit) }
   fun grid() {
@@ -50,14 +70,16 @@ class BroadcastViewModel @Inject constructor(
   fun sound(number: Int) {
     saved["mat"] = number
     state.update { it.copy(number = number, muted = it.number == number && !it.muted) }
+    saved["muted"] = state.value.muted
   }
 
   suspend fun observe() = coroutineScope {
+    val session = state.value.session
     launch {
       state.map { it.broadcast?.eventId }.distinctUntilChanged().collectLatest { id ->
         if (id != null) feed.scores(id).collect { update ->
           val event = state.value.broadcast ?: return@collect
-          if (event.eventId != id) return@collect
+          if (state.value.session != session || event.eventId != id) return@collect
           val mat = event.mats.find { it.current?.id == update.id }
           if (mat == null) {
             if (update.status == BoutStatus.Live) retry()
@@ -70,10 +92,11 @@ class BroadcastViewModel @Inject constructor(
         }
       }
     }
-    while (isActive) {
+    while (isActive && session == state.value.session) {
       try {
         // Порядок активных турниров меняется. Номер ковра уникален только внутри турнира.
         val fresh = repository.live(saved["eventId"])
+        if (session != state.value.session) break
         if (fresh != null) saved["eventId"] = fresh.eventId
         state.update { old ->
           val same = old.broadcast?.eventId == fresh?.eventId
@@ -90,7 +113,7 @@ class BroadcastViewModel @Inject constructor(
             expanded = old.expanded && selected != null, loading = false, failed = false)
         }
       } catch (_: RepositoryException) {
-        state.update { it.copy(loading = false, failed = true) }
+        if (session == state.value.session) state.update { it.copy(loading = false, failed = true) }
       }
       withTimeoutOrNull(if (state.value.failed) 5000L else 30000L) { refresh.receive() }
     }

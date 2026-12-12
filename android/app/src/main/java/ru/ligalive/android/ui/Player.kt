@@ -36,6 +36,8 @@ internal fun videoFailure(code: Int): VideoFailure = when (code) {
 internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Listener {
   var failure by mutableStateOf<VideoFailure?>(null)
     private set
+  var ready by mutableStateOf(false)
+    private set
   var buffering by mutableStateOf(false)
     private set
   var playing by mutableStateOf(live)
@@ -48,6 +50,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   override fun onTracksChanged(value: Tracks) { tracks = value }
   override fun onPlayerError(error: PlaybackException) { failure = videoFailure(error.errorCode) }
   override fun onPlaybackStateChanged(state: Int) {
+    ready = state == Player.STATE_READY
     buffering = state == Player.STATE_BUFFERING
     if (state == Player.STATE_ENDED) playing = false
   }

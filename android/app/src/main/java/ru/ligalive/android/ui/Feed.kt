@@ -1,6 +1,9 @@
 package ru.ligalive.android.ui
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -62,7 +65,9 @@ fun ScoreRow(b: Bout, large: Boolean = false, modifier: Modifier = Modifier) {
         val duration = b.archive?.durationMs?.clock()
         Text(listOfNotNull("итог", duration).joinToString(" · "), fontSize = 14.sp)
         b.winnerName()?.let { Text("победа: $it", color = Gold, fontSize = 11.sp, textAlign = TextAlign.Center) }
-      } else if (b.status != BoutStatus.Live) Text(if (b.status == BoutStatus.Finished) "итог" else "скоро", color = Gold, fontSize = 12.sp)
+      } else if (b.status == BoutStatus.Live) {
+        b.period?.let { Text("$it-й период", color = Gold, fontSize = 12.sp) }
+      } else Text(if (b.status == BoutStatus.Finished) "итог" else "скоро", color = Gold, fontSize = 12.sp)
     }
     Corner(b.blueAthlete, false, large, Modifier.weight(1f))
   }
@@ -148,9 +153,26 @@ private fun FilterSheet(
 }
 
 @Composable
-private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-  Column(modifier.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(16.dp))
-    .background(Panel).clickable { onOpen(bout.id) }.padding(12.dp),
+private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) -> Unit) {
+  val angle = remember(bout.id) { Animatable(0f) }
+  var flipping by remember { mutableStateOf(false) }
+  val live = bout.status == BoutStatus.Live
+  LaunchedEffect(flipping, live) {
+    if (flipping && live) {
+      angle.animateTo(-62f, tween(220))
+      delay(100)
+      angle.animateTo(-90f, tween(100))
+      onVertical(bout.id)
+    }
+    angle.snapTo(0f)
+    flipping = false
+  }
+  val gesture = if (live) Modifier.verticalSwipe(down = true) { flipping = true } else Modifier
+  Column(gesture.graphicsLayer {
+    rotationX = angle.value
+    cameraDistance = 400 * density
+  }.fillMaxWidth().heightIn(min = 184.dp).clip(RoundedCornerShape(16.dp))
+    .background(Panel).clickable(enabled = !flipping) { onOpen(bout.id) }.padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
     Badge(bout)
     ScoreRow(bout)
@@ -159,9 +181,13 @@ private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, modifier: Modifier = 
 }
 
 @Composable
-fun Feed(s: State, vm: LigaViewModel, open: (String) -> Unit) {
+fun Feed(s: State, vm: LigaViewModel, onVertical: (String) -> Unit, open: (String) -> Unit) {
   val list = rememberLazyListState()
-  LaunchedEffect(s.filters) { list.scrollToItem(0) }
+  var previousFilters by remember { mutableStateOf(s.filters) }
+  LaunchedEffect(s.filters) {
+    if (previousFilters != s.filters) list.scrollToItem(0)
+    previousFilters = s.filters
+  }
   Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Text("Лента", Modifier.padding(start = 16.dp, top = 14.dp), fontSize = 28.sp, fontWeight = Bold)
     FilterBar(s.filters, s.options, vm::search, vm::applyFilter)
@@ -170,7 +196,7 @@ fun Feed(s: State, vm: LigaViewModel, open: (String) -> Unit) {
     LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       items(s.bouts, key = { it.id }) { b ->
-        BoutCard(b, open)
+        BoutCard(b, open, onVertical)
       }
       item {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

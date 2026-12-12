@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.*
 import ru.ligalive.android.domain.repository.BroadcastRepository
 import ru.ligalive.android.domain.repository.FeedRepository
 import ru.ligalive.android.ui.broadcast.BroadcastViewModel
+import ru.ligalive.android.ui.broadcast.BroadcastState
 import org.junit.Assert.*
 import ru.ligalive.android.data.Access
 import ru.ligalive.android.data.Network
@@ -44,6 +45,15 @@ class BroadcastTest {
     }
     assertTrue(requests.size >= 3)
     assertTrue(requests.all { it == "volkov" })
+  }
+
+  @Test fun miniPlayerUsesSelectedMatUntilItsStreamEnds() {
+    val mat = BroadcastMat(2, Video("/live", 3), null, emptyList())
+    val event = Broadcast("e", listOf(mat.copy(number = 1), mat))
+    val state = BroadcastState(broadcast = event, number = 2)
+    assertEquals(mat, state.returnMat)
+    assertNull(state.copy(broadcast = null).returnMat)
+    assertNull(state.copy(broadcast = event.copy(mats = listOf(mat.copy(video = null)))).returnMat)
   }
 
   @Test fun liveEventContract() {

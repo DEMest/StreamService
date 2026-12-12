@@ -17,7 +17,8 @@ data class Bout(
   val recording: Video? = null,
   val venueNumber: Int? = null,
   val thumbnailUrl: String? = null,
-  val archive: Archive? = null
+  val archive: Archive? = null,
+  val period: Int? = null
 ) {
   val video: Video? get() = when (status) {
     BoutStatus.Live -> live
@@ -26,7 +27,13 @@ data class Bout(
   }
 
   fun update(update: BoutUpdate): Bout {
-    if (id != update.id || update.revision <= revision) return this
-    return copy(score = update.score, status = update.status, revision = update.revision)
+    if (id != update.id || update.revision < revision) return this
+    val nextPeriod = update.clock?.period?.takeIf { update.status == BoutStatus.Live }
+    // Начальный снимок табло уточняет период даже при той же версии счёта.
+    if (update.revision == revision) {
+      return if (status == BoutStatus.Live && nextPeriod != null && period != nextPeriod)
+        copy(period = nextPeriod) else this
+    }
+    return copy(score = update.score, status = update.status, revision = update.revision, period = nextPeriod)
   }
 }
