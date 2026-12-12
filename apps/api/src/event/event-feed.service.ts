@@ -1,4 +1,4 @@
-import { globalPageSql, GlobalBoutsPage, GlobalBoutsQuery, Position } from './global-bouts';
+import { globalPageSql, GlobalBoutsPage, GlobalBoutsQuery, Position, GlobalFiltersDto, globalFiltersSql } from './global-bouts';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
@@ -272,6 +272,11 @@ export class EventFeedService {
         ...venueMedia(venue, event),
       })),
     };
+  }
+
+  async globalFilters(): Promise<GlobalFiltersDto> {
+    const [filters] = await this.prisma.$queryRaw<GlobalFiltersDto[]>(globalFiltersSql);
+    return filters;
   }
 
   async globalBouts(query: GlobalBoutsQuery, accountId?: string): Promise<GlobalBoutsPage> {

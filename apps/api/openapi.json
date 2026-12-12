@@ -1502,6 +1502,37 @@
         ]
       }
     },
+    "/v1/public/bouts/filters": {
+      "get": {
+        "operationId": "globalBoutsFilters",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalFiltersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
     "/v1/public/bouts": {
       "get": {
         "operationId": "globalBoutsList",
@@ -6418,6 +6449,34 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "GlobalFiltersDto": {
+        "type": "object",
+        "properties": {
+          "sports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regionCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "birthYears": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "sports",
+          "regionCodes",
+          "birthYears"
         ]
       },
       "EventAthleteDto": {

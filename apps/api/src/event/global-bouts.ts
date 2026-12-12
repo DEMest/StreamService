@@ -81,3 +81,23 @@ export function globalPageSql(query: GlobalBoutsQuery) {
     ${pos ? Prisma.sql`WHERE (tier, stamp, id) > (${pos.tier}, ${pos.stamp}::float8, ${pos.id})` : Prisma.empty}
     ORDER BY tier, stamp, id LIMIT ${query.limit + 1}`;
 }
+
+export class GlobalFiltersDto {
+  @ApiProperty({ type: [String] }) sports: string[];
+  @ApiProperty({ type: [String] }) regionCodes: string[];
+  @ApiProperty({ type: [Number] }) birthYears: number[];
+}
+
+export const globalFiltersSql = Prisma.sql`
+  WITH visible AS (
+    SELECT e.sport, e."regionCode", a."birthYear"
+    FROM "Bout" b JOIN "Event" e ON e.id = b."eventId"
+    JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
+    JOIN "Organization" o ON o.id = e."orgId"
+    LEFT JOIN "Athlete" a ON a."orgId" = e."orgId" AND a.id IN (b."redAthleteId", b."blueAthleteId")
+    WHERE ${publicEventWhereSql}
+  )
+  SELECT ARRAY(SELECT DISTINCT sport FROM visible WHERE sport <> '' ORDER BY sport) AS sports,
+    ARRAY(SELECT DISTINCT "regionCode" FROM visible WHERE "regionCode" <> '' ORDER BY 1) AS "regionCodes",
+    ARRAY(SELECT DISTINCT "birthYear" FROM visible WHERE "birthYear" BETWEEN 1900 AND 2099 ORDER BY 1 DESC) AS "birthYears"
+`;

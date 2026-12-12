@@ -1,4 +1,4 @@
-import { GlobalBoutsPage, GlobalBoutsQuery } from './global-bouts';
+import { GlobalBoutsPage, GlobalBoutsQuery, GlobalFiltersDto } from './global-bouts';
 import { applyDecorators, Controller, Get, Header, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
@@ -179,6 +179,12 @@ export class EventFeedController {
 @Controller('v1/public/bouts')
 export class GlobalBoutsController {
   constructor(private feed: EventFeedService) {}
+
+  @Get('filters')
+  @ApiOkResponse({ type: GlobalFiltersDto })
+  filters() {
+    return this.feed.globalFilters();
+  }
 
   @Get()
   @OptionalEventSession()
