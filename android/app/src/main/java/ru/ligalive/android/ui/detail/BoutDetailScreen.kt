@@ -72,7 +72,11 @@ fun BoutDetailScreen(
       IconButton(onBack, Modifier.width(32.dp)) { Glyph("back", "Назад") }
       Text("${bout.redAthlete?.lastName ?: "—"} — ${bout.blueAthlete?.lastName ?: "—"}",
         Modifier.weight(1f), fontSize = 19.sp, fontWeight = Bold)
-      FilledTonalButton(onMultiview) { Glyph("multi", null); Text(" Мультивью") }
+      Button(onMultiview) {
+        Glyph("multi", null, tint = LocalContentColor.current)
+        Spacer(Modifier.width(4.dp))
+        Text("Мультивью")
+      }
     }
     val angle by animateFloatAsState(if (back) 180f else 0f, tween(360), label = "Переворот")
     val reverse = angle > 90f
