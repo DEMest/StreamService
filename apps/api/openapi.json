@@ -6613,6 +6613,15 @@
           "blueScore": {
             "type": "integer"
           },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол победителя, если он указан."
+          },
           "liked": {
             "type": "boolean",
             "description": "Поставил ли текущий аккаунт лайк. Для гостя false."
@@ -6703,6 +6712,7 @@
           "blueAthlete",
           "redScore",
           "blueScore",
+          "winner",
           "liked",
           "likeCount",
           "recording",
@@ -7178,6 +7188,15 @@
           "blueScore": {
             "type": "integer"
           },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол победителя, если он указан."
+          },
           "liked": {
             "type": "boolean",
             "description": "Поставил ли текущий аккаунт лайк. Для гостя false."
@@ -7251,6 +7270,7 @@
           "blueAthlete",
           "redScore",
           "blueScore",
+          "winner",
           "liked",
           "likeCount",
           "recording",

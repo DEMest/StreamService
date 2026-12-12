@@ -1148,6 +1148,11 @@ export interface components {
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             redScore: number;
             blueScore: number;
+            /**
+             * @description Угол победителя, если он указан.
+             * @enum {string|null}
+             */
+            winner: "red" | "blue" | null;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;
@@ -1279,6 +1284,11 @@ export interface components {
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             redScore: number;
             blueScore: number;
+            /**
+             * @description Угол победителя, если он указан.
+             * @enum {string|null}
+             */
+            winner: "red" | "blue" | null;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;

@@ -37,6 +37,20 @@ describe('публичная лента турниров', () => {
 
   beforeEach(() => jest.resetAllMocks());
 
+  it('показывает указанный угол победителя только после завершения', async () => {
+    const card = { venue, event, startedAt: null, endedAt: new Date(), recordings: [], scoreboardRevision: 0,
+      scoreActions: [], _count: { likes: 0 } };
+    const bouts = [
+      { ...card, id: 'a', winner: 'blue' },
+      { ...card, id: 'b', winner: null },
+      { ...card, id: 'c', winner: 'red', endedAt: null },
+    ];
+    db.$queryRaw.mockResolvedValueOnce(bouts.map(({ id }) => ({ id, tier: 2, stamp: 10 })));
+    db.bout.findMany.mockResolvedValueOnce(bouts);
+    const page = await service.globalBouts({ limit: 3 });
+    expect(page.items.map(item => item.winner)).toEqual(['blue', null, null]);
+  });
+
   it('собирает общую ленту в порядке запроса, сохраняет лайки и границу страницы', async () => {
     const rows = ['live', 'waiting', 'archive'].map((id, tier) => ({ id, tier, stamp: 10 }));
     const card = { venue, event, startedAt: null, endedAt: null, recordings: [], scoreboardRevision: 0,

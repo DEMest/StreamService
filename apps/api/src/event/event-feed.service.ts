@@ -180,7 +180,7 @@ function venueMedia(
 
 function cardSelect(accountId?: string) {
   return {
-    ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
+    ...scoreSelect, winner: true, scheduledAt: true, sequence: true, weightClass: true,
     scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
     venue: { select: venueSelect },
     _count: { select: { likes: true } },
@@ -191,6 +191,7 @@ function cardSelect(accountId?: string) {
 function toCard(bout: Prisma.BoutGetPayload<{ select: ReturnType<typeof cardSelect> }>, event: EventIdentity & EventTiming): BoutCardDto {
   return {
     ...toScore(bout, event),
+    winner: bout.endedAt && (bout.winner === 'red' || bout.winner === 'blue') ? bout.winner : null,
     liked: Boolean(bout.likes?.length),
     likeCount: bout._count.likes,
     revision: bout.scoreboardRevision,
