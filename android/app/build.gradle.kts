@@ -74,3 +74,22 @@ tasks.withType<Test>().configureEach {
   // При явном запуске с локальным API запросы должны дойти до сервера.
   if (System.getenv("LIGA_TEST_API") != null) outputs.upToDateWhen { false }
 }
+
+// Используем adb из SDK проекта. Все три команды работают с одним устройством.
+if (providers.gradleProperty("playerDemo").orNull == "true") {
+  val adb = androidComponents.sdkComponents.adb.get().asFile
+  val reverseDemo = tasks.register<Exec>("reversePlayerDemo") {
+    commandLine(adb, "reverse", "tcp:3101", "tcp:3101")
+  }
+  val installDemo = tasks.register<Exec>("installPlayerDemo") {
+    dependsOn(reverseDemo, "assembleDebug")
+    val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    commandLine(adb, "install", "-r", apk.get().asFile)
+  }
+  tasks.register<Exec>("runPlayerDemo") {
+    group = "application"
+    description = "Устанавливает и открывает Liga Live Demo на подключённом устройстве"
+    dependsOn(installDemo)
+    commandLine(adb, "shell", "am", "start", "-W", "-n", "ru.ligalive.android.demo/ru.ligalive.android.MainActivity")
+  }
+}
