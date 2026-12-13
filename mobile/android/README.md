@@ -1,17 +1,17 @@
 # Liga Live для Android
 
-Откройте каталог `android/` как Gradle-проект. Для сборки нужны JDK 21, Android SDK 36 и SDK Platform Tools. Минимальная версия устройства — Android 8 (API 26). Сборка читает редакцию документов из `../apps/api/src/common/legal-version.json`.
+Откройте каталог `mobile/android/` как Gradle-проект. Для сборки нужны JDK 21, Android SDK 36 и SDK Platform Tools. Минимальная версия устройства — Android 8 (API 26). Сборка читает редакцию документов из `../../apps/api/src/common/legal-version.json`.
 
 ```sh
-cd android
-./gradlew assembleDebug testDebugUnitTest lintDebug
+cd mobile/android
+./gradlew :apps:liga-live:assembleDebug :apps:liga-live:testDebugUnitTest :apps:liga-live:lintDebug
 ```
 
-APK находится в `app/build/outputs/apk/debug/app-debug.apk`.
+APK находится в `apps/liga-live/build/outputs/apk/debug/liga-live-debug.apk`.
 
 ## Конфигурации запуска Android Studio
 
-Откройте каталог `android/`, синхронизируйте Gradle и выберите конфигурацию рядом с ▶.
+Откройте каталог `mobile/android/`, синхронизируйте Gradle и выберите конфигурацию рядом с ▶.
 
 - **Liga Live** — обычный Android App с адресами из `gradle.properties`.
 - **Liga Live Demo** — Gradle-конфигурация для запущенного стенда. Она настраивает
@@ -22,7 +22,7 @@ APK находится в `app/build/outputs/apk/debug/app-debug.apk`.
 Для Compose-тестов нужен отдельный эмулятор или тестовое устройство. Тесты используют локальные данные. Gradle устанавливает и удаляет отладочное приложение на подключённых устройствах, поэтому используйте эмулятор без пользовательских данных.
 
 ```sh
-./gradlew :app:connectedDebugAndroidTest
+./gradlew :apps:liga-live:connectedDebugAndroidTest
 ```
 
 ## Локальный запуск
@@ -32,13 +32,13 @@ APK находится в `app/build/outputs/apk/debug/app-debug.apk`.
 Для физического устройства задайте адреса компьютера через параметры сборки или в пользовательском `~/.gradle/gradle.properties` через свойства `ligaApi` и `ligaSite`. Локальные адреса в Git не добавляйте. Указывайте адрес API без `/api` и `/v1`.
 
 ```sh
-./gradlew installDebug -PligaApi=http://10.0.2.2:3001 -PligaSite=http://10.0.2.2:3000
+./gradlew :apps:liga-live:installDebug -PligaApi=http://10.0.2.2:3001 -PligaSite=http://10.0.2.2:3000
 ```
 
 Релиз использует `https://api.liga-live.ru/` и `https://liga-live.ru`. Для новой ленты серверу нужны маршруты `GET /v1/public/bouts` и `GET /v1/public/bouts/filters`. HTTP разрешён только в debug. Для проверки реального JSON из JVM задайте адрес сервера на компьютере.
 
 ```sh
-LIGA_TEST_API=http://127.0.0.1:3001/ ./gradlew testDebugUnitTest
+LIGA_TEST_API=http://127.0.0.1:3001/ ./gradlew :apps:liga-live:testDebugUnitTest
 ```
 
 ## Устройство клиента
@@ -52,7 +52,7 @@ LIGA_TEST_API=http://127.0.0.1:3001/ ./gradlew testDebugUnitTest
 
 Плеер предлагает повторить загрузку при ошибке соединения или после 12 секунд непрерывной буферизации. Если сервер ещё не вернул ссылку на запись, карточка сообщает о недоступности видео.
 
-Карта, вкладка «Эфир», мультивью, чат и версия медиаагента отключены в MVP. Данные о периоде, спортивном таймере, стадии и платном апскейле скрыты. Ресурсы Manrope включены с лицензией в `app/src/main/assets/Manrope-OFL.txt`.
+Карта, вкладка «Эфир», мультивью, чат и версия медиаагента отключены в MVP. Данные о периоде, спортивном таймере, стадии и платном апскейле скрыты. Ресурсы Manrope включены с лицензией в `apps/liga-live/src/main/assets/Manrope-OFL.txt`.
 
 ## Локальный стенд видеоплеера
 
@@ -73,8 +73,8 @@ API и медиа доступны только на `127.0.0.1:3101`. При с
 эмуляторе или подключённом по USB телефоне выполните:
 
 ```bash
-cd android
-./gradlew :app:runPlayerDemo -PplayerDemo=true
+cd mobile/android
+./gradlew :apps:liga-live:runPlayerDemo -PplayerDemo=true
 ```
 
 Это отдельное приложение **Liga Live Demo**. Обычная сборка сохраняет свою

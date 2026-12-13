@@ -4,4 +4,4 @@ dependencyResolutionManagement {
   repositories { google(); mavenCentral() }
 }
 rootProject.name = "LigaLive"
-include(":app")
+include(":apps:liga-live")

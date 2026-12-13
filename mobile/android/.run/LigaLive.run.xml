@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration name="Liga Live" type="AndroidRunConfigurationType" factoryName="Android App">
-    <module name="LigaLive.app" />
+    <module name="LigaLive.apps.liga-live" />
     <option name="ANDROID_RUN_CONFIGURATION_SCHEMA_VERSION" value="1" />
     <option name="DEPLOY" value="true" />
     <option name="MODE" value="default_activity" />

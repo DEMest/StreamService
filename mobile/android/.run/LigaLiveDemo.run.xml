@@ -6,7 +6,7 @@
       <option name="scriptParameters" value="-PplayerDemo=true" />
       <option name="taskNames">
         <list>
-          <option value=":app:runPlayerDemo" />
+          <option value=":apps:liga-live:runPlayerDemo" />
         </list>
       </option>
     </ExternalSystemSettings>

@@ -7,7 +7,7 @@ plugins {
   alias(libs.plugins.hilt)
 }
 
-val legal = rootProject.file("../apps/api/src/common/legal-version.json")
+val legal = rootProject.file("../../apps/api/src/common/legal-version.json")
 val consent = groovy.json.JsonSlurper().parse(legal) as Map<*, *>
 
 android {
@@ -89,7 +89,7 @@ if (providers.gradleProperty("playerDemo").orNull == "true") {
   }
   val installDemo = tasks.register<Exec>("installPlayerDemo") {
     dependsOn(reverseDemo, "assembleDebug")
-    val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val apk = layout.buildDirectory.file("outputs/apk/debug/${project.name}-debug.apk")
     commandLine(adb, "install", "-r", apk.get().asFile)
   }
   tasks.register<Exec>("runPlayerDemo") {
