@@ -54,13 +54,12 @@ private fun Input(
 }
 
 @Composable
-fun Auth(
-  s: State, onDismiss: () -> Unit, onAccept: () -> Unit, onLogout: () -> Unit,
+internal fun Auth(
+  s: AuthUiState, onDismiss: () -> Unit, onAccept: () -> Unit, onLogout: () -> Unit,
   onEnter: (String, String, String?) -> Unit, modifier: Modifier = Modifier
 ) {
   var form by remember { mutableStateOf(AuthForm()) }
-  val (register, email, password, name, agreed) = form
-  val browser = LocalUriHandler.current
+  val register = form.register
   fun switch() {
     form = form.switchTo(!register)
     onDismiss()
@@ -70,29 +69,39 @@ fun Auth(
   Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
     verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
     Mark()
-    val consent = s.stage == Stage.Consent
+    val consent = s.consent
     Text(if (consent) "Документы" else if (register) "Регистрация" else "Вход", fontSize = 32.sp, fontWeight = Extra)
     if (consent) {
       Text("Для продолжения ознакомьтесь с новой редакцией документов.")
-      Agreement(agreed) { form = form.copy(agreed = it) }
-      Primary("Продолжить", agreed && !s.busy, onAccept)
+      Agreement(form.agreed) { form = form.copy(agreed = it) }
+      Primary("Продолжить", form.agreed && !s.busy, onAccept)
       TextButton(onLogout) { Text("Выйти") }
     } else {
-      if (s.sent) Text("Проверьте почту. После подтверждения адреса войдите в приложение.", color = Gold)
-      if (register) Input("Имя", name, KeyboardType.Text) { form = form.copy(name = it.take(80)) }
-      Input("Электронная почта", email, KeyboardType.Email) { form = form.copy(email = it.take(254)) }
-      Input(if (register) "Пароль · от 8 до 72 символов" else "Пароль", password, KeyboardType.Password) { form = form.copy(password = it) }
-      if (register) Agreement(agreed) { form = form.copy(agreed = it) }
-      val valid = remember(form) { form.isValid(Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) }
-      Primary(if (register) "Зарегистрироваться" else "Войти", valid && !s.busy) {
-        onEnter(email, password, name.takeIf { register })
-      }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(::switch, enabled = !s.busy) { Text(if (register) "Уже есть аккаунт" else "Регистрация") }
-        if (!register) TextButton({ browser.openUri(BuildConfig.SITE + "/profile") }) { Text("Забыли пароль?") }
-      }
+      AccountFields(s, form, { form = it }, ::switch, onEnter)
     }
     if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     Hint(s.error)
+  }
+}
+
+@Composable
+private fun AccountFields(
+  s: AuthUiState, form: AuthForm, onChange: (AuthForm) -> Unit, switch: () -> Unit,
+  onEnter: (String, String, String?) -> Unit
+) {
+  val (register, email, password, name, agreed) = form
+  val browser = LocalUriHandler.current
+  if (s.sent) Text("Проверьте почту. После подтверждения адреса войдите в приложение.", color = Gold)
+  if (register) Input("Имя", name, KeyboardType.Text) { onChange(form.copy(name = it.take(80))) }
+  Input("Электронная почта", email, KeyboardType.Email) { onChange(form.copy(email = it.take(254))) }
+  Input(if (register) "Пароль · от 8 до 72 символов" else "Пароль", password, KeyboardType.Password) { onChange(form.copy(password = it)) }
+  if (register) Agreement(agreed) { onChange(form.copy(agreed = it)) }
+  val valid = remember(form) { form.isValid(Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) }
+  Primary(if (register) "Зарегистрироваться" else "Войти", valid && !s.busy) {
+    onEnter(email, password, name.takeIf { register })
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    TextButton(switch, enabled = !s.busy) { Text(if (register) "Уже есть аккаунт" else "Регистрация") }
+    if (!register) TextButton({ browser.openUri(BuildConfig.SITE + "/profile") }) { Text("Забыли пароль?") }
   }
 }

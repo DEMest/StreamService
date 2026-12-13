@@ -40,6 +40,13 @@ class LayerTest {
     }
   }
 
+  @Test fun malformedResponseBecomesDomainFailure() {
+    val error = assertThrows(RepositoryException::class.java) {
+      runBlocking { repositoryCall { json.decodeFromString<BoutDto>("{}") } }
+    }
+    assertEquals(Failure.Unknown, error.failure)
+  }
+
   @Test fun firstPageArrivesBeforeOptionsAndNextPageSkipsOptions() = runBlocking {
     val page = Page<Bout>(emptyList(), "next")
     val options = Options(sports = listOf("Самбо"))

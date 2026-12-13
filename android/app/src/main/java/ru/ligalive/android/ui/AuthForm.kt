@@ -1,5 +1,7 @@
 package ru.ligalive.android.ui
 
+import ru.ligalive.android.domain.account.validRegistration
+
 internal data class AuthForm(
   val register: Boolean = false,
   val email: String = "",
@@ -12,6 +14,6 @@ internal data class AuthForm(
   fun isValid(validEmail: Boolean): Boolean {
     if (!validEmail || password.isEmpty()) return false
     if (!register) return true
-    return agreed && name.isNotBlank() && password.length >= 8 && password.encodeToByteArray().size <= 72
+    return validRegistration(name, password, agreed)
   }
 }

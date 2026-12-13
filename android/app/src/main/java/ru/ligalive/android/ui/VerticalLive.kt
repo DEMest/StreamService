@@ -45,14 +45,15 @@ internal fun Modifier.verticalSwipe(down: Boolean, action: () -> Unit) = pointer
 }
 
 @Composable
-internal fun VerticalLive(bout: Bout?, close: () -> Unit) {
+internal fun VerticalLive(bout: Bout?, modifier: Modifier = Modifier, close: () -> Unit) {
+  val latestClose by rememberUpdatedState(close)
   val video = bout?.takeIf { it.status == BoutStatus.Live }?.video
   val playback = video?.let { rememberPlayback(it, true) }
   LaunchedEffect(playback) {
     if (playback?.muted == true) playback.toggleMute()
   }
-  Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Ink)
-    .verticalSwipe(down = false, action = close), contentAlignment = Alignment.Center) {
+  Box(modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Ink)
+    .verticalSwipe(down = false) { latestClose() }, contentAlignment = Alignment.Center) {
     if (video != null && playback != null && playback.failure == null) {
       PlayerBox(video, playback, true, {}, controls = false)
     }

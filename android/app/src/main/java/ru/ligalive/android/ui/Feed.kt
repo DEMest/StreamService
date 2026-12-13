@@ -55,7 +55,7 @@ private fun Corner(person: Athlete?, red: Boolean, large: Boolean, modifier: Mod
 }
 
 @Composable
-fun ScoreRow(b: Bout, large: Boolean = false, modifier: Modifier = Modifier) {
+fun ScoreRow(b: Bout, modifier: Modifier = Modifier, large: Boolean = false) {
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Corner(b.redAthlete, true, large, Modifier.weight(1f))
     Column(Modifier.weight(1.15f), horizontalAlignment = Alignment.CenterHorizontally) {

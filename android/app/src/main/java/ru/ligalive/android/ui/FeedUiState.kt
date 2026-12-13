@@ -1,6 +1,6 @@
 package ru.ligalive.android.ui
 
-import ru.ligalive.android.domain.feed.withUpdate
+import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.model.*
 
 internal data class FeedUiState(
@@ -27,4 +27,13 @@ internal fun State.withScore(update: BoutUpdate): State {
   val rows = bouts.withUpdate(update)
   val live = currentLive?.update(update)
   return if (rows === bouts && live === currentLive) this else copy(bouts = rows, currentLive = live)
+}
+
+internal fun State.withPage(update: FeedUpdate, more: Boolean) = when (update) {
+  is FeedUpdate.Bouts -> {
+    val old = if (more) bouts else emptyList()
+    copy(bouts = old.appendPage(update.page.items), cursor = update.page.nextCursor,
+      currentLive = currentLive?.takeIf { more })
+  }
+  is FeedUpdate.FiltersAvailable -> copy(options = update.options)
 }

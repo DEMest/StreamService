@@ -9,8 +9,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import ru.ligalive.android.domain.RepositoryException
 import ru.ligalive.android.domain.model.*
-import ru.ligalive.android.domain.repository.BroadcastRepository
-import ru.ligalive.android.domain.repository.FeedRepository
+import ru.ligalive.android.domain.broadcast.*
+import ru.ligalive.android.domain.feed.ObserveScores
 
 data class BroadcastState(
   val broadcast: Broadcast? = null,
@@ -23,11 +23,20 @@ data class BroadcastState(
 ) {
   val returnMat get() = selected?.takeIf { it.video != null || it.current != null }
   val selected get() = broadcast?.mats?.find { it.number == number }
+
+  internal fun refreshed(fresh: Broadcast?): BroadcastState {
+    val merged = fresh?.mergeScores(broadcast)
+    val mats = merged?.mats.orEmpty()
+    val next = if (number != null) mats.find { it.number == number }
+      else mats.firstOrNull { it.video != null } ?: mats.firstOrNull()
+    return copy(broadcast = merged, number = next?.number ?: number,
+      expanded = expanded && next != null, loading = false, failed = false)
+  }
 }
 
 @HiltViewModel
 class BroadcastViewModel @Inject constructor(
-  private val repository: BroadcastRepository, private val feed: FeedRepository,
+  private val loadBroadcast: LoadBroadcast, private val observeScores: ObserveScores,
   private val saved: SavedStateHandle
 ) : ViewModel() {
   private val state = MutableStateFlow(BroadcastState(
@@ -75,47 +84,29 @@ class BroadcastViewModel @Inject constructor(
 
   suspend fun observe() = coroutineScope {
     val session = state.value.session
-    launch {
+    val scores = launch {
       state.map { it.broadcast?.eventId }.distinctUntilChanged().collectLatest { id ->
-        if (id != null) feed.scores(id).collect { update ->
+        if (id != null) observeScores(id).collect { update ->
           val event = state.value.broadcast ?: return@collect
           if (state.value.session != session || event.eventId != id) return@collect
-          val mat = event.mats.find { it.current?.id == update.id }
-          if (mat == null) {
-            if (update.status == BoutStatus.Live) retry()
-          } else {
-            if (update.status != BoutStatus.Live) retry()
-            state.update { old ->
-              old.copy(broadcast = event.copy(mats = event.mats.map { it.applyScore(update) }))
-            }
-          }
+          val change = event.applyUpdate(update)
+          if (change.refresh) retry()
+          if (change.broadcast !== event) state.update { it.copy(broadcast = change.broadcast) }
         }
       }
     }
     while (isActive && session == state.value.session) {
       try {
         // Порядок активных турниров меняется. Номер ковра уникален только внутри турнира.
-        val fresh = repository.live(saved["eventId"])
+        val fresh = loadBroadcast(saved["eventId"])
         if (session != state.value.session) break
         if (fresh != null) saved["eventId"] = fresh.eventId
-        state.update { old ->
-          val same = old.broadcast?.eventId == fresh?.eventId
-          val mats = fresh?.mats.orEmpty().map { mat ->
-            val previous = old.broadcast?.mats?.find { it.number == mat.number }
-            val current = previous?.current
-            if (same && current != null && current.id == mat.current?.id) {
-              mat.copy(clock = previous.clock, current = if (current.revision > mat.current.revision) current else mat.current)
-            } else mat
-          }
-          val selected = if (old.number != null) mats.find { it.number == old.number }
-            else mats.firstOrNull { it.video != null } ?: mats.firstOrNull()
-          old.copy(broadcast = fresh?.copy(mats = mats), number = selected?.number ?: old.number,
-            expanded = old.expanded && selected != null, loading = false, failed = false)
-        }
+        state.update { it.refreshed(fresh) }
       } catch (_: RepositoryException) {
         if (session == state.value.session) state.update { it.copy(loading = false, failed = true) }
       }
       withTimeoutOrNull(if (state.value.failed) 5000L else 30000L) { refresh.receive() }
     }
+    scores.cancel()
   }
 }

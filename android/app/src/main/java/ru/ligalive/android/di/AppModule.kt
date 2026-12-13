@@ -7,6 +7,9 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import ru.ligalive.android.BuildConfig
 import ru.ligalive.android.data.*
+import ru.ligalive.android.domain.account.*
+import ru.ligalive.android.domain.bout.*
+import ru.ligalive.android.domain.broadcast.LoadBroadcast
 import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.repository.AccountRepository
 import ru.ligalive.android.domain.repository.BroadcastRepository
@@ -24,4 +27,13 @@ object AppModule {
   @Provides fun loadFeed(repository: FeedRepository) = LoadFeed(repository)
   @Provides fun toggleBoutLike(repository: FeedRepository) = ToggleBoutLike(repository)
   @Provides fun observeScores(repository: FeedRepository) = ObserveScores(repository)
+  @Provides fun restoreAccount(repository: AccountRepository) = RestoreAccount(repository)
+  @Provides fun login(repository: AccountRepository) = Login(repository)
+  @Provides fun register(repository: AccountRepository) = Register(repository)
+  @Provides fun acceptConsent(repository: AccountRepository) = AcceptConsent(repository)
+  @Provides fun logout(repository: AccountRepository) = Logout(repository)
+  @Provides fun loadProfile(repository: AccountRepository) = LoadProfile(repository)
+  @Provides fun loadHighlights(repository: BoutRepository) = LoadHighlights(repository)
+  @Provides fun observeCurrentMat(repository: BoutRepository) = ObserveCurrentMat(repository)
+  @Provides fun loadBroadcast(repository: BroadcastRepository) = LoadBroadcast(repository)
 }

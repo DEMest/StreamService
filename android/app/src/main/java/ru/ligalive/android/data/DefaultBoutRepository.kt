@@ -18,8 +18,7 @@ class DefaultBoutRepository @Inject constructor(
     return repositoryCall {
       // В ленте ковра первой всегда идёт текущая схватка, даже если её нет в фильтрах зрителя.
       sessions.authorized { api.matBouts(bout.eventId, number) }.items.firstOrNull()
-        ?.toDomain(bout)?.takeIf { it.status == BoutStatus.Live && it.venueNumber == number &&
-          it.eventId == bout.eventId && it.id != bout.id }
+        ?.toDomain(bout)
     }
   }
 }

@@ -39,7 +39,7 @@ fun LigaRoot(vm: LigaViewModel, pip: Boolean) = LigaTheme {
         Hint(s.error, vm::restore)
         TextButton(vm::logout) { Text("Выйти") }
       }
-      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter) }
+      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s.toAuthUiState(), vm::dismiss, vm::accept, vm::logout, vm::enter) }
       Stage.Home -> Home(s, vm, pip)
     }
   }
@@ -61,7 +61,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
   val route = entry?.destination?.route
   val owner = LocalLifecycleOwner.current
   val watching = route == BroadcastRoute || (route == "feed" && live.session != 0)
-  LaunchedEffect(owner, watching, live.session) {
+  LaunchedEffect(owner, broadcast, watching, live.session) {
     if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
   }
   val mini = live.returnMat?.takeIf { route == "feed" }
@@ -103,9 +103,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
       }
       composable("bout/{id}") { route ->
         val id = route.arguments?.getString("id")
-        val row = s.bouts.find { it.id == id }
-        val current = s.currentLive?.takeIf { it.id == id && (row == null || it.revision >= row.revision) } ?: row
-        val bout = rememberPipSource(pip, current)
+        val bout = rememberPipSource(pip, s.detail(id))
         if (bout != null) {
           ObserveScoreboard(vm::observe, bout.eventId)
           BoutDetailScreen(bout, hidden, s.busy, s.error, { fullscreen = it },
@@ -125,7 +123,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
       }
       composable("profile") {
         LaunchedEffect(vm) { vm.profile() }
-        ProfileScreen(s, vm::profile, { broadcast.clear(); vm.logout() })
+        ProfileScreen(s.toProfileUiState(), vm::profile, { broadcast.clear(); vm.logout() })
       }
     }
     if (!hidden && mini != null) ReturnToLive(mini, players[mini.number]) {
@@ -144,7 +142,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
 }
 
 @Composable
-private fun ProfileScreen(s: State, retry: () -> Unit, logout: () -> Unit, modifier: Modifier = Modifier) {
+private fun ProfileScreen(s: ProfileUiState, retry: () -> Unit, logout: () -> Unit, modifier: Modifier = Modifier) {
   Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Text("Профиль", fontSize = 28.sp, fontWeight = Bold)
     if (s.busy) LinearProgressIndicator()

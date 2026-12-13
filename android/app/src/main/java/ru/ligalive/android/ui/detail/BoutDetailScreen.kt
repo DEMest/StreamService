@@ -39,9 +39,19 @@ fun BoutDetailScreen(
 ) {
   val state by vm.ui.collectAsStateWithLifecycle()
   val owner = LocalLifecycleOwner.current
-  LaunchedEffect(owner, bout.id, bout.status) {
+  LaunchedEffect(owner, vm, bout.id, bout.eventId, bout.venueNumber, bout.status) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.observeMat(bout) }
   }
+  BoutDetailContent(bout, state, hidden, busy, error, expand, onBack, onLike, onLive,
+    onMultiview, { vm.flip(bout) }, { vm.load(bout) })
+}
+
+@Composable
+private fun BoutDetailContent(
+  bout: Bout, state: BoutDetailUiState, hidden: Boolean, busy: Boolean, error: String?,
+  expand: (Boolean) -> Unit, onBack: () -> Unit, onLike: () -> Unit, onLive: (Bout) -> Unit,
+  onMultiview: () -> Unit, onFlip: () -> Unit, retry: () -> Unit, modifier: Modifier = Modifier
+) {
   val activity = LocalActivity.current ?: return
   var wide by remember { mutableStateOf(false) }
   fun toggle() {
@@ -58,28 +68,19 @@ fun BoutDetailScreen(
   val back = finished && state.back
   fun flip() {
     if (!back) playback?.pause()
-    vm.flip(bout)
+    onFlip()
   }
   BackHandler(wide || back) { if (wide) toggle() else flip() }
   if (hidden) {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
       BoutVideo(bout, playback, true, busy, ::toggle, onLike, ::flip)
     }
     return
   }
-  Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onBack, Modifier.width(32.dp)) { Glyph("back", "Назад") }
-      Text("${bout.redAthlete?.lastName ?: "—"} — ${bout.blueAthlete?.lastName ?: "—"}",
-        Modifier.weight(1f), fontSize = 19.sp, fontWeight = Bold)
-      Button(onMultiview) {
-        Glyph("multi", null, tint = LocalContentColor.current)
-        Spacer(Modifier.width(4.dp))
-        Text("Мультивью")
-      }
-    }
+  Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    BoutHeader(bout, onBack, onMultiview)
     val angle by animateFloatAsState(if (back) 180f else 0f, tween(360), label = "Переворот")
-    val reverse = angle > 90f
+    val reverse by remember { derivedStateOf { angle > 90f } }
     val shape = RoundedCornerShape(16.dp)
     val latestFlip by rememberUpdatedState(::flip)
     val swipe = if (!finished) Modifier else Modifier.pointerInput(bout.id) {
@@ -97,7 +98,7 @@ fun BoutDetailScreen(
       .border(1.dp, Color(0xFF2E323C), shape).then(swipe).padding(12.dp)) {
       if (reverse) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-          BoutBackCard(bout, state.moments, { vm.load(bout) }, { offset ->
+          BoutBackCard(bout, state.moments, retry, { offset ->
             playback?.play(offset)
             flip()
           }, ::flip)
@@ -106,7 +107,7 @@ fun BoutDetailScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
           verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Badge(bout)
-          ScoreRow(bout, true)
+          ScoreRow(bout, large = true)
           BoutVideo(bout, playback, false, busy, ::toggle, onLike, ::flip)
           if (finished) {
             Spacer(Modifier.weight(1f))
@@ -118,6 +119,20 @@ fun BoutDetailScreen(
           Hint(error)
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun BoutHeader(bout: Bout, onBack: () -> Unit, onMultiview: () -> Unit, modifier: Modifier = Modifier) {
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onBack, Modifier.width(32.dp)) { Glyph("back", "Назад") }
+    Text("${bout.redAthlete?.lastName ?: "—"} — ${bout.blueAthlete?.lastName ?: "—"}",
+      Modifier.weight(1f), fontSize = 19.sp, fontWeight = Bold)
+    Button(onMultiview) {
+      Glyph("multi", null, tint = LocalContentColor.current)
+      Spacer(Modifier.width(4.dp))
+      Text("Мультивью")
     }
   }
 }

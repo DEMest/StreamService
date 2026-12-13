@@ -7,14 +7,19 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
-import ru.ligalive.android.domain.repository.AccountRepository
+import ru.ligalive.android.domain.account.*
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.domain.feed.*
 import javax.inject.Inject
 
 @HiltViewModel
 class LigaViewModel @Inject constructor(
-  private val accounts: AccountRepository,
+  private val restoreAccount: RestoreAccount,
+  private val login: Login,
+  private val register: Register,
+  private val acceptConsent: AcceptConsent,
+  private val signOut: Logout,
+  private val loadProfile: LoadProfile,
   private val toggleBoutLike: ToggleBoutLike,
   private val observeScores: ObserveScores,
   private val loadFeed: LoadFeed
@@ -27,71 +32,51 @@ class LigaViewModel @Inject constructor(
 
   init { restore() }
 
-  fun dismiss() = state.update { it.copy(error = null, sent = false) }
+  fun dismiss() = state.update { it.copy(failure = null, sent = false) }
 
   private fun runTask(block: suspend () -> Unit) = viewModelScope.launch {
-    state.update { it.copy(busy = true, error = null, sent = false) }
+    state.update { it.copy(busy = true, failure = null, sent = false) }
     try {
       block()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      val failure = (e as? RepositoryException)?.failure
-      val message = when {
-        failure == Failure.Unauthorized && state.value.stage == Stage.Login -> "Проверьте почту и пароль"
-        failure == Failure.Unauthorized -> "Сессия истекла. Войдите снова"
-        failure == Failure.Forbidden -> "Проверьте подтверждение почты и согласие с документами"
-        failure == Failure.Conflict -> "Данные изменились. Обновите приложение и повторите попытку"
-        failure == Failure.InvalidInput -> "Проверьте введённые данные"
-        failure == Failure.Unavailable -> "Сервис временно недоступен"
-        failure == Failure.Offline -> "Нет связи с сервером"
-        else -> "Не удалось загрузить данные. Попробуйте ещё раз"
-      }
-      state.update {
-        when {
-          failure == Failure.Unauthorized -> State(stage = Stage.Login, error = message)
-          it.stage == Stage.Splash -> State(stage = Stage.Offline, error = message)
-          else -> it.copy(error = message)
-        }
-      }
+      val failure = (e as? RepositoryException)?.failure ?: Failure.Unknown
+      state.update { it.failed(failure) }
     } finally {
       if (isActive) state.update { it.copy(busy = false) }
     }
   }
 
   private fun route(account: Account?) {
-    state.value = when {
-      account == null -> State(stage = Stage.Login)
-      account.needsConsent -> State(stage = Stage.Consent, consent = account.consentVersion)
-      else -> State(stage = Stage.Home)
-    }
+    state.value = account.toAppState()
   }
 
   fun restore() {
     auth = runTask {
       state.value = State(busy = true)
-      route(accounts.restore())
+      route(restoreAccount())
     }
   }
 
   fun enter(email: String, password: String, name: String?) {
     auth = runTask {
-      if (name == null) route(accounts.login(email, password))
+      if (name == null) route(login(email, password))
       else {
-        accounts.register(email, password, name)
+        register(email, password, name)
         state.value = State(stage = Stage.Login, sent = true)
       }
     }
   }
 
-  fun accept() { auth = runTask { route(accounts.accept(state.value.consent)) } }
+  fun accept() { auth = runTask { route(acceptConsent(state.value.consent)) } }
 
   fun logout() {
     paging?.cancel()
     auth?.cancel()
     profileJob?.cancel()
     auth = runTask {
-      accounts.logout()
+      signOut()
       route(null)
     }
   }
@@ -110,23 +95,14 @@ class LigaViewModel @Inject constructor(
     state.update { if (filters == it.filters) it else it.copy(filters = filters, bouts = emptyList(), cursor = null) }
     paging = runTask {
       loadFeed(filters, cursor).collect { update ->
-        state.update { current ->
-          when (update) {
-            is FeedUpdate.Bouts -> {
-              val old = if (more) current.bouts else emptyList()
-              current.copy(bouts = old.appendPage(update.page.items), cursor = update.page.nextCursor,
-                currentLive = current.currentLive?.takeIf { more })
-            }
-            is FeedUpdate.FiltersAvailable -> current.copy(options = update.options)
-          }
-        }
+        state.update { it.withPage(update, more) }
       }
     }
   }
 
   fun profile() {
     profileJob = runTask {
-      val profile = accounts.profile()
+      val profile = loadProfile()
       state.update { it.copy(profile = profile) }
     }
   }

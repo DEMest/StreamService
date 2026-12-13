@@ -3,6 +3,8 @@ package ru.ligalive.android
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import ru.ligalive.android.domain.broadcast.*
+import ru.ligalive.android.domain.feed.ObserveScores
 import ru.ligalive.android.domain.repository.BroadcastRepository
 import ru.ligalive.android.domain.repository.FeedRepository
 import ru.ligalive.android.ui.broadcast.BroadcastViewModel
@@ -34,7 +36,7 @@ class BroadcastTest {
       override suspend fun like(bout: Bout) = error("unused")
     }
     repeat(2) { index ->
-      val vm = BroadcastViewModel(repo, feed, saved)
+      val vm = BroadcastViewModel(LoadBroadcast(repo), ObserveScores(feed), saved)
       val job = launch(start = CoroutineStart.UNDISPATCHED) { vm.observe() }
       assertEquals("/volkov/1", vm.ui.value.selected?.video?.hlsUrl)
       assertEquals(index == 1, vm.ui.value.expanded)
@@ -64,6 +66,36 @@ class BroadcastTest {
     assertEquals(listOf(2, 3, 4, 5), playbackTargets(state, true, visible).map { it.number })
     assertSame(mats[2], playbackTargets(state, false, visible).single())
     assertTrue(playbackTargets(state.copy(number = 9), false, visible).isEmpty())
+  }
+
+  @Test fun refreshMergesOnlyMatchingMatBoutAndTournament() {
+    val old = Bout("b", "e", "Кубок", "Самбо", BoutStatus.Live, score = Score(4, 2),
+      revision = 4, like = Like(false, 0))
+    val clock = PeriodClock(2, 30000, false, 1)
+    val mat = BroadcastMat(1, null, old, emptyList(), clock)
+    val state = BroadcastState(Broadcast("e", listOf(mat)), number = 1, expanded = true)
+    val stale = mat.copy(current = old.copy(revision = 3), clock = null)
+    val fresh = Broadcast("e", listOf(stale))
+    assertEquals(mat, state.refreshed(fresh).selected)
+    assertEquals(stale, state.refreshed(fresh.copy(eventId = "other")).selected)
+    val next = stale.copy(current = old.copy(id = "next"))
+    assertEquals(next, state.refreshed(Broadcast("e", listOf(next))).selected)
+    val missing = state.refreshed(Broadcast("e", listOf(mat.copy(number = 2))))
+    assertNull(missing.selected)
+    assertFalse(missing.expanded)
+    assertEquals(1, missing.number)
+  }
+
+  @Test fun refreshIsRequestedWhenLiveMembershipChanges() {
+    val bout = Bout("b", "e", "Кубок", "Самбо", BoutStatus.Live, score = Score(1, 0),
+      revision = 1, like = Like(false, 0))
+    val event = Broadcast("e", listOf(BroadcastMat(1, null, bout, emptyList())))
+    val score = BoutUpdate("b", 2, Score(2, 0), BoutStatus.Live)
+    assertFalse(event.applyUpdate(score).refresh)
+    assertTrue(event.applyUpdate(score.copy(id = "next")).refresh)
+    val finish = event.applyUpdate(score.copy(status = BoutStatus.Finished))
+    assertTrue(finish.refresh)
+    assertNull(finish.broadcast.mats.single().current)
   }
 
   @Test fun liveEventContract() {

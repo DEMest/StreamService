@@ -1,12 +1,14 @@
 package ru.ligalive.android.data
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
 
 internal suspend fun <T> repositoryCall(block: suspend () -> T): T = try {
-  block()
+  withContext(Dispatchers.IO) { block() }
 } catch (e: HttpException) {
   val failure = when (e.code()) {
     400 -> Failure.InvalidInput
@@ -17,6 +19,8 @@ internal suspend fun <T> repositoryCall(block: suspend () -> T): T = try {
     else -> Failure.Unknown
   }
   throw RepositoryException(failure, e)
+} catch (e: IllegalArgumentException) {
+  throw RepositoryException(Failure.Unknown, e)
 } catch (e: IOException) {
   throw RepositoryException(Failure.Offline, e)
 }

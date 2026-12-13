@@ -52,19 +52,22 @@ private fun ScoreLine(mat: BroadcastMat) {
     CornerName(bout.redAthlete, Color(0xFFE52E2E), Modifier.weight(1f))
     Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
       Text("${bout.score.red} : ${bout.score.blue}", fontSize = 28.sp, fontWeight = Bold)
-      mat.clock?.let { clock ->
-        val seconds by produceState(clock.seconds(System.nanoTime() / 1_000_000), clock) {
-          do {
-            value = clock.seconds(System.nanoTime() / 1_000_000)
-            if (!clock.running || value == 0L) break
-            delay(150)
-          } while (true)
-        }
-        Text("%02d:%02d · %d-й период".format(seconds / 60, seconds % 60, clock.period), color = Gray, fontSize = 11.sp)
-      }
+      mat.clock?.let { PeriodTimer(it) }
     }
     CornerName(bout.blueAthlete, Color(0xFF137CDB), Modifier.weight(1f))
   }
+}
+
+@Composable
+private fun PeriodTimer(clock: PeriodClock) {
+  val seconds by produceState(clock.seconds(System.nanoTime() / 1_000_000), clock) {
+    do {
+      value = clock.seconds(System.nanoTime() / 1_000_000)
+      if (!clock.running || value == 0L) break
+      delay(150)
+    } while (true)
+  }
+  Text("%02d:%02d · %d-й период".format(seconds / 60, seconds % 60, clock.period), color = Gray, fontSize = 11.sp)
 }
 
 @Composable
@@ -96,7 +99,7 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
           var controls by remember(playback) { mutableStateOf(false) }
           if (playback.failure == null) {
             Box(Modifier.fillMaxSize().clickable { controls = !controls }) {
-              PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls || hidden, volume = false)
+              PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls = controls || hidden, volume = false)
             }
             if (!hidden) {
               Row(Modifier.padding(12.dp).background(Red, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),

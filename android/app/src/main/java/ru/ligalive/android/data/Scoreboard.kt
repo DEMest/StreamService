@@ -9,6 +9,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.SerializationException
 import org.json.JSONObject
 import retrofit2.HttpException
 import ru.ligalive.android.BuildConfig
@@ -40,6 +42,9 @@ internal fun Api.observeScores(eventId: String) = callbackFlow<BoutUpdate> {
         readScores(eventId) { send(it) }
       } catch (_: IOException) {
         joined.set(false)
+      } catch (_: SerializationException) {
+        // Повреждённый снимок не должен прерывать подписку на табло.
+        joined.set(false)
       } catch (_: HttpException) {
         joined.set(false)
       }
@@ -47,7 +52,7 @@ internal fun Api.observeScores(eventId: String) = callbackFlow<BoutUpdate> {
     }
   }
   awaitClose { polling.cancel(); socket.off(); socket.disconnect() }
-}
+}.flowOn(Dispatchers.IO)
 
 private suspend fun Socket.joinEvent(eventId: String): Boolean {
   val ack = CompletableDeferred<Boolean>()

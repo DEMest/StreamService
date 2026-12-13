@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.domain.repository.FeedRepository
@@ -46,12 +47,23 @@ class FeedStateTest {
     assertTrue(state.bouts.isEmpty())
   }
 
+  @Test fun detailPrefersNewerScoreAndRefreshClearsTemporaryLiveSelection() {
+    val live = bout.update(update)
+    val state = State(bouts = listOf(bout), currentLive = live)
+    assertSame(live, state.detail(bout.id))
+    assertSame(live, State(bouts = listOf(live), currentLive = bout).detail(bout.id))
+    assertNull(state.detail("missing"))
+    val page = FeedUpdate.Bouts(Page(listOf(bout), "next"))
+    assertSame(live, state.withPage(page, true).currentLive)
+    assertNull(state.withPage(page, false).currentLive)
+  }
+
   @Test fun loadingAndFailureSuppressEmptyMessageAndPagination() {
     val state = State(cursor = "next")
     assertTrue(state.toFeedUiState().showEmpty)
     assertEquals("next", state.toFeedUiState().nextPage)
     assertFalse(state.copy(bouts = listOf(bout)).toFeedUiState().showEmpty)
-    for (blocked in listOf(state.copy(busy = true), state.copy(error = "Ошибка"))) {
+    for (blocked in listOf(state.copy(busy = true), state.failed(Failure.Unknown))) {
       assertFalse(blocked.toFeedUiState().showEmpty)
       assertNull(blocked.toFeedUiState().nextPage)
     }

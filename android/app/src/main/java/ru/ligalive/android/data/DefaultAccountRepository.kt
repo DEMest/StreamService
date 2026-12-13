@@ -25,14 +25,14 @@ class DefaultAccountRepository @Inject constructor(
   }
 
   override suspend fun login(email: String, password: String): Account = repositoryCall {
-    val session = api.login(mapOf("login" to email.trim(), "password" to password))
+    val session = api.login(mapOf("login" to email, "password" to password))
     requireNotNull(session.account)
     sessions.save(session)
     viewer(session)
   }
 
   override suspend fun register(email: String, password: String, name: String) = repositoryCall {
-    api.register(Registration(email.trim(), password, name.trim(), BuildConfig.CONSENT))
+    api.register(Registration(email, password, name, BuildConfig.CONSENT))
   }
 
   override suspend fun accept(version: String): Account = repositoryCall {
