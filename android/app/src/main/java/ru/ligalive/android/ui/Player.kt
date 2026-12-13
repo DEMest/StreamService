@@ -1,7 +1,5 @@
 package ru.ligalive.android.ui
 
-import android.app.PictureInPictureParams
-import android.util.Rational
 import android.view.TextureView
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
@@ -188,11 +186,6 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
           }
           if (volume && (playback.live || hidden)) VolumeButton(playback)
           QualityMenu(playback)
-          if (activity.packageManager.hasSystemFeature("android.software.picture_in_picture")) {
-            TextButton({
-              activity.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
-            }) { Text("PiP") }
-          }
           IconButton(toggle) { Glyph("full", if (hidden) "Свернуть" else "На весь экран") }
         }
       }
