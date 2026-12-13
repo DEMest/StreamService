@@ -4,21 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
+import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.Bout
 import ru.ligalive.android.domain.model.BoutStatus
 
 // Не забираем у LazyColumn прокрутку вверх, а у карточки — короткое нажатие.
 internal fun Modifier.verticalSwipe(down: Boolean, action: () -> Unit) = pointerInput(down) {
-  val threshold = 56.dp.toPx()
+  val threshold = Dimens.verticalSwipe.toPx()
   awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     var captured = false
@@ -52,13 +52,13 @@ internal fun VerticalLive(bout: Bout?, modifier: Modifier = Modifier, close: () 
   LaunchedEffect(playback) {
     if (playback?.muted == true) playback.toggleMute()
   }
-  Box(modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Ink)
+  Box(modifier.fillMaxSize().clip(LigaShapes.video).background(Ink)
     .verticalSwipe(down = false) { latestClose() }, contentAlignment = Alignment.Center) {
     if (video != null && playback != null && playback.failure == null) {
       PlayerBox(video, playback, true, {}, controls = false)
     }
     if (playback == null || !playback.ready || playback.failure != null) {
-      Asset("vertical_rings", Modifier.size(324.dp), "Ожидание трансляции")
+      Asset("vertical_rings", Modifier.size(Dimens.verticalPlaceholder), stringResource(R.string.waiting_stream))
     }
   }
 }

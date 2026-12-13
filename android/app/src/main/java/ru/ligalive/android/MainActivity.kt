@@ -10,12 +10,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
 import dagger.hilt.android.AndroidEntryPoint
+import ru.ligalive.android.ui.AuthViewModel
 import ru.ligalive.android.ui.LigaRoot
-import ru.ligalive.android.ui.LigaViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-  private val model by viewModels<LigaViewModel>()
+  private val model by viewModels<AuthViewModel>()
   private var pip by mutableStateOf(false)
 
   override fun onCreate(savedInstanceState: Bundle?) {

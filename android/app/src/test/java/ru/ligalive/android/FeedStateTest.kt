@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
-import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.domain.repository.FeedRepository
@@ -35,23 +34,23 @@ class FeedStateTest {
 
   @Test fun lateLikePreservesScoreAndDoesNotChangeAnotherLiveBout() {
     val other = bout.copy(id = "other")
-    val state = State(bouts = listOf(bout), currentLive = other).withScore(update).withLike(bout.id, liked)
+    val state = FeedUiState(bouts = listOf(bout), currentLive = other).withScore(update).withLike(bout.id, liked)
     assertEquals(bout.update(update).copy(like = liked), state.bouts.single())
     assertSame(other, state.currentLive)
     assertSame(state, state.withScore(update))
   }
 
   @Test fun liveBoutOutsideFeedReceivesScoresAndLikes() {
-    val state = State(currentLive = bout).withLike(bout.id, liked).withScore(update)
+    val state = FeedUiState(currentLive = bout).withLike(bout.id, liked).withScore(update)
     assertEquals(bout.update(update).copy(like = liked), state.currentLive)
     assertTrue(state.bouts.isEmpty())
   }
 
   @Test fun detailPrefersNewerScoreAndRefreshClearsTemporaryLiveSelection() {
     val live = bout.update(update)
-    val state = State(bouts = listOf(bout), currentLive = live)
+    val state = FeedUiState(bouts = listOf(bout), currentLive = live)
     assertSame(live, state.detail(bout.id))
-    assertSame(live, State(bouts = listOf(live), currentLive = bout).detail(bout.id))
+    assertSame(live, FeedUiState(bouts = listOf(live), currentLive = bout).detail(bout.id))
     assertNull(state.detail("missing"))
     val page = FeedUpdate.Bouts(Page(listOf(bout), "next"))
     assertSame(live, state.withPage(page, true).currentLive)
@@ -59,13 +58,13 @@ class FeedStateTest {
   }
 
   @Test fun loadingAndFailureSuppressEmptyMessageAndPagination() {
-    val state = State(cursor = "next")
-    assertTrue(state.toFeedUiState().showEmpty)
-    assertEquals("next", state.toFeedUiState().nextPage)
-    assertFalse(state.copy(bouts = listOf(bout)).toFeedUiState().showEmpty)
-    for (blocked in listOf(state.copy(busy = true), state.failed(Failure.Unknown))) {
-      assertFalse(blocked.toFeedUiState().showEmpty)
-      assertNull(blocked.toFeedUiState().nextPage)
+    val state = FeedUiState(cursor = "next")
+    assertTrue(state.showEmpty)
+    assertEquals("next", state.nextPage)
+    assertFalse(state.copy(bouts = listOf(bout)).showEmpty)
+    for (blocked in listOf(state.copy(busy = true), state.copy(failure = UiFailure.Unknown))) {
+      assertFalse(blocked.showEmpty)
+      assertNull(blocked.nextPage)
     }
   }
 }

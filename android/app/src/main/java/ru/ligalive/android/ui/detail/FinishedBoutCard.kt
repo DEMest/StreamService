@@ -8,37 +8,36 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
+import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
 
-
 @Composable
 internal fun ArchiveFooter(live: Bout?, onLive: (Bout) -> Unit) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.tight)) {
     Row(Modifier.background(Field, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-      Text("Трансляция", Modifier.background(Gold, RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
-        .padding(12.dp, 8.dp), color = Ink, fontSize = 13.sp, fontWeight = Bold)
-      Text("Медиаагент", Modifier.clickable(enabled = false) {}.padding(12.dp, 8.dp), color = Gray, fontSize = 13.sp)
+      Text(stringResource(R.string.stream), Modifier.background(Gold, LigaShapes.leadingTab)
+        .padding(Dimens.medium, Dimens.small), color = Ink, fontSize = LigaType.bodySmall, fontWeight = Bold)
+      Text(stringResource(R.string.media_agent), Modifier.clickable(enabled = false) {}.padding(Dimens.medium, Dimens.small), color = Gray, fontSize = LigaType.bodySmall)
     }
-    Text("этап 2", color = Gray, fontSize = 11.sp)
+    Text(stringResource(R.string.stage_two), color = Gray, fontSize = LigaType.caption)
   }
   if (live != null) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(8.dp),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().background(Panel, LigaShapes.card).padding(Dimens.small),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
       val preview = live.thumbnailUrl?.let(::media)
-      if (preview == null) Asset("preview", Modifier.size(52.dp, 36.dp)) else AsyncImage(preview, null, Modifier.size(52.dp, 36.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Red, RoundedCornerShape(8.dp)))
+      if (preview == null) Asset("preview", Modifier.size(Dimens.previewWidth, Dimens.previewHeight)) else AsyncImage(preview, null, Modifier.size(Dimens.previewWidth, Dimens.previewHeight).clip(LigaShapes.preview).border(Dimens.stroke, Red, LigaShapes.preview))
       Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Glyph("indicator", null, Red, 6)
-          Text(" эфир", color = Red, fontSize = 12.sp)
+          Glyph("indicator", null, Red, Dimens.dot)
+          Text(" " + stringResource(R.string.live), color = Red, fontSize = LigaType.label)
         }
-        Text("ковёр ${live.venueNumber} · ${live.score.red} : ${live.score.blue}", fontSize = 13.sp)
+        Text(stringResource(R.string.mat_score, live.venueNumber.toString(), live.score.red, live.score.blue), fontSize = LigaType.bodySmall)
       }
-      Button({ onLive(live) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-        Text("Вернуться в эфир", color = Ink)
+      Button({ onLive(live) }, contentPadding = PaddingValues(horizontal = Dimens.medium)) {
+        Text(stringResource(R.string.back_to_live), color = Ink)
       }
     }
   }

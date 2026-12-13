@@ -1,10 +1,12 @@
 package ru.ligalive.android.ui
 
+import androidx.annotation.StringRes
+import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.Filters
 import ru.ligalive.android.domain.model.Options
 
-enum class FeedFilter(val label: String, val heading: String = label) {
-  Sport("Спорт"), Region("Регион"), Year("Возраст", "Год рождения");
+enum class FeedFilter(@StringRes val label: Int, @StringRes val heading: Int = label) {
+  Sport(R.string.sport), Region(R.string.region), Year(R.string.age, R.string.birth_year);
 
   fun selection(filters: Filters): Set<String> = when (this) {
     Sport -> filters.sports

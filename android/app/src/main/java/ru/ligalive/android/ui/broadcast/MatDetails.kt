@@ -10,12 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
 
@@ -23,19 +24,19 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.sy
 
 @Composable
 internal fun ScorePanel(mat: BroadcastMat, audible: Boolean) {
-  Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Panel, MatShape)
-    .border(1.dp, Color(0xFF2E323C), MatShape).padding(12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text("КОВЁР ${mat.number} · ЗВУК " + if (audible) "ВКЛЮЧЁН" else "ВЫКЛЮЧЕН",
-      color = Gold, fontSize = 11.sp, letterSpacing = .6.sp)
+  Column(Modifier.fillMaxWidth().padding(bottom = Dimens.small).background(Panel, LigaShapes.card)
+    .border(Dimens.stroke, Outline, LigaShapes.card).padding(Dimens.medium),
+    verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+    Text(stringResource(if (audible) R.string.sound_on else R.string.sound_off, mat.number),
+      color = Gold, fontSize = LigaType.caption, letterSpacing = LigaType.tracking)
     ScoreLine(mat)
     mat.upcoming.forEach { row ->
-      Row(Modifier.fillMaxWidth().background(Field, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        row.time?.let { Text(timeFormat.format(it), fontSize = 12.sp) }
-        Text("${row.bout.redAthlete?.lastName ?: "—"} — ${row.bout.blueAthlete?.lastName ?: "—"}",
-          Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("ожидание", fontSize = 11.sp, color = Gray)
+      Row(Modifier.fillMaxWidth().background(Field, LigaShapes.field).padding(horizontal = Dimens.medium, vertical = Dimens.scheduleVertical),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        row.time?.let { Text(timeFormat.format(it), fontSize = LigaType.label) }
+        Text(stringResource(R.string.versus, row.bout.redAthlete?.lastName ?: "—", row.bout.blueAthlete?.lastName ?: "—"),
+          Modifier.weight(1f), fontSize = LigaType.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.waiting), fontSize = LigaType.caption, color = Gray)
       }
     }
   }
@@ -45,16 +46,16 @@ internal fun ScorePanel(mat: BroadcastMat, audible: Boolean) {
 private fun ScoreLine(mat: BroadcastMat) {
   val bout = mat.current
   if (bout == null) {
-    Text("Ожидание схватки", color = Gray)
+    Text(stringResource(R.string.waiting_bout), color = Gray)
     return
   }
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    CornerName(bout.redAthlete, Color(0xFFE52E2E), Modifier.weight(1f))
+    CornerName(bout.redAthlete, RedCorner, Modifier.weight(1f))
     Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text("${bout.score.red} : ${bout.score.blue}", fontSize = 28.sp, fontWeight = Bold)
+      Text(stringResource(R.string.score, bout.score.red, bout.score.blue), fontSize = LigaType.heading, fontWeight = Bold)
       mat.clock?.let { PeriodTimer(it) }
     }
-    CornerName(bout.blueAthlete, Color(0xFF137CDB), Modifier.weight(1f))
+    CornerName(bout.blueAthlete, BlueCorner, Modifier.weight(1f))
   }
 }
 
@@ -67,20 +68,20 @@ private fun PeriodTimer(clock: PeriodClock) {
       delay(150)
     } while (true)
   }
-  Text("%02d:%02d · %d-й период".format(seconds / 60, seconds % 60, clock.period), color = Gray, fontSize = 11.sp)
+  Text(stringResource(R.string.period_time, seconds / 60, seconds % 60, clock.period), color = Gray, fontSize = LigaType.caption)
 }
 
 @Composable
 private fun CornerName(athlete: Athlete?, accent: Color, modifier: Modifier) {
   Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.size(56.dp).clip(CircleShape).background(Field).border(3.dp, accent, CircleShape),
+    Box(Modifier.size(Dimens.largeAvatar).clip(CircleShape).background(Field).border(Dimens.ring, accent, CircleShape),
       contentAlignment = Alignment.Center) {
       if (athlete?.photoUrl != null) AsyncImage(media(athlete.photoUrl), null,
-        Modifier.padding(3.dp).fillMaxSize().clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-      else Text(athlete?.let { it.firstName.take(1) + it.lastName.take(1) } ?: "—", fontSize = 14.sp)
+        Modifier.padding(Dimens.ring).fillMaxSize().clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+      else Text(athlete?.let { it.firstName.take(1) + it.lastName.take(1) } ?: "—", fontSize = LigaType.body)
     }
-    Text(athlete?.lastName ?: "—", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(athlete?.school.orEmpty(), color = Gray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(athlete?.lastName ?: "—", fontSize = LigaType.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(athlete?.school.orEmpty(), color = Gray, fontSize = LigaType.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -89,11 +90,11 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
   fullscreen: (Boolean) -> Unit, sound: (Int) -> Unit, grid: () -> Unit, open: (Int) -> Unit, card: (Bout) -> Unit) {
   val others = state.broadcast?.mats.orEmpty().filter { it.number != mat.number }
   BoxWithConstraints(Modifier.fillMaxSize()) {
-    val otherWidth = (maxWidth - 16.dp) / 3
-    val height = if (hidden) maxHeight else (maxHeight - if (others.isEmpty()) 230.dp else 320.dp).coerceAtLeast(190.dp)
+    val otherWidth = (maxWidth - Dimens.gutter) / 3
+    val height = if (hidden) maxHeight else (maxHeight - if (others.isEmpty()) Dimens.matDetailsHeight else Dimens.matDetailsWithQueueHeight).coerceAtLeast(Dimens.expandedMinHeight)
     Column(if (hidden) Modifier.fillMaxSize() else Modifier.verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Box(Modifier.fillMaxWidth().height(height).clip(if (hidden) RectangleShape else MatShape).background(MatSurface)) {
+      verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
+      Box(Modifier.fillMaxWidth().height(height).clip(if (hidden) RectangleShape else LigaShapes.card).background(RaisedPanel)) {
         val video = mat.video
         if (video == null || playback == null) NoVideo(mat) else {
           var controls by remember(playback) { mutableStateOf(false) }
@@ -102,49 +103,50 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
               PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls = controls || hidden, volume = false)
             }
             if (!hidden) {
-              Row(Modifier.padding(12.dp).background(Red, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
+              Row(Modifier.padding(Dimens.medium).background(Red, CircleShape).padding(horizontal = Dimens.small, vertical = Dimens.tiny),
                 verticalAlignment = Alignment.CenterVertically) {
-                Glyph("dot", null, size = 6)
-                Text("  LIVE", fontSize = 11.sp)
+                Glyph("dot", null, size = Dimens.dot)
+                Text(stringResource(R.string.live_label), fontSize = LigaType.caption)
               }
               IconButton({ sound(mat.number) }, Modifier.align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = if (controls) 56.dp else 12.dp).background(Panel, CircleShape)) {
-                Glyph(if (state.muted) "mute" else "volume", if (state.muted) "Включить звук" else "Выключить звук")
+                .padding(start = Dimens.medium, bottom = if (controls) Dimens.soundInset else Dimens.medium).background(Panel, CircleShape)) {
+                Glyph(if (state.muted) "mute" else "volume", stringResource(if (state.muted) R.string.unmute else R.string.mute))
               }
             }
           } else Column(Modifier.align(Alignment.Center)) {
-            Hint("Видео недоступно", playback::retry)
-            if (hidden) TextButton({ fullscreen(false) }) { Text("Вернуться") }
+            Hint(stringResource(R.string.video_unavailable), playback::retry)
+            if (hidden) TextButton({ fullscreen(false) }) { Text(stringResource(R.string.return_button)) }
           }
         }
       }
       if (!hidden) {
         ScoreLine(mat)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(grid, Modifier.weight(1f).height(48.dp), border = BorderStroke(1.dp, Gold)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+          OutlinedButton(grid, Modifier.weight(1f).height(Dimens.buttonHeight), border = BorderStroke(Dimens.stroke, Gold)) {
             Glyph("arrow_right", null)
-            Text("  К сетке", color = Color.White)
+            Text(stringResource(R.string.to_grid), color = Color.White)
           }
-          OutlinedButton({ mat.current?.let(card) }, Modifier.weight(1f).height(48.dp), enabled = mat.current != null,
-            contentPadding = PaddingValues(4.dp), border = BorderStroke(1.dp, Gold)) {
-            Text("Карточка схватки", color = if (mat.current == null) Gray else Color.White)
+          OutlinedButton({ mat.current?.let(card) }, Modifier.weight(1f).height(Dimens.buttonHeight), enabled = mat.current != null,
+            contentPadding = PaddingValues(Dimens.tiny), border = BorderStroke(Dimens.stroke, Gold)) {
+            Text(stringResource(R.string.bout_card), color = if (mat.current == null) Gray else Color.White)
           }
         }
         if (others.isNotEmpty()) {
-          Text("ДРУГИЕ КОВРЫ", fontSize = 11.sp, color = Gray, letterSpacing = .6.sp)
-          Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.other_mats), fontSize = LigaType.caption, color = Gray, letterSpacing = LigaType.tracking)
+          Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
             others.forEach { item ->
-              Box(Modifier.width(otherWidth).height(56.dp).clip(RoundedCornerShape(12.dp))
-                .background(MatSurface).clickable { open(item.number) }, contentAlignment = Alignment.Center) {
-                Text("Ковёр ${item.number}" + (item.current?.score?.let { " · ${it.red}:${it.blue}" } ?: ""), fontSize = 11.sp)
+              Box(Modifier.width(otherWidth).height(Dimens.matSwitchHeight).clip(LigaShapes.field)
+                .background(RaisedPanel).clickable { open(item.number) }, contentAlignment = Alignment.Center) {
+                Text(item.current?.score?.let { stringResource(R.string.mat_with_score, item.number, it.red, it.blue) }
+                  ?: stringResource(R.string.mat_title, item.number), fontSize = LigaType.caption)
               }
             }
           }
         }
-        Row(Modifier.fillMaxWidth().background(Field, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+        Row(Modifier.fillMaxWidth().background(Field, CircleShape).padding(horizontal = Dimens.section, vertical = Dimens.compact),
           verticalAlignment = Alignment.CenterVertically) {
           Glyph("chat", null)
-          Text("  Чат эфира", Modifier.weight(1f), fontSize = 12.sp)
+          Text(stringResource(R.string.broadcast_chat), Modifier.weight(1f), fontSize = LigaType.label)
           Glyph("down", null)
         }
       }

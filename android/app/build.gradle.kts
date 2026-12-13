@@ -19,6 +19,7 @@ android {
     buildConfigField("String", "CONSENT", "\"${consent["version"]}\"")
     minSdk = 26
     targetSdk = 36
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     versionCode = 1
     versionName = "1.0"
     buildConfigField("String", "API", "\"https://api.liga-live.ru/\"")
@@ -47,7 +48,9 @@ android {
 }
 
 dependencies {
-  implementation(platform("androidx.compose:compose-bom:2025.05.01"))
+  val composeBom = platform("androidx.compose:compose-bom:2025.05.01")
+  implementation(composeBom)
+  androidTestImplementation(composeBom)
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.10.1")
   implementation("androidx.navigation:navigation-compose:2.9.0")
@@ -66,6 +69,9 @@ dependencies {
   for (component in listOf("exoplayer", "exoplayer-hls", "ui")) {
     implementation("androidx.media3:media3-$component:${libs.versions.media.get()}")
   }
+  androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+  androidTestImplementation("androidx.test:runner:1.7.0")
+  debugImplementation("androidx.compose.ui:ui-test-manifest")
   testImplementation("junit:junit:4.13.2")
   testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

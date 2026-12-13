@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
@@ -19,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 
 internal enum class VideoFailure { Network, Unavailable }
@@ -46,7 +47,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     private set
   var muted by mutableStateOf(live)
     private set
-  var quality by mutableStateOf("Авто")
+  var quality by mutableStateOf<Int?>(null)
     private set
   private var reconnects = 0
   private var choice: TrackSelectionOverride? = null
@@ -100,8 +101,8 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     player.pause()
   }
 
-  fun chooseQuality(label: String, override: TrackSelectionOverride?) {
-    quality = label
+  fun chooseQuality(height: Int?, override: TrackSelectionOverride?) {
+    quality = height
     choice = override
     configureVideo(preview = false)
   }
@@ -182,11 +183,11 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
         if (!playback.live) ArchiveProgress(player)
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton({ if (playback.playing) playback.pause() else playback.play() }) {
-            if (playback.playing) Text("Ⅱ") else Glyph("play", "Воспроизвести")
+            if (playback.playing) Text(stringResource(R.string.pause_symbol)) else Glyph("play", stringResource(R.string.play))
           }
           if (volume && (playback.live || hidden)) VolumeButton(playback)
           QualityMenu(playback)
-          IconButton(toggle) { Glyph("full", if (hidden) "Свернуть" else "На весь экран") }
+          IconButton(toggle) { Glyph("full", stringResource(if (hidden) R.string.collapse else R.string.fullscreen)) }
         }
       }
     }
@@ -196,7 +197,7 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
 @Composable
 internal fun VolumeButton(playback: Playback, modifier: Modifier = Modifier) {
   IconButton(playback::toggleMute, modifier) {
-    if (playback.muted) Glyph("mute", "Включить звук") else Glyph("volume", "Выключить звук")
+    if (playback.muted) Glyph("mute", stringResource(R.string.unmute)) else Glyph("volume", stringResource(R.string.mute))
   }
 }
 
@@ -214,7 +215,7 @@ private fun ArchiveProgress(player: Player, modifier: Modifier = Modifier) {
       }
     }
   }
-  Slider(fraction, { dragging = true; fraction = it }, modifier.height(26.dp).padding(horizontal = 12.dp),
+  Slider(fraction, { dragging = true; fraction = it }, modifier.height(Dimens.seekHeight).padding(horizontal = Dimens.medium),
     onValueChangeFinished = {
       if (player.duration > 0) player.seekTo((fraction * player.duration).toLong())
       dragging = false
@@ -226,18 +227,21 @@ private fun QualityMenu(playback: Playback, modifier: Modifier = Modifier) {
   val player = playback.player
   var menu by remember(player) { mutableStateOf(false) }
   Box(modifier) {
-    TextButton({ menu = true }) { Text(playback.quality) }
+    TextButton({ menu = true }) {
+      Text(playback.quality?.let { stringResource(R.string.quality_height, it) }
+        ?: stringResource(R.string.auto_quality))
+    }
     DropdownMenu(menu, { menu = false }) {
-      DropdownMenuItem({ Text("Авто") }, {
-        playback.chooseQuality("Авто", null)
+      DropdownMenuItem({ Text(stringResource(R.string.auto_quality)) }, {
+        playback.chooseQuality(null, null)
         menu = false
       })
       playback.tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.forEach { group ->
         for (i in 0 until group.length) {
           val h = group.getTrackFormat(i).height
           if (h <= 0 || !group.isTrackSupported(i)) continue
-          DropdownMenuItem({ Text("${h}p") }, {
-            playback.chooseQuality("${h}p", TrackSelectionOverride(group.mediaTrackGroup, i))
+          DropdownMenuItem({ Text(stringResource(R.string.quality_height, h)) }, {
+            playback.chooseQuality(h, TrackSelectionOverride(group.mediaTrackGroup, i))
             menu = false
           })
         }
