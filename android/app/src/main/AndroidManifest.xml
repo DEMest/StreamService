@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
-  <application android:icon="@mipmap/liga" android:name=".LigaApp" android:label="Liga Live" android:allowBackup="false" android:theme="@style/Liga">
+  <application android:icon="@mipmap/liga" android:name=".LigaApp" android:label="${appLabel}" android:allowBackup="false" android:theme="@style/Liga">
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait"
       android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
       android:supportsPictureInPicture="true">

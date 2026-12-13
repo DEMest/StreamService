@@ -15,6 +15,7 @@ android {
   compileSdk = 36
   defaultConfig {
     applicationId = "ru.ligalive.android"
+    manifestPlaceholders["appLabel"] = "Liga Live"
     buildConfigField("String", "CONSENT", "\"${consent["version"]}\"")
     minSdk = 26
     targetSdk = 36
@@ -25,8 +26,14 @@ android {
   }
   buildTypes {
     debug {
-      val api = providers.gradleProperty("ligaApi").getOrElse("http://10.0.2.2:3001")
-      val site = providers.gradleProperty("ligaSite").getOrElse("http://10.0.2.2:3000")
+      val demo = providers.gradleProperty("playerDemo").orNull == "true"
+      val local = "http://127.0.0.1:3101"
+      if (demo) {
+        applicationIdSuffix = ".demo"
+        manifestPlaceholders["appLabel"] = "Liga Live Demo"
+      }
+      val api = if (demo) local else providers.gradleProperty("ligaApi").getOrElse("http://10.0.2.2:3001")
+      val site = if (demo) local else providers.gradleProperty("ligaSite").getOrElse("http://10.0.2.2:3000")
       buildConfigField("String", "API", "\"${api.trimEnd('/')}/\"")
       buildConfigField("String", "SITE", "\"${site.trimEnd('/')}\"")
     }
