@@ -35,6 +35,28 @@ services:
     networks:
       - monitoring
 
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    cpus: 0.25
+    mem_limit: 128m
+    labels:
+      monitoring.config-revision: ${MONITORING_CONFIG_REVISION:-local}
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - monitoring
+
   node-exporter:
     image: prom/node-exporter:v1.13.1
     network_mode: host
@@ -68,3 +90,4 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  alertmanager_data:

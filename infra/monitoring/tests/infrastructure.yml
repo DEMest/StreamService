@@ -1,0 +1,38 @@
+rule_files:
+  - ../prometheus/alert_rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="host",mountpoint="/"}'
+        values: '10 9 9 9 10'
+      - series: 'node_filesystem_size_bytes{instance="host",mountpoint="/"}'
+        values: '100x4'
+      - series: 'container_oom_events_total{job="cadvisor",name="api"}'
+        values: '0 2 3 3 3'
+      - series: 'container_oom_events_total{job="cadvisor",name=""}'
+        values: '0 4 5 6 7'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostOutOfDiskSpace
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HostOutOfDiskSpace
+        exp_alerts:
+          - exp_labels: {instance: host, mountpoint: /, severity: critical}
+            exp_annotations:
+              summary: "Заканчивается место на диске (host)"
+              description: "Свободно менее 10% дискового пространства (текущее значение: 9.00%)."
+      - eval_time: 4m
+        alertname: HostOutOfDiskSpace
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ContainerFrequentOOM
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ContainerFrequentOOM
+        exp_alerts:
+          - exp_labels: {name: api, severity: warning}
+            exp_annotations:
+              summary: "Частые OOM-киллы контейнера api"
+              description: "Контейнер api был остановлен по нехватке памяти (OOM) более 2 раз за последние 15 минут."
