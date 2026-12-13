@@ -139,7 +139,7 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 ```
 
 В Grafana на localhost:3002 открой папку StreamService. Источник Prometheus
-и дашборды Node.js, эфира и «Kubernetes — поды и узел» подключаются автоматически.
+и дашборды Node.js, эфира, зрителей и «Kubernetes — поды и узел» подключаются автоматически.
 В Prometheus на localhost:9090 проверь Targets и реальные ряды после двух опросов.
 
 - Kubelet отдаёт cAdvisor по HTTPS с проверкой CA и токена. Prometheus обнаруживает

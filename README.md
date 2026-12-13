@@ -434,7 +434,7 @@ API (скорость ниже 0,95) тоже действует, возможн
 
 Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
 через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
-дашборды «Хост», «Контейнеры Docker», «NodeJS Application Dashboard» и «Эфир». Prometheus
+дашборды «Хост», «Контейнеры Docker», «NodeJS Application Dashboard», «Эфир» и «Зрители». Prometheus
 показывает состояние API и экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
 первого администратора при создании базы Grafana. Для существующей базы
 смените пароль в самой Grafana.

@@ -1,0 +1,67 @@
+{
+  "uid": "streamservice-qoe",
+  "title": "Зрители",
+  "description": "Телеметрия плеера. Пишет QoeService тем же снимком, что экран ёмкости. Пик онлайна — максимум графика «Сейчас».",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Сейчас",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_qoe_players_online{job=\"api\"}", "legendFormat": "всего" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "По стримам",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_qoe_players{job=\"api\"}", "legendFormat": "{{stream}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "По качеству",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_qoe_players_by_rendition{job=\"api\"}", "legendFormat": "{{rendition}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Доля подвисаний",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 1, "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_qoe_stalling_share{job=\"api\"}", "legendFormat": "доля" },
+        { "refId": "B", "expr": "vector(0.05)", "legendFormat": "порог" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Загрузка фрагмента, 95-й перцентиль",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0, "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_qoe_frag_load_p95_milliseconds{job=\"api\"}", "legendFormat": "p95" }
+      ]
+    }
+  ]
+}
