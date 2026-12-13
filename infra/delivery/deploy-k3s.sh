@@ -42,8 +42,8 @@ if [[ -f "$ledger" ]]; then
       component=apps
       # Остальные пути могут влиять на API или его сборку через общий репозиторий.
       if git diff --quiet "${previous[0]}" "$sha" -- . \
-        ':(exclude)apps/web/**' ':(exclude).github/workflows/**' \
-        ':(exclude)infra/delivery/**' ':(exclude)**/*.md'; then
+        ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**' \
+        ':(exclude,glob)infra/delivery/**' ':(exclude,glob)**/*.md'; then
         if git diff --quiet "${previous[0]}" "$sha" -- apps/web/package.json; then
           component=web
         fi
