@@ -363,6 +363,10 @@ export class EventFeedService {
     return this.getImage(event?.posterPath);
   }
 
+  async getMobilePoster(eventId: string): Promise<Buffer> {
+    return this.images.processToCompactWebp(await this.getPoster(eventId), 540, 720);
+  }
+
   async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto): Promise<AthleteProfileDto> {
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is {
       eventId: string; athleteId: string; boutId: string;

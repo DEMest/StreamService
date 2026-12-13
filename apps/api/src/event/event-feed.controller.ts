@@ -133,6 +133,15 @@ export class EventFeedController {
     return new StreamableFile(await this.feed.getPoster(params.eventId), { type: 'image/jpeg' });
   }
 
+  @Get(':eventId/poster/mobile')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Облегчённая афиша турнира для мобильного экрана' })
+  @ApiOkResponse({ content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  async getMobilePoster(@Param() params: EventParamsDto): Promise<StreamableFile> {
+    return new StreamableFile(await this.feed.getMobilePoster(params.eventId), { type: 'image/webp' });
+  }
+
   @Get(':eventId/athletes/:athleteId')
   @Header('Cache-Control', 'no-store')
   @Header('X-Robots-Tag', 'noindex, nofollow')

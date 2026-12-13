@@ -94,6 +94,14 @@ export class ImageService {
     await this.s3.putObject(key, webp, 'image/webp');
   }
 
+  /** Статичный WebP для небольшого экрана. Сохраняет пропорции и не увеличивает оригинал. */
+  async processToCompactWebp(buffer: Buffer, width: number, height: number): Promise<Buffer> {
+    return sharp(buffer, { limitInputPixels: 16_000_000 })
+      .resize(width, height, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 76 })
+      .toBuffer();
+  }
+
   /** null — объекта нет/S3 недоступен; контроллеры превращают это в 404. */
   async serve(key: string): Promise<Buffer | null> {
     try {

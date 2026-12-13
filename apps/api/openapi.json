@@ -2322,6 +2322,68 @@
         ]
       }
     },
+    "/v1/public/events/{eventId}/poster/mobile": {
+      "get": {
+        "operationId": "eventFeedGetMobilePoster",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Облегчённая афиша турнира для мобильного экрана",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/athletes/{athleteId}": {
       "get": {
         "description": "Вход из турнира, в котором выступает спортсмен. Схватки выдаются порциями по устойчивому ID.",
