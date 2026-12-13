@@ -7,6 +7,7 @@ import ru.ligalive.android.domain.repository.BroadcastRepository
 import ru.ligalive.android.domain.repository.FeedRepository
 import ru.ligalive.android.ui.broadcast.BroadcastViewModel
 import ru.ligalive.android.ui.broadcast.BroadcastState
+import ru.ligalive.android.ui.broadcast.playbackTargets
 import org.junit.Assert.*
 import ru.ligalive.android.data.Access
 import ru.ligalive.android.data.Network
@@ -54,6 +55,15 @@ class BroadcastTest {
     assertEquals(mat, state.returnMat)
     assertNull(state.copy(broadcast = null).returnMat)
     assertNull(state.copy(broadcast = event.copy(mats = listOf(mat.copy(video = null)))).returnMat)
+  }
+
+  @Test fun limitsGridAndKeepsOnlySelectedQuadWhenExpanded() {
+    val mats = (1..6).map { BroadcastMat(it, Video("/composite", it % 4 + 1), null, emptyList()) }
+    val state = BroadcastState(broadcast = Broadcast("e", mats), number = 3)
+    val visible = listOf(1, 2, 3, 4, 0, 5)
+    assertEquals(listOf(2, 3, 4, 5), playbackTargets(state, true, visible).map { it.number })
+    assertSame(mats[2], playbackTargets(state, false, visible).single())
+    assertTrue(playbackTargets(state.copy(number = 9), false, visible).isEmpty())
   }
 
   @Test fun liveEventContract() {

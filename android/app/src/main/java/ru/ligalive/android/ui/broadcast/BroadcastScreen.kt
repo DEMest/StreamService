@@ -21,10 +21,10 @@ internal val MatShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun BroadcastScreen(
-  state: BroadcastState, vm: BroadcastViewModel, playback: Playback?, hidden: Boolean,
+  state: BroadcastState, vm: BroadcastViewModel, grid: LazyGridState,
+  players: Map<Int, Playback>, hidden: Boolean,
   fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit
 ) {
-  val grid = rememberLazyGridState()
   BackHandler(state.expanded || hidden) { if (hidden) fullscreen(false) else vm.grid() }
   val mat = state.selected
   LaunchedEffect(state.broadcast?.eventId) {
@@ -44,9 +44,9 @@ internal fun BroadcastScreen(
     when {
       state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
       mat == null -> if (!state.failed) Text("Сейчас нет прямых эфиров", color = Gray)
-      state.expanded -> ExpandedMat(state, mat, playback, hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
+      state.expanded -> ExpandedMat(state, mat, players[mat.number], hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
       else -> {
-        MatGrid(state, grid, vm::open, vm::sound, Modifier.weight(1f))
+        MatGrid(state, grid, players, vm::open, vm::sound, Modifier.weight(1f))
         ScorePanel(mat, !state.muted && mat.video != null)
       }
     }
@@ -54,30 +54,21 @@ internal fun BroadcastScreen(
 }
 
 @Composable
-private fun MatGrid(state: BroadcastState, grid: LazyGridState, open: (Int) -> Unit,
+private fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<Int, Playback>, open: (Int) -> Unit,
   sound: (Int) -> Unit, modifier: Modifier) {
   val mats = state.broadcast?.mats.orEmpty()
-  val visible by remember(grid) {
-    derivedStateOf {
-      val layout = grid.layoutInfo
-      layout.visibleItemsInfo.sortedByDescending {
-        minOf(it.offset.y + it.size.height, layout.viewportEndOffset) - maxOf(it.offset.y, layout.viewportStartOffset)
-      }.take(4).map { it.index }.toSet()
-    }
-  }
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val height = ((maxHeight - 8.dp) / 2).coerceAtLeast(132.dp)
     LazyVerticalGrid(GridCells.Fixed(2), state = grid, verticalArrangement = Arrangement.spacedBy(8.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      itemsIndexed(mats, key = { _, mat -> mat.number }) { index, mat ->
+      items(mats, key = { it.number }) { mat ->
         val active = state.number == mat.number
         val audible = active && !state.muted && mat.video != null
         Box(Modifier.height(height).clip(MatShape).background(MatSurface)
           .border(if (active) 2.dp else 1.dp, if (active) Gold else Color(0xFF2E323C), MatShape)
           .clickable { open(mat.number) }) {
-          if (mat.video != null && index in visible) {
-            val playback = rememberPlayback(mat.video, true, preview = true)
-            LaunchedEffect(playback, audible) { if (playback.muted == audible) playback.toggleMute() }
+          val playback = players[mat.number]
+          if (mat.video != null && playback != null) {
             if (playback.failure == null) PlayerBox(mat.video, playback, false, {}, controls = false)
             else NoVideo(mat)
           } else if (mat.video == null) NoVideo(mat)

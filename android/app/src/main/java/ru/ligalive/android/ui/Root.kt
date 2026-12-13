@@ -3,6 +3,7 @@ package ru.ligalive.android.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
@@ -64,12 +65,9 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
     if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
   }
   val mini = live.returnMat?.takeIf { route == "feed" }
-  // Развёрнутый ковёр и миниатюра используют один плеер, в том числе при смене вкладки.
-  val video = if (route == BroadcastRoute && live.expanded) live.selected?.video else mini?.video
-  val playback = video?.let { rememberPlayback(it, true) }
-  LaunchedEffect(playback, live.muted) {
-    if (playback != null && playback.muted != live.muted) playback.toggleMute()
-  }
+  val grid = rememberLazyGridState()
+  val players = rememberBroadcastPlayers(live, grid, showGrid = route == BroadcastRoute && !live.expanded,
+    active = route == BroadcastRoute || mini != null)
   fun openGrid(bout: Bout? = null) {
     vm.dismiss()
     if (route == BroadcastRoute) {
@@ -115,7 +113,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
         } else if (!s.busy) Hint("Схватка недоступна") { nav.popBackStack() }
       }
       composable(BroadcastRoute) {
-        BroadcastScreen(live, broadcast, playback, hidden, { fullscreen = it }, { bout ->
+        BroadcastScreen(live, broadcast, grid, players, hidden, { fullscreen = it }, { bout ->
           vm.openLive(bout)
           nav.navigate("bout/${bout.id}")
         })
@@ -125,7 +123,7 @@ private fun Home(s: State, vm: LigaViewModel, pip: Boolean, broadcast: Broadcast
         ProfileScreen(s, vm::profile, { broadcast.clear(); vm.logout() })
       }
     }
-    if (!hidden && mini != null) ReturnToLive(mini, playback) {
+    if (!hidden && mini != null) ReturnToLive(mini, players[mini.number]) {
       broadcast.open(mini.number)
       nav.navigate(BroadcastRoute) { launchSingleTop = true }
     }

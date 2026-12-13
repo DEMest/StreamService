@@ -26,12 +26,16 @@ import ru.ligalive.android.domain.model.*
 internal enum class VideoFailure { Network, Unavailable }
 
 internal fun videoFailure(code: Int): VideoFailure = when (code) {
+  PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
   PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
   PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
   PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
   PlaybackException.ERROR_CODE_TIMEOUT -> VideoFailure.Network
   else -> VideoFailure.Unavailable
 }
+
+internal fun liveRetryDelay(live: Boolean, playing: Boolean, failure: VideoFailure?, attempt: Int): Long? =
+  if (live && playing && failure == VideoFailure.Network) 1000L shl attempt.coerceIn(0, 4) else null
 
 internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Listener {
   var failure by mutableStateOf<VideoFailure?>(null)
@@ -44,6 +48,10 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     private set
   var muted by mutableStateOf(live)
     private set
+  var quality by mutableStateOf("Авто")
+    private set
+  private var reconnects = 0
+  private var choice: TrackSelectionOverride? = null
   var tracks by mutableStateOf(Tracks.EMPTY)
     private set
 
@@ -52,6 +60,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   override fun onPlaybackStateChanged(state: Int) {
     ready = state == Player.STATE_READY
     buffering = state == Player.STATE_BUFFERING
+    if (ready) reconnects = 0
     if (state == Player.STATE_ENDED) playing = false
   }
 
@@ -59,6 +68,15 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     if (!buffering || failure != null) return
     failure = VideoFailure.Network
     player.stop()
+  }
+
+  suspend fun reconnect() {
+    val wait = liveRetryDelay(live, playing, failure, reconnects) ?: return
+    delay(wait)
+    if (playing && failure == VideoFailure.Network) {
+      reconnects++
+      retry()
+    }
   }
 
   fun retry() {
@@ -84,8 +102,27 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     player.pause()
   }
 
-  fun toggleMute() {
-    muted = !muted
+  fun chooseQuality(label: String, override: TrackSelectionOverride?) {
+    quality = label
+    choice = override
+    configureVideo(preview = false)
+  }
+
+  fun configureVideo(preview: Boolean) {
+    val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+    if (preview) params.setMaxVideoSize(854, 480)
+    else {
+      params.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+      choice?.let { params.setOverrideForType(it) }
+    }
+    player.trackSelectionParameters = params.build()
+  }
+
+  fun toggleMute() = setSound(muted)
+
+  fun setSound(enabled: Boolean) {
+    if (muted == !enabled) return
+    muted = !enabled
     player.volume = if (muted) 0f else 1f
   }
 }
@@ -93,7 +130,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
 @Composable
 internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = false): Playback {
   val activity = requireNotNull(LocalActivity.current)
-  val playback = remember(activity, video, live, preview) {
+  val playback = remember(activity, video, live) {
     Playback(ExoPlayer.Builder(activity).build(), live)
   }
   val player = playback.player
@@ -101,22 +138,26 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
     player.addListener(playback)
     player.setMediaItem(MediaItem.fromUri(media(video.hlsUrl)))
     player.volume = if (live) 0f else 1f
-    if (preview) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-      .setMaxVideoSize(854, 480).build()
+    playback.configureVideo(preview)
     player.prepare()
     onDispose {
       player.removeListener(playback)
       player.release()
     }
   }
+  LaunchedEffect(playback, preview) { playback.configureVideo(preview) }
   LifecycleStartEffect(player) {
     if (playback.playing) player.play()
     onStopOrDispose { player.pause() }
   }
-  LaunchedEffect(playback, playback.buffering) {
-    if (playback.buffering) {
-      delay(12_000)
-      playback.timeout()
+  val owner = LocalLifecycleOwner.current
+  LaunchedEffect(owner, playback, playback.buffering, playback.failure, playback.playing) {
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      if (playback.failure != null) playback.reconnect()
+      else if (playback.buffering) {
+        delay(12_000)
+        playback.timeout()
+      }
     }
   }
   return playback
@@ -126,7 +167,6 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
 internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle: () -> Unit, controls: Boolean = true, volume: Boolean = true) {
   val activity = LocalActivity.current ?: return
   val player = playback.player
-  var quality by remember(player) { mutableStateOf("Авто") }
   Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clipToBounds()) {
       AndroidView(factory = { TextureView(it) }, update = { player.setVideoTextureView(it) },
@@ -147,7 +187,7 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
             if (playback.playing) Text("Ⅱ") else Glyph("play", "Воспроизвести")
           }
           if (volume && (playback.live || hidden)) VolumeButton(playback)
-          QualityMenu(player, playback.tracks, quality, { quality = it })
+          QualityMenu(playback)
           if (activity.packageManager.hasSystemFeature("android.software.picture_in_picture")) {
             TextButton({
               activity.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
@@ -189,25 +229,22 @@ private fun ArchiveProgress(player: Player, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun QualityMenu(player: Player, tracks: Tracks, quality: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun QualityMenu(playback: Playback, modifier: Modifier = Modifier) {
+  val player = playback.player
   var menu by remember(player) { mutableStateOf(false) }
   Box(modifier) {
-    TextButton({ menu = true }) { Text(quality) }
+    TextButton({ menu = true }) { Text(playback.quality) }
     DropdownMenu(menu, { menu = false }) {
       DropdownMenuItem({ Text("Авто") }, {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-          .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
-        onSelect("Авто")
+        playback.chooseQuality("Авто", null)
         menu = false
       })
-      tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.forEach { group ->
+      playback.tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.forEach { group ->
         for (i in 0 until group.length) {
           val h = group.getTrackFormat(i).height
           if (h <= 0 || !group.isTrackSupported(i)) continue
           DropdownMenuItem({ Text("${h}p") }, {
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-              .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i)).build()
-            onSelect("${h}p")
+            playback.chooseQuality("${h}p", TrackSelectionOverride(group.mediaTrackGroup, i))
             menu = false
           })
         }

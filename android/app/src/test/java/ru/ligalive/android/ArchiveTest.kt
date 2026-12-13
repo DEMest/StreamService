@@ -14,6 +14,7 @@ import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.VideoFailure
 import ru.ligalive.android.ui.detail.*
 import ru.ligalive.android.ui.videoFailure
+import ru.ligalive.android.ui.liveRetryDelay
 
 class ArchiveTest {
   private val dto = json.decodeFromString<BoutDto>("""
@@ -61,6 +62,15 @@ class ArchiveTest {
       assertEquals("/v1/public/events/e/bouts/a/highlights", server.takeRequest().path)
       assertEquals("/v1/public/events/e/bouts?limit=1&venueNumber=2", server.takeRequest().path)
     }
+  }
+
+  @Test fun retriesOnlyActiveLivePlaybackWithCappedDelay() {
+    val network = videoFailure(PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
+    assertEquals(1000L, liveRetryDelay(true, true, network, 0))
+    assertEquals(16000L, liveRetryDelay(true, true, network, 9))
+    assertNull(liveRetryDelay(true, false, network, 1))
+    assertNull(liveRetryDelay(false, true, network, 1))
+    assertNull(liveRetryDelay(true, true, VideoFailure.Unavailable, 1))
   }
 
   @Test fun distinguishesNetworkFromUnavailableMedia() {
