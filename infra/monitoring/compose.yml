@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   prometheus:
     image: prom/prometheus:v3.16.0
@@ -16,6 +22,7 @@ services:
     restart: unless-stopped
     networks:
       - monitoring
+    logging: &default-logging
 
   grafana:
     image: grafana/grafana:13.3.2
@@ -34,6 +41,7 @@ services:
     restart: unless-stopped
     networks:
       - monitoring
+    logging: &default-logging
 
   node-exporter:
     image: prom/node-exporter:v1.13.1
@@ -45,6 +53,7 @@ services:
     volumes:
       - /:/host:ro,rslave
     restart: unless-stopped
+    logging: &default-logging
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.61.1
@@ -60,6 +69,7 @@ services:
     restart: unless-stopped
     networks:
       - monitoring
+    logging: &default-logging
 
 networks:
   monitoring:
