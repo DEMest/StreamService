@@ -166,21 +166,27 @@ private fun BoutVideo(
     if (!hidden && (failure == null || finished)) {
       val controlsHeight = if (finished && playback != null) Dimens.archiveControls else Dimens.none
       Column(Modifier.align(Alignment.CenterEnd).padding(end = Dimens.tiny, bottom = controlsHeight),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.large)) {
         val button = Modifier.size(Dimens.action).background(RaisedPanel, CircleShape)
-        if (finished && playback != null) {
-          VolumeButton(playback, button)
-          Spacer(Modifier.height(Dimens.tight))
+        if (finished && playback != null) VolumeButton(playback, button)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          IconButton(onLike, button, enabled = !busy) {
+            Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
+          }
+          Text(b.like.count.toString(), fontSize = LigaType.caption)
         }
-        IconButton(onLike, button, enabled = !busy) {
-          Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Gray) }
+          Text(stringResource(R.string.chat), color = Gray, fontSize = LigaType.caption)
         }
-        Text(b.like.count.toString(), fontSize = LigaType.caption)
-        IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Gray) }
-        Text(stringResource(R.string.chat), color = Gray, fontSize = LigaType.caption)
         if (finished) {
-          IconButton(flip, Modifier.size(Dimens.action).background(Gold, CircleShape)) { Glyph("flip", stringResource(R.string.flip_action), Ink) }
-          Text(stringResource(R.string.flip), fontSize = LigaType.caption)
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(flip, Modifier.size(Dimens.action).background(Gold, CircleShape)) {
+              Glyph("flip", stringResource(R.string.flip_action), Ink)
+            }
+            Text(stringResource(R.string.flip), fontSize = LigaType.caption)
+          }
         }
       }
     }
