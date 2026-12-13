@@ -426,12 +426,27 @@ Prometheus получает метрики напрямую с `api:3001/metrics
 bash infra/monitoring/up.sh
 ```
 
+На дашборде «Эфир» видны скорость FFmpeg, пропуски кадров, входящий битрейт,
+битые кадры, потери и RTT для SRT. При RTF ниже 1 в течение минуты срабатывает
+`StreamTranscodeSlow` для конкретного пути. На время перехода старое правило
+API (скорость ниже 0,95) тоже действует, возможны два уведомления.
+Проверка из корня проекта — `promtool test rules infra/monitoring/tests/streams.yml`.
+
 Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
 через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
-дашборды «Хост», «Контейнеры Docker» и «NodeJS Application Dashboard». Prometheus
+дашборды «Хост», «Контейнеры Docker», «NodeJS Application Dashboard» и «Эфир». Prometheus
 показывает состояние API и экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
 первого администратора при создании базы Grafana. Для существующей базы
 смените пароль в самой Grafana.
+
+Alertmanager работает внутри сети мониторинга с лимитами 0,25 CPU и 128 МиБ.
+Prometheus показывает тревоги на `http://127.0.0.1:9090/alerts`. На корневом
+разделе осталось меньше 10% места в течение двух минут или у контейнера
+произошло три OOM за 15 минут (условие держится минуту) — срабатывает правило.
+Для доставки и уведомления о восстановлении укажите в корневом `.env`
+`TELEGRAM_BOT_TOKEN` и числовой `TELEGRAM_CHAT_ID`, общие с API. Без этой пары
+Alertmanager запускается без отправки. Проверка правил из корня репозитория
+выполняется командой `promtool test rules infra/monitoring/tests/infrastructure.yml`.
 
 Без Docker (веб/API нативно, MediaMTX — в контейнере):
 

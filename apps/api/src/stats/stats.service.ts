@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import axios from 'axios';
 import * as fs from 'fs';
-import { parseFfmpegProgress } from './ffmpeg-progress';
+import { FfmpegProgress, parseFfmpegProgress } from './ffmpeg-progress';
+import { StatsMetrics } from './stats.metrics';
 import { StatsSample, StreamStatsSnapshot } from './stats.types';
 
 /** Шаг опроса MediaMTX. 2 с — «реальное время» на глаз, но 30 запросов/мин, а не 120. */
@@ -85,8 +86,9 @@ export class StatsService implements OnModuleDestroy {
   private polling = false;
   /** Удался ли последний опрос: отличает «эфира нет» от «мы не знаем». */
   private lastPollOk = false;
+  private worstSpeed: number | null = null;
 
-  constructor() {
+  constructor(private readonly metrics: StatsMetrics) {
     // setInterval, а не @Interval: сервис должен работать и в юнит-тестах без
     // ScheduleModule, а таймер тут ровно один и снимается в onModuleDestroy.
     this.timer = setInterval(() => {
@@ -109,14 +111,37 @@ export class StatsService implements OnModuleDestroy {
       const live = paths.filter((p) => p.name.startsWith('live/'));
       // Списки соединений тянем ОДИН раз на тик и только если кто-то публикует:
       // на пустом сервере это лишние два запроса каждые две секунды.
-      const conns = live.some((p) => p.ready && p.source) ? await this.fetchConns() : new Map();
+      const conns = live.some((p) => p.ready && p.source) ? await this.fetchConns() : new Map<string, MtxConn>();
+      const active = new Set<string>();
+      let worst: number | null = null;
       for (const p of live) {
-        this.recordSample(p, now, conns.get(p.name) ?? null);
+        const conn = p.source ? conns.get(p.source.id) ?? null : null;
+        const progress = p.ready ? this.readProgress(p.name) : null;
+        this.recordSample(p, now, conn, progress);
+        // MediaMTX оставляет настроенный путь в списке после отключения источника.
+        if (!p.ready) continue;
+        active.add(p.name);
+        this.publishMetrics(p, conn, progress);
+        if (progress?.speed != null && (worst === null || progress.speed < worst)) worst = progress.speed;
+      }
+      this.worstSpeed = worst;
+      try {
+        this.metrics.forgetAbsent(active);
+        this.metrics.setWorstEncodeSpeed(worst);
+      } catch (metricsErr: any) {
+        this.ignoreMetricsError(metricsErr);
       }
       this.evictStale(now);
       this.lastPollOk = true;
     } catch (err: any) {
       this.lastPollOk = false;
+      this.worstSpeed = null;
+      // Один медленный замер не должен превратиться в минуту отставания при потере связи.
+      try {
+        this.metrics.clearSpeeds();
+      } catch (metricsErr: any) {
+        this.ignoreMetricsError(metricsErr);
+      }
       // MediaMTX может быть недоступен (рестарт, деплой) — это не повод шуметь
       // на каждом тике; статистика просто замрёт до следующего успешного опроса.
       this.logger.debug(`MediaMTX stats poll failed: ${err?.message ?? err}`);
@@ -125,7 +150,7 @@ export class StatsService implements OnModuleDestroy {
     }
   }
 
-  private recordSample(p: MtxPath, now: number, conn: MtxConn | null): void {
+  private recordSample(p: MtxPath, now: number, conn: MtxConn | null, progress: FfmpegProgress | null): void {
     const prev = this.paths.get(p.name);
     const bytesReceived = p.bytesReceived ?? 0;
     const bytesSent = p.bytesSent ?? 0;
@@ -155,7 +180,6 @@ export class StatsService implements OnModuleDestroy {
     const dIn = Math.max(0, bytesReceived - prev.lastBytesReceived);
     const dOut = Math.max(0, bytesSent - prev.lastBytesSent);
 
-    const progress = p.ready ? this.readProgress(p.name) : null;
     let dropped: number | null = null;
     if (progress?.dropFrames != null) {
       dropped = prev.lastDropFrames == null
@@ -181,6 +205,49 @@ export class StatsService implements OnModuleDestroy {
   }
 
   /**
+   * Параллельный выход в Prometheus. Кэш дашборда к этому моменту уже
+   * записан; ошибка реестра его не откатывает и опрос не помечает неудачным.
+   */
+  private publishMetrics(
+    p: MtxPath,
+    conn: MtxConn | null,
+    progress: FfmpegProgress | null,
+  ): void {
+    try {
+      this.metrics.observe({
+        path: p.name,
+        bytesReceived: p.bytesReceived ?? 0,
+        framesInError: p.inboundFramesInError ?? 0,
+        speed: progress?.speed ?? null,
+        dropFrames: progress?.dropFrames ?? null,
+        srt: this.srtReport(p, conn),
+      });
+    } catch (err: any) {
+      this.ignoreMetricsError(err);
+    }
+  }
+
+  /**
+   * `keep`, а не `none`, когда список коннектов не пришёл: иначе следующий
+   * удачный опрос принял бы уже накопленные пакеты за новую базу и потерял бы
+   * дельту. `none` — публикации нет или это не SRT, прошлый RTT здесь ни при чём.
+   */
+  private srtReport(p: MtxPath, conn: MtxConn | null) {
+    if (p.source?.type !== 'srtConn') return 'none' as const;
+    if (!conn) return 'keep' as const;
+    return {
+      packetsReceived: conn.packetsReceived ?? 0,
+      packetsLost: conn.packetsReceivedLoss ?? 0,
+      packetsDropped: conn.packetsReceivedDrop ?? 0,
+      rttMs: conn.msRTT ?? null,
+    };
+  }
+
+  private ignoreMetricsError(err: any): void {
+    this.logger.debug(`Prometheus stream metrics failed: ${err?.message ?? err}`);
+  }
+
+  /**
    * Худшая скорость кодирования среди путей в эфире. null — эфира нет либо
    * FFmpeg ещё не отдал progress.
    *
@@ -188,19 +255,10 @@ export class StatsService implements OnModuleDestroy {
    * его зрители уже видят рывки, и усреднение с благополучными путями просто
    * спрятало бы это.
    *
-   * Нужен метрикам ёмкости: без него плитка «Скорость кодирования» на экране
-   * показывала бы вечный прочерк, а правило инцидента по кодированию не могло
-   * бы сработать никогда.
+   * @deprecated Для старого детектора ёмкости на время перехода на StreamTranscodeSlow.
    */
   worstEncodeSpeed(): number | null {
-    let worst: number | null = null;
-    for (const [name, st] of this.paths) {
-      if (!st.lastPath?.ready) continue;
-      const speed = this.readProgress(name)?.speed ?? null;
-      if (speed === null) continue;
-      if (worst === null || speed < worst) worst = speed;
-    }
-    return worst;
+    return this.worstSpeed;
   }
 
   /**
@@ -323,7 +381,8 @@ export class StatsService implements OnModuleDestroy {
   }
 
   /**
-   * Все соединения-паблишеры разом, разложенные по путям. Три списка тянем
+   * На одном пути могут быть и публикатор, и RTSP-читатель FFmpeg.
+   * Сопоставляем с source.id пути. Три списка тянем
    * параллельно: протокол публикации заранее неизвестен, а ждать их по очереди
    * на каждом тике незачем. Упавший список просто не даёт своих записей —
    * из-за отсутствия SRT-статистики терять битрейт по RTMP не хочется.
@@ -333,13 +392,13 @@ export class StatsService implements OnModuleDestroy {
     const lists = await Promise.all(
       endpoints.map((e) => this.fetchList<MtxConn>(e).catch(() => [] as MtxConn[])),
     );
-    const byPath = new Map<string, MtxConn>();
+    const byId = new Map<string, MtxConn>();
     for (const items of lists) {
       for (const c of items) {
-        if (c.path) byPath.set(c.path, c);
+        if (c.id) byId.set(c.id, c);
       }
     }
-    return byPath;
+    return byId;
   }
 
   private async fetchList<T>(endpoint: string): Promise<T[]> {
