@@ -172,6 +172,30 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 его пода, а для проверки Ingress нужен новый шаблон Deployment Web.
 Одна замена образов не применяет настройки этих Deployment.
 
+## Автодеплой на HostKey
+
+После зелёных проверок API и Web в `main` GitHub Actions передаёт точный SHA
+через SSH-ключ окружения `production`. Ключ выполняет только
+`deploy-k3s <SHA>`. На HostKey оператор устанавливает
+`infra/delivery/hostkey-ci-entrypoint.sh` как forced command, например
+`restrict,command="/home/rootuser/ops/streamservice-k3s-prod/ci-entrypoint"`.
+Production-окружение GitHub ограничивается веткой `main`.
+
+Точка входа работает под серверной блокировкой, проверяет SHA в истории
+`origin/main` и запускает `deploy-k3s.sh` из этого коммита. Скрипт использует
+маркер `~/ops/streamservice-runtime` со значением `kubernetes`, клиент
+`~/ops/streamservice-k3s-prod/ops-bin/kubectl` с kubeconfig production и
+локальный реестр `127.0.0.1:25000/prod`. Публичные параметры сборки Web
+можно экспортировать в серверном `build.env` рядом с клиентом.
+
+В `deployed-k3s` сохраняются SHA последнего успешного выпуска и три
+фактически выложенных digest в порядке API, Web, MediaMTX. При первичном
+подключении CI файл можно заполнить по уже проверенным образам кластера.
+Выкладка проверяет Ingress, сборку сайта через публичный nginx и мобильный API.
+Изменение только Web сохраняет процессы API и MediaMTX. При активном эфире
+или обработке записи обновление API и MediaMTX останавливается с ошибкой.
+После завершения эфира повторно запусти CI для `main`.
+
 ## Сборка и выпуск из любого CI
 
 `infra/delivery/verify-release.sh` принимает полный SHA и строит образы из

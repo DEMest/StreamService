@@ -94,6 +94,11 @@ verify() {
     expect_status 404 https://api.liga-live.ru/v1/internal/mediamtx/restore-paths POST || return 1
     expect_status 404 "$site/api/v1/internal/mediamtx/restore-paths" POST || return 1
   fi
+  if [[ "${RELEASE_VERIFY_PUBLIC:-0}" == 1 ]]; then
+    curl -fsS --noproxy '*' --max-time 10 -o /dev/null "$site/events" &&
+      curl -fsS --noproxy '*' --max-time 10 -o /dev/null "$site/_next/static/$build/_buildManifest.js" &&
+      curl -fsS --noproxy '*' --max-time 10 -o /dev/null https://api.liga-live.ru/v1/openapi.json || return 1
+  fi
 }
 verify_paths() {
   local paths
