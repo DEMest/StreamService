@@ -252,7 +252,7 @@ HLS и проверяет статус и плейлист новой запис
 bash infra/delivery/test-release.sh
 python3 infra/delivery/test-edge.py
 promtool check config --syntax-only k8s/monitoring/prometheus.yml
-promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml
+promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml infra/monitoring/tests/qoe.yml
 kubectl kustomize k8s/monitoring > /dev/null
 ```
 

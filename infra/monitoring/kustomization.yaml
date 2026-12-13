@@ -6,6 +6,7 @@ configMapGenerator:
   - name: shared-stream-rules
     files:
       - prometheus/stream_rules.yml
+      - prometheus/qoe_rules.yml
   - name: grafana-provisioning
     files:
       - grafana/provisioning/datasources/datasources.yml

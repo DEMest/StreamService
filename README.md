@@ -430,7 +430,7 @@ bash infra/monitoring/up.sh
 битые кадры, потери и RTT для SRT. При RTF ниже 1 в течение минуты срабатывает
 `StreamTranscodeSlow` для конкретного пути. На время перехода старое правило
 API (скорость ниже 0,95) тоже действует, возможны два уведомления.
-Проверка из корня проекта — `promtool test rules infra/monitoring/tests/streams.yml`.
+Проверка из корня проекта — `promtool test rules infra/monitoring/tests/streams.yml infra/monitoring/tests/qoe.yml`.
 
 Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
 через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся

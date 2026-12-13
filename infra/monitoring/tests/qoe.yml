@@ -1,0 +1,30 @@
+rule_files:
+  - ../prometheus/qoe_rules.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'stream_qoe_stalling_share{job="api"}'
+        values: '0.05x17'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: QoeStallShareHigh
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: QoeStallShareHigh
+        exp_alerts: []
+  - interval: 15s
+    input_series:
+      - series: 'stream_qoe_stalling_share{job="api"}'
+        values: '0.2x17'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: QoeStallShareHigh
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: QoeStallShareHigh
+        exp_alerts:
+          - exp_labels: {job: api, severity: warning}
+            exp_annotations:
+              summary: "Подвисания у части зрителей"
+              description: "Доля зрителей с подвисанием 0.200 держится выше 0.05 уже две минуты."

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { register } from 'prom-client';
 import { NotifyModule } from '../notify/notify.module';
 import { CapacityController } from './capacity.controller';
 import { CapacityService } from './capacity.service';
@@ -8,6 +9,7 @@ import { CapacityStoreService } from './capacity-store.service';
 import { HostMetricsReader } from './host-metrics';
 import { LogTailer } from './log-tailer';
 import { QoeController } from './qoe.controller';
+import { QoeMetrics } from './qoe.metrics';
 import { QoeService } from './qoe.service';
 
 /** Куда nginx пишет лог, размеченный под метрики (см. `CAPACITY_LOG_FORMAT`). */
@@ -18,6 +20,8 @@ const DEFAULT_LOG_PATH = '/var/log/nginx/capacity.log';
   controllers: [CapacityController, QoeController],
   providers: [
     CapacityService,
+    // Тот же реестр, что отдаёт /metrics. Второй Prometheus бы не увидел.
+    { provide: QoeMetrics, useFactory: () => new QoeMetrics(register) },
     QoeService,
     CapacityCollectorService,
     CapacityStoreService,

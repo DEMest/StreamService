@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { QoeMetrics } from './qoe.metrics';
 
 /** Плеер шлёт отчёт раз в 15 с; 45 с без отчёта — считаем, что вкладку закрыли. */
 const PLAYER_TTL_MS = 45_000;
@@ -47,6 +48,8 @@ export interface QoeSnapshot {
 export class QoeService {
   private readonly players = new Map<string, PlayerState>();
 
+  constructor(private readonly metrics: QoeMetrics) {}
+
   ingest(r: QoeReport): void {
     this.players.set(r.clientId, {
       at: Date.now(),
@@ -82,13 +85,17 @@ export class QoeService {
       if (p.fragLoadMs != null) loads.push(p.fragLoadMs);
     }
 
-    return {
+    const snap: QoeSnapshot = {
       players: alive.length,
       stallingShare: alive.length > 0 ? stalling / alive.length : 0,
       fragLoadP95: percentile(loads, 0.95),
       byRendition,
       byStream,
     };
+    // Тот же снимок, что читают экран ёмкости и старый детектор. Второй
+    // пересчёт в метриках разъехался бы с ними.
+    this.metrics.publish(snap);
+    return snap;
   }
 }
 
