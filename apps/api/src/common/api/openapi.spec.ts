@@ -31,6 +31,7 @@ const LEGACY_CONTROLLERS = new Set([
 const NOT_FOR_CLIENTS = new Set([
   // Проба живости для docker и deploy.sh, вне /v1.
   'HealthController',
+  'PrometheusController',
 ]);
 
 const hasApiTags = (controller: Type) => (Reflect.getMetadata(DECORATORS.API_TAGS, controller) ?? []).length > 0;
@@ -72,7 +73,7 @@ function undescribedOperations(doc: OpenAPIObject, controllers: Type[]): string[
       const bodySchemas = Object.values(body?.content ?? {}).map((c) => c.schema);
       const dto = bodyTypes.get(op.operationId);
       if (bodyTypes.has(op.operationId) && (!dto || dto === Object || !bodySchemas.length ||
-          bodySchemas.some((s) => s?.$ref !== getSchemaPath(dto)))) {
+        bodySchemas.some((s) => s?.$ref !== getSchemaPath(dto)))) {
         out.push(`${name}: тело — не класс-DTO`);
       } else if (bodySchemas.some((s) => !s?.$ref)) {
         out.push(`${name}: тело без схемы DTO`);
@@ -102,7 +103,7 @@ describe('контракт OpenAPI', () => {
     if (actual !== committed) {
       throw new Error(
         'apps/api/openapi.json отстал от кода. Обновите контракт и типы сайта: `pnpm api:contract`, ' +
-          'и закоммитьте оба файла (apps/api/openapi.json, apps/web/src/lib/api-schema.ts).',
+        'и закоммитьте оба файла (apps/api/openapi.json, apps/web/src/lib/api-schema.ts).',
       );
     }
   });
@@ -140,7 +141,7 @@ describe('контракт OpenAPI', () => {
 
   it('замечает @Body с интерфейсом, даже если Swagger пропустил requestBody', () => {
     class ExampleController {
-      create(@Body() _body: { title: string }) {}
+      create(@Body() _body: { title: string }) { }
     }
     const doc: OpenAPIObject = {
       openapi: '3.0.0',

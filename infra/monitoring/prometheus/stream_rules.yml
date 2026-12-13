@@ -1,0 +1,12 @@
+groups:
+  - name: stream_alerts
+    interval: 15s
+    rules:
+      - alert: StreamTranscodeSlow
+        expr: stream_transcode_speed{job="api"} < 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Кодирование отстаёт от эфира {{ $labels.path }}"
+          description: "Скорость FFmpeg ниже реального времени в течение минуты (RTF {{ $value | printf \"%.3f\" }})."

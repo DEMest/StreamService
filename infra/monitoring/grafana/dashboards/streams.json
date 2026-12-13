@@ -1,0 +1,80 @@
+{
+  "uid": "streamservice-streams",
+  "title": "Эфир",
+  "description": "Скорость кодирования и приём. Пишет StatsService рядом с дашбордом стримера.",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Скорость кодирования",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 2, "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_transcode_speed", "legendFormat": "{{path}}" },
+        { "refId": "B", "expr": "stream_transcode_speed_worst", "legendFormat": "худшая" },
+        { "refId": "C", "expr": "vector(1)", "legendFormat": "реальное время" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Выброшенные кадры",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "cps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(stream_transcode_dropped_frames_total[1m])", "legendFormat": "{{path}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Битрейт приёма",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "bps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "8 * rate(stream_ingest_bytes_total[1m])", "legendFormat": "{{path}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Битые кадры на входе",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "cps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(stream_ingest_frames_in_error_total[1m])", "legendFormat": "{{path}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Потери SRT",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(stream_srt_packets_lost_total[1m]) / rate(stream_srt_packets_received_total[1m])", "legendFormat": "потери {{path}}" },
+        { "refId": "B", "expr": "rate(stream_srt_packets_dropped_total[1m]) / rate(stream_srt_packets_received_total[1m])", "legendFormat": "отброс {{path}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "RTT SRT",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "stream_srt_rtt_milliseconds", "legendFormat": "{{path}}" }
+      ]
+    }
+  ]
+}

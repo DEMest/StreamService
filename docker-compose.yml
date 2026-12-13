@@ -1,3 +1,15 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+x-large-logging: &large-logging
+  driver: json-file
+  options:
+    max-size: "200m"
+    max-file: "5"
+
 services:
   # ─── PostgreSQL ───
   postgres:
@@ -17,6 +29,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: *large-logging
 
   # ─── MinIO (локальный S3-совместимый стенд для архива) ───
   minio:
@@ -48,6 +61,7 @@ services:
       - default
       - edge
     restart: unless-stopped
+    logging: *default-logging
 
   # ─── MediaMTX ───
   mediamtx:
@@ -68,6 +82,7 @@ services:
       - recordings_data:/recordings
       - hls_data:/hls
     restart: unless-stopped
+    logging: *default-logging
 
   # ─── API ───
   api:
@@ -164,7 +179,9 @@ services:
     networks:
       - default
       - edge
+      - monitoring
     restart: unless-stopped
+    logging: *large-logging
 
   # ─── Web ───
   web:
@@ -212,10 +229,13 @@ services:
       - default
       - edge
     restart: unless-stopped
+    logging: *default-logging
 
 networks:
   default:
   edge:
+    external: true
+  monitoring:
     external: true
 
 volumes:
