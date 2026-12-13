@@ -32,7 +32,7 @@ describe('StatsMetrics', () => {
 
   it('копит дельту и не уменьшается, когда MediaMTX обнуляет счётчик', async () => {
     metrics.observe(obs({ bytesReceived: 1_000, framesInError: 5, dropFrames: 10, speed: 1 }));
-    expect(await read(registry, metricName.bytes)).toBeUndefined();
+    expect(await read(registry, metricName.bytes)).toBe(0);
 
     metrics.observe(obs({ bytesReceived: 1_500, framesInError: 8, dropFrames: 14, speed: 0.9 }));
     expect(await read(registry, metricName.bytes)).toBe(500);
@@ -50,7 +50,7 @@ describe('StatsMetrics', () => {
 
   it('копит пакеты SRT, держит их без коннекта и снимает, когда это уже не SRT', async () => {
     metrics.observe(obs({ srt: { packetsReceived: 100, packetsLost: 1, packetsDropped: 2, rttMs: 12 } }));
-    expect(await read(registry, metricName.srtRx)).toBeUndefined();
+    expect(await read(registry, metricName.srtRx)).toBe(0);
     expect(await read(registry, metricName.rtt)).toBe(12);
 
     metrics.observe(obs({ srt: { packetsReceived: 160, packetsLost: 5, packetsDropped: 4, rttMs: 18 } }));

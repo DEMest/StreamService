@@ -37,9 +37,9 @@
       "type": "timeseries",
       "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus-default" },
-      "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+      "fieldConfig": { "defaults": { "unit": "bps" }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "rate(stream_ingest_bytes_total[1m])", "legendFormat": "{{path}}" }
+        { "refId": "A", "expr": "8 * rate(stream_ingest_bytes_total[1m])", "legendFormat": "{{path}}" }
       ]
     },
     {

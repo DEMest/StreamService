@@ -1,0 +1,26 @@
+rule_files:
+  - ../prometheus/stream_rules.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'stream_transcode_speed{job="api",path="live/org/a"}'
+        values: '0.97x4 1'
+      - series: 'stream_transcode_speed{job="api",path="live/org/b"}'
+        values: '0.8 0.8 1 1 1 1'
+      - series: 'stream_transcode_speed{job="api",path="live/org/c"}'
+        values: '0.9x3 stale'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: StreamTranscodeSlow
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: StreamTranscodeSlow
+        exp_alerts:
+          - exp_labels: {job: api, path: live/org/a, severity: warning}
+            exp_annotations:
+              summary: "Кодирование отстаёт от эфира live/org/a"
+              description: "Скорость FFmpeg ниже реального времени в течение минуты (RTF 0.970)."
+      - eval_time: 75s
+        alertname: StreamTranscodeSlow
+        exp_alerts: []

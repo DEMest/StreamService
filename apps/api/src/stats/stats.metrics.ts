@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Counter, Gauge, Registry } from 'prom-client';
 
-/** Имена рядов. Help рядом, чтобы модуль не регистрировал каждый метрикой отдельно. */
 export const metricName = {
   speed: 'stream_transcode_speed',
   dropped: 'stream_transcode_dropped_frames_total',
@@ -96,6 +95,7 @@ export class StatsMetrics {
     this.srtDrop = counter('srtDrop');
     this.rtt = gauge('rtt');
     this.worst = gauge('worst', false);
+    this.worst.remove();
   }
 
   observe(sample: StreamObservation): void {
@@ -129,9 +129,8 @@ export class StatsMetrics {
     this.baselines.delete(path);
   }
 
-  forgetAbsent(livePaths: Iterable<string>): void {
-    const live = new Set(livePaths);
-    for (const path of [...this.baselines.keys()]) {
+  forgetAbsent(live: ReadonlySet<string>): void {
+    for (const path of this.baselines.keys()) {
       if (!live.has(path)) this.forget(path);
     }
   }
@@ -139,6 +138,11 @@ export class StatsMetrics {
   setWorstEncodeSpeed(speed: number | null): void {
     if (speed === null) this.worst.remove();
     else this.worst.set(speed);
+  }
+
+  clearSpeeds(): void {
+    this.speed.reset();
+    this.worst.remove();
   }
 
   private clearSrt(path: string): void {
@@ -151,6 +155,6 @@ export class StatsMetrics {
 
 /** Первая точка — база. Отрицательная дельта значит, что MediaMTX обнулил счётчик. */
 function bump(counter: Counter<string>, path: string, previous: number | null, current: number): number {
-  if (previous !== null && current > previous) counter.inc({ path }, current - previous);
+  counter.inc({ path }, previous === null ? 0 : Math.max(0, current - previous));
   return current;
 }
