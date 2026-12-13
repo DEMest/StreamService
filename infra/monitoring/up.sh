@@ -3,6 +3,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
+NODE_EXPORTER_IP=$(docker network inspect bridge | python3 -c '
+import ipaddress, json, sys
+for config in json.load(sys.stdin)[0]["IPAM"]["Config"]:
+    if config.get("Gateway"):
+        ip = ipaddress.ip_address(config["Gateway"])
+        if ip.version == 4 and not ip.is_unspecified:
+            print(ip)
+            break
+else:
+    sys.exit("Не удалось определить IPv4-адрес шлюза Docker bridge для Node Exporter.")
+')
+export NODE_EXPORTER_IP
+
 # Compose учитывает пути bind mounts, но для перечитывания provisioning
 # и scrape-конфига контейнеры нужно обновлять и при смене содержимого.
 MONITORING_CONFIG_REVISION=$(sha256sum infra/monitoring/prometheus/*.yml \

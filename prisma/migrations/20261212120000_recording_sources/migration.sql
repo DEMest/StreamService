@@ -1,0 +1,1 @@
+ALTER TABLE "Recording" ADD COLUMN "sourceFiles" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
