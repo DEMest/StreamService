@@ -1,4 +1,7 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { MediamtxWebhookController } from './mediamtx-webhook.controller';
 
 describe('MediamtxWebhookController.handleAuth — чтение потока', () => {
@@ -37,5 +40,58 @@ describe('MediamtxWebhookController.handleAuth — чтение потока', (
       controller.handleAuth({ action: 'publish', protocol: 'rtmp', path: 'live/club/court', query: 'key=abc' }),
     ).resolves.toEqual({ ok: true });
     expect(stream.verifyIngestKey).toHaveBeenCalledWith('club', 'court', 'abc');
+  });
+});
+
+describe('MediamtxWebhookController — выкатка k3s', () => {
+  const stream = { verifyIngestKey: jest.fn(), restoreMediaPaths: jest.fn() };
+  const controller = new MediamtxWebhookController(stream as any);
+  let directory: string;
+  let marker: string;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    directory = mkdtempSync(join(tmpdir(), 'streamservice-ingest-'));
+    marker = join(directory, 'blocked');
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      MEDIAMTX_PUBLISH_BLOCK_FILE: marker,
+      MEDIAMTX_WEBHOOK_SECRET: 'test-secret',
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('блокирует SRT и RTMP при выкатке, сохраняя чтение FFmpeg', async () => {
+    const srt = { action: 'publish', protocol: 'srt' };
+    await expect(controller.handleAuth(srt)).resolves.toEqual({ ok: true });
+    writeFileSync(marker, '');
+    await expect(controller.handleAuth(srt)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(controller.handleAuth({ action: 'publish', protocol: 'rtmp' }))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(controller.handleAuth({ action: 'read', protocol: 'rtsp' })).resolves.toEqual({ ok: true });
+    rmSync(marker);
+    await expect(controller.handleAuth(srt)).resolves.toEqual({ ok: true });
+  });
+
+  it('повторно проверяет блокировку после проверки ingestKey', async () => {
+    stream.verifyIngestKey.mockImplementationOnce(async () => {
+      writeFileSync(marker, '');
+      return true;
+    });
+    await expect(controller.handleAuth({
+      action: 'publish', protocol: 'rtmp', path: 'live/club/court', query: 'key=abc',
+    })).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('восстанавливает пути только с секретом MediaMTX', async () => {
+    await expect(controller.restorePaths()).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(controller.restorePaths('Bearer wrong')).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(stream.restoreMediaPaths).not.toHaveBeenCalled();
+    await expect(controller.restorePaths('Bearer test-secret')).resolves.toEqual({ ok: true });
+    expect(stream.restoreMediaPaths).toHaveBeenCalledTimes(1);
   });
 });

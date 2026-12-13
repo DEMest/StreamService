@@ -1,0 +1,12 @@
+route:
+  receiver: streamservice
+  group_by: [alertname, instance]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 4h
+
+receivers:
+  - name: streamservice
+    webhook_configs:
+      - url: https://alerts.example.com/streamservice
+        send_resolved: true

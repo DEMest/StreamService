@@ -1,0 +1,284 @@
+# Kubernetes (k3s)
+
+Манифесты для запуска StreamService в Kubernetes вместо `docker-compose.yml`.
+Целевая платформа — одноузловой k3s со встроенным Traefik. Production остаётся
+на Compose до отдельного переключения. Скрипт deploy.sh проверяет серверный
+маркер среды. Изменения в Kubernetes не запускают миграцию кластера.
+
+## Что внутри
+
+```
+k8s/
+  base/             общие манифесты: postgres, minio, mediamtx, api, web, тома, Ingress
+  overlays/
+    local/          локальный стенд в k3d: http://localhost:8080, игрушечные секреты
+    prod/           ЧЕРНОВИК боевого оверлея: домены, TLS, Traefik middleware
+  monitoring/       Prometheus, экспортёры, Grafana и Alertmanager
+  cluster/          ставится один раз на кластер: настройка Traefik и ClusterIssuer
+```
+
+Имена сервисов (`postgres`, `minio`, `mediamtx`, `api`, `web`) намеренно те же,
+что в compose: на них завязаны `mediamtx.yml` (`http://api:3001`), `on-ready.sh`
+и build-arg `API_UPSTREAM` образа web. Не переименовывать.
+
+`base/mediamtx.yml` повторяет `infra/mediamtx/mediamtx.yml` и дополнительно
+включает внутренние метрики. При изменении приёма и вебхуков сверяй оба файла.
+
+## Локальный прогон
+
+Нужны Docker Desktop, `kubectl` и `k3d` (например, `scoop install k3d kubectl`
+или `choco install k3d kubernetes-cli`). Команды — из корня репозитория.
+
+```bash
+# 1. Кластер. Порт 8080 вместо 80, чтобы не конфликтовать с чем-то на машине.
+k3d cluster create stream \
+  -p "8080:80@loadbalancer" \
+  -p "1935:1935@loadbalancer" \
+  -p "8890:8890/udp@loadbalancer"
+
+# 2. Образы. NEXT_PUBLIC_* зашиваются в web на сборке, поэтому адрес — сейчас.
+docker build -f apps/api/Dockerfile -t streamservice-api:dev .
+docker build -f apps/web/Dockerfile \
+  --build-arg NEXT_PUBLIC_SOCKET_URL=http://localhost:8080 \
+  -t streamservice-web:dev .
+docker build -t streamservice-mediamtx:dev ./infra/mediamtx
+
+# 3. Загрузить образы в кластер (из реестра они не тянутся).
+k3d image import streamservice-api:dev streamservice-web:dev streamservice-mediamtx:dev -c stream
+
+# 3a. Подготовить используемый в Compose образ MinIO, содержащий /usr/bin/mc.
+# На машине с копией образа:
+docker tag minio/minio:latest streamservice-minio:dev
+k3d image import streamservice-minio:dev -c stream
+
+# 4. Применить.
+kubectl apply -k k8s/overlays/local
+
+# 5. Дождаться готовности (api стартует дольше всех: миграции и seed).
+kubectl -n streamservice get pods -w
+```
+
+Проверка:
+
+- `http://localhost:8080` открывает сайт, `http://localhost:8080/login` — вход
+  (`admin` / `adminpass`, это игрушечный пароль локального оверлея).
+- `kubectl -n streamservice exec deploy/api -- wget -qO- localhost:3001/health`
+  отвечает `{"status":"ok"}`.
+- Чат: на странице эфира сообщение уходит и приходит (проверка `/socket.io`).
+- Приём потока: в кабинете организации возьми адрес и ключ эфира и отправь
+  тестовый поток на `rtmp://localhost:1935/...` (или SRT на `localhost:8890`).
+- Архив (presigned-ссылки открывает браузер): держи открытым
+  `kubectl -n streamservice port-forward svc/minio 9000:9000`, локальный оверлей
+  уже указывает `S3_PUBLIC_ENDPOINT` на `http://localhost:9000`.
+
+Логи: `kubectl -n streamservice logs deploy/api`, `deploy/mediamtx`, `deploy/web`.
+Убрать всё: `k3d cluster delete stream`.
+
+На отдельном стенде k3s v1.35.2 проверены запуск текущего приложения,
+`/health`, доступ через Traefik, входящие SRT и RTMP и сохранение записи в MinIO.
+Плейлист готового архива открылся через API. На двух репликах Web с маршрутом
+через Kubernetes Service и отключённым повторным использованием соединений
+получили 442 ответа `200` во время двух перезапусков и откатов. Проверка
+использовала один образ. При последующем обновлении и откате между двумя версиями
+получили 277 ответов `200` от HTML и 4 914 ответов `200` от статических файлов.
+Проверка запрашивала файлы обеих версий в течение переключения.
+
+При смене версии Web каждый новый под сначала публикует `.next/static` из
+своего образа в общий том. Отдельный nginx отдаёт `/_next/static` с этого тома,
+в том числе ресурсы предыдущей версии. При смене образа обновляй одновременно
+`web` и `publish-static` либо применяй отрендеренный манифест, который
+заменяет оба образа. Том рассчитан на одноузловой k3s. Следи за его размером
+и сохраняй файлы текущего релиза и версии для отката.
+
+Web масштабируется от 2 до 4 реплик при средней загрузке основного
+контейнера выше 70% от CPU request. Для этого нужен Metrics Server,
+который входит в k3s. Проверка — `kubectl -n streamservice get hpa web`.
+API остаётся одним экземпляром из-за фоновых задач и состояния в памяти.
+Распределение эфиров и FFmpeg между узлами пока не реализовано.
+
+### Если что-то не стартует
+
+- `ErrImagePull` / `ImagePullBackOff` на образах из реестров: DNS внутри k3d-ноды
+  (часто при включённом VPN). Выключить VPN, прописать DNS в Docker Desktop
+  (`"dns": ["8.8.8.8", "1.1.1.1"]` в Docker Engine), перезапустить кластер.
+- `docker build` падает на `apk add` или `corepack`: та же причина, помогает
+  `docker build --network=host ...`.
+- `k3d image import` пишет `content digest ... not found` (Docker Desktop с
+  containerd-хранилищем): загрузить образ напрямую в ноду:
+  `docker save --platform linux/amd64 <образ> -o x.tar`, затем
+  `docker cp x.tar k3d-stream-server-0:/tmp/x.tar` и
+  `docker exec k3d-stream-server-0 ctr -n k8s.io images import /tmp/x.tar`.
+- Образы с тегом `latest` Kubernetes по умолчанию тянет всегда, а не берёт
+  импортированный: в манифестах MinIO для этого стоит `imagePullPolicy: IfNotPresent`.
+- Job `minio-init` неизменяем: перед повторным `apply` его нужно удалить
+  (`kubectl -n streamservice delete job minio-init`).
+
+## Секреты
+
+В репозитории нет ни одного боевого секрета. Локальный оверлей генерирует
+игрушечные значения. Для прода шаблон ключей лежит в
+`overlays/prod/secret.example.yaml`: скопируй вне репозитория, заполни из
+боевого `.env`, примени вручную. Способ хранения секретов на постоянку
+(SealedSecrets, SOPS, внешнее хранилище) не выбран.
+
+## Мониторинг
+
+После запуска приложения установи мониторинг в том же контексте. В файле
+`$grafana_password_file` должен быть пароль администратора без перевода строки.
+Храни его вне репозитория. Секрет нужен при создании базы Grafana.
+
+```bash
+kubectl -n streamservice create secret generic grafana-admin \
+  --from-file=password="$grafana_password_file" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -k k8s/monitoring
+kubectl -n streamservice rollout status deployment/streamservice-prometheus
+kubectl -n streamservice rollout status deployment/grafana
+# В отдельных терминалах
+kubectl -n streamservice port-forward svc/prometheus 9090:9090
+kubectl -n streamservice port-forward svc/grafana 3002:3000
+```
+
+В Grafana на localhost:3002 открой папку StreamService. Источник Prometheus
+и дашборды Node.js, эфира и «Kubernetes — поды и узел» подключаются автоматически.
+В Prometheus на localhost:9090 проверь Targets и реальные ряды после двух опросов.
+
+- Kubelet отдаёт cAdvisor по HTTPS с проверкой CA и токена. Prometheus обнаруживает
+  узлы и сохраняет CPU, рабочую память и сеть подов из namespace `streamservice`.
+  Нужны маршрутизация до kubelet, доверенный сертификат на адрес узла и доступ
+  `get nodes/metrics`. Если `up{job="cadvisor"}` равен 0, проверь TLS и RBAC.
+  Проверь `count by (pod) (container_memory_working_set_bytes{container!=""})`.
+- kube-state-metrics читает только поды приложения. Проверь
+  `kube_pod_status_ready{condition="true"}` и `kube_pod_container_status_restarts_total`.
+  Новые реплики попадают в графики автоматически. Метрики самого приложения
+  требуют отдельной цели. Сейчас это API и MediaMTX с одной репликой каждый.
+- Node Exporter читает корневую ФС узла только для чтения. Сеть показывается
+  по подам. `probe_success` проверяет Web, API и MinIO изнутри кластера.
+  Доступность CDN и всего узла проверяй извне.
+- В Alerts проверь правила потери метрик, диска, OOM и отставания FFmpeg.
+  Повторные OOM видны при наличии `container_oom_events_total`. Отдельное
+  правило реагирует на последнее завершение OOMKilled за 15 минут.
+  Срок хранения Prometheus ограничен 14 днями и размером блоков 1 GB.
+
+Внешних Ingress у мониторинга нет. По умолчанию Alertmanager запускается без
+отправки. Для Telegram создай Secret `streamservice-alertmanager` с ключами
+`TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` из защищённого хранилища. Для webhook
+вместо них задай ключ `alertmanager.yml` с полной конфигурацией по примеру
+`monitoring/alerts/alertmanager.example.yml`. После смены Secret перезапусти
+только `deployment/streamservice-alertmanager`. Настройки и история Compose
+автоматически не переносятся.
+
+На ранее поднятом стенде обнови манифесты с текущими digest в окно без
+эфиров. Для метрик MediaMTX нужен обновлённый конфиг и явный перезапуск
+его пода, а для проверки Ingress нужен новый шаблон Deployment Web.
+Одна замена образов не применяет настройки этих Deployment.
+
+## Сборка и выпуск из любого CI
+
+`infra/delivery/verify-release.sh` принимает полный SHA и строит образы из
+этого коммита. Сборщик запускается на изолированном Linux-узле с Docker.
+GitHub Actions, Jenkins и ручной оператор могут вызывать один и тот же скрипт.
+Сборочный исполнитель не получает доступ к Kubernetes или production SSH.
+
+```bash
+SITE_URL=http://localhost:8080 bash infra/delivery/verify-release.sh "$sha"
+```
+
+Для production собрать Web с его публичным адресом и при необходимости
+параметрами верификации сайта из Dockerfile. В режиме CI скрипт после
+успешных проверок сам публикует образы в доступный кластеру реестр и записывает
+их digest в порядке API, Web, MediaMTX. Учётные данные реестра задаются
+исполнителю заранее:
+
+```bash
+SITE_URL=https://liga-live.ru REGISTRY_PREFIX="$registry_project" \
+  RELEASE_IMAGES_FILE="$PWD/images.txt" bash infra/delivery/verify-release.sh "$sha"
+mapfile -t images < images.txt
+```
+
+Для первого развёртывания отрендерить манифест с отдельно проверенным образом
+MinIO. Перенос данных описан в [порядке переключения](CUTOVER.md).
+
+```bash
+bash infra/delivery/render-release.sh restore "${images[@]}" "$minio_image" > restore.yaml
+bash infra/delivery/render-release.sh activate "${images[@]}" "$minio_image" > activate.yaml
+```
+
+Применяй `restore.yaml` только в пустом окружении. После проверки перенесённых
+данных разрешается применить `activate.yaml`. Для следующих релизов укажи
+прямой адрес Ingress проверяемого кластера. Пример для локального туннеля
+к HTTPS-порту Traefik с действующим сертификатом на оба домена. Для
+локального HTTP-оверлея подойдут `http://localhost:8080` и `127.0.0.1:8080`.
+
+```bash
+export RELEASE_CONNECT=127.0.0.1:28443
+bash infra/delivery/rollout-apps.sh "$context" "$site_url" "${images[@]}"
+```
+
+Для коммита, меняющего только Web и совместимого с уже установленным API,
+собери один образ. В вызове выкладки два аргумента `-` сохраняют текущие
+образы API и MediaMTX. Этот выпуск работает и во время эфира.
+
+```bash
+SITE_URL=https://liga-live.ru REGISTRY_PREFIX="$registry_project" \
+  RELEASE_COMPONENT=web RELEASE_IMAGES_FILE="$PWD/web-image.txt" \
+  bash infra/delivery/verify-release.sh "$sha"
+bash infra/delivery/rollout-apps.sh "$context" "$site_url" - "$(cat web-image.txt)" -
+```
+
+Для обновления API или MediaMTX исполнитель проверяет совместимость схемы,
+закрывает новые публикации через файл `/hls/.streamservice-publish-blocked`
+на общем томе, затем проверяет соединения, эфиры и обработку записей.
+MediaMTX обновляется первым и становится готов после восстановления путей API.
+В случае ошибки при закрытом приёме восстанавливаются предыдущие
+образы и повторяется проверка. Изменение схемы, сетевых настроек и томов
+выполняется отдельной операцией с сохранением данных.
+
+Один выпуск на кластер защищён блокировкой
+`ConfigMap/streamservice-release-lock`. Если восстановление требует оператора
+или процесс завершился аварийно, проверь образы, API и пути MediaMTX. После
+восстановления перед повторной попыткой убери файл блокировки публикаций
+и ConfigMap. До этого новые публикации остаются закрыты.
+
+После выкатки на стенде запусти `infra/delivery/smoke-media.py` с базовым
+URL выделенного публичного тестового Stream. Нужны FFmpeg и автоматическая
+запись в настройках этого Stream. Исполнитель передаёт полные адреса приёма
+через секреты `SMOKE_SRT_URL` и `SMOKE_RTMP_URL`. Проверка по очереди
+отправляет синтетический SRT и RTMP, читает сегменты всех объявленных качеств
+HLS и проверяет статус и плейлист новой записи.
+
+## Проверки без рабочего кластера
+
+```bash
+bash infra/delivery/test-release.sh
+python3 infra/delivery/test-edge.py
+promtool check config --syntax-only k8s/monitoring/prometheus.yml
+promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml
+kubectl kustomize k8s/monitoring > /dev/null
+```
+
+Для тестов нужны kubectl с Kustomize, Python 3 и nginx с поддержкой кеша
+(путь к бинарнику можно задать через `NGINX_BIN`). В тесте выпуска реальный
+рендеринг, а запросы к кластеру и HTTP при обновлении образов имитируются.
+
+## До переключения production
+
+В prod Traefik завершает TLS и передаёт основной сайт и api.liga-live.ru в nginx
+на порту 8081. Чат идёт напрямую в API. nginx закрывает служебные маршруты,
+перенаправляет HLS мобильного API на сайт, кеширует live-плейлисты на секунду,
+сегменты на пять секунд и пишет статистику без ключей в общий с API том.
+Для admin и ads действует X-Robots-Tag. Перед переносом проверь на стенде
+с настоящим Traefik следующие условия.
+
+- Проверить приоритеты маршрутов, WebSocket, передачу реального IP от доверенного
+  прокси и лимиты под ожидаемой нагрузкой зрителей за одним NAT.
+- Проверить сертификат всех пяти имён, продление HTTP-01 и S3 на 9443 с
+  подписанной ссылкой. Сравнить метрики трафика и кеша при тестовом эфире.
+- Проверить приём TCP и UDP через servicelb и общий доступ к томам на одном узле.
+  Подтвердить свободное место под архив, запись и временную копию данных.
+
+- **Образ MinIO.** Загрузка `cgr.dev/chainguard/minio` и `minio-client` на стенде
+  вернула `403`. Локальный оверлей принимает тот же образ MinIO, что и Compose.
+  Если на машине его нет, перенесите проверенный образ через `docker save`
+  и `docker load`. На стенде проверен образ
+  `minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e`.
+  Для production нужен доступный из кластера реестр с закреплённым образом.

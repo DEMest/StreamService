@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: capacity-log
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: trim-capacity-log
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: trim
+              image: postgres:16-alpine
+              command:
+                - sh
+                - -ec
+                - |
+                  f=/logs/capacity.log
+                  if [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 134217728 ]; then
+                    : > "$f"
+                  fi
+              volumeMounts:
+                - name: logs
+                  mountPath: /logs
+          volumes:
+            - name: logs
+              persistentVolumeClaim:
+                claimName: capacity-log

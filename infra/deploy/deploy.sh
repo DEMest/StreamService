@@ -45,6 +45,25 @@ if ! flock -n 9; then
   exit 1
 fi
 
+# Переключение среды фиксируется на сервере до переноса трафика.
+# Повторный запуск старого CI после cutover не должен вернуть Compose в эфир.
+runtime_file="${DEPLOY_RUNTIME_FILE:-$HOME/ops/streamservice-runtime}"
+runtime=compose
+if [ -e "$runtime_file" ]; then
+  runtime=$(<"$runtime_file")
+fi
+case "$runtime" in
+  compose) ;;
+  kubernetes)
+    log "Compose-выкатка пропущена: активная среда — Kubernetes."
+    exit 0
+    ;;
+  *)
+    log "Неизвестная среда выкатки в $runtime_file."
+    exit 1
+    ;;
+esac
+
 # Уведомление на почту. Путь серверный, в репозитории его быть не может;
 # если скрипта нет — молча пропускаем. notify.py и сам всегда возвращает 0:
 # упавшая отправка письма не повод ронять выкатку.

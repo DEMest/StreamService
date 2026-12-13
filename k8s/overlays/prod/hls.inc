@@ -1,0 +1,13 @@
+limit_conn conns 100;
+limit_req zone=global burst=20 nodelay;
+access_log /var/log/capacity/capacity.log capacity;
+proxy_pass http://web:3000;
+proxy_cache hls_cache;
+proxy_cache_key "$uri|$arg_key";
+proxy_cache_lock on;
+proxy_cache_use_stale updating error timeout;
+proxy_ignore_headers Cache-Control Expires;
+proxy_hide_header Cache-Control;
+add_header Cache-Control "no-cache" always;
+add_header X-Cache-Status $upstream_cache_status always;
+add_header Access-Control-Allow-Origin "*" always;

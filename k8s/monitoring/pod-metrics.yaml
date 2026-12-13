@@ -1,0 +1,96 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: streamservice-prometheus
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: streamservice-node-metrics
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["nodes/metrics"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: streamservice-node-metrics
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: streamservice-node-metrics
+subjects:
+  - kind: ServiceAccount
+    name: streamservice-prometheus
+    namespace: streamservice
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pod-state
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-state
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pod-state
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pod-state
+subjects:
+  - kind: ServiceAccount
+    name: pod-state
+    namespace: streamservice
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pod-state
+spec:
+  selector:
+    app: pod-state
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pod-state
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pod-state
+  template:
+    metadata:
+      labels:
+        app: pod-state
+    spec:
+      serviceAccountName: pod-state
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0
+          args:
+            - --resources=pods
+            - --namespaces=streamservice
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8081

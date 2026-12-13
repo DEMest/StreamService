@@ -277,6 +277,19 @@ export class StreamService {
     }
   }
 
+  /** MediaMTX запрашивает восстановление путей перед открытием входных портов в k3s. */
+  async restoreMediaPaths(): Promise<void> {
+    const streams = await this.prisma.stream.findMany({
+      select: {
+        slug: true, ingestKey: true, recordingEnabled: true,
+        org: { select: { slug: true } },
+      },
+    });
+    for (const stream of streams) {
+      await this.mediamtx.ensureStreamPath(stream.org.slug, stream.slug, stream.ingestKey, stream.recordingEnabled);
+    }
+  }
+
   async getStreamWithOrg(streamId: string) {
     const stream = await this.prisma.stream.findUnique({
       where: { id: streamId },
