@@ -1,24 +1,27 @@
-# ЧЕРНОВИК боевого оверлея. НЕ ПРИМЕНЯТЬ, пока compose-стек жив: Traefik и
-# servicelb займут порты 80/443/8890/1935 и столкнутся с edge-nginx и
-# контейнером mediamtx. Порядок переключения — в runbook (PR 2).
-#
-# Не проверено на реальном кластере и реальном Traefik: см. раздел
-# «Что не проверено» в k8s/README.md.
+# Первый запуск через render-release.sh. Порядок переноса в k8s/CUTOVER.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namespace: streamservice
 
+components:
+  - ../storage
+
 resources:
   - ../../base
+  - edge.yaml
   - middlewares.yaml
   - certificate.yaml
   - ingress-prod.yaml
   - ingress-web-assets.yaml
 
-# Реестр образов и способ выкатки (ArgoCD или kubectl из CI) ещё не выбраны,
-# это решает Данила. ghcr.io/demest/* здесь — предположение по адресу
-# репозитория. Тег-заглушка заставит apply упасть, а не выкатить случайный образ.
+configMapGenerator:
+  - name: edge-config
+    files:
+      - edge.conf
+      - hls.inc
+
+# render-release.sh подставляет четыре проверенных digest.
 images:
   - name: streamservice-api
     newName: ghcr.io/demest/streamservice-api
@@ -61,9 +64,44 @@ patches:
         path: /data/S3_PUBLIC_ENDPOINT
         value: "https://liga-live.ru:9443"
 
-# Размеры томов (storage.yaml, postgres, minio) — заглушки из base. Перед
-# боевым применением выставить по факту `df -h` на сервере и по объёму
-# текущих томов compose.
-#
-# Secret streamservice-secrets здесь не генерируется и в репозитории не
-# лежит. Шаблон ключей — secret.example.yaml (не входит в сборку).
+  - target:
+      kind: Service
+      name: web-assets
+    patch: |-
+      - op: add
+        path: /spec/ports/-
+        value: {name: edge, port: 8081, targetPort: 8081}
+
+  - target:
+      kind: Deployment
+      name: web-assets
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/volumes/1
+        value:
+          name: config
+          projected:
+            sources:
+              - configMap:
+                  name: web-assets-config
+                  items:
+                    - {key: default.conf, path: default.conf}
+              - configMap:
+                  name: edge-config
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: logs, persistentVolumeClaim: {claimName: capacity-log}}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: logs, mountPath: /var/log/capacity}
+
+  - target:
+      kind: Deployment
+      name: api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: logs, persistentVolumeClaim: {claimName: capacity-log}}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: logs, mountPath: /var/log/nginx, readOnly: true}

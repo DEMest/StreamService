@@ -2,8 +2,15 @@
 # client_max_body_size и rewrite. Ссылаются из Ingress'ов как
 # streamservice-<имя>@kubernetescrd.
 #
-# НЕ перенесено (в этом PR): proxy_cache HLS, limit_req/limit_conn, robots.txt
-# для admin./ads., access_log capacity. См. «Условия для PR 2» в k8s/README.md.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate-limit
+spec:
+  rateLimit:
+    average: 30
+    burst: 20
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

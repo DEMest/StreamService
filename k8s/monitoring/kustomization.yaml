@@ -5,6 +5,11 @@ namespace: streamservice
 
 resources:
   - prometheus.yaml
+  - pod-metrics.yaml
+  - host.yaml
+  - grafana.yaml
+  - alerts
+  - ../../infra/monitoring
 
 configMapGenerator:
   - name: streamservice-monitoring
@@ -12,3 +17,6 @@ configMapGenerator:
       - prometheus.yml
       - rules.yml
       - blackbox.yml
+  - name: grafana-pods
+    files:
+      - pods.json

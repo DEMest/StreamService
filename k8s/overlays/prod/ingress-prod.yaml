@@ -1,7 +1,3 @@
-# ЧЕРНОВИК. Маршруты основного домена и поддоменов, перенесённые из
-# infra/deploy/nginx-streamservice.conf (снимок 2026-09-02) на Ingress + Traefik.
-# Файл сгенерирован по таблице маршрутов и правится руками как обычный YAML.
-#
 # Как читать приоритеты. Traefik выбирает маршрут по длине правила, а Exact-путь
 # короче Prefix-пути, поэтому полагаться на «самый длинный выигрывает» нельзя.
 # Приоритет задан явно (аннотация router.priority):
@@ -13,7 +9,7 @@
 #     1  catch-all'ы поддоменов и http→https
 # Если правишь маршруты — перепроверь порядок на каждом хосте.
 
-# Основной сайт → Next.js (он сам проксирует /api и /hls на api через rewrites).
+# Основной и нативный API проходят через nginx с ограничениями и HLS-кешем.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -21,25 +17,28 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd,streamservice-body-limit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd
     traefik.ingress.kubernetes.io/router.priority: "100"
 spec:
   ingressClassName: traefik
   tls:
     - hosts:
         - liga-live.ru
+        - api.liga-live.ru
       secretName: liga-live-tls
   rules:
     - host: liga-live.ru
-      http:
+      http: &main
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: web
+                name: web-assets
                 port:
-                  name: http
+                  name: edge
+    - host: api.liga-live.ru
+      http: *main
 ---
 # Чат (WebSocket) → api. Без body-limit: buffering ломает апгрейд соединения.
 apiVersion: networking.k8s.io/v1
@@ -56,10 +55,11 @@ spec:
   tls:
     - hosts:
         - liga-live.ru
+        - api.liga-live.ru
       secretName: liga-live-tls
   rules:
     - host: liga-live.ru
-      http:
+      http: &socket
         paths:
           - path: /socket.io
             pathType: Prefix
@@ -68,6 +68,8 @@ spec:
                 name: api
                 port:
                   name: http
+    - host: api.liga-live.ru
+      http: *socket
 ---
 # Публичная статика лендинга (демо-ролик) → бакет streamservice-public в MinIO.
 apiVersion: networking.k8s.io/v1
@@ -191,7 +193,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd,streamservice-noindex@kubernetescrd,streamservice-body-limit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd,streamservice-noindex@kubernetescrd,streamservice-body-limit@kubernetescrd,streamservice-rate-limit@kubernetescrd
     traefik.ingress.kubernetes.io/router.priority: "100"
 spec:
   ingressClassName: traefik
@@ -283,7 +285,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd,streamservice-noindex@kubernetescrd,streamservice-body-limit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: streamservice-security-headers@kubernetescrd,streamservice-noindex@kubernetescrd,streamservice-body-limit@kubernetescrd,streamservice-rate-limit@kubernetescrd
     traefik.ingress.kubernetes.io/router.priority: "100"
 spec:
   ingressClassName: traefik
@@ -443,6 +445,16 @@ spec:
   ingressClassName: traefik
   rules:
     - host: liga-live.ru
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
+    - host: api.liga-live.ru
       http:
         paths:
           - path: /

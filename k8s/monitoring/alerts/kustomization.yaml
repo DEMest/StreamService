@@ -5,3 +5,4 @@ namespace: streamservice
 
 resources:
   - alertmanager.yaml
+  - ../../../infra/monitoring/alertmanager

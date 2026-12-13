@@ -57,6 +57,12 @@ spec:
           # и k8s/README.md. API_UPSTREAM=http://api:3001 — это имя сервиса api
           # из api.yaml, менять его нельзя.
           image: streamservice-web
+          # Только Kubernetes отдаёт идентификатор сборки для проверки маршрута через Ingress.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cp /app/apps/web/.next/BUILD_ID /app/apps/web/public/k3s-build.txt
+              exec pnpm --filter web exec next start -H 0.0.0.0 -p 3000
           ports:
             - name: http
               containerPort: 3000

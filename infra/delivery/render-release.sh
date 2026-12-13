@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Печатает манифест, применение остаётся отдельным действием оператора.
+# До восстановления данных не создаём писателей, Ingress и публичный приём.
+phase=${1:-}
+case "$phase" in
+  restore|activate) shift ;;
+  *) echo 'Укажите фазу restore или activate перед образами.' >&2; exit 2 ;;
+esac
 if [ "$#" -ne 4 ]; then
   printf 'Укажите четыре образа с digest: API, Web, MediaMTX, MinIO.\n' >&2
   exit 2
@@ -19,6 +24,27 @@ trap 'rm -rf -- "$scratch"' EXIT
 cp -R "$root/k8s" "$scratch/"
 mkdir "$scratch/k8s/overlays/release"
 release="$scratch/k8s/overlays/release"
+
+if [[ "$phase" = restore ]]; then
+  # Используем те же StatefulSet и PVC, что и при активации.
+  cp "$scratch/k8s/base/"{namespace,postgres,minio}.yaml "$release/"
+  cat > "$release/kustomization.yaml" <<'YAML'
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: streamservice
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - minio.yaml
+components:
+  - ../storage
+images:
+YAML
+  printf '  - name: streamservice-minio\n    newName: %s\n    digest: %s\n' \
+    "${4%@*}" "${4#*@}" >> "$release/kustomization.yaml"
+  kubectl kustomize "$release"
+  exit
+fi
 
 cat > "$release/kustomization.yaml" <<'YAML'
 apiVersion: kustomize.config.k8s.io/v1beta1

@@ -6,6 +6,13 @@ if [ "$#" -ne 5 ]; then
   exit 2
 fi
 context=$1 site=$2 api=$3 web=$4 media=$5
+site=${site%/}
+if [[ "$site" != https://liga-live.ru && ! ( "$context" == k3d-* && "$site" =~ ^http://(localhost|127\.0\.0\.1):[0-9]+$ ) ]]; then
+  echo 'Укажите https://liga-live.ru либо loopback-адрес локального k3d.' >&2
+  exit 2
+fi
+: "${RELEASE_CONNECT:?Укажите адрес и порт Ingress проверяемого кластера, например 127.0.0.1:28443}"
+if ! [[ "$RELEASE_CONNECT" =~ ^[a-zA-Z0-9.-]+:[0-9]+$ ]]; then exit 2; fi
 timeout=${ROLLOUT_TIMEOUT:-180s}
 publish_block=/hls/.streamservice-publish-blocked
 if [[ "$web" = - ]]; then
@@ -62,14 +69,44 @@ ensure_idle() {
   done
   [ "$(db_query 'SELECT (SELECT count(*) FROM "Broadcast" WHERE "endedAt" IS NULL) + (SELECT count(*) FROM "Recording" WHERE status='"'"'processing'"'"');')" = 0 ]
 }
+candidate() {
+  # Проверяем конкретный Ingress с исходными Host и TLS SNI, пока публичный DNS ещё ведёт на Compose.
+  curl --noproxy '*' --connect-to "::$RELEASE_CONNECT" --max-time 10 -sS "$@"
+}
+expect_status() {
+  local status
+  status=$(candidate -o /dev/null -w '%{http_code}' -X "${3:-GET}" "$2") && [[ "$status" = "$1" ]]
+}
 verify() {
-  k exec deploy/api -c api -- wget -qO /dev/null http://127.0.0.1:3001/health &&
-    [ "$(curl -fsS --max-time 8 -o /dev/null -w '%{http_code}' "${site%/}/")" = 200 ]
+  local build actual
+  k exec deploy/api -c api -- wget -qO /dev/null http://127.0.0.1:3001/health || return 1
+  build=$(k exec deploy/web -c web -- cat /app/apps/web/.next/BUILD_ID) || return 1
+  [[ "$build" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
+  actual=$(candidate -f "$site/k3s-build.txt") || return 1
+  [[ "$actual" = "$build" ]] || { echo 'Ingress отдаёт другую сборку Web.' >&2; return 1; }
+  expect_status 200 "$site/" || return 1
+  expect_status 200 "$site/_next/static/$build/_buildManifest.js" || return 1
+  expect_status 200 "$site/api/v1/public/orgs" || return 1
+  if [[ "$site" = https://liga-live.ru ]]; then
+    expect_status 404 "$site/api/metrics" || return 1
+    expect_status 200 https://api.liga-live.ru/v1/public/orgs || return 1
+    # Без защиты nginx существующий обработчик вернул бы 401.
+    expect_status 404 https://api.liga-live.ru/v1/internal/mediamtx/restore-paths POST || return 1
+    expect_status 404 "$site/api/v1/internal/mediamtx/restore-paths" POST || return 1
+  fi
 }
 verify_paths() {
-  local count
-  count=$(db_query 'SELECT count(*) FROM "Stream"')
-  media_state config | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(int(d.get("pageCount",1)>1 or d["itemCount"]!=int(sys.argv[1])))' "$count"
+  local paths
+  paths=$(db_query "SELECT 'live/' || o.slug || CASE WHEN s.slug = '' THEN '' ELSE '/' || s.slug END
+    FROM \"Stream\" s JOIN \"Organization\" o ON o.id = s.\"orgId\"") || return 1
+  media_state config | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+expected = sorted(sys.argv[1].splitlines())
+actual = sorted(item["name"] for item in d["items"])
+if d["pageCount"] > 1 or d["itemCount"] != len(actual) or actual != expected:
+    sys.exit("Пути MediaMTX расходятся с БД либо ответ неполный.")
+' "$paths"
 }
 
 lock=streamservice-release-lock
@@ -115,9 +152,14 @@ trap 'exit 130' INT TERM
 old_api=$(deployment_image api)
 old_web=$(deployment_image web)
 old_media=$(deployment_image mediamtx)
-test -n "$old_api" && test -n "$old_web" && test -n "$old_media"
+[[ -n "$old_api" && -n "$old_web" && -n "$old_media" ]]
 test "$(k get deploy/web -o 'jsonpath={.spec.template.spec.initContainers[?(@.name=="publish-static")].image}')" = "$old_web"
-if [[ "$api" = - ]]; then api=$old_api media=$old_media; fi
+if [[ "$api" = - ]]; then
+  api=$old_api media=$old_media
+elif [[ "$api" = "$old_api" && "$media" = "$old_media" ]]; then
+  # В том числе при проверке первого запуска с уже установленными digest.
+  verify_paths
+fi
 verify
 
 if [[ "$api" != "$old_api" ]]; then

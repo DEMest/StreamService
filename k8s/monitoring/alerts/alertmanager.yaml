@@ -27,11 +27,28 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: alertmanager
-          image: quay.io/prometheus/alertmanager:v0.35.0
+          image: prom/alertmanager:v0.35.1
+          # Полный конфиг для webhook имеет приоритет над шаблоном Telegram.
+          command: ["/bin/sh", "-ec"]
           args:
-            - --config.file=/etc/streamservice-alerts/alertmanager.yml
-            - --storage.path=/alertmanager
-            - --cluster.listen-address=
+            - |
+              if [ -f /etc/streamservice-alerts/alertmanager.yml ]; then
+                exec /bin/alertmanager --config.file=/etc/streamservice-alerts/alertmanager.yml --storage.path=/alertmanager --cluster.listen-address=
+              fi
+              exec /bin/sh /etc/alertmanager/start.sh
+          env:
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-alertmanager
+                  key: TELEGRAM_BOT_TOKEN
+                  optional: true
+            - name: TELEGRAM_CHAT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-alertmanager
+                  key: TELEGRAM_CHAT_ID
+                  optional: true
           ports:
             - name: http
               containerPort: 9093
@@ -44,10 +61,20 @@ spec:
               cpu: 20m
               memory: 32Mi
           volumeMounts:
+            - name: defaults
+              mountPath: /etc/alertmanager
+              readOnly: true
             - name: config
               mountPath: /etc/streamservice-alerts
               readOnly: true
       volumes:
+        - name: defaults
+          configMap:
+            name: alertmanager-defaults
         - name: config
           secret:
+            optional: true
+            items:
+              - key: alertmanager.yml
+                path: alertmanager.yml
             secretName: streamservice-alertmanager

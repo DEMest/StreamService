@@ -1,0 +1,44 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node-exporter",instance="host",mountpoint="/"}'
+        values: '10 9 9 9'
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="host",mountpoint="/"}'
+        values: '100x3'
+    alert_rule_test:
+      - alertname: HostOutOfDiskSpace
+        eval_time: 2m
+        exp_alerts: []
+      - alertname: HostOutOfDiskSpace
+        eval_time: 3m
+        exp_alerts:
+          - exp_labels: {job: node-exporter, instance: host, mountpoint: /, severity: critical}
+            exp_annotations:
+              summary: "На корневом разделе host свободно менее 10%"
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="streamservice",pod="api-1",container="api",reason="OOMKilled",uid="one"}'
+        values: '1x17'
+      - series: 'kube_pod_container_status_last_terminated_timestamp{namespace="streamservice",pod="api-1",container="api",uid="one"}'
+        values: '60x17'
+      - series: 'container_oom_events_total{namespace="streamservice",pod="api-1",container="api"}'
+        values: '0 1 2 3 3'
+    alert_rule_test:
+      - alertname: PodOOMKilled
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {namespace: streamservice, pod: api-1, container: api, uid: one, reason: OOMKilled, severity: warning}
+            exp_annotations:
+              summary: "Из-за нехватки памяти остановлен api-1/api"
+      - alertname: PodOOMKilled
+        eval_time: 16m
+        exp_alerts: []
+      - alertname: ContainerFrequentOOM
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels: {namespace: streamservice, pod: api-1, container: api, severity: warning}
+            exp_annotations:
+              summary: "Повторные OOM в api-1/api"

@@ -48,9 +48,7 @@ data:
   TELEGRAM_CHAT_ID: ""
   INDEXNOW_KEY: ""
 
-  # Метрики ёмкости. NGINX_LOG_PATH в кластере пока указывает в никуда:
-  # лог nginx сюда не смонтирован, метрики отдачи будут нулевыми (так же,
-  # как сейчас на проде, см. DEPLOY.md). Решается отдельно, не в этом PR.
+  # В prod API читает общий с nginx том capacity-log.
   UPLINK_MBPS: "750"
   CAPACITY_HEADROOM: "0.2"
   NGINX_LOG_PATH: "/var/log/nginx/capacity.log"
