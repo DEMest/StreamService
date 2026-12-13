@@ -426,9 +426,15 @@ Prometheus получает метрики напрямую с `api:3001/metrics
 bash infra/monitoring/up.sh
 ```
 
+На дашборде «Эфир» видны скорость FFmpeg, пропуски кадров, входящий битрейт,
+битые кадры, потери и RTT для SRT. При RTF ниже 1 в течение минуты срабатывает
+`StreamTranscodeSlow` для конкретного пути. На время перехода старое правило
+API (скорость ниже 0,95) тоже действует, возможны два уведомления.
+Проверка из корня проекта — `promtool test rules infra/monitoring/tests/streams.yml`.
+
 Локально Grafana доступна на `http://127.0.0.1:3002`. На HostKey команда входит
 через [grafana.liga-live.ru](https://grafana.liga-live.ru/). В папке StreamService появятся
-дашборды «Хост», «Контейнеры Docker» и «NodeJS Application Dashboard». Prometheus
+дашборды «Хост», «Контейнеры Docker», «NodeJS Application Dashboard» и «Эфир». Prometheus
 показывает состояние API и экспортёров на `http://127.0.0.1:9090/targets`. Этот пароль задаёт
 первого администратора при создании базы Grafana. Для существующей базы
 смените пароль в самой Grafana.
