@@ -18,6 +18,10 @@ scrape_configs:
     static_configs:
       - targets: ['api:3001']
 
+  - job_name: "alertmanager"
+    static_configs:
+      - targets: ['alertmanager:9093']
+
 alerting:
   alertmanagers:
     - static_configs:
@@ -25,4 +29,4 @@ alerting:
             - 'alertmanager:9093'
 
 rule_files:
-  - "alert_rules.yml"
+  - "*_rules.yml"

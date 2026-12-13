@@ -13,7 +13,7 @@ groups:
 
       # 2. Алерт на частое падение контейнеров по OOM
       - alert: ContainerFrequentOOM
-        expr: increase(container_oom_events_total[15m]) > 2
+        expr: sum by (name) (increase(container_oom_events_total{job="cadvisor",name!=""}[15m])) >= 3
         for: 1m
         labels:
           severity: warning
