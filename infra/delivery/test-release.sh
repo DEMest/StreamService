@@ -30,7 +30,7 @@ cat > "$scratch/kubectl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
 shift 4
-echo "$1 $2" >> "$state"
+echo "$*" >> "$state"
 case "$*" in
   'get deployment/api '*) echo streamservice-api:dev ;;
   'get deployment/web '*|'get deploy/web '*) echo "$web" ;;
@@ -38,11 +38,14 @@ case "$*" in
   'exec deploy/web '*) echo build-id ;;
   'exec deploy/api '*|'exec deploy/mediamtx -- sh '*|'exec deploy/mediamtx -- rm '*) ;;
   'exec sts/postgres '*)
-    if [[ "$*" == *count* ]]; then echo 0; else echo live/club/mat; fi ;;
+    if [[ "$*" != *count* ]]; then echo live/club/mat
+    elif [[ "$failure" == busy ]]; then echo 1
+    else echo 0; fi ;;
   *'/mediamtx/auth') echo 503 ;;
   *'/config/paths/list?'*)
     path=live/club/mat
-    if [[ "$failure" == initial ]] || [[ "$failure" == paths && "$(grep -c '^set image' "$state")" == 1 ]]; then path=live/club/other; fi
+    if [[ "$failure" == initial || "$failure" == broken_rollback ]] ||
+       [[ "$failure" == paths && "$(grep -c '^set image' "$state")" == 1 ]]; then path=live/club/other; fi
     printf '{"pageCount":1,"itemCount":1,"items":[{"name":"%s"}]}' "$path" ;;
   *'/v3/paths/list?'*) echo '{"pageCount":1,"items":[{"ready":false}]}' ;;
   *'/conns/list') echo '{"itemCount":0}' ;;
@@ -53,7 +56,16 @@ STUB
 cat > "$scratch/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-[[ "$*" == *"--connect-to ::$RELEASE_CONNECT "* ]] || exit 1
+if [[ "$*" != *"--connect-to ::$RELEASE_CONNECT "* ]]; then
+  if [[ "$failure" == outage ]] && grep -q '^set image' "$state"; then exit 22; fi
+  case "$*" in
+    *'/k3s-build.txt') if [[ "$failure" == public_stale ]]; then echo old; else echo build-id; fi ;;
+    *'/events'|*'/_buildManifest.js') if [[ "$failure" == redirect ]]; then echo 302; else echo 200; fi ;;
+    *'/v1/openapi.json') if [[ "$failure" == invalid_api ]]; then echo '{}'; else echo '{"openapi":"3.0.0"}'; fi ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
 case "$*" in
   *'/k3s-build.txt') if [[ "$failure" == stale ]]; then echo compose; else echo build-id; fi ;;
   *'/api/metrics') if [[ "$failure" == metrics ]]; then echo 200; else echo 404; fi ;;
@@ -76,14 +88,26 @@ if bash rollout-apps.sh k3d-test https://liga-live.ru streamservice-api:dev "$we
   exit 1
 fi
 grep -q 'Пути MediaMTX расходятся' "$scratch/log"
-for failure in stale metrics internal paths none; do
+export RELEASE_VERIFY_PUBLIC=1
+for failure in stale metrics internal public_stale redirect invalid_api busy paths outage broken_rollback none; do
   result=0
   rollout > "$scratch/log" 2>&1 || result=$?
   changes=$(grep -c '^set image' "$state" || true)
+  if [[ "$failure" == broken_rollback ]]; then
+    test "$result:$changes" = 3:2
+    if grep -Eq '^delete configmap|^exec deploy/mediamtx -- rm' "$state"; then exit 1; fi
+    continue
+  fi
   grep -q '^delete configmap' "$state"
+  if grep -q '^exec deploy/mediamtx -- sh' "$state"; then
+    grep -q '^exec deploy/mediamtx -- rm -- /hls/.streamservice-publish-blocked' "$state"
+  fi
   case "$failure" in
     none) test "$result:$changes" = 0:1 ;;
-    paths) test "$result:$changes" = 1:2 && grep -q 'Проверка предыдущих версий прошла' "$scratch/log" || exit 1 ;;
+    paths|outage)
+      test "$result:$changes" = 4:2
+      grep -q '^set image deploy/mediamtx mediamtx=streamservice-mediamtx:old' "$state"
+      grep -q 'Проверка предыдущих версий прошла' "$scratch/log" ;;
     *) test "$result:$changes" = 1:0 ;;
   esac
 done

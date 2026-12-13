@@ -13,10 +13,36 @@ export SITE_URL=https://liga-live.ru
 export REGISTRY_PREFIX=127.0.0.1:25000/prod
 export RELEASE_CONNECT=172.18.0.1:32443 RELEASE_VERIFY_PUBLIC=1
 
+previous=()
+release_dir=
+subject='Выкатка ОСТАНОВЛЕНА'
+details='Не удалось подготовить выпуск. Проверьте кластер и предыдущую версию.'
+finish() {
+  local result=$?
+  trap - EXIT
+  set +e
+  if [[ -n "$release_dir" ]]; then rm -rf -- "$release_dir"; fi
+  # Тот же серверный отправитель, что у Compose. Ошибка почты не меняет результат CI.
+  if [[ -x "$HOME/ops/notify.py" ]]; then
+    if (( result == 0 )); then
+      subject="Выкачено: $(git log -1 --format='%<(60,trunc)%s' "$sha" | sed 's/ *$//')"
+      details="Выкатка в k3s прошла проверки. Режим выпуска — $component."
+    fi
+    {
+      printf '%s\n\n' "$details"
+      git log -1 --format='Коммит: %H — %s%nАвтор: %an' "$sha"
+      printf 'Предыдущий выпуск: %s\n' "${previous[0]:-неизвестен}"
+      printf 'Проверки: https://github.com/DEMest/StreamService/commit/%s/checks\n' "$sha"
+    } | timeout 30 "$HOME/ops/notify.py" "[liga-live] $subject" >/dev/null 2>&1 ||
+      echo '::warning::Не удалось отправить письмо о выкатке.' >&2
+  fi
+  exit "$result"
+}
+trap finish EXIT
+
 context=$(kubectl config current-context)
 [[ $(kubectl --context "$context" get node streamservice-hostkey-prod -o name) == node/streamservice-hostkey-prod ]]
 old=()
-previous=()
 for name in api web mediamtx; do
   image=$(kubectl --context "$context" -n streamservice get "deploy/$name" \
     -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$name\")].image}")
@@ -31,6 +57,7 @@ if [[ -f "$ledger" ]]; then
   if ! git merge-base --is-ancestor "${previous[0]}" "$sha"; then
     if git merge-base --is-ancestor "$sha" "${previous[0]}"; then
       echo "В проде уже более свежий коммит ${previous[0]}."
+      trap - EXIT
       exit 0
     fi
     echo 'История main разошлась с последним успешным выпуском.' >&2
@@ -40,9 +67,12 @@ if [[ -f "$ledger" ]]; then
   if [[ "${previous[*]:1}" == "${old[*]}" ]]; then
     if git diff --quiet "${previous[0]}" "$sha" -- infra/mediamtx; then
       component=apps
-      # Остальные пути могут влиять на API или его сборку через общий репозиторий.
+      # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
       if git diff --quiet "${previous[0]}" "$sha" -- . \
         ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**' \
+        ':(exclude,glob)services/telegram-github-issues-bot/**' \
+        ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' \
+        ':(exclude).github/CODEOWNERS' ':(exclude)LICENSE' ':(exclude)infra-diagram.html' \
         ':(exclude,glob)infra/delivery/**' ':(exclude,glob)**/*.md'; then
         if git diff --quiet "${previous[0]}" "$sha" -- apps/web/package.json; then
           component=web
@@ -53,7 +83,6 @@ if [[ -f "$ledger" ]]; then
 fi
 
 release_dir=$(mktemp -d "$ops/release.XXXXXX")
-trap 'rm -rf -- "$release_dir"' EXIT
 for script in verify-release rollout-apps; do
   git show "$sha:infra/delivery/$script.sh" > "$release_dir/$script.sh"
 done
@@ -65,6 +94,7 @@ fi
 
 images=("${old[@]}")
 if [[ ${previous[0]:-} != "$sha" || "${previous[*]:1}" != "${old[*]}" ]]; then
+  details='Сборка, проверка или публикация образов не прошла. Приложения не обновлялись.'
   RELEASE_COMPONENT="$component" RELEASE_IMAGES_FILE="$release_dir/images" \
     bash "$release_dir/verify-release.sh" "$sha"
   mapfile -t built < "$release_dir/images"
@@ -76,11 +106,24 @@ if [[ ${previous[0]:-} != "$sha" || "${previous[*]:1}" != "${old[*]}" ]]; then
 fi
 
 printf 'Выпуск %s, режим %s\n' "$sha" "$component"
+rollout=("${images[@]}")
 if [[ "${images[0]}" == "${old[0]}" && "${images[2]}" == "${old[2]}" && "${images[1]}" != "${old[1]}" ]]; then
-  bash "$release_dir/rollout-apps.sh" "$context" "$SITE_URL" - "${images[1]}" -
-else
-  bash "$release_dir/rollout-apps.sh" "$context" "$SITE_URL" "${images[@]}"
+  rollout=(- "${images[1]}" -)
 fi
+details='Выкатка остановлена. Причину смотрите в журнале CI.'
+bash "$release_dir/rollout-apps.sh" "$context" "$SITE_URL" "${rollout[@]}" || {
+  result=$?
+  case "$result" in
+    3)
+      subject='Выкатка требует вмешательства'
+      details='Проверьте образы, пути MediaMTX и блокировки. Приём новых эфиров может быть закрыт.' ;;
+    4)
+      subject='ОТКАТ выкатки'
+      details='Предыдущие образы восстановлены и проверены в кластере. Проверьте публичный сайт и API.' ;;
+  esac
+  exit "$result"
+}
+details='Приложения прошли проверки, но не удалось сохранить версию в deployed-k3s.'
 printf '%s\n' "$sha" "${images[@]}" > "$release_dir/deployed"
 mv "$release_dir/deployed" "$ledger"
 printf 'Production проверен, выложен %s\n' "$sha"
