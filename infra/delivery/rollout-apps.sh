@@ -77,8 +77,11 @@ expect_status() {
   local status
   status=$(candidate -o /dev/null -w '%{http_code}' -X "${3:-GET}" "$2") && [[ "$status" = "$1" ]]
 }
+public_get() {
+  curl --noproxy '*' --max-time 10 -fsS --location --max-redirs 0 "$@"
+}
 verify() {
-  local build actual
+  local build actual url status
   k exec deploy/api -c api -- wget -qO /dev/null http://127.0.0.1:3001/health || return 1
   build=$(k exec deploy/web -c web -- cat /app/apps/web/.next/BUILD_ID) || return 1
   [[ "$build" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
@@ -93,6 +96,17 @@ verify() {
     # Без защиты nginx существующий обработчик вернул бы 401.
     expect_status 404 https://api.liga-live.ru/v1/internal/mediamtx/restore-paths POST || return 1
     expect_status 404 "$site/api/v1/internal/mediamtx/restore-paths" POST || return 1
+  fi
+  if [[ "${RELEASE_VERIFY_PUBLIC:-0}" == 1 ]]; then
+    # Статика нескольких сборок доступна одновременно. Версию проверяем у самого Web.
+    actual=$(public_get "$site/k3s-build.txt") || return 1
+    [[ "$actual" = "$build" ]] || { echo 'Публичный nginx отдаёт другую сборку Web.' >&2; return 1; }
+    for url in "$site/events" "$site/_next/static/$build/_buildManifest.js"; do
+      status=$(public_get -o /dev/null -w '%{http_code}' "$url") || return 1
+      [[ "$status" = 200 ]] || { echo "$url вернул HTTP $status" >&2; return 1; }
+    done
+    public_get https://api.liga-live.ru/v1/openapi.json |
+      python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("openapi") else 1)' || return 1
   fi
 }
 verify_paths() {
@@ -130,8 +144,11 @@ cleanup() {
     if (( api_changed )); then k set image deploy/api "api=$old_api" && wait_for api || ok=1; fi
     if (( media_changed )); then wait_for mediamtx || ok=1; fi
     if (( api_changed || media_changed )); then verify_gate && verify_paths || ok=1; fi
-    if (( ok == 0 )) && verify; then
+    # Сбой внешнего nginx или DNS не должен держать приём закрытым после
+    # подтверждённого отката. Сам выпуск всё равно остаётся неуспешным.
+    if (( ok == 0 )) && RELEASE_VERIFY_PUBLIC=0 verify; then
       printf 'Проверка предыдущих версий прошла.\n'
+      result=4
     else
       printf 'Восстановление требует проверки оператора.\n' >&2
       result=3
