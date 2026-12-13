@@ -1,5 +1,7 @@
 package ru.ligalive.android
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,7 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
-import ru.ligalive.android.ui.broadcast.BroadcastScreen
+import ru.ligalive.android.ui.broadcast.MatGrid
 import ru.ligalive.android.ui.broadcast.BroadcastState
 import ru.ligalive.android.ui.detail.BoutBackCard
 import ru.ligalive.android.ui.detail.Moments
@@ -105,7 +107,10 @@ class LigaUiTest {
     val state = BroadcastState(Broadcast("e", listOf(mat)), loading = false, number = 3)
     var selected: Int? = null
     compose.setContent {
-      LigaTheme { BroadcastScreen(state, null, false, {}, {}, { selected = it }, {}, {}, {}) }
+      LigaTheme {
+        MatGrid(state, rememberLazyGridState(), emptyMap(), open = { selected = it },
+          sound = {}, modifier = Modifier)
+      }
     }
     compose.onNodeWithText(context.getString(R.string.mat_title, 3)).performClick()
     compose.runOnIdle { assertEquals(3, selected) }

@@ -51,7 +51,7 @@ internal fun BroadcastScreen(
 }
 
 @Composable
-private fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<Int, Playback>, open: (Int) -> Unit,
+internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<Int, Playback>, open: (Int) -> Unit,
   sound: (Int) -> Unit, modifier: Modifier) {
   val mats = state.broadcast?.mats.orEmpty()
   BoxWithConstraints(modifier.fillMaxWidth()) {
