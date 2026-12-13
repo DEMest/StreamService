@@ -19,6 +19,7 @@ export NODE_EXPORTER_IP
 # Compose учитывает пути bind mounts, но для перечитывания provisioning
 # и scrape-конфига контейнеры нужно обновлять и при смене содержимого.
 MONITORING_CONFIG_REVISION=$(sha256sum infra/monitoring/prometheus/*.yml \
+  infra/monitoring/alertmanager/*.yml infra/monitoring/alertmanager/*.sh \
   infra/monitoring/grafana/provisioning/*/*.yml infra/monitoring/grafana/dashboards/*.json \
   | sha256sum | cut -d' ' -f1)
 export MONITORING_CONFIG_REVISION
@@ -28,7 +29,8 @@ docker compose --env-file .env -p streamservice-monitoring -f infra/monitoring/c
 
 # Дождаться первого сбора метрик API и обоих экспортёров. Сам cAdvisor
 # может отвечать, видя лишь корневую cgroup.
-query='count(up{job=~"api|node-exporter|cadvisor"} == 1) == 3
+query='count(up{job=~"api|node-exporter|cadvisor|alertmanager"} == 1) == 4
+  and count(prometheus_notifications_alertmanagers_discovered > 0) > 0
   and count(container_memory_working_set_bytes{job="cadvisor",name!="",image!=""}) > 0
   and count(node_network_receive_bytes_total{job="node-exporter",device!="lo"}) > 0'
 deadline=$((SECONDS + 90))
