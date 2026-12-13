@@ -4,6 +4,12 @@ x-logging: &default-logging
     max-size: "50m"
     max-file: "3"
 
+x-large-logging: &large-logging
+  driver: json-file
+  options:
+    max-size: "200m"
+    max-file: "5"
+
 services:
   # ─── PostgreSQL ───
   postgres:
@@ -23,11 +29,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "200m"
-        max-file: "5"
+    logging: *large-logging
 
   # ─── MinIO (локальный S3-совместимый стенд для архива) ───
   minio:
@@ -179,11 +181,7 @@ services:
       - edge
       - monitoring
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "200m"
-        max-file: "5"
+    logging: *large-logging
 
   # ─── Web ───
   web:
