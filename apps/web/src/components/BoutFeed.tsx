@@ -13,10 +13,20 @@ import { BoutFeedControls } from './BoutFeedControls';
 
 const ACTIVE_RATIO = 0.6;
 
+function canAutoExpand() {
+  return !document.activeElement?.matches('input, textarea, select')
+    && !document.querySelector('dialog[open], #bout-filter-options:not([hidden])');
+}
+
 function useBoutDisplay() {
   const [mode, setMode] = useState<'inline' | 'awaitVideo' | 'expanded'>('inline');
   const expand = useCallback(() => setMode('expanded'), []);
   const collapse = useCallback(() => setMode('inline'), []);
+  const onReady = useCallback(() => {
+    // Пока загружался первый кадр, зритель мог открыть поиск или диалог.
+    const next = canAutoExpand() ? 'expanded' : 'inline';
+    setMode(current => current === 'awaitVideo' ? next : current);
+  }, []);
 
   useEffect(() => {
     // Высота окна меняется и при открытии клавиатуры. Следим за самим экраном
@@ -27,7 +37,7 @@ function useBoutDisplay() {
     function rotate() {
       const landscape = orientation ? orientation.type.startsWith('landscape') : Math.abs(window.orientation) === 90;
       if (!landscape) collapse();
-      else if (!document.activeElement?.matches('input[type="search"], select')) {
+      else if (canAutoExpand()) {
         setMode(current => current === 'expanded' ? current : 'awaitVideo');
       }
     }
@@ -49,7 +59,7 @@ function useBoutDisplay() {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [mode, collapse]);
 
-  return { expanded: mode === 'expanded', autoExpand: mode === 'awaitVideo', expand, collapse };
+  return { expanded: mode === 'expanded', onReady: mode === 'awaitVideo' ? onReady : undefined, expand, collapse };
 }
 
 export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
@@ -186,6 +196,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const missing = [event.error, feed.error].some((error) => error instanceof ApiRequestError && error.status === 404);
   const cursorExpired = feed.error instanceof ApiRequestError && feed.error.code === 'BOUT_FEED_CHANGED';
   const hasBouts = !missing && bouts.length > 0;
+  const expanded = display.expanded && hasBouts && !showResults;
   const selected = !showResults && hasBouts ? bouts[activeIndex] : undefined;
   // Догрузка следующей страницы не обновляет данные о записи на предыдущей.
   const checkedAt = selected?.status === 'finished' && !selected.recording
@@ -230,8 +241,10 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   }
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950">
+    <main data-bout-expanded={expanded || undefined}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950" hidden={expanded}
+        onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
@@ -281,7 +294,10 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
             </p>
           )}
           {(feed.isError || event.isLoadingError) && (
-            <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm text-zinc-300" role="status">
+            <div className={`flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm text-zinc-300
+              ${expanded ? `fixed z-[70] w-fit max-w-[calc(100%-5rem-env(safe-area-inset-left)-env(safe-area-inset-right))]
+                bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-[max(0.5rem,env(safe-area-inset-left))]
+                rounded-xl bg-black/80 [@media(max-height:280px)]:bottom-14` : ''}`} role="status">
               {cursorExpired ? 'Расписание изменилось.' : 'Не удалось загрузить данные турнира.'}
               <button type="button" className="rounded-md bg-zinc-800 px-3 py-2 text-white" onClick={retry}>
                 {cursorExpired ? 'Обновить ленту' : 'Повторить'}
@@ -324,7 +340,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
           ) : <div
             key={filterQuery}
             ref={viewport}
-            className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${display.expanded && hasBouts
+            className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${expanded
               ? 'fixed inset-0 z-[60] bg-black'
               : hasBouts ? 'relative flex-1' : 'relative'}`}
             tabIndex={hasBouts ? 0 : undefined}

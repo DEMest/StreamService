@@ -72,7 +72,7 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
 }
 
 export function BoutCard({
-  bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, autoExpand, expand, collapse,
+  bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
 }: {
   bout: Bout;
   active: boolean;
@@ -82,7 +82,7 @@ export function BoutCard({
   onSound: (enabled: boolean) => void;
   onAccessChanged: () => void;
   expanded: boolean;
-  autoExpand: boolean;
+  onReady?: () => void;
   expand: () => void;
   collapse: () => void;
 }) {
@@ -228,7 +228,7 @@ export function BoutCard({
       <BoutCardMedia
         bout={bout}
         cover={expanded}
-        onReady={autoExpand ? expand : undefined}
+        onReady={onReady}
         playback={playback}
         volume={muted ? 0 : 1}
         playerRef={player}

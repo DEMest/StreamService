@@ -53,16 +53,22 @@ const viewport = Object.assign(new EventTarget(), {
 });
 const drawImage = jest.fn();
 const loadCard = jest.fn();
+const loadNext = jest.fn();
 const page = () => <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery="" /></QueryClientProvider>;
 
 async function advance(ms = 20) {
   await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 }
 
-async function mount(...items: Bout[]) {
+function mount(...items: Bout[]) {
+  return mountPage(items, null);
+}
+
+async function mountPage(items: Bout[], nextCursor: string | null) {
   jest.spyOn(api, 'get').mockImplementation(async (path, options) => {
     if (path === url) return { venues: [{ ...live, liveBout: live, id: 'mat' }] };
-    if (path === url + '/bouts') return { items, nextCursor: null };
+    if (path === url + '/bouts') return { items, nextCursor };
+    if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
   });
@@ -138,6 +144,7 @@ beforeEach(() => {
   videos = [];
   drawImage.mockClear();
   loadCard.mockReset();
+  loadNext.mockReset();
   mockUpdates.clear();
 });
 
@@ -193,6 +200,34 @@ it('не раскрывает табло без видео и позволяет
   act(() => { document.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' })); });
   expect(current().findByProps({ 'aria-label': 'На весь экран' }).props.disabled).toBe(false);
   expect(videos).toHaveLength(2);
+});
+
+it('не перекрывает поиск, если пользователь поставил фокус до первого кадра', async () => {
+  orientation.type = 'landscape-primary';
+  await mount(finished, { ...finished, id: 'two', recording: clip });
+  Object.assign(document, { activeElement: { matches: () => true } });
+  swipe('two');
+  await advance(50);
+  expect(current().findByProps({ 'aria-label': 'На весь экран' }).props.disabled).toBe(false);
+  Object.assign(document, { activeElement: null });
+  click('На весь экран');
+  expect(current().findByProps({ 'aria-label': exitLabel })).toBeDefined();
+});
+
+it('даёт повторить догрузку поверх полноэкранного видео, сохраняя открытую схватку', async () => {
+  loadNext.mockRejectedValue(new Error('offline'));
+  await mountPage([live], 'next');
+  click('На весь экран');
+  await advance();
+  const retry = tree.root.findByProps({ children: 'Повторить' });
+  expect(retry.parent!.props.className).toContain('fixed');
+  loadNext.mockResolvedValueOnce({ items: [{ ...live, id: 'two' }], nextCursor: null });
+  act(() => retry.props.onClick());
+  await advance();
+  expect(loadNext).toHaveBeenCalledTimes(2);
+  expect(current().props['data-bout-id']).toBe('one');
+  expect(current().findByProps({ 'aria-label': exitLabel })).toBeDefined();
+  expect(tree.root.findAllByProps({ children: 'Повторить' })).toHaveLength(0);
 });
 
 it('на сенсорном компьютере разворачивает видео только по кнопке', async () => {
