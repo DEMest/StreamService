@@ -15,6 +15,8 @@ jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ isPending: true }
 jest.mock('@phosphor-icons/react', () => ({ NavigationArrow: 'svg', ListBullets: 'svg' }));
 
 it('после ухода с карты отложенный moveend не читает центр удалённой карты', () => {
+  const needsNavigator = typeof navigator === 'undefined';
+  if (needsNavigator) Object.assign(globalThis, { navigator: {} });
   Object.assign(globalThis, { ResizeObserver: class { observe() {} disconnect() {} } });
   let tree: ReactTestRenderer;
   try {
@@ -29,6 +31,7 @@ it('после ухода с карты отложенный moveend не чит
     mockMap.emit('moveend');
     expect(mockMap.getCenter).toHaveBeenCalledTimes(1);
   } finally {
+    if (needsNavigator) Reflect.deleteProperty(globalThis, 'navigator');
     Reflect.deleteProperty(globalThis, 'ResizeObserver');
   }
 });
