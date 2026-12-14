@@ -40,11 +40,9 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
 // Статические страницы отдаются всем устройствам из одного HTML. До гидратации
 // оставляем ссылки для поисковиков и не показываем кнопку меню.
 const subscribe = () => () => {};
-const unknownDevice = () => undefined;
 
 export function Header({ phone }: { phone?: boolean }) {
-  const detected = useSyncExternalStore(subscribe, isPhoneBrowser, unknownDevice);
-  const onPhone = phone ?? detected;
+  const onPhone = useSyncExternalStore(subscribe, () => phone ?? isPhoneBrowser(), () => phone);
   const pathname = usePathname();
   const admin = pathname === '/admin' || pathname.startsWith('/admin/');
   if (onPhone && !admin) return <TournamentNavigation fixed />;

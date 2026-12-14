@@ -4,6 +4,7 @@ export function isPhone(agent: string, mobile?: boolean) {
 }
 
 export function isPhoneBrowser() {
+  if (typeof navigator === 'undefined') return false;
   const hints = (navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData;
   return isPhone(navigator.userAgent, hints?.mobile);
 }

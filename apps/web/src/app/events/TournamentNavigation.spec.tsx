@@ -142,6 +142,18 @@ it('в завершённом турнире предлагает выбрать
   expect(bottom().findByProps({ role: 'status' }).children).toContain('Сейчас эфиров нет');
 });
 
+it('показывает обычную навигацию в окружении без navigator', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Reflect.deleteProperty(globalThis, 'navigator');
+  try {
+    await render('/streams', true);
+    openMenu();
+    expect(burger().findByProps({ href: '/' }).children).toEqual(['Главная']);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
+  }
+});
+
 it.each([
   ['iPhone', undefined, false],
   ['iPad Mobile', undefined, true],
