@@ -4,10 +4,10 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Broadcast, Cards, User, VideoCamera, X } from '@phosphor-icons/react';
+import { Broadcast, Buildings, Cards, Megaphone, User, VideoCamera, X } from '@phosphor-icons/react';
 import { useMe } from '@/hooks/useMe';
 import type { ApiSchemas } from '@/lib/api';
-import { homeForRole } from '@/lib/sections';
+import { homeForRole, isAdminPath } from '@/lib/sections';
 import { initialSettings, saveFeed } from './feedSettings';
 import { eventCards, useEventPages } from './useEventPages';
 
@@ -76,10 +76,19 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
   const eventId = pathname.startsWith('/events/') ? params.eventId : undefined;
   const me = useMe();
   const [choosing, setChoosing] = useState(false);
+  const inPanel = isAdminPath(pathname);
   const onFeed = pathname === '/' || pathname === '/events';
   const multiview = !!eventId && pathname.endsWith('/multiview');
   const feedSelected = onFeed || (!!eventId && !multiview);
   const profile = pathname === '/profile';
+  const home = me && homeForRole(me.role);
+  // На служебных доменах нет API турниров. Открываем тот же список
+  // на основном сайте и убираем метку, чтобы не открыть его повторно.
+  useEffect(() => {
+    if (pathname !== '/events' || typeof window === 'undefined' || window.location.hash !== '#live') return;
+    window.history.replaceState(window.history.state, '', pathname + window.location.search);
+    setChoosing(true);
+  }, [pathname]);
   // Страницы схваток, табло и мультивью уже запрашивают этот турнир.
   const event = useQuery<ApiSchemas['EventDetailDto']>({
     queryKey: ['public-event', eventId],
@@ -93,36 +102,53 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
     <nav aria-label="Навигация по турнирам" data-phone-tabs={fixed ? 'fixed' : 'inline'}
       className={`flex shrink-0 border-t border-white/10 bg-surface-elevated pb-[env(safe-area-inset-bottom)]
         ${fixed ? 'fixed inset-x-0 bottom-0 z-30 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]' : ''}`}>
-      <Link href={eventId ? '/events' : onFeed ? pathname : '/'} prefetch={false}
-        aria-current={feedSelected ? 'page' : undefined}
-        onClick={e => { if (onFeed) e.preventDefault(); }} className={tab}>
-        <Cards size={23} weight={feedSelected ? 'fill' : 'regular'} aria-hidden />
-        Лента
-      </Link>
-      {liveHref ? (
-        <Link href={liveHref} prefetch={false}
-          aria-current={multiview ? 'page' : undefined} onClick={e => { if (multiview) e.preventDefault(); }} className={tab}>
-          <Broadcast size={23} weight={multiview ? 'bold' : 'regular'} aria-hidden />
-          Эфир
-        </Link>
+      {inPanel ? (
+        <>
+          <a href="/events" className={tab}><Cards size={23} aria-hidden />Лента</a>
+          <a href="/events#live" className={tab}><Broadcast size={23} aria-hidden />Эфир</a>
+          <a href="/profile" className={tab}><User size={23} aria-hidden />Профиль</a>
+        </>
       ) : (
-        <button type="button" aria-haspopup="dialog" aria-current={multiview ? 'page' : undefined}
-          onClick={() => setChoosing(true)} className={tab}>
-          <Broadcast size={23} aria-hidden />
-          Эфир
-        </button>
+        <>
+          <Link href={eventId ? '/events' : onFeed ? pathname : '/'} prefetch={false}
+            aria-current={feedSelected ? 'page' : undefined}
+            onClick={e => { if (onFeed) e.preventDefault(); }} className={tab}>
+            <Cards size={23} weight={feedSelected ? 'fill' : 'regular'} aria-hidden />
+            Лента
+          </Link>
+          {liveHref ? (
+            <Link href={liveHref} prefetch={false}
+              aria-current={multiview ? 'page' : undefined} onClick={e => { if (multiview) e.preventDefault(); }} className={tab}>
+              <Broadcast size={23} weight={multiview ? 'bold' : 'regular'} aria-hidden />
+              Эфир
+            </Link>
+          ) : (
+            <button type="button" aria-haspopup="dialog" aria-current={multiview ? 'page' : undefined}
+              onClick={() => setChoosing(true)} className={tab}>
+              <Broadcast size={23} aria-hidden />
+              Эфир
+            </button>
+          )}
+          <Link href="/profile" prefetch={false} aria-current={profile ? 'page' : undefined}
+            onClick={e => { if (profile) e.preventDefault(); }} className={tab}>
+            <User size={23} weight={profile ? 'fill' : 'regular'} aria-hidden />
+            Профиль
+          </Link>
+        </>
       )}
-      <Link href="/profile" prefetch={false} aria-current={profile ? 'page' : undefined}
-        onClick={e => { if (profile) e.preventDefault(); }} className={tab}>
-        <User size={23} weight={profile ? 'fill' : 'regular'} aria-hidden />
-        Профиль
-      </Link>
-      {me?.role === 'org_admin' && (
-        <Link href={homeForRole(me.role)} prefetch={false} className={tab}
+      {me?.role === 'org_admin' && home && !me.account?.needsConsent && !me.account?.needsContextSelection && (
+        <Link href={home} prefetch={false} className={tab}
           aria-current={pathname.startsWith('/dashboard') ? 'page' : undefined}>
           <VideoCamera size={23} aria-hidden />
           Студия
         </Link>
+      )}
+      {home && isAdminPath(home) && (
+        <a href={home} className={tab} aria-current={inPanel ? 'page' : undefined}
+          onClick={event => { if (pathname === home) event.preventDefault(); }}>
+          {me?.role === 'superadmin' ? <Buildings size={23} aria-hidden /> : <Megaphone size={23} aria-hidden />}
+          {me?.role === 'superadmin' ? 'Админка' : 'Реклама'}
+        </a>
       )}
       {choosing && <LivePicker onClose={() => setChoosing(false)} />}
     </nav>

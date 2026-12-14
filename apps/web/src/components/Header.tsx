@@ -44,7 +44,12 @@ const subscribe = () => () => {};
 export function Header({ phone }: { phone?: boolean }) {
   const onPhone = useSyncExternalStore(subscribe, () => phone ?? isPhoneBrowser(), () => phone);
   const pathname = usePathname();
-  if (onPhone && !isAdminPath(pathname)) return <TournamentNavigation fixed />;
+  if (onPhone) return (
+    <>
+      {isAdminPath(pathname) && <SiteHeader compact />}
+      <TournamentNavigation fixed />
+    </>
+  );
   return <SiteHeader compact={onPhone} />;
 }
 
@@ -79,9 +84,8 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   // У служебных доменов собственные cookies. Выход должен остаться на этом хосте.
   if (compact) {
     return (
-      <header className="flex items-center justify-between gap-2 bg-surface-elevated px-4 pt-[env(safe-area-inset-top)]">
-        <a href="/" className="py-3 font-semibold text-white">Liga Live</a>
-        {home && <Link prefetch={false} href={homeHref} className="py-3 text-sm">{home.label}</Link>}
+      <header className="flex items-center justify-between gap-2 bg-surface-elevated px-4">
+        <a href="/events" className="py-3 font-semibold text-white">Liga Live</a>
         <button type="button" className="min-h-11 text-sm" onClick={handleLogout}>Выйти</button>
       </header>
     );

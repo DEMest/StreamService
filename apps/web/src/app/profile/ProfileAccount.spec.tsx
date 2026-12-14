@@ -56,14 +56,27 @@ it('предлагает войти гостю, при сбое проверки
 });
 
 it.each([
-  ['superadmin', '/admin'],
-  ['ad_manager', '/admin/ads'],
-])('открывает панель для %s обычной ссылкой с переходом между доменами', async (role, href) => {
+  ['superadmin', '/admin', 'Управление организациями'],
+  ['ad_manager', '/admin/ads', 'Управление рекламой'],
+])('открывает кабинет для %s обычной ссылкой с переходом между доменами', async (role, href, label) => {
   get.mockResolvedValue({ sub: 'user', role });
   await render();
   const link = tree.root.findByProps({ href });
   expect(link.type).toBe('a');
-  expect(link.children).toEqual(['Панель управления']);
+  expect(link.children).toContain(label);
+  expect(tree.root.findByProps({ href: '/login' }).children).toContain('Войти как организация');
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+});
+
+it('показывает Студию организации с обычным логином без повторного входа', async () => {
+  get.mockResolvedValue({ role: 'org_admin', sub: 'org', orgId: 'org', orgSlug: 'school' });
+  await render();
+  expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
+  expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/admin' })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ href: '/admin/ads' })).toHaveLength(0);
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('получает явное согласие до запроса профиля и предлагает выбрать контекст', async () => {
@@ -98,7 +111,7 @@ it('показывает имя и фото, обновляет роль пос�
   user = organization;
   await act(async () => { byText('Школа').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
   expect(post).toHaveBeenCalledWith('/v1/auth/context', { orgId: 'org' });
-  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
   expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
   user = null;
   await act(async () => { byText('Выйти').props.onClick(); await jest.advanceTimersByTimeAsync(10); });

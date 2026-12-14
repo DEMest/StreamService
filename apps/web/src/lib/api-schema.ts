@@ -869,6 +869,8 @@ export interface components {
             login: string;
             /** Format: password */
             password: string;
+            /** @description При true вход только для сотрудников платформы и менеджеров рекламы. */
+            staffOnly?: boolean;
         };
         AccountOrganizationDto: {
             id: string;

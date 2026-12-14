@@ -188,9 +188,9 @@ export default function StudioScoreboardPage() {
 
   return (
     <DashboardLayout>
-      <main className="mx-auto max-w-[820px] space-y-5 px-4 py-6 sm:px-6 sm:py-8">
-        <Link href="/dashboard" className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-zinc-100">
-          <ArrowLeft size={16} /> Панель управления
+      <div className="mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 [overflow-wrap:anywhere]">
+        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-zinc-400 hover:text-zinc-100">
+          <ArrowLeft size={16} /> Студия
         </Link>
         <h1 className="text-xl font-semibold text-zinc-50">Ведение счёта</h1>
         {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
@@ -206,7 +206,7 @@ export default function StudioScoreboardPage() {
         {eventId && event.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем схватки…</p>}
         {event.isError && <p role="alert" className="text-sm text-rose-300">{event.error.message}</p>}
         {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data} />}
-      </main>
+      </div>
     </DashboardLayout>
   );
 }

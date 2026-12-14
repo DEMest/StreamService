@@ -132,9 +132,27 @@ export function ProfileAccount() {
                   })}
                 </div>
               )}
-              {/* Прокси меняет домен панели, поэтому переходом управляет браузер. */}
+              {home && me.role === 'org_admin' && !account?.needsContextSelection && (
+                <div className="space-y-3">
+                  {!account && <p className="break-words font-semibold text-white">Организация {me.orgSlug && `@${me.orgSlug}`}</p>}
+                  <Link prefetch={false} href={home} className={`${primary} flex items-center justify-center`}>
+                    Студия
+                  </Link>
+                </div>
+              )}
               {home && isAdminPath(home) && (
-                <a href={home} className={secondary}>Панель управления</a>
+                <div className="space-y-3">
+                  <p className="font-semibold text-white">
+                    {me.role === 'superadmin' ? 'Администратор платформы' : 'Менеджер рекламы'}
+                  </p>
+                  {/* Прокси меняет домен кабинета, поэтому переходом управляет браузер. */}
+                  <a href={home} className={secondary}>
+                    {me.role === 'superadmin' ? 'Управление организациями' : 'Управление рекламой'}
+                  </a>
+                  <a href="/login" className="flex min-h-11 items-center justify-center text-sm text-zinc-300 underline">
+                    Войти как организация
+                  </a>
+                </div>
               )}
               {me.orgSlug && (
                 <Link prefetch={false} href={`/watch/${me.orgSlug}`} className={secondary}>Моя страница</Link>
