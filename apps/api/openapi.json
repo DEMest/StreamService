@@ -6155,6 +6155,21 @@
           },
           "canUndo": {
             "type": "boolean"
+          },
+          "clipStatus": {
+            "type": "string",
+            "enum": [
+              "no_stream",
+              "offline",
+              "recording_off",
+              "ready_to_start",
+              "linked",
+              "processing",
+              "ready",
+              "no_start",
+              "unavailable"
+            ],
+            "description": "До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. Неизвестное значение показывается как неизвестное состояние без блокировки табло."
           }
         },
         "required": [
@@ -6168,7 +6183,8 @@
           "status",
           "startedAt",
           "endedAt",
-          "canUndo"
+          "canUndo",
+          "clipStatus"
         ]
       },
       "StudioVenueDto": {

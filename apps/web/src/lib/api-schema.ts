@@ -1039,6 +1039,11 @@ export interface components {
             /** Format: date-time */
             endedAt: string | null;
             canUndo: boolean;
+            /**
+             * @description До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. Неизвестное значение показывается как неизвестное состояние без блокировки табло.
+             * @enum {string}
+             */
+            clipStatus: "no_stream" | "offline" | "recording_off" | "ready_to_start" | "linked" | "processing" | "ready" | "no_start" | "unavailable";
         };
         StudioVenueDto: {
             id: string;
