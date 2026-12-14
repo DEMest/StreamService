@@ -150,11 +150,12 @@ async function request<T>(
   // появилась она или пропала (refresh отмечается внутри callRefresh).
   if (path.startsWith('/v1/auth/login')) setSessionHint(res.ok);
   else if (path.startsWith('/v1/auth/logout')) setSessionHint(false);
-  else if (path.startsWith('/v1/auth/me') && res.ok) setSessionHint(true);
+  else if ((path.startsWith('/v1/auth/me') || path === '/v1/auth/verify-email') && res.ok) setSessionHint(true);
 
   // Cookie общая для вкладок одного хоста. Другие вкладки должны сбросить
   // прежний кабинет даже при смене организации без выхода из аккаунта.
-  if (res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent'].includes(path)) {
+  if (res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent',
+    '/v1/auth/verify-email', '/v1/auth/reset-password'].includes(path)) {
     try {
       localStorage.setItem(SESSION_CHANGE_KEY, String(Date.now()));
     } catch {
@@ -199,6 +200,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   postForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'POST', headers: {}, body }),
+  putForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'PUT', headers: {}, body }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),

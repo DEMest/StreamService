@@ -27,7 +27,7 @@ beforeEach(() => {
   client = new QueryClient();
   get.mockReset();
   post.mockReset().mockResolvedValue({});
-  Object.assign(globalThis, { window: { location: { pathname: '/profile' } } });
+  Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: { pathname: '/profile', hash: '', search: '' }, history: { replaceState: jest.fn() } }) });
 });
 afterEach(() => {
   act(() => tree.unmount());
@@ -119,4 +119,95 @@ it('показывает имя и фото, обновляет роль пос�
   expect(byText('Войти')).toBeDefined();
   expect(tree.root.findAllByType('img')).toHaveLength(0);
   expect(client.getQueryData(['account-profile', 'a'])).toBeUndefined();
+});
+
+async function sendForm(values: Record<string, string>) {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+  try {
+    await act(async () => {
+      tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+      await jest.advanceTimersByTimeAsync(10);
+    });
+  } finally {
+    formData.mockRestore();
+  }
+}
+
+it('регистрирует только с явным согласием, не открывает сессию до подтверждения', async () => {
+  get.mockRejectedValue(guest);
+  await render();
+  act(() => byText('Создать аккаунт').props.onClick());
+  const form = { email: ' new@example.test ', password: 'test-password', displayName: '  Анна ' };
+  expect(tree.root.findByProps({ type: 'checkbox' }).props.required).toBe(true);
+  await sendForm(form);
+  expect(post).not.toHaveBeenCalled();
+  await sendForm({ ...form, consent: 'on' });
+  expect(post).toHaveBeenCalledWith('/v1/auth/register', {
+    email: 'new@example.test', password: form.password, displayName: 'Анна', consent: true, consentVersion: LEGAL.version,
+  });
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('24 часа');
+  expect(byText('Войти')).toBeDefined();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('убирает токен из адреса, при ошибке даёт повторить подтверждение, затем открывает профиль', async () => {
+  const token = 'A'.repeat(43);
+  window.location.hash = '#verifyEmail=' + token;
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  post.mockRejectedValueOnce(new ApiRequestError(400, 'INVALID_ACCOUNT_LINK', 'Проверьте пароль'));
+  await render();
+  expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
+  expect(post).not.toHaveBeenCalled();
+  await sendForm({ password: 'bad-password' });
+  expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Проверьте пароль');
+  await sendForm({ password: 'test-password' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/verify-email', { token, password: 'test-password' });
+  expect(byText('Изменить профиль')).toBeDefined();
+});
+
+it('запрашивает восстановление без раскрытия аккаунта, после сброса пароля предлагает вход', async () => {
+  get.mockRejectedValue(guest);
+  await render();
+  act(() => byText('Забыли пароль?').props.onClick());
+  await sendForm({ email: ' viewer@example.test ' });
+  expect(post).toHaveBeenCalledWith('/v1/auth/forgot-password', { email: 'viewer@example.test' });
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('Если почта подтверждена');
+  const token = 'B'.repeat(43);
+  window.location.hash = '#resetPassword=' + token;
+  act(() => { window.dispatchEvent(new Event('hashchange')); });
+  expect(tree.root.findByProps({ name: 'password' }).props.autoComplete).toBe('new-password');
+  await sendForm({ password: 'changed-password' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/reset-password', { token, password: 'changed-password' });
+  expect(byText('Войти')).toBeDefined();
+});
+
+it('отклоняет повреждённую ссылку, сохраняет обычный вход', async () => {
+  window.location.hash = '#verifyEmail=short';
+  get.mockRejectedValue(guest);
+  await render();
+  expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('Ссылка повреждена');
+  expect(byText('Войти')).toBeDefined();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('проверяет размер фото до отправки и обновляет имя через профиль текущего аккаунта', async () => {
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity).mockResolvedValueOnce({ ...identity, displayName: 'Анна' });
+  const put = jest.spyOn(api, 'putForm').mockResolvedValue({});
+  const patch = jest.spyOn(api, 'patch').mockResolvedValue({});
+  try {
+    await render();
+    act(() => byText('Изменить профиль').props.onClick());
+    const files = [{ type: 'image/png', size: 2 * 1024 * 1024 + 1 }];
+    act(() => tree.root.findByProps({ type: 'file' }).props.onChange({ currentTarget: { files } }));
+    expect(put).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('2 МБ');
+    await sendForm({ displayName: ' Анна ' });
+    expect(patch).toHaveBeenCalledWith('/v1/me', { displayName: 'Анна' });
+    expect(tree.root.findAllByType('p').some(node => node.children.includes('Анна'))).toBe(true);
+  } finally {
+    put.mockRestore();
+    patch.mockRestore();
+  }
 });
