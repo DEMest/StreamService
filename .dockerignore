@@ -5,6 +5,7 @@ node_modules
 apps/*/node_modules
 apps/*/.next
 apps/*/dist
+mobile/ios
 docs
 *.log
 pnpm-debug.log*

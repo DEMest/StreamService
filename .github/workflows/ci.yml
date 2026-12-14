@@ -6,10 +6,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    # Бот — самостоятельный контейнер из services/; его изменения не могут
-    # повлиять на сборку или выкладку StreamService. Не занимаем self-hosted
-    # раннер проверками основного приложения для bot-only PR.
+    # Бот и iOS-клиент выпускаются независимо от API и сайта.
     paths-ignore:
+      - 'mobile/ios/**'
       - 'services/telegram-github-issues-bot/**'
       - '.github/workflows/telegram-github-issues-bot.yml'
       # Документация и настройки агентов. Ничего из этого ни сборка, ни
@@ -27,8 +26,9 @@ on:
       - 'infra-diagram.html'
   push:
     branches: [main]
-    # Документация и независимый бот используют тот же фильтр, что и PR.
+    # Тот же фильтр, что для PR, чтобы такие изменения не запускали deploy.
     paths-ignore:
+      - 'mobile/ios/**'
       - 'services/telegram-github-issues-bot/**'
       - '.github/workflows/telegram-github-issues-bot.yml'
       - '**.md'
