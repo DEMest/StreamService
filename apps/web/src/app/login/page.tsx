@@ -102,7 +102,7 @@ export default function LoginPage() {
             <div className="w-full max-w-sm">
               <div className="mb-8">
                 <h2 className="text-2xl font-bold text-zinc-50 tracking-tight">Вход в аккаунт</h2>
-                <p className="text-sm text-zinc-500 mt-2">Войдите в панель управления организации</p>
+                <p className="text-sm text-zinc-500 mt-2">Используйте аккаунт с доступом к панели управления</p>
               </div>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -111,7 +111,7 @@ export default function LoginPage() {
                   <input
                     value={login}
                     onChange={(e) => setLogin(e.target.value)}
-                    placeholder="Логин организации"
+                    placeholder="Почта или логин"
                     className="px-4 py-3 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
                     required
                   />
