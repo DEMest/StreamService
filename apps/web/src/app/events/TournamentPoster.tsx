@@ -5,32 +5,9 @@ import Link from 'next/link';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
+import { levels, tournamentDates } from '@/lib/tournament';
 
 type EventCard = ApiSchemas['EventFeedCardDto'];
-
-const levels: Record<string, string> = {
-  international: 'Международный',
-  regional: 'Региональный',
-  local: 'Местный',
-};
-
-const dayMonth = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', timeZone: 'UTC',
-});
-
-// formatRange в Node и WebKit ставит разные тире и суффиксы года.
-// При гидратации текст должен совпадать, иначе теряется и цель ссылки #contact.
-function tournamentDates({ startsOn, endsOn }: EventCard): string {
-  const start = new Date(startsOn);
-  const end = new Date(endsOn);
-  const endLabel = `${dayMonth.format(end)} ${end.getUTCFullYear()} г.`;
-  if (startsOn === endsOn) return endLabel;
-  if (start.getUTCFullYear() !== end.getUTCFullYear()) {
-    return `${dayMonth.format(start)} ${start.getUTCFullYear()} г. – ${endLabel}`;
-  }
-  if (start.getUTCMonth() !== end.getUTCMonth()) return `${dayMonth.format(start)} – ${endLabel}`;
-  return `${start.getUTCDate()}–${endLabel}`;
-}
 
 function birthYears({ birthYearFrom: from, birthYearTo: to }: EventCard): string | null {
   if (from && to) return from === to ? `${from} г. р.` : `${from}–${to} г. р.`;

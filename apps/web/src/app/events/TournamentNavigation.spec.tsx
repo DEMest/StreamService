@@ -14,6 +14,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
+  MapTrifold: 'svg',
   User: 'svg', Broadcast: 'svg', Cards: 'svg', VideoCamera: 'svg', X: 'svg', SignIn: 'svg', SignOut: 'svg',
   Monitor: 'svg', List: 'svg', ChatText: 'svg', Buildings: 'svg', MagnifyingGlass: 'svg', Megaphone: 'svg',
 }));
@@ -61,6 +62,7 @@ it.each([
   ['/events/cup', '/events', 'Лента'],
   ['/events/cup/multiview', '/events', 'Эфир'],
   ['/events/cup/scoreboard', '/events', 'Лента'],
+  ['/map', '/', 'Карта'],
   ['/profile', '/', 'Профиль'],
   ['/streams', '/', 'Эфир'],
   ['/watch/club/mat', '/', 'Эфир'],
@@ -70,14 +72,19 @@ it.each([
     expect(tree.root.findAllByType('header')).toHaveLength(0);
     expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
     const tabs = bottom().findAllByType('a');
-    expect(tabs.map(t => t.props.href)).toEqual([feedHref, '/streams', '/profile']);
-    expect(tabs[1].children).toContain('Эфир');
+    expect(tabs.map(t => t.props.href)).toEqual([feedHref, '/map', '/streams', '/profile']);
+    expect(tabs[1].children).toContain('Карта');
     expect(tabs[1].props.prefetch).toBe(false);
+    expect(tabs[2].children).toContain('Эфир');
+    expect(tabs[2].props.prefetch).toBe(false);
     expect(bottom().findAllByType('button')).toHaveLength(0);
     expect(tree.root.findAllByType('dialog')).toHaveLength(0);
     expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(current);
     const preventDefault = jest.fn();
     act(() => tabs[1].props.onClick({ preventDefault }));
+    expect(preventDefault).toHaveBeenCalledTimes(path === '/map' ? 1 : 0);
+    preventDefault.mockClear();
+    act(() => tabs[2].props.onClick({ preventDefault }));
     expect(preventDefault).toHaveBeenCalledTimes(path === '/streams' ? 1 : 0);
     if (path === '/' || path === '/events') {
       act(() => tabs[0].props.onClick({ preventDefault }));
@@ -106,10 +113,10 @@ it.each([
 });
 
 it.each([
-  ['superadmin', ['/events', '/streams', '/profile', '/admin']],
-  ['ad_manager', ['/events', '/streams', '/profile', '/admin/ads']],
-  ['org_admin', ['/events', '/streams', '/profile', '/dashboard']],
-  ['account', ['/events', '/streams', '/profile']],
+  ['superadmin', ['/events', '/map', '/streams', '/profile', '/admin']],
+  ['ad_manager', ['/events', '/map', '/streams', '/profile', '/admin/ads']],
+  ['org_admin', ['/events', '/map', '/streams', '/profile', '/dashboard']],
+  ['account', ['/events', '/map', '/streams', '/profile']],
 ] as const)('показывает внизу только доступные разделы для %s', async (role, links) => {
   get.mockResolvedValue({ role });
   await render('/events');
@@ -134,7 +141,7 @@ it.each([
     get.mockResolvedValue({ role });
     await render(path, true, true);
     expect(bottom().findAllByType('a').map(link => link.props.href)).toEqual([
-      '/events', '/streams', '/profile', home,
+      '/events', '/map', '/streams', '/profile', home,
     ]);
     expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(label);
     expect(tree.root.findAllByType('button').some(button => button.children.includes('Выйти'))).toBe(true);

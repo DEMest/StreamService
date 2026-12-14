@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
-import { Broadcast, Buildings, Cards, Megaphone, User, VideoCamera } from '@phosphor-icons/react';
+import { Broadcast, Buildings, Cards, MapTrifold, Megaphone, User, VideoCamera } from '@phosphor-icons/react';
 import { useMe } from '@/hooks/useMe';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 
@@ -20,6 +20,7 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
   const inTournament = pathname.startsWith('/events/');
   const multiview = inTournament && pathname.endsWith('/multiview');
   const feedSelected = onFeed || (inTournament && !multiview);
+  const onMap = pathname === '/map';
   const onStreams = pathname === '/streams';
   const watching = !!streamSlug && pathname.startsWith('/watch/') && !pathname.endsWith('/archive');
   const liveSelected = onStreams || multiview || watching;
@@ -33,6 +34,7 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
       {inPanel ? (
         <>
           <a href="/events" className={tab}><Cards size={23} aria-hidden />Лента</a>
+          <a href="/map" className={tab}><MapTrifold size={23} aria-hidden />Карта</a>
           <a href="/streams" className={tab}><Broadcast size={23} aria-hidden />Эфир</a>
           <a href="/profile" className={tab}><User size={23} aria-hidden />Профиль</a>
         </>
@@ -43,6 +45,11 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
             onClick={e => { if (onFeed) e.preventDefault(); }} className={tab}>
             <Cards size={23} weight={feedSelected ? 'fill' : 'regular'} aria-hidden />
             Лента
+          </Link>
+          <Link href="/map" prefetch={false} aria-current={onMap ? 'page' : undefined}
+            onClick={e => { if (onMap) e.preventDefault(); }} className={tab}>
+            <MapTrifold size={23} weight={onMap ? 'fill' : 'regular'} aria-hidden />
+            Карта
           </Link>
           <Link href="/streams" prefetch={false} aria-current={liveSelected ? 'page' : undefined}
             onClick={e => { if (onStreams) e.preventDefault(); }} className={tab}>
