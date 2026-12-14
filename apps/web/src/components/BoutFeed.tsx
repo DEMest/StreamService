@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
@@ -64,15 +65,22 @@ function useBoutDisplay() {
 
 export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
   const id = encodeURIComponent(eventId);
+  const profileOpen = !!usePathname()?.includes('/athletes/');
+  const boutId = new URLSearchParams(incomingQuery).get('boutId');
+  const singleBout = boutId && /^[A-Za-z0-9_-]{1,128}$/.test(boutId) ? boutId : undefined;
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
-  const [filters, setFilters] = useState<BoutFilters>();
+  // При возврате из другой схватки Next заново монтирует ленту под профилем.
+  const [returnPoint] = useState<{ filters: BoutFilters; activeId: string; sound: boolean } | undefined>(() =>
+    profileOpen && typeof window !== 'undefined' ? window.history.state?.boutReturn : undefined);
+  const [filters, setFilters] = useState<BoutFilters | undefined>(returnPoint?.filters);
   const [showResults, setShowResults] = useState(false);
-  const filterQuery = boutFilterParams(filters ?? {}).toString();
+  const filterQuery = singleBout ? `boutId=${singleBout}` : boutFilterParams(filters ?? {}).toString();
   const feedKey = ['public-bouts', eventId, filterQuery];
 
   useEffect(() => {
+    if (singleBout || returnPoint) return;
     const incoming = readBoutFilters(new URLSearchParams(incomingQuery));
     try {
       const explicit = boutFilterParams(incoming).toString();
@@ -86,7 +94,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
       // Ссылка с фильтрами работает и без доступа к хранилищу.
     }
     setFilters(incoming);
-  }, [filterStorageKey, incomingQuery]);
+  }, [filterStorageKey, incomingQuery, singleBout, returnPoint]);
   const event = useQuery({
     queryKey: ['public-event', eventId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(eventUrl),
@@ -101,15 +109,15 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
       const page = await api.get<ApiSchemas['BoutFeedPageDto']>(`${eventUrl}/bouts${query ? `?${query}` : ''}`, { signal });
       return { ...page, fetchedAt: Date.now() };
     },
-    enabled: filters !== undefined,
+    enabled: !!singleBout || filters !== undefined,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     retry: false,
   });
   const viewport = useRef<HTMLDivElement>(null);
   const openTarget = useRef<string>();
-  const [activeId, setActiveId] = useState<string>();
-  const [sound, setSound] = useState(false);
+  const [activeId, setActiveId] = useState<string | undefined>(returnPoint?.activeId);
+  const [sound, setSound] = useState(returnPoint?.sound ?? false);
   const [visible, setVisible] = useState(true);
   const display = useBoutDisplay();
 
@@ -205,6 +213,12 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     : undefined;
   const activeBout = useBoutRecording(eventId, selected, checkedAt, visible);
 
+  useEffect(() => {
+    if (!profileOpen || !selected || !filters) return;
+    const boutReturn = { filters, activeId: selected.id, sound };
+    window.history.replaceState({ ...window.history.state, boutReturn }, '');
+  }, [profileOpen, selected?.id, filters, sound]);
+
   function changeFilters(next: BoutFilters, results = showResults) {
     const query = boutFilterParams(next).toString();
     if (query !== filterQuery) {
@@ -248,9 +262,9 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
-            href="/events"
+            href={singleBout ? `/events/${id}` : '/events'}
             onClick={() => {
-              if (missing || !event.data) return;
+              if (singleBout || missing || !event.data) return;
               try {
                 sessionStorage.setItem('tournament-feed:selected-event', eventId);
               } catch {
@@ -259,7 +273,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
             }}
             className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
           >
-            <CaretLeft size={16} aria-hidden /> К турнирам
+            <CaretLeft size={16} aria-hidden /> {singleBout ? 'К ленте турнира' : 'К турнирам'}
           </Link>
           <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
           {!missing && event.data && <>
@@ -290,7 +304,8 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
         <>
           {!hasBouts && (feed.isPending || feed.isSuccess) && (
             <p className="m-auto p-4 text-zinc-300" role="status">
-              {feed.isPending ? 'Загружаем схватки…' : filterQuery ? 'Подходящих схваток нет.' : 'В расписании пока нет схваток.'}
+              {feed.isPending ? 'Загружаем схватки…' : singleBout ? 'Схватка недоступна.'
+                : filterQuery ? 'Подходящих схваток нет.' : 'В расписании пока нет схваток.'}
             </p>
           )}
           {(feed.isError || event.isLoadingError) && (
@@ -359,10 +374,11 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                 <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
                   <BoutCard
                     {...display}
+                    eventId={eventId}
                     bout={index === activeIndex && activeBout ? activeBout : bout}
                     active={index === activeIndex}
-                    visible={visible}
-                    warm={visible && index === activeIndex + 1}
+                    visible={visible && !profileOpen}
+                    warm={visible && (index === activeIndex + 1 || (profileOpen && index === activeIndex))}
                     sound={sound}
                     onSound={setSound}
                     onAccessChanged={() => void feed.refetch()}

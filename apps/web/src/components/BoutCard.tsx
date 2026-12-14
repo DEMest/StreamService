@@ -5,32 +5,12 @@ import { ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, Heart, SpeakerHigh, 
 import type { ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { AthleteFace } from './AthleteFace';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
 import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
 type Bout = ApiSchemas['BoutCardDto'];
-type Athlete = Bout['redAthlete'];
-
-function AthleteFace({ athlete, red }: { athlete: Athlete; red?: boolean }) {
-  const [photoFailed, setPhotoFailed] = useState(false);
-  return (
-    <div className="flex min-w-0 flex-col items-center gap-1">
-      <div className={`relative grid size-12 place-items-center overflow-hidden rounded-full border-2 text-sm font-bold sm:size-16 landscape:max-lg:size-9 ${
-        red ? 'border-rose-400 bg-rose-950 text-rose-100' : 'border-sky-400 bg-sky-950 text-sky-100'
-      }`}>
-        <span aria-hidden="true">{athlete ? `${athlete.firstName[0] ?? ''}${athlete.lastName[0] ?? ''}`.toUpperCase() : '—'}</span>
-        {athlete?.photoUrl && !photoFailed && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img alt="" src={athlete.photoUrl} className="absolute inset-0 size-full object-cover" onError={() => setPhotoFailed(true)} />
-        )}
-      </div>
-      <span className="w-full break-words text-center text-sm font-semibold sm:text-base">
-        {athlete?.lastName || (red ? 'Красный угол' : 'Синий угол')}
-      </span>
-    </div>
-  );
-}
 
 function Action({ label, children, onClick, pressed }: {
   label: string;
@@ -72,8 +52,9 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
 }
 
 export function BoutCard({
-  bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
+  eventId, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
 }: {
+  eventId: string;
   bout: Bout;
   active: boolean;
   visible: boolean;
@@ -164,7 +145,7 @@ export function BoutCard({
               </span>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-              <AthleteFace key={bout.redAthlete?.photoUrl} athlete={bout.redAthlete} red />
+              <AthleteFace eventId={eventId} athlete={bout.redAthlete} red />
               <div className="flex flex-col items-center">
                 <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl landscape:max-lg:text-2xl"
                   aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
@@ -172,7 +153,7 @@ export function BoutCard({
                 </span>
                 <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
               </div>
-              <AthleteFace key={bout.blueAthlete?.photoUrl} athlete={bout.blueAthlete} />
+              <AthleteFace eventId={eventId} athlete={bout.blueAthlete} />
             </div>
           </div>
         )}
@@ -226,6 +207,7 @@ export function BoutCard({
   return (
     <>
       <BoutCardMedia
+        eventId={eventId}
         bout={bout}
         cover={expanded}
         onReady={onReady}
