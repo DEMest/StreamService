@@ -1,17 +1,41 @@
 {
   "uid": "streamservice-qoe",
   "title": "Зрители",
-  "description": "Телеметрия плеера. Пишет QoeService тем же снимком, что экран ёмкости. Пик онлайна — максимум графика «Сейчас».",
+  "description": "Телеметрия плеера. Пишет QoeService тем же снимком, что экран ёмкости.",
   "schemaVersion": 39,
   "timezone": "browser",
   "refresh": "15s",
   "time": { "from": "now-1h", "to": "now" },
   "panels": [
     {
+      "id": 6,
+      "title": "Пиковый онлайн за период",
+      "type": "stat",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 }, "overrides": [] },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max_over_time(stream_qoe_players_online{job=\"api\"}[$__range])",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
       "id": 1,
       "title": "Сейчас",
       "type": "timeseries",
-      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "gridPos": { "x": 6, "y": 0, "w": 18, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus-default" },
       "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 }, "overrides": [] },
       "targets": [
