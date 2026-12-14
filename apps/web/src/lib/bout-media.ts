@@ -21,9 +21,13 @@ export function boutMedia(bout: ApiSchemas['BoutCardDto']) {
   const hlsUrl = bout.status === 'live' ? bout.hlsUrl : null;
   const thumbnailUrl = bout.status === 'live' ? bout.thumbnailUrl : null;
   const viewMode = venueViewMode(bout.quad);
+  return { hlsUrl, thumbnailUrl, viewMode, chat: liveChat(hlsUrl) };
+}
+
+export function liveChat(hlsUrl: string | null) {
   const chat = hlsUrl?.match(
     /^(?:https:\/\/[^/]+)?\/api\/v1\/public\/orgs\/([^/]+)(?:\/streams\/([^/]+))?\/live\/hls\/master\.m3u8$/,
   );
 
-  return { hlsUrl, thumbnailUrl, viewMode, chat: chat ? { orgSlug: chat[1], streamSlug: chat[2] } : null };
+  return chat ? { orgSlug: chat[1], streamSlug: chat[2] } : null;
 }

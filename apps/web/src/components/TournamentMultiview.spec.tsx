@@ -3,20 +3,24 @@ import { TournamentMultiview } from './TournamentMultiview';
 
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
-  ArrowsOut: 'svg', CaretLeft: 'svg', SpeakerHigh: 'svg', SpeakerSlash: 'svg', SquaresFour: 'svg',
+  ChatCircle: 'svg', X: 'svg', ArrowsOut: 'svg', CaretLeft: 'svg', SpeakerHigh: 'svg', SpeakerSlash: 'svg', SquaresFour: 'svg',
 }));
+let mockFirstUrl: string | null;
+const mockExtra: unknown[] = [];
+const mockBouts: unknown[] = [];
+jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: {
       venues: [
-        { id: 'a', number: 1, hlsUrl: '/a.m3u8', quad: null },
-        { id: 'b', number: 2, hlsUrl: '/b.m3u8', quad: 2 },
+        { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: null },
+        { id: 'b', number: 2, hlsUrl: '/b.m3u8', quad: 2 }, ...mockExtra,
       ],
     },
   }),
 }));
 jest.mock('@/hooks/usePublicScoreboard', () => ({
-  usePublicScoreboard: () => ({ bouts: [], snapshot: {} }),
+  usePublicScoreboard: () => ({ bouts: mockBouts, snapshot: {} }),
 }));
 jest.mock('hls.js', () => ({ isSupported: () => false }));
 
@@ -56,6 +60,8 @@ beforeEach(() => {
     requestAnimationFrame: (draw: () => void) => setTimeout(draw, 16),
     cancelAnimationFrame: clearTimeout,
   });
+  mockFirstUrl = '/a.m3u8';
+  mockExtra.length = mockBouts.length = 0;
   videos = [];
   drawImage.mockClear();
   act(() => {
@@ -132,4 +138,70 @@ it('перезапускает зависший поток, даже если п
   expect(second.load).not.toHaveBeenCalled();
   advance(3000);
   expect(videos.map(v => v.src)).toEqual(['/a.m3u8', '/b.m3u8', '/a.m3u8']);
+});
+
+it('при переходе в ленту оставляет только выбранное видео, возврат не перезагружает его', () => {
+  click('Выбрать ковёр · Ковёр 2');
+  const second = videos[1];
+  act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" />));
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(tree.root.findByType('a').props.href).toBe('/events/cup/multiview');
+  click('Перенести мини-плеер вниз');
+  expect(tree.root.findByProps({ role: 'complementary' }).props['data-bottom']).toBe('');
+  click('Перенести мини-плеер вверх');
+  expect(second.muted).toBe(false);
+  expect(second.load).not.toHaveBeenCalled();
+  act(() => tree.update(<TournamentMultiview eventId="cup" mini="bouts" />));
+  expect(second.muted).toBe(true);
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  expect(tree.root.findAllByType('video')).toHaveLength(2);
+  expect(second.load).not.toHaveBeenCalled();
+  expect(videos).toHaveLength(3);
+});
+
+it('переключает чат по каналу и показывает табло без видео в сетке четырёх ковров', () => {
+  const hls = '/api/v1/public/orgs/club/streams/three/live/hls/master.m3u8';
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: hls, quad: null }, { id: 'd', number: 4, hlsUrl: null });
+  mockBouts.push({ id: 'fight', venueNumber: 4, status: 'live', redScore: 5, blueScore: 2 });
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(tree.root.findByProps({ 'data-count': 4 })).toBeDefined();
+  click('Выбрать ковёр · Ковёр 3');
+  expect(videos.map(v => v.muted)).toEqual([true, true, false]);
+  click('Чат · Ковёр 3');
+  expect(tree.root.findByProps({ streamSlug: 'three' }).props.orgSlug).toBe('club');
+  click('Выбрать ковёр · Ковёр 4');
+  expect(videos.every(v => v.muted)).toBe(true);
+  expect(tree.root.findAllByProps({ streamSlug: 'three' })).toHaveLength(0);
+  expect(tree.root.findByProps({ 'aria-label': 'Чат · Ковёр 4' }).props.disabled).toBe(true);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Счёт 5 : 2' }).length).toBeGreaterThan(0);
+  expect(tree.root.findByProps({ href: '/events/cup?boutId=fight' })).toBeDefined();
+});
+
+it('убирает мини-плеер после окончания выбранного канала, не включая чужой звук', () => {
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: '/c.m3u8' });
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  click('Выбрать ковёр · Ковёр 3');
+  const close = jest.fn();
+  mockExtra.length = 0;
+  act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" onClose={close} />));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByType('video')).toHaveLength(0);
+});
+
+it('не переносит звук на другой источник при замене канала того же ковра', () => {
+  click('Выбрать ковёр · Ковёр 1');
+  mockFirstUrl = '/new.m3u8';
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(videos.at(-1)?.src).toBe('/new.m3u8');
+  expect(videos.at(-1)?.muted).toBe(true);
+});
+
+it.each([null, '/new.m3u8'])('не меняет источник мини-плеера при обновлении первого ковра до %s', url => {
+  const close = jest.fn();
+  act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" onClose={close} />));
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  mockFirstUrl = url;
+  act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" onClose={close} />));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByType('video')).toHaveLength(0);
 });

@@ -24,19 +24,21 @@ async function loadSnapshot(eventId: string): Promise<Bout[]> {
   return bouts;
 }
 
-export function usePublicScoreboard(eventId: string) {
+export function usePublicScoreboard(eventId: string, enabled = true) {
   const client = useQueryClient();
   const [connectedEvent, setConnectedEvent] = useState<string>();
   const [updates, setUpdates] = useState<Map<string, BoutUpdate>>(() => new Map());
-  const connected = connectedEvent === eventId;
+  const connected = enabled && connectedEvent === eventId;
   const snapshot = useQuery({
     queryKey: ['public-scoreboard', eventId],
+    enabled,
     queryFn: () => loadSnapshot(eventId),
     refetchInterval: connected ? 30_000 : 2_000,
     retry: false,
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const socket = createScoreboardSocket();
     const queryKey = ['public-scoreboard', eventId];
     let joinTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,7 +93,7 @@ export function usePublicScoreboard(eventId: string) {
       stopJoining();
       socket.removeAllListeners().disconnect();
     };
-  }, [eventId, client]);
+  }, [eventId, client, enabled]);
 
   const bouts = useMemo(() => {
     const latest = new Map((snapshot.data ?? []).map((bout) => [bout.id, bout]));
