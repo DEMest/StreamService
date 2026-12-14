@@ -2,7 +2,7 @@ import { isPhoneRequest } from '@/lib/phone-request';
 import { ContactForm } from '@/components/ContactForm';
 import EventsLayout from '../events/layout';
 import { renderTournamentFeed } from '../events/renderTournamentFeed';
-import Landing from './Landing';
+import { Landing } from '../DesktopPages';
 
 export const dynamic = 'force-dynamic';
 
