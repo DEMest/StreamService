@@ -53,7 +53,7 @@ const STEPS = [
 export default function Landing() {
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
-      <Header />
+      <Header phone={false} />
 
       {/* ── Hero ───────────────────────────────────────────── */}
       <section className="relative lg:min-h-[100dvh] lg:flex lg:items-center overflow-hidden">
