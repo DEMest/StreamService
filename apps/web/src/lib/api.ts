@@ -109,8 +109,8 @@ function redirectToLogin() {
  * только это состояние отменяет refresh. Отсутствие ключа значит «не знаем» и
  * ведёт себя как раньше: сюда попадают и первый визит в этом браузере, и
  * сессия, открытая до появления этого кода, — второй случай иначе выглядел бы
- * разлогином на публичной странице. Цена — одна лишняя попытка refresh на
- * браузер, а не на каждую загрузку страницы.
+ * разлогином на публичной странице. Если API видит, что cookie продления
+ * нет, он разрешает пропустить refresh только для текущего ответа /me.
  *
  * Метка — подсказка, а не право доступа: подделав её, аноним добьётся ровно
  * того же 401 на refresh, что и раньше. Решает всё сервер по HttpOnly cookie.
@@ -125,7 +125,8 @@ export function sessionVersion() { return version; }
 export function markSessionChanged() { version++; }
 
 /** false — только когда точно знаем, что сессии нет. */
-function maybeHasSession(): boolean {
+function maybeHasSession(path: string, response: Response): boolean {
+  if (path === '/v1/auth/me' && response.headers.get('X-Session-Refresh') === 'skip') return false;
   try {
     return localStorage.getItem(SESSION_HINT_KEY) !== '0';
   } catch {
@@ -181,7 +182,7 @@ async function request<T>(
     !retried &&
     !path.startsWith('/v1/auth/refresh') &&
     !path.startsWith('/v1/auth/login') &&
-    (inAuthSection() || maybeHasSession())
+    (inAuthSection() || maybeHasSession(path, res))
   ) {
     const ok = await callRefresh();
     if (startedIn === sessionVersion()) {

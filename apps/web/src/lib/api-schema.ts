@@ -1710,6 +1710,8 @@ export interface operations {
             };
             401: {
                 headers: {
+                    /** @description При отсутствии cookie сессии сайт может пропустить продление для этого ответа. */
+                    "X-Session-Refresh"?: "skip";
                     [name: string]: unknown;
                 };
                 content: {

@@ -57,6 +57,17 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
     );
   }
 
+  it('различает гостя и сессию без access, сохраняя статус 401 для обоих', async () => {
+    const guest = await fetch(`${baseUrl}/v1/auth/me`);
+    expect(guest.status).toBe(401);
+    expect(guest.headers.get('x-session-refresh')).toBe('skip');
+    expect(guest.headers.get('cache-control')).toContain('no-store');
+
+    const expired = await fetch(`${baseUrl}/v1/auth/me`, { headers: { cookie: 'refresh_token=fixture' } });
+    expect(expired.status).toBe(401);
+    expect(expired.headers.has('x-session-refresh')).toBe(false);
+  });
+
   it('отвечает 200 с cookie access_token', async () => {
     const token = await signAccess();
     const res = await fetch(`${baseUrl}/v1/auth/me`, {

@@ -218,6 +218,17 @@
             }
           },
           "401": {
+            "headers": {
+              "X-Session-Refresh": {
+                "description": "При отсутствии cookie сессии сайт может пропустить продление для этого ответа.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "skip"
+                  ]
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
