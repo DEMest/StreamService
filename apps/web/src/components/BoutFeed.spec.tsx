@@ -230,8 +230,12 @@ it('даёт повторить догрузку поверх полноэкра
   expect(tree.root.findAllByProps({ children: 'Повторить' })).toHaveLength(0);
 });
 
-it('на сенсорном компьютере разворачивает видео только по кнопке', async () => {
-  Object.assign(navigator, { userAgent: 'Windows NT' });
+it.each([
+  ['Windows NT', undefined],
+  ['iPad Mobile', undefined],
+  ['Android Mobile', false],
+])('вне телефона разворачивает видео только по кнопке (%s, %s)', async (userAgent, mobile) => {
+  Object.assign(navigator, { userAgent, userAgentData: { mobile } });
   await mount(live);
   rotate('landscape-primary');
   await advance();

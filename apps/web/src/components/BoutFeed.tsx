@@ -8,6 +8,7 @@ import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { isPhoneBrowser } from '@/lib/phone';
 import { BoutCard } from './BoutCard';
 import { BoutFeedControls } from './BoutFeedControls';
 
@@ -31,8 +32,7 @@ function useBoutDisplay() {
   useEffect(() => {
     // Высота окна меняется и при открытии клавиатуры. Следим за самим экраном
     // телефона, а в старом Safari — за window.orientation.
-    if (!window.matchMedia('(pointer: coarse)').matches
-      || !/\b(iPhone|iPod|Windows Phone)\b|\bAndroid\b.*\bMobile\b/i.test(navigator.userAgent)) return;
+    if (!isPhoneBrowser() || !window.matchMedia('(pointer: coarse)').matches) return;
     const orientation = window.screen.orientation;
     function rotate() {
       const landscape = orientation ? orientation.type.startsWith('landscape') : Math.abs(window.orientation) === 90;
