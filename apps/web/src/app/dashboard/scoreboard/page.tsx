@@ -24,6 +24,33 @@ function boutLabel(bout: StudioBout): string {
   return `${bout.redLastName ?? 'Красный'} — ${bout.blueLastName ?? 'Синий'}`;
 }
 
+function ClipStatus({ bout }: { bout: StudioBout }) {
+  const waiting = bout.status === 'waiting';
+  const messages: Record<StudioBout['clipStatus'], string> = {
+    no_stream: waiting
+      ? 'Без клипа. Для нарезки привяжите трансляцию к ковру до старта.'
+      : 'Клипа не будет. На старте к ковру не была привязана трансляция.',
+    offline: waiting
+      ? 'Без клипа. До старта запустите эфир ковра и проверьте запись.'
+      : 'Клипа не будет. На старте эфир ковра не шёл.',
+    recording_off: waiting
+      ? 'Без клипа. Эфир идёт, но запись выключена. Включите её до старта.'
+      : 'Клипа не будет. На старте запись трансляции была выключена.',
+    ready_to_start: 'Эфир идёт, запись включена. Для нарезки отметьте начало и конец схватки на табло.',
+    linked: 'Запись эфира привязана. Для нарезки нажмите «Завершить схватку» после финального свистка.',
+    processing: 'Ждём запись и готовим клип. Он может появиться после окончания эфира.',
+    ready: 'Клип готов.',
+    no_start: 'Клипа нет. На табло записали только итог без времени старта.',
+    unavailable: 'Запись схватки недоступна для нарезки.',
+  };
+  const warning = ['no_stream', 'offline', 'recording_off', 'unavailable'].includes(bout.clipStatus);
+  return (
+    <p role="status" className={`text-sm ${warning ? 'text-amber-300' : 'text-zinc-300'}`}>
+      {messages[bout.clipStatus] ?? 'Статус нарезки неизвестен.'}
+    </p>
+  );
+}
+
 function ScoreEditor({ bout, canStart, busy, error, onAction }: {
   bout: StudioBout;
   canStart: boolean;
@@ -64,6 +91,7 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
           </label>
         </div>
         {!valid && <p className="text-sm text-rose-300">Введите целый неотрицательный счёт для обоих участников.</p>}
+        {(bout.status !== 'waiting' || canStart) && <ClipStatus bout={bout} />}
         <div className="flex flex-wrap gap-2">
           {canStart && bout.status === 'waiting' && <button className={primaryButton} type="button" onClick={() => send('start')}>Начать схватку</button>}
           {bout.status === 'live' && <button className={primaryButton} type="submit" disabled={!valid || !changed}>Сохранить счёт</button>}

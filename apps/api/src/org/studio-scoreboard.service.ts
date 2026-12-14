@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { boutStatus } from '../event/bout-status';
@@ -23,7 +23,18 @@ const studioBoutSelect = {
   },
 } satisfies Prisma.BoutSelect;
 
+const studioResultSelect = {
+  ...studioBoutSelect,
+  recordings: {
+    select: {
+      startedAt: true, endedAt: true, manifestPath: true, nextAttemptAt: true,
+      broadcast: { select: { stream: { select: { orgId: true } } } },
+    },
+  },
+} satisfies Prisma.BoutSelect;
+
 type StudioBout = Prisma.BoutGetPayload<{ select: typeof studioBoutSelect }>;
+type StudioResult = Prisma.BoutGetPayload<{ select: typeof studioResultSelect }>;
 type ScoreState = Pick<ScoreboardBout, 'redScore' | 'blueScore' | 'startedAt' | 'endedAt'>;
 
 function recordScore({ redScore, blueScore, startedAt, endedAt }: ScoreState) {
@@ -52,10 +63,59 @@ function undoCandidate(bout: StudioBout) {
   return action && sameScore(recordScore(bout), action.after as RecordedScore) ? action : undefined;
 }
 
-function toStudioBout(bout: StudioBout, orgId: string, canStart: boolean): StudioBoutDto {
+type ClipSource = {
+  venueId: string;
+  streamId: string | null;
+  recordingEnabled: boolean | null;
+  broadcastId: string | null;
+  quad: number | null;
+};
+
+// Снимок для всех ковров и повторная проверка в транзакции старта используют
+// одно условие. При старте сохраняем блокировку эфира до привязки записи.
+function clipSources(db: Prisma.TransactionClient, orgId: string, eventId: string, venueId?: string) {
+  return db.$queryRaw<ClipSource[]>`
+    SELECT v.id AS "venueId", s.id AS "streamId", s."recordingEnabled",
+      CASE WHEN s."feedMode" = 'composite' THEN v.quad END AS quad,
+      (SELECT b.id FROM "Broadcast" b
+       WHERE b.id = s."currentBroadcastId" AND b."streamId" = s.id AND s."isLive"
+         AND b."endedAt" IS NULL AND b."pausedAt" IS NULL
+       ${venueId ? Prisma.sql`FOR KEY SHARE` : Prisma.empty}) AS "broadcastId"
+    FROM "Venue" v JOIN "Event" e ON e.id = v."eventId"
+    LEFT JOIN "Stream" s ON s.id = v."streamId" AND s."orgId" = e."orgId"
+    WHERE e.id = ${eventId} AND e."orgId" = ${orgId}
+      ${venueId ? Prisma.sql`AND v.id = ${venueId}` : Prisma.empty}
+  `;
+}
+
+function missingSource(source?: ClipSource) {
+  if (!source?.streamId) return 'no_stream';
+  if (!source.broadcastId) return 'offline';
+  if (!source.recordingEnabled) return 'recording_off';
+}
+
+// Только причину пропуска нельзя восстановить из записи: поток могли
+// включить или сменить уже после старта. Берём её из актуальной версии счёта.
+function skippedAtStart(bout: StudioBout) {
+  const after = undoCandidate(bout)?.after as { clipSkipped?: unknown } | undefined;
+  const reason = after?.clipSkipped;
+  if (reason === 'no_stream' || reason === 'offline' || reason === 'recording_off') return reason;
+}
+
+function clipStatus(bout: StudioResult, orgId: string, source?: ClipSource): StudioBoutDto['clipStatus'] {
+  if (!bout.startedAt) return bout.endedAt ? 'no_start' : missingSource(source) ?? 'ready_to_start';
+  const job = bout.recordings.find((item) => item.startedAt.getTime() === bout.startedAt?.getTime()
+    && item.endedAt?.getTime() === bout.endedAt?.getTime() && item.broadcast.stream.orgId === orgId);
+  if (!job) return skippedAtStart(bout) ?? 'unavailable';
+  if (!bout.endedAt) return 'linked';
+  if (job.manifestPath) return 'ready';
+  return job.nextAttemptAt ? 'processing' : 'unavailable';
+}
+
+function toStudioBout(bout: StudioResult, orgId: string, canStart: boolean, source?: ClipSource): StudioBoutDto {
   const undo = undoCandidate(bout);
   const canUndo = !!undo && (canStart || boutStatus(restoreScore(undo.before as RecordedScore)) !== 'live');
-  return { ...toScoreboardBout(bout, orgId), canUndo };
+  return { ...toScoreboardBout(bout, orgId), canUndo, clipStatus: clipStatus(bout, orgId, source) };
 }
 
 function toStudioEvent(event: Prisma.EventGetPayload<{ select: typeof eventStateSelect }>): StudioEventDto {
@@ -139,7 +199,7 @@ export class StudioScoreboardService {
             id: true, number: true, name: true,
             bouts: {
               where: { eventId },
-              select: studioBoutSelect,
+              select: studioResultSelect,
               orderBy: [{ sequence: { sort: 'asc', nulls: 'last' } }, { scheduledAt: 'asc' }, { id: 'asc' }],
             },
           },
@@ -149,10 +209,11 @@ export class StudioScoreboardService {
     });
     if (!event) throw new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
     const canStart = Boolean(event.publishedAt && !event.endedAt);
+    const sources = new Map((await clipSources(this.prisma, orgId, eventId)).map((item) => [item.venueId, item]));
     return {
       ...toStudioEvent(event),
       venues: event.venues.map(({ bouts, ...venue }) => ({
-        ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId, canStart)),
+        ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId, canStart, sources.get(venue.id))),
       })),
     };
   }
@@ -162,7 +223,7 @@ export class StudioScoreboardService {
   }
 
   async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
-    const { bout, statusChanged, canStart } = await this.prisma.$transaction(async (tx) => {
+    const { bout, statusChanged, canStart, source } = await this.prisma.$transaction(async (tx) => {
       // Ревизия защищает одну схватку. Блокировка ковра сериализует действия
       // над всеми его схватками, включая отмену завершения.
       const [venue] = await tx.$queryRaw<{ id: string }[]>`
@@ -203,42 +264,39 @@ export class StudioScoreboardService {
         select: { scoreboardRevision: true },
       });
       if (!updated) revisionConflict();
-      await tx.boutScoreAction.create({
-        data: {
-          boutId, kind: action.kind, source: 'studio', revision: updated.scoreboardRevision,
-          before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
-        },
-      });
+      const [source] = nextStatus === 'waiting' || (next.startedAt && !current.startedAt)
+        ? await clipSources(tx, orgId, eventId, venue.id) : [];
+      let clipSkipped = next.startedAt ? skippedAtStart(current) : undefined;
       if (next.startedAt && !current.startedAt) {
-        const [source] = await tx.$queryRaw<{ broadcastId: string; quad: number | null }[]>`
-          SELECT b.id AS "broadcastId", CASE WHEN s."feedMode" = 'composite' THEN v.quad END AS quad
-          FROM "Venue" v JOIN "Stream" s ON s.id = v."streamId"
-          JOIN "Broadcast" b ON b.id = s."currentBroadcastId" AND b."streamId" = s.id
-          WHERE v.id = ${venue.id} AND s."orgId" = ${orgId} AND s."isLive" AND s."recordingEnabled"
-            AND b."endedAt" IS NULL
-          FOR KEY SHARE OF b
-        `;
-        if (source) {
+        clipSkipped = missingSource(source);
+        if (!clipSkipped && source?.broadcastId) {
+          const binding = { broadcastId: source.broadcastId, quad: source.quad };
           await tx.boutRecording.upsert({
             where: { boutId_startedAt: { boutId, startedAt: next.startedAt } },
-            create: { boutId, startedAt: next.startedAt, ...source },
-            update: { ...source, endedAt: null, manifestPath: null, nextAttemptAt: null },
+            create: { boutId, startedAt: next.startedAt, ...binding },
+            update: { ...binding, endedAt: null, manifestPath: null, nextAttemptAt: null },
           });
         }
       }
+      await tx.boutScoreAction.create({
+        data: {
+          boutId, kind: action.kind, source: 'studio', revision: updated.scoreboardRevision,
+          before: recordScore(current), after: { ...recordScore(next), clipSkipped }, undoesActionId: undo?.id,
+        },
+      });
       if (next.startedAt && current.endedAt?.getTime() !== next.endedAt?.getTime()) {
         await tx.boutRecording.updateMany({
           where: { boutId, startedAt: next.startedAt },
           data: { endedAt: next.endedAt, nextAttemptAt: next.endedAt, manifestPath: null },
         });
       }
-      const bout = await tx.bout.findFirstOrThrow({ where, select: studioBoutSelect });
+      const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
       return {
-        bout, statusChanged: currentStatus !== nextStatus,
+        bout, source, statusChanged: currentStatus !== nextStatus,
         canStart: Boolean(current.event.publishedAt && !current.event.endedAt),
       };
     }, { isolationLevel: 'ReadCommitted' });
     await this.scoreboard.publishBoutUpdate(eventId, boutId, statusChanged ? 'bout_status' : 'bout_score');
-    return toStudioBout(bout, orgId, canStart);
+    return toStudioBout(bout, orgId, canStart, source);
   }
 }
