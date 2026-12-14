@@ -4,6 +4,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { BoutFeed } from './BoutFeed';
 
 jest.mock('next/link', () => 'a');
+jest.mock('next/navigation', () => ({ usePathname: () => mockPath }));
 jest.mock('./BoutFeedControls', () => ({ BoutFeedControls: () => null }));
 jest.mock('./Chat', () => ({ Chat: () => <input aria-label="Сообщение" /> }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
@@ -14,6 +15,8 @@ jest.mock('@/hooks/usePublicScoreboard', () => ({
 
 type Bout = ApiSchemas['BoutCardDto'];
 const mockUpdates = new Map<string, Bout>();
+let mockPath: string;
+const athlete = { id: 'red', firstName: 'Игорь', lastName: 'Иванов', school: 'Север', photoUrl: null, birthYear: null };
 const live: Bout = {
   id: 'one', status: 'live', revision: 1, startedAt: '2026-12-14T04:00:00Z', endedAt: null,
   hlsUrl: '/api/v1/public/orgs/demo/streams/mat/live/hls/master.m3u8', quad: 1, thumbnailUrl: '/live.jpg',
@@ -54,7 +57,9 @@ const viewport = Object.assign(new EventTarget(), {
 const drawImage = jest.fn();
 const loadCard = jest.fn();
 const loadNext = jest.fn();
-const page = () => <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery="" /></QueryClientProvider>;
+const page = (incomingQuery = '') => (
+  <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery={incomingQuery} /></QueryClientProvider>
+);
 
 async function advance(ms = 20) {
   await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
@@ -108,6 +113,7 @@ function rotate(type: string) {
 }
 
 beforeEach(() => {
+  mockPath = '/events/cup';
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
   orientation = Object.assign(new EventTarget(), { type: 'portrait-primary' });
@@ -119,6 +125,7 @@ beforeEach(() => {
   });
   Object.assign(globalThis, {
     window: globalThis,
+    history: { replaceState: jest.fn() },
     matchMedia: () => ({ matches: true }),
     screen: { orientation },
     document: Object.assign(new EventTarget(), { hidden: false, querySelector: () => null }),
@@ -161,6 +168,47 @@ const current = () => tree.root.findByProps({ 'aria-current': true });
 function click(label: string) {
   act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());
 }
+
+it('открывает профиль с табло и с видео, при возврате оставляет ту же запись со звуком', async () => {
+  await mount({ ...finished, redAthlete: athlete }, { ...finished, id: 'two', blueAthlete: athlete, recording: clip });
+  const path = '/events/cup/athletes/red';
+  expect(current().findByType('a').props.href).toBe(path);
+  swipe('two');
+  await advance();
+  expect(current().findByType('a').props.href).toBe(path);
+  click('Включить звук');
+  mockPath = path;
+  act(() => tree.update(page()));
+  expect(videos[0].pause).toHaveBeenCalled();
+  expect(videos[0].muted).toBe(true);
+  expect(history.replaceState).toHaveBeenCalledWith({ boutReturn: { filters: {}, activeId: 'two', sound: true } }, '');
+  mockPath = '/events/cup';
+  act(() => tree.update(page()));
+  expect(current().props['data-bout-id']).toBe('two');
+  expect(videos).toHaveLength(1);
+  expect(videos[0].muted).toBe(false);
+  expect(videos[0].load).not.toHaveBeenCalled();
+});
+
+it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {
+  const storage = { getItem: jest.fn(() => 'venueNumber=2'), setItem: jest.fn() };
+  Object.assign(globalThis, { localStorage: storage });
+  const get = jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { venues: [] };
+    if (path === url + '/bouts?boutId=one') return { items: [finished], nextCursor: null };
+    throw new Error(path);
+  });
+  try {
+    act(() => { tree = create(page('boutId=one&venueNumber=3')); });
+    await advance();
+    expect(current().props['data-bout-id']).toBe('one');
+    expect(get).toHaveBeenCalledWith(url + '/bouts?boutId=one', expect.anything());
+    expect(tree.root.findByProps({ href: '/events/cup' })).toBeDefined();
+    expect(storage.setItem).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
 
 it('поворот и свайп сохраняют режим и звук, обрезая только выбранную четверть и затем полный кадр', async () => {
   await mount(live, { ...finished, id: 'two', recording: { ...clip, quad: null } });
