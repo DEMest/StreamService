@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { EventPartnerForm } from './EventPartnerForm';
 import { ApiSchemas } from '@/lib/api';
 import { ErrorMessage, Field, StudioImage, buttonClass, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
@@ -20,10 +20,18 @@ export function EventDetailsForm({ event, save, refresh }: {
   const [lat, setLat] = useState(String(event?.lat ?? ''));
   const [lng, setLng] = useState(String(event?.lng ?? ''));
   const [showMap, setShowMap] = useState(false);
+  const [timeZone, setTimeZone] = useState(event?.timeZone ?? '');
+  const [timeZones, setTimeZones] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const point: [number, number] | null = lat && lng && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180
     ? [Number(lat), Number(lng)] : null;
+
+  useEffect(() => {
+    // У сервера и телефона могут отличаться и местное время, и список зон Intl.
+    setTimeZone(current => current || Intl.DateTimeFormat().resolvedOptions().timeZone);
+    setTimeZones(Intl.supportedValuesOf?.('timeZone') ?? []);
+  }, []);
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
@@ -56,9 +64,10 @@ export function EventDetailsForm({ event, save, refresh }: {
         <Field label="Дата начала"><input type="date" name="startsOn" defaultValue={event?.startsOn} required className={inputClass} /></Field>
         <Field label="Дата окончания"><input type="date" name="endsOn" defaultValue={event?.endsOn} required className={inputClass} /></Field>
         <Field label="Часовой пояс места">
-          <input name="timeZone" list="studio-time-zones" defaultValue={event?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} maxLength={64} required className={inputClass} />
+          <input name="timeZone" list="studio-time-zones" value={timeZone} onChange={e => setTimeZone(e.target.value)}
+            maxLength={64} required className={inputClass} />
         </Field>
-        <datalist id="studio-time-zones">{Intl.supportedValuesOf('timeZone').map((zone) => <option key={zone} value={zone} />)}</datalist>
+        <datalist id="studio-time-zones">{timeZones.map(zone => <option key={zone} value={zone} />)}</datalist>
         <Field label="Уровень"><select name="level" defaultValue={event?.level ?? 'local'} required className={inputClass}>
           {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></Field>
