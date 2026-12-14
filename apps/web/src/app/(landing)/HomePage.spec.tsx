@@ -62,6 +62,25 @@ it.each([
   );
 });
 
+it.each([
+  ['2026-12-14', '2026-12-14', '14 декабря 2026 г.'],
+  ['2026-12-14', '2026-12-15', '14–15 декабря 2026 г.'],
+  ['2026-11-30', '2026-12-01', '30 ноября – 1 декабря 2026 г.'],
+  ['2026-12-31', '2027-01-02', '31 декабря 2026 г. – 2 января 2027 г.'],
+])('показывает одинаковые даты афиши на сервере и в WebKit (%s, %s)', async (startsOn, endsOn, expected) => {
+  mockHeaders.set('user-agent', 'iPhone');
+  fetchMock.mockResolvedValueOnce(Response.json({ items: [{ ...cup, startsOn, endsOn }], nextCursor: null }));
+  // В WebKit другое тире, а для разных лет «г.» выводится только в конце.
+  const range = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatRange')
+    .mockReturnValue(expected.replace('–', '—').replace('2026 г. —', '2026 —'));
+  try {
+    const root = await renderPage();
+    expect(root.findAllByType('p').some(node => node.children.includes(expected))).toBe(true);
+  } finally {
+    range.mockRestore();
+  }
+});
+
 function mockResize() {
   let resize!: () => void;
   Object.assign(globalThis, {

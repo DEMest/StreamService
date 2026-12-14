@@ -13,9 +13,23 @@ const levels: Record<string, string> = {
   local: 'Местный',
 };
 
-const calendarDate = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+const dayMonth = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'long', timeZone: 'UTC',
 });
+
+// formatRange в Node и WebKit ставит разные тире и суффиксы года.
+// При гидратации текст должен совпадать, иначе теряется и цель ссылки #contact.
+function tournamentDates({ startsOn, endsOn }: EventCard): string {
+  const start = new Date(startsOn);
+  const end = new Date(endsOn);
+  const endLabel = `${dayMonth.format(end)} ${end.getUTCFullYear()} г.`;
+  if (startsOn === endsOn) return endLabel;
+  if (start.getUTCFullYear() !== end.getUTCFullYear()) {
+    return `${dayMonth.format(start)} ${start.getUTCFullYear()} г. – ${endLabel}`;
+  }
+  if (start.getUTCMonth() !== end.getUTCMonth()) return `${dayMonth.format(start)} – ${endLabel}`;
+  return `${start.getUTCDate()}–${endLabel}`;
+}
 
 function birthYears({ birthYearFrom: from, birthYearTo: to }: EventCard): string | null {
   if (from && to) return from === to ? `${from} г. р.` : `${from}–${to} г. р.`;
@@ -44,12 +58,7 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
 export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
   const titleId = `tournament-${event.id}`;
-  const start = new Date(event.startsOn);
-  const end = new Date(event.endsOn);
-  // Версии ICU в Node и браузере используют разные пробелы перед «г.».
-  const dates = (event.startsOn === event.endsOn
-    ? calendarDate.format(start)
-    : calendarDate.formatRange(start, end)).replace(/[\u00a0\u202f]/g, ' ');
+  const dates = tournamentDates(event).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
