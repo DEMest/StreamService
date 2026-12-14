@@ -128,17 +128,33 @@ export class BoutRecordingService {
       if (error.code === 'ENOENT') return [];
       throw error;
     });
+    // MediaMTX округляет имя вниз до секунды. Оставляем секунду на
+    // доставку publish уже после округления часов API к той же точности.
+    const broadcastSecond = Math.floor(broadcast.startedAt.getTime() / 1000) * 1000;
     const candidate = names.sort().reverse().find((name) => {
       const time = recordingStartMs(name);
-      return time !== undefined && time <= start && time >= broadcast.startedAt.getTime() - 1_000;
+      return time !== undefined && time <= start && time >= broadcastSecond - 1000;
     });
     if (!candidate) return;
+    const startMs = recordingStartMs(candidate)!;
+    if (startMs <= broadcast.startedAt.getTime()) {
+      // При быстром переподключении файл мог остаться от предыдущего
+      // эфира. Если по часам их не различить, ждём архив именно этого эфира.
+      const other = await this.prisma.broadcast.findFirst({
+        where: {
+          streamId: broadcast.streamId, id: { not: broadcast.id },
+          OR: [{ endedAt: null }, { endedAt: { gte: new Date(startMs) } }],
+        },
+        select: { id: true },
+      });
+      if (other) return;
+    }
     const input = path.join(dir, candidate);
     const { stdout } = await run('ffprobe', [
       '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', input,
     ], { timeout: 15_000 });
     const window = recordingWindow([{
-      startMs: recordingStartMs(candidate)!, durationSeconds: Number(stdout.trim()), offsetSeconds: 0,
+      startMs, durationSeconds: Number(stdout.trim()), offsetSeconds: 0,
     }], start, end);
     if (window) return { ...window, input };
   }
