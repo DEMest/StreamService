@@ -156,9 +156,9 @@ export default function LoginPage() {
 
               <p className="text-xs text-zinc-600 mt-6 text-center">
                 Нет аккаунта?{' '}
-                <Link href="/#contact" className="text-brand hover:text-brand-hover no-underline transition-colors">
+                <a href="/#contact" className="text-brand hover:text-brand-hover no-underline transition-colors">
                   Оставить заявку
-                </Link>
+                </a>
               </p>
             </div>
           </div>

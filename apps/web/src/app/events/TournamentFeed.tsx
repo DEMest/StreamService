@@ -171,6 +171,31 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
+
+  // WebKit при повороте может привязаться к другой афише и прислать scroll
+  // раньше ResizeObserver. Запоминаем позицию только при прежней высоте.
+  useLayoutEffect(() => {
+    const root = scroller.current;
+    if (!root || !showCards) return;
+    let height = root.clientHeight;
+    let index = 0;
+    const rememberCard = () => {
+      if (height && root.clientHeight === height) index = Math.round(root.scrollTop / height);
+    };
+    rememberCard();
+    const observer = new ResizeObserver(() => {
+      if (!root.clientHeight || root.clientHeight === height) return;
+      height = root.clientHeight;
+      root.scrollTop = index * height;
+    });
+    observer.observe(root);
+    root.addEventListener('scroll', rememberCard);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('scroll', rememberCard);
+    };
+  }, [showCards]);
+
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
   const boutFilters = new URLSearchParams();
