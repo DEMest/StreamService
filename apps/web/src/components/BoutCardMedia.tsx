@@ -60,13 +60,13 @@ function AthleteBackdrop({ athlete, red }: { athlete: Athlete; red: boolean }) {
 
 function BoutScoreboard({ bout, active }: { bout: BoutCard; active: boolean }) {
   return (
-    <div className="relative isolate flex h-full min-h-64 w-full flex-col justify-center overflow-hidden bg-zinc-950 text-white">
+    <div className="relative isolate flex h-full min-h-64 w-full flex-col justify-center overflow-hidden bg-zinc-950 text-white landscape:max-lg:min-h-0">
       <div aria-hidden="true" className="absolute inset-0 -z-10 grid grid-cols-2 opacity-70">
         <AthleteBackdrop athlete={bout.redAthlete} red />
         <AthleteBackdrop athlete={bout.blueAthlete} red={false} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/35" />
       </div>
-      <div className="space-y-4 p-4 text-center sm:p-8">
+      <div className="space-y-4 p-4 text-center sm:p-8 landscape:max-lg:space-y-1 landscape:max-lg:p-2">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">Табло</h2>
           <p className="text-xs text-zinc-200">
@@ -81,8 +81,8 @@ function BoutScoreboard({ bout, active }: { bout: BoutCard; active: boolean }) {
           <span className="break-words font-semibold text-sky-100 sm:text-lg">
             {bout.blueAthlete?.lastName ?? 'Синий'}
           </span>
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl">{bout.redScore}</span>
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl">{bout.blueScore}</span>
+          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl">{bout.redScore}</span>
+          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl">{bout.blueScore}</span>
         </div>
         <div className="text-xl font-semibold tabular-nums">
           <BoutElapsedTime {...bout} active={active} />
@@ -106,6 +106,8 @@ type RenderFrame = (media: ReactNode, showVideo: boolean) => ReactNode;
 
 type BoutCardMediaProps = {
   bout: BoutCard;
+  cover?: boolean;
+  onReady?: () => void;
   playback?: 'active' | 'preload' | 'idle';
   volume?: number;
   playerRef?: Ref<MatPlayerHandle>;
@@ -115,7 +117,7 @@ type BoutCardMediaProps = {
 };
 
 export function BoutCardMedia({
-  bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame,
+  bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
@@ -125,6 +127,8 @@ export function BoutCardMedia({
     <VenueVideo
       key={`${bout.id}|${hlsUrl}|${viewMode}`}
       src={hlsUrl}
+      cover={cover}
+      onReady={onReady}
       isArchive={bout.status === 'finished'}
       viewMode={viewMode}
       active={active}

@@ -44,6 +44,13 @@ let tree: ReactTestRenderer;
 let client: QueryClient;
 let swipe: (id: string, ratio?: number) => void;
 let videos: Video[];
+let orientation: EventTarget & { type: string };
+let canvasHeight: number;
+let resizeFeed: () => void;
+const viewport = Object.assign(new EventTarget(), {
+  clientHeight: 600, scrollTop: 0, querySelectorAll: () => [],
+  querySelector: (): { offsetTop: number } | null => null,
+});
 const drawImage = jest.fn();
 const loadCard = jest.fn();
 const page = () => <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery="" /></QueryClientProvider>;
@@ -67,8 +74,8 @@ async function mount(...items: Bout[]) {
           videos.push(video);
           return video;
         }
-        if (type === 'canvas') return { width: 640, height: 360, getContext: () => ({ drawImage }) };
-        if (props.role === 'region') return { querySelectorAll: () => [] };
+        if (type === 'canvas') return { width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage }) };
+        if (props.role === 'region') return viewport;
         return null;
       },
     });
@@ -89,21 +96,41 @@ function hideTab(hidden: boolean) {
   });
 }
 
+function rotate(type: string) {
+  orientation.type = type;
+  act(() => { orientation.dispatchEvent(new Event('change')); });
+}
+
 beforeEach(() => {
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
+  orientation = Object.assign(new EventTarget(), { type: 'portrait-primary' });
+  canvasHeight = 360;
+  viewport.clientHeight = 600;
+  viewport.scrollTop = 0;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true, value: { userAgent: 'iPhone' },
+  });
   Object.assign(globalThis, {
     window: globalThis,
-    document: Object.assign(new EventTarget(), { hidden: false }),
+    matchMedia: () => ({ matches: true }),
+    screen: { orientation },
+    document: Object.assign(new EventTarget(), { hidden: false, querySelector: () => null }),
     IntersectionObserver: class {
-      constructor(callback: (entries: { target: { dataset: { boutId: string } }; intersectionRatio: number }[]) => void) {
+      constructor(callback: (entries: {
+        target: { offsetTop: number; dataset: { boutId: string } }; intersectionRatio: number;
+      }[]) => void) {
         swipe = (boutId, intersectionRatio = 1) => act(() => callback([{
-          target: { dataset: { boutId } }, intersectionRatio,
+          target: { offsetTop: viewport.scrollTop, dataset: { boutId } }, intersectionRatio,
         }]));
       }
       disconnect() {}
     },
-    ResizeObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class {
+      constructor(private resize: () => void) {}
+      observe(element: unknown) { if (element === viewport) resizeFeed = this.resize; }
+      disconnect() {}
+    },
     requestAnimationFrame: (draw: () => void) => setTimeout(draw, 16),
     cancelAnimationFrame: clearTimeout,
   });
@@ -120,6 +147,77 @@ afterEach(() => {
   environmentManager.setIsServer(() => true);
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+const exitLabel = 'Закрыть полноэкранный режим';
+const current = () => tree.root.findByProps({ 'aria-current': true });
+function click(label: string) {
+  act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());
+}
+
+it('поворот и свайп сохраняют режим и звук, обрезая только выбранную четверть и затем полный кадр', async () => {
+  await mount(live, { ...finished, id: 'two', recording: { ...clip, quad: null } });
+  click('Включить звук');
+  canvasHeight = 320;
+  rotate('landscape-primary');
+  await advance(50);
+  expect(drawImage).toHaveBeenCalledWith(videos[0], 0, 20, 640, 320, 0, 0, 640, 320);
+  update({ ...live, revision: 2, redScore: 4 });
+  expect(current().findByProps({ 'aria-label': 'Счёт 4 : 0' })).toBeDefined();
+  swipe('two');
+  await advance();
+  expect(videos).toHaveLength(2);
+  expect(videos[1].muted).toBe(false);
+  expect(drawImage).toHaveBeenCalledWith(videos[1], 0, 40, 1280, 640, 0, 0, 640, 320);
+  click(exitLabel);
+  canvasHeight = 360;
+  await advance();
+  expect(current().findByProps({ 'aria-label': 'На весь экран' })).toBeDefined();
+  click('На весь экран');
+  rotate('portrait-primary');
+  expect(current().props['data-bout-id']).toBe('two');
+  expect(current().findByProps({ 'aria-label': 'На весь экран' })).toBeDefined();
+  expect(videos[1].load).not.toHaveBeenCalled();
+});
+
+it('не раскрывает табло без видео и позволяет повторить запись и выйти после её окончания', async () => {
+  orientation.type = 'landscape-primary';
+  await mount(finished, { ...finished, id: 'two', recording: clip });
+  expect(current().findByProps({ 'aria-label': 'На весь экран' }).props.disabled).toBe(true);
+  swipe('two');
+  await advance(50);
+  act(() => tree.root.findByType('video').props.onEnded());
+  expect(current().findByProps({ 'aria-label': exitLabel })).toBeDefined();
+  act(() => current().findByProps({ children: 'Смотреть запись ещё раз' }).props.onClick());
+  await advance();
+  act(() => { document.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' })); });
+  expect(current().findByProps({ 'aria-label': 'На весь экран' }).props.disabled).toBe(false);
+  expect(videos).toHaveLength(2);
+});
+
+it('на сенсорном компьютере разворачивает видео только по кнопке', async () => {
+  Object.assign(navigator, { userAgent: 'Windows NT' });
+  await mount(live);
+  rotate('landscape-primary');
+  await advance();
+  click('На весь экран');
+  click(exitLabel);
+  expect(videos).toHaveLength(1);
+});
+
+it('доворачивает прокрутку после scrollend и возвращает выбранную карточку при изменении высоты', async () => {
+  await mount(live, { ...finished, id: 'two', recording: clip });
+  click('На весь экран');
+  viewport.scrollTop = 470;
+  swipe('two');
+  expect(viewport.scrollTop).toBe(470);
+  viewport.dispatchEvent(new Event('scrollend'));
+  expect(viewport.scrollTop).toBe(600);
+  viewport.clientHeight = 390;
+  jest.spyOn(viewport, 'querySelector').mockReturnValue({ offsetTop: 390 });
+  resizeFeed();
+  expect(viewport.scrollTop).toBe(390);
+  expect(current().props['data-bout-id']).toBe('two');
 });
 
 it('сменяет эфир на итог и запись той же схватки без обновления страниц ленты', async () => {

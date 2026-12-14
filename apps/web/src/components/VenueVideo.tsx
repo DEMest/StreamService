@@ -10,9 +10,12 @@ const VIDEO_RETRY_MS = 3_000;
 
 export function VenueVideo({
   src, viewMode, active, fallback, pending, playerRef, volume, onMutedFallback, renderFrame, isArchive = false,
+  cover, onReady,
 }: {
   src: string;
   isArchive?: boolean;
+  cover?: boolean;
+  onReady?: () => void;
   viewMode: PlayerViewMode;
   active: boolean;
   fallback: ReactNode;
@@ -25,6 +28,10 @@ export function VenueVideo({
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable' | 'ended'>('loading');
   const progress = useRef({ at: 0, time: -1 });
+
+  useEffect(() => {
+    if (active && state === 'ready') onReady?.();
+  }, [active, state, onReady]);
 
   useEffect(() => {
     if (!active || state === 'ended') return;
@@ -65,6 +72,7 @@ export function VenueVideo({
         >
           <MatPlayer
             ref={playerRef}
+            cover={cover}
             viewMode={viewMode}
             streamUrl={src}
             isArchive={isArchive}

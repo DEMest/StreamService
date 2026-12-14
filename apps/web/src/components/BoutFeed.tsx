@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
@@ -12,6 +12,45 @@ import { BoutCard } from './BoutCard';
 import { BoutFeedControls } from './BoutFeedControls';
 
 const ACTIVE_RATIO = 0.6;
+
+function useBoutDisplay() {
+  const [mode, setMode] = useState<'inline' | 'awaitVideo' | 'expanded'>('inline');
+  const expand = useCallback(() => setMode('expanded'), []);
+  const collapse = useCallback(() => setMode('inline'), []);
+
+  useEffect(() => {
+    // Высота окна меняется и при открытии клавиатуры. Следим за самим экраном
+    // телефона, а в старом Safari — за window.orientation.
+    if (!window.matchMedia('(pointer: coarse)').matches
+      || !/\b(iPhone|iPod|Windows Phone)\b|\bAndroid\b.*\bMobile\b/i.test(navigator.userAgent)) return;
+    const orientation = window.screen.orientation;
+    function rotate() {
+      const landscape = orientation ? orientation.type.startsWith('landscape') : Math.abs(window.orientation) === 90;
+      if (!landscape) collapse();
+      else if (!document.activeElement?.matches('input[type="search"], select')) {
+        setMode(current => current === 'expanded' ? current : 'awaitVideo');
+      }
+    }
+    rotate();
+    if (orientation) {
+      orientation.addEventListener('change', rotate);
+      return () => orientation.removeEventListener('change', rotate);
+    }
+    window.addEventListener('orientationchange', rotate);
+    return () => window.removeEventListener('orientationchange', rotate);
+  }, [collapse]);
+
+  useEffect(() => {
+    if (mode !== 'expanded') return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) collapse();
+    }
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mode, collapse]);
+
+  return { expanded: mode === 'expanded', autoExpand: mode === 'awaitVideo', expand, collapse };
+}
 
 export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
   const id = encodeURIComponent(eventId);
@@ -62,6 +101,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const [activeId, setActiveId] = useState<string>();
   const [sound, setSound] = useState(false);
   const [visible, setVisible] = useState(true);
+  const display = useBoutDisplay();
 
   useEffect(() => {
     const sync = () => {
@@ -93,12 +133,44 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     openTarget.current = undefined;
   }, [showResults]);
 
+  useLayoutEffect(() => {
+    const root = viewport.current;
+    if (!root || showResults) return;
+    // WebKit может перепривязать scroll-snap к соседу при изменении высоты.
+    // Восстанавливаем выбранную карточку до обработки новых пересечений.
+    let height = 0;
+    const restore = () => {
+      if (height === root.clientHeight) return;
+      height = root.clientHeight;
+      const current = root.querySelector<HTMLElement>('[aria-current="true"]');
+      if (current && height) root.scrollTop = current.offsetTop;
+    };
+    // После замены содержимого карточки WebKit иногда завершает прокрутку
+    // между двумя точками привязки. Не вмешиваемся, пока жест продолжается.
+    const snap = () => {
+      if (!height || height !== root.clientHeight) return;
+      const top = Math.round(root.scrollTop / height) * height;
+      if (Math.abs(root.scrollTop - top) > 1) root.scrollTop = top;
+    };
+    restore();
+    const resize = new ResizeObserver(restore);
+    resize.observe(root);
+    root.addEventListener('scrollend', snap);
+    return () => {
+      resize.disconnect();
+      root.removeEventListener('scrollend', snap);
+    };
+  }, [display.expanded, filterQuery, showResults]);
+
   useEffect(() => {
     const root = viewport.current;
     if (showResults || !root || !data) return;
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (entry.intersectionRatio >= ACTIVE_RATIO) setActiveId((entry.target as HTMLElement).dataset.boutId);
+        const card = entry.target as HTMLElement;
+        if (entry.intersectionRatio >= ACTIVE_RATIO && Math.abs(root.scrollTop - card.offsetTop) <= root.clientHeight / 2) {
+          setActiveId(card.dataset.boutId);
+        }
       }
     }, { root, threshold: ACTIVE_RATIO });
     root.querySelectorAll('[data-bout-id]').forEach((card) => observer.observe(card));
@@ -252,7 +324,9 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
           ) : <div
             key={filterQuery}
             ref={viewport}
-            className={`relative min-h-0 ${hasBouts ? 'flex-1' : ''} snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]`}
+            className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${display.expanded && hasBouts
+              ? 'fixed inset-0 z-[60] bg-black'
+              : hasBouts ? 'relative flex-1' : 'relative'}`}
             tabIndex={hasBouts ? 0 : undefined}
             role="region"
             aria-label="Лента схваток"
@@ -262,10 +336,13 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                 key={bout.id}
                 data-bout-id={bout.id}
                 aria-current={index === activeIndex ? true : undefined}
-                className="flex h-full snap-start snap-always flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+                className={`h-full snap-start snap-always ${display.expanded
+                  ? 'overflow-hidden'
+                  : 'flex flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [container-type:size]'}`}
               >
-                <div className="my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center">
+                <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
                   <BoutCard
+                    {...display}
                     bout={index === activeIndex && activeBout ? activeBout : bout}
                     active={index === activeIndex}
                     visible={visible}
