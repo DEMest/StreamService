@@ -4,7 +4,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
-import { homeForRole } from '@/lib/sections';
+import { homeForRole, isAdminPath } from '@/lib/sections';
 import { Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
@@ -44,8 +44,7 @@ const subscribe = () => () => {};
 export function Header({ phone }: { phone?: boolean }) {
   const onPhone = useSyncExternalStore(subscribe, () => phone ?? isPhoneBrowser(), () => phone);
   const pathname = usePathname();
-  const admin = pathname === '/admin' || pathname.startsWith('/admin/');
-  if (onPhone && !admin) return <TournamentNavigation fixed />;
+  if (onPhone && !isAdminPath(pathname)) return <TournamentNavigation fixed />;
   return <SiteHeader compact={onPhone} />;
 }
 

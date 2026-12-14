@@ -4,7 +4,7 @@ import { api, ApiRequestError } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
 import { ProfileAccount } from './ProfileAccount';
 
-jest.mock('next/link', () => 'a');
+jest.mock('next/link', () => 'next-link');
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 
 const guest = new ApiRequestError(401, undefined, 'Войдите');
@@ -53,6 +53,17 @@ it('предлагает войти гостю, при сбое проверки
   expect(byText('Войти')).toBeDefined();
   expect(tree.root.findByProps({ name: 'password' }).props.type).toBe('password');
   expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['superadmin', '/admin'],
+  ['ad_manager', '/admin/ads'],
+])('открывает панель для %s обычной ссылкой с переходом между доменами', async (role, href) => {
+  get.mockResolvedValue({ sub: 'user', role });
+  await render();
+  const link = tree.root.findByProps({ href });
+  expect(link.type).toBe('a');
+  expect(link.children).toEqual(['Панель управления']);
 });
 
 it('получает явное согласие до запроса профиля и предлагает выбрать контекст', async () => {

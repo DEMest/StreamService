@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { homeForRole, sectionFor, type Section } from '@/lib/sections';
+import { homeForRole, isAdminPath, sectionFor, type Section } from '@/lib/sections';
 
 /**
  * Ответ с учётом роли: чужой раздел — редирект, свой — проход дальше.
@@ -13,7 +13,11 @@ function responseForRole(
 ): NextResponse {
   const role = typeof payload?.role === 'string' ? payload.role : null;
   if (role && !section.roles.includes(role)) {
-    return NextResponse.redirect(new URL(homeForRole(role), req.url));
+    const home = homeForRole(role);
+    // У панели своя сессия. С основного домена другая роль может сразу
+    // вернуть нас в панель, а на домене рекламы туда же ведёт даже «/».
+    const target = isAdminPath(section.path) && !isAdminPath(home) ? '/login' : home;
+    return NextResponse.redirect(new URL(target, req.url));
   }
   return NextResponse.next();
 }

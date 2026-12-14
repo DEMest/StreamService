@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
-import { homeForRole, sectionFor } from '@/lib/sections';
+import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
 
 const primary = 'w-full min-h-11 rounded-xl bg-[#f7d155] px-4 py-2 font-semibold text-zinc-950 disabled:opacity-60';
 const secondary = 'block w-full min-h-11 rounded-xl bg-white/10 px-4 py-3 text-center text-sm font-medium text-white';
@@ -132,8 +132,9 @@ export function ProfileAccount() {
                   })}
                 </div>
               )}
-              {home && home !== '/' && me.role !== 'org_admin' && (
-                <Link prefetch={false} href={home} className={secondary}>Панель управления</Link>
+              {/* Прокси меняет домен панели, поэтому переходом управляет браузер. */}
+              {home && isAdminPath(home) && (
+                <a href={home} className={secondary}>Панель управления</a>
               )}
               {me.orgSlug && (
                 <Link prefetch={false} href={`/watch/${me.orgSlug}`} className={secondary}>Моя страница</Link>
