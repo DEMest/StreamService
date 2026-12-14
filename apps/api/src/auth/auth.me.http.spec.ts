@@ -20,6 +20,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
   let jwt: JwtService;
   let baseUrl: string;
   const findUser = jest.fn();
+  const findOrg = jest.fn();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -30,7 +31,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
         AuthService,
         {
           provide: PrismaService,
-          useValue: { user: { findUnique: findUser } },
+          useValue: { user: { findUnique: findUser }, organization: { findUnique: findOrg } },
         },
       ],
     }).compile();
@@ -80,6 +81,42 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
       role: 'org_admin',
       orgId: 'org-1',
     });
+  });
+
+  it('служебный вход не заменяет сессию логином организации, обычный вход открывает Студию', async () => {
+    const password = 'test-password';
+    const org = { id: 'org-1', slug: 'club', isActive: true, passwordHash: await bcrypt.hash(password, 4) };
+    findUser.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    findOrg.mockResolvedValueOnce(org);
+    const login = (staffOnly?: boolean) => fetch(`${baseUrl}/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ login: org.slug, password, staffOnly }),
+    });
+
+    const refused = await login(true);
+    expect(refused.status).toBe(401);
+    expect(refused.headers.has('set-cookie')).toBe(false);
+    expect(findOrg).not.toHaveBeenCalled();
+
+    const accepted = await login();
+    expect(accepted.status).toBe(200);
+    expect(accepted.headers.has('set-cookie')).toBe(true);
+    await expect(accepted.json()).resolves.toMatchObject({ role: 'org_admin', orgId: org.id });
+  });
+
+  it.each(['superadmin', 'ad_manager'])('сохраняет служебную сессию для %s', async role => {
+    const password = 'test-password';
+    const user = { id: 'manager-1', login: 'manager', role, passwordHash: await bcrypt.hash(password, 4) };
+    findUser.mockResolvedValueOnce(user);
+    const response = await fetch(`${baseUrl}/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ login: user.login, password, staffOnly: true }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.has('set-cookie')).toBe(true);
+    await expect(response.json()).resolves.toMatchObject({ role });
   });
 
   it('мобильная сессия проходит login → refresh → me без cookies', async () => {

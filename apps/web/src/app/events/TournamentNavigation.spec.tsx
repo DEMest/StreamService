@@ -39,12 +39,12 @@ afterEach(() => {
 });
 afterAll(() => get.mockRestore());
 
-async function render(path: string, headerOnly = false) {
+async function render(path: string, headerOnly = false, phone?: boolean) {
   mockPath = path;
   await act(async () => {
     tree = create(
       <QueryClientProvider client={client}>
-        {headerOnly ? <Header /> : <EventsLayout><main /></EventsLayout>}
+        {headerOnly ? <Header phone={phone} /> : <EventsLayout><main /></EventsLayout>}
       </QueryClientProvider>,
     );
   });
@@ -98,8 +98,8 @@ it.each([
 });
 
 it.each([
-  ['superadmin', ['/events', '/profile']],
-  ['ad_manager', ['/events', '/profile']],
+  ['superadmin', ['/events', '/profile', '/admin']],
+  ['ad_manager', ['/events', '/profile', '/admin/ads']],
   ['org_admin', ['/events', '/profile', '/dashboard']],
   ['account', ['/events', '/profile']],
 ] as const)('показывает внизу только доступные разделы для %s', async (role, links) => {
@@ -131,6 +131,48 @@ it('открывает список из кэша ленты и загружае
   });
   expect(get).toHaveBeenLastCalledWith('/v1/public/events?mode=live&cursor=next');
   expect(dialog.findAllByType('a')).toHaveLength(2);
+});
+
+it.each([
+  ['superadmin', '/admin', '/admin', 'Админка'],
+  ['superadmin', '/admin/requests', '/admin', 'Админка'],
+  ['superadmin', '/admin/ads', '/admin', 'Админка'],
+  ['ad_manager', '/admin/ads', '/admin/ads', 'Реклама'],
+])('на телефоне в кабинете %s на %s есть выход и вкладки для перехода между доменами',
+  async (role, path, home, label) => {
+    get.mockResolvedValue({ role });
+    await render(path, true, true);
+    expect(bottom().findAllByType('a').map(link => link.props.href)).toEqual([
+      '/events', '/events#live', '/profile', home,
+    ]);
+    expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(label);
+    expect(tree.root.findAllByType('button').some(button => button.children.includes('Выйти'))).toBe(true);
+    expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
+    expect(get).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('сохраняет активную вкладку Студия внутри турниров организации', async () => {
+  get.mockResolvedValue({ role: 'org_admin' });
+  await render('/dashboard/events', true, true);
+  expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain('Студия');
+  expect(bottom().findAllByType('button')).toHaveLength(1);
+});
+
+it('открывает список эфиров с домена панели на основном сайте и убирает метку перехода', async () => {
+  const replaceState = jest.fn();
+  Object.assign(globalThis, { window: {
+    location: { hash: '#live', search: '' }, history: { state: null, replaceState },
+  } });
+  get.mockImplementation(async path => path === '/v1/auth/me' ? null : { items: [], nextCursor: null });
+  try {
+    await render('/events');
+    expect(bottom().findByType('dialog')).toBeDefined();
+    expect(get).toHaveBeenCalledWith('/v1/public/events?mode=live');
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/events');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window');
+  }
 });
 
 it('в завершённом турнире предлагает выбрать эфир и объясняет пустой список', async () => {

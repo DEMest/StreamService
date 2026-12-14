@@ -33,7 +33,7 @@ export class AuthController {
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionDto> {
-    const result = await this.auth.login(body.login, body.password);
+    const result = await this.auth.login(body.login, body.password, body.staffOnly);
     return sessionBody(res, result, wantsBodyTokens(req));
   }
 

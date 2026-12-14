@@ -36,10 +36,11 @@ export default function AdminPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-[920px] mx-auto px-6 py-8">
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
+      <div className="max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 max-sm:[&_button]:min-h-11">
+        <div className="flex items-center justify-between mb-5 sm:mb-8 flex-wrap gap-3">
           <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">Управление организациями</h1>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:flex-wrap
+            max-sm:[&>*]:justify-center max-sm:[&>*]:min-h-11 max-sm:[&>*]:px-2 max-sm:[&>*]:text-sm max-sm:[&_svg]:shrink-0">
             <Link
               href="/admin/capacity"
               className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer no-underline"
@@ -70,7 +71,7 @@ export default function AdminPage() {
             </Link>
             <button
               onClick={() => setShowCreate((v) => !v)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer"
+              className="col-span-2 flex items-center gap-2 px-4 py-2.5 bg-[#f7d155] text-zinc-950 sm:bg-emerald-600 sm:hover:bg-emerald-700 sm:text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer"
             >
               <Plus size={16} weight="bold" />
               Новая организация
@@ -122,9 +123,9 @@ export default function AdminPage() {
         <div className="bg-surface-elevated border border-zinc-800/50 rounded-xl divide-y divide-zinc-800/60">
           {orgs?.map((org) => (
             <div key={org.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-semibold text-zinc-100 truncate">{org.name}</span>
-                <span className="text-zinc-600 text-xs font-mono shrink-0">@{org.slug}</span>
+              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere] sm:flex-row sm:items-center sm:gap-2">
+                <span className="font-semibold text-zinc-100 sm:truncate">{org.name}</span>
+                <span className="text-zinc-400 sm:text-zinc-600 text-xs font-mono shrink-0">@{org.slug}</span>
                 {!org.isActive && (
                   <span className="flex items-center gap-1 text-zinc-600 text-xs shrink-0">
                     <Prohibit size={12} />
@@ -132,7 +133,7 @@ export default function AdminPage() {
                   </span>
                 )}
               </div>
-              <div className="flex gap-2 shrink-0">
+              <div className="flex gap-2 shrink-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center">
                 <button
                   onClick={() => toggleMutation.mutate({ slug: org.slug, isActive: !org.isActive })}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer ${

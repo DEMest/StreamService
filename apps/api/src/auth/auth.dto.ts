@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Allow, IsString } from 'class-validator';
+import { Allow, IsBoolean, IsString, ValidateIf } from 'class-validator';
 import { AccountStateDto } from './account.dto';
 import type { JwtPayload } from './auth.service';
 
@@ -13,6 +13,11 @@ export class LoginDto {
   @ApiProperty({ format: 'password', writeOnly: true })
   @IsString()
   password: string;
+
+  @ApiPropertyOptional({ description: 'При true вход только для сотрудников платформы и менеджеров рекламы.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  staffOnly?: boolean;
 }
 
 export class RefreshSessionDto {

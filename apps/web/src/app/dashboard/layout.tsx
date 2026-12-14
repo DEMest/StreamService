@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
  * страхует случаи, когда краулер пришёл по внешней ссылке.
  */
 export const metadata: Metadata = {
-  title: 'Панель управления',
+  title: 'Студия',
   robots: { index: false, follow: false },
 };
 

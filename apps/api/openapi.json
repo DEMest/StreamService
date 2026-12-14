@@ -5608,6 +5608,10 @@
             "type": "string",
             "format": "password",
             "writeOnly": true
+          },
+          "staffOnly": {
+            "type": "boolean",
+            "description": "При true вход только для сотрудников платформы и менеджеров рекламы."
           }
         },
         "required": [
