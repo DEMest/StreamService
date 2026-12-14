@@ -25,6 +25,18 @@
 }
 
 @layer components {
+  /* На обычных страницах нижняя панель фиксирована. В ленте высоту распределяет flex. */
+  :has(> nav[data-phone-tabs="fixed"]) {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+  }
+
+  @media (max-height: 500px) {
+    :has(:is(input, textarea):focus) > nav[data-phone-tabs="fixed"] {
+      display: none;
+    }
+  }
+
   /* Custom scrollbar */
   .scrollbar-thin {
     scrollbar-width: thin;

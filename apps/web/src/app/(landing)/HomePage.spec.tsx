@@ -126,14 +126,21 @@ it('сохраняет вторую афишу, когда при поворот
   fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }));
   const scroller = Object.assign(new EventTarget(), { clientHeight: 600, scrollTop: 0 });
   const resize = mockResize();
-  await renderPage(HomePage, scroller);
-  scroller.scrollTop = 600;
-  scroller.dispatchEvent(new Event('scroll'));
-  scroller.clientHeight = 200;
-  scroller.scrollTop = 400;
-  scroller.dispatchEvent(new Event('scroll'));
-  resize();
-  expect(scroller.scrollTop).toBe(200);
+  const setItem = jest.fn();
+  Object.assign(globalThis, { sessionStorage: { getItem: () => null, setItem, removeItem: jest.fn() } });
+  try {
+    await renderPage(HomePage, scroller);
+    scroller.scrollTop = 600;
+    scroller.dispatchEvent(new Event('scroll'));
+    scroller.clientHeight = 200;
+    scroller.scrollTop = 400;
+    scroller.dispatchEvent(new Event('scroll'));
+    resize();
+    expect(scroller.scrollTop).toBe(200);
+    expect(setItem).toHaveBeenLastCalledWith('tournament-feed:selected-event', 'two');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+  }
 });
 
 it.each([

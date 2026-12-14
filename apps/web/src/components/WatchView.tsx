@@ -11,6 +11,8 @@ import ViewSwitcher, {
 } from '@/components/ViewSwitcher';
 import { Chat } from '@/components/Chat';
 import { Header } from '@/components/Header';
+import { TournamentNavigation } from '@/app/events/TournamentNavigation';
+import { isPhoneBrowser } from '@/lib/phone';
 import { MobileSeekBar } from '@/components/MobileSeekBar';
 import { OrgAvatar } from '@/components/OrgAvatar';
 import { FeedbackButton } from '@/components/FeedbackButton';
@@ -117,7 +119,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
 
   useEffect(() => {
     const check = () => {
-      setIsMobile(window.innerWidth < 768);
+      setIsMobile(window.innerWidth < 768 || isPhoneBrowser());
       setIsPortrait(window.innerHeight > window.innerWidth);
     };
     check();
@@ -454,6 +456,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   // ── Mobile layout ──────────────────────────────────────────────────────
   if (isMobile) {
     const showImmersive = isFullscreen || !isPortrait;
+    const showTabs = !showImmersive && isPhoneBrowser();
 
     return (
       <div
@@ -461,7 +464,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
         className={showImmersive ? 'fixed inset-0 bg-black' : 'flex flex-col bg-surface-primary'}
         style={showImmersive
           ? { paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }
-          : { height: '100dvh', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }
+          : { height: '100dvh', paddingTop: 'env(safe-area-inset-top)', paddingBottom: showTabs ? 0 : 'env(safe-area-inset-bottom)' }
         }
         onClick={showImmersive ? resetUiTimer : undefined}
       >
@@ -705,7 +708,8 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
             <div className="px-4 py-2.5 border-b border-zinc-800/60 shrink-0">
               <div className="flex items-center justify-between gap-2">
                 <button
-                  onClick={() => router.back()}
+                  aria-label="Назад"
+                  onClick={() => window.history.length > 1 ? router.back() : router.push('/')}
                   className="text-zinc-400 bg-transparent border-none p-1.5 -ml-1.5 cursor-pointer shrink-0 active:scale-90 transition-transform"
                 >
                   <CaretLeft size={20} weight="bold" />
@@ -741,6 +745,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
             <div className="flex-1 overflow-hidden">
               {renderChat()}
             </div>
+            {showTabs && <TournamentNavigation />}
           </>
         )}
       </div>

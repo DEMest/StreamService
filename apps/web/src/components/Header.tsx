@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useRef, useState, type MouseEvent } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole } from '@/lib/sections';
 import { Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone } from '@phosphor-icons/react';
@@ -11,6 +11,7 @@ import { FeedbackTrigger } from '@/components/FeedbackButton';
 import { FeedbackModal } from '@/components/FeedbackModal';
 import { isPhoneBrowser } from '@/lib/phone';
 import { useMe } from '@/hooks/useMe';
+import { TournamentNavigation } from '@/app/events/TournamentNavigation';
 
 // Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
@@ -36,7 +37,21 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
   org_admin: { label: 'Студия', icon: Broadcast },
 };
 
+// Статические страницы отдаются всем устройствам из одного HTML. До гидратации
+// оставляем ссылки для поисковиков и не показываем кнопку меню.
+const subscribe = () => () => {};
+const unknownDevice = () => undefined;
+
 export function Header({ phone }: { phone?: boolean }) {
+  const detected = useSyncExternalStore(subscribe, isPhoneBrowser, unknownDevice);
+  const onPhone = phone ?? detected;
+  const pathname = usePathname();
+  const admin = pathname === '/admin' || pathname.startsWith('/admin/');
+  if (onPhone && !admin) return <TournamentNavigation fixed />;
+  return <SiteHeader compact={onPhone} />;
+}
+
+function SiteHeader({ compact }: { compact?: boolean }) {
   const qc = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -45,13 +60,8 @@ export function Header({ phone }: { phone?: boolean }) {
   // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  const me = useMe();
+  const me = useMe(compact !== undefined);
   const toggle = useRef<HTMLButtonElement>(null);
-  // На статических страницах узнаём устройство при первом открытии меню, до отрисовки ссылок.
-  const mobileFeed = phone ?? (menuOpen && isPhoneBrowser());
-  const links = mobileFeed ? NAV_LINKS.filter(link => link.href !== '/') : NAV_LINKS;
-  const onFeed = mobileFeed && (pathname === '/' || pathname === '/events');
-
   // Роль без своего раздела кнопку не получает вовсе: показать её со ссылкой
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
@@ -66,16 +76,18 @@ export function Header({ phone }: { phone?: boolean }) {
 
   function isActive(href: string) {
     if (href === '/') return pathname === '/';
-    if (href === '/events' && onFeed) return true;
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  function followLink(event: MouseEvent, href: string) {
-    if (onFeed && href === '/events') {
-      event.preventDefault();
-      toggle.current?.focus({ preventScroll: true });
-    }
-    setMenuOpen(false);
+  // У служебных доменов собственные cookies. Выход должен остаться на этом хосте.
+  if (compact) {
+    return (
+      <header className="flex items-center justify-between gap-2 bg-surface-elevated px-4 pt-[env(safe-area-inset-top)]">
+        <a href="/" className="py-3 font-semibold text-white">Liga Live</a>
+        {home && <Link prefetch={false} href={homeHref} className="py-3 text-sm">{home.label}</Link>}
+        <button type="button" className="min-h-11 text-sm" onClick={handleLogout}>Выйти</button>
+      </header>
+    );
   }
 
   return (
@@ -100,13 +112,13 @@ export function Header({ phone }: { phone?: boolean }) {
 
         {/* Desktop nav — centered */}
         <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
-          {links.map((link) => (
+          {NAV_LINKS.map((link) => (
             <Link
               prefetch={false}
               key={link.href}
               href={link.href}
               aria-current={isActive(link.href) ? 'page' : undefined}
-              onClick={event => followLink(event, link.href)}
+              onClick={() => setMenuOpen(false)}
               className={`px-3 py-1.5 rounded-lg text-sm no-underline transition-colors ${
                 isActive(link.href)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
@@ -176,8 +188,7 @@ export function Header({ phone }: { phone?: boolean }) {
           )}
         </div>
 
-        {/* Mobile burger — right */}
-        <button
+        {compact === false && <button
           ref={toggle}
           aria-controls={menuOpen ? 'site-menu' : undefined}
           aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
@@ -190,10 +201,9 @@ export function Header({ phone }: { phone?: boolean }) {
           className="lg:hidden ml-auto flex items-center justify-center w-11 h-11 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
         >
           {menuOpen ? <X size={20} /> : <List size={20} />}
-        </button>
+        </button>}
       </div>
 
-      {/* Mobile menu */}
       {menuOpen && (
         <div className="lg:hidden absolute inset-x-0 top-full h-[calc(100dvh-100%)] bg-black/50"
           onClick={event => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
@@ -201,13 +211,13 @@ export function Header({ phone }: { phone?: boolean }) {
             className="flex max-h-full flex-col overflow-y-auto overscroll-contain border-t border-zinc-800/60
               bg-surface-elevated pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-0.5 shadow-xl shadow-black/30
               pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))]">
-            {links.map((link) => (
+            {NAV_LINKS.map((link) => (
               <Link
                 prefetch={false}
                 key={link.href}
                 href={link.href}
                 aria-current={isActive(link.href) ? 'page' : undefined}
-                onClick={event => followLink(event, link.href)}
+                onClick={() => setMenuOpen(false)}
                 className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
                   isActive(link.href)
                     ? 'text-zinc-50 bg-zinc-800/70 font-medium'

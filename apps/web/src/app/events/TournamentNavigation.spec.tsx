@@ -14,7 +14,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
-  Broadcast: 'svg', Cards: 'svg', VideoCamera: 'svg', X: 'svg', SignIn: 'svg', SignOut: 'svg',
+  User: 'svg', Broadcast: 'svg', Cards: 'svg', VideoCamera: 'svg', X: 'svg', SignIn: 'svg', SignOut: 'svg',
   Monitor: 'svg', List: 'svg', ChatText: 'svg', Buildings: 'svg', MagnifyingGlass: 'svg', Megaphone: 'svg',
 }));
 
@@ -56,28 +56,27 @@ function openMenu() {
 }
 
 it.each([
-  ['/', '/', 1],
-  ['/events', '/events', 1],
-  ['/events/cup', '/events', 0],
-  ['/events/cup/multiview', '/events', 0],
-  ['/events/cup/scoreboard', '/events', 0],
-] as const)(
-  'на телефоне на %s один активный пункт «Турниры», повторное нажатие в ленте только закрывает меню',
-  async (path, feedHref, prevented) => {
+  ['/', '/', 'Лента'],
+  ['/events', '/events', 'Лента'],
+  ['/events/cup', '/events', 'Лента'],
+  ['/events/cup/multiview', '/events', 'Эфир'],
+  ['/events/cup/scoreboard', '/events', 'Лента'],
+  ['/profile', '/', 'Профиль'],
+])('на телефоне на %s только нижняя навигация, активная вкладка соответствует экрану',
+  async (path, feedHref, current) => {
     await render(path);
-    openMenu();
-    const links = burger().findAllByType('a');
-    expect(links.some(link => link.children.includes('Главная'))).toBe(false);
-    const active = links.filter(link => link.props['aria-current']);
-    expect(active.map(link => link.children)).toEqual([['Турниры']]);
-    expect(tree.root.findByType('header').findAllByType('a')[0].props.href).toBe('/');
-    const preventDefault = jest.fn();
-    act(() => active[0].props.onClick({ preventDefault }));
-    expect(preventDefault).toHaveBeenCalledTimes(prevented);
-    expect(tree.root.findAllByProps({ id: 'site-menu' })).toHaveLength(0);
-    expect(bottom().findAllByType('a')[0].props.href).toBe(feedHref);
+    expect(tree.root.findAllByType('header')).toHaveLength(0);
+    expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
+    const tabs = bottom().findAllByType('a');
+    expect(tabs.map(t => t.props.href)).toEqual([feedHref, '/profile']);
+    expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(current);
+    if (path === '/' || path === '/events') {
+      const preventDefault = jest.fn();
+      act(() => tabs[0].props.onClick({ preventDefault }));
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+    }
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith('/v1/auth/me');
+    expect(get).toHaveBeenCalledWith('/v1/auth/me', expect.objectContaining({ signal: expect.anything() }));
   },
 );
 
@@ -88,16 +87,21 @@ it.each([
   mockHeaders.set('user-agent', agent);
   mockHeaders.set('sec-ch-ua-mobile', hint);
   await render('/events');
-  openMenu();
-  expect(burger().findAllByType('a').some(link => link.children.includes('Главная'))).toBe(!phone);
+  if (!phone) {
+    openMenu();
+    expect(burger().findByProps({ href: '/' }).children).toEqual(['Главная']);
+    expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/events');
+  } else {
+    expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
+  }
   expect(tree.root.findAllByProps({ 'aria-label': 'Навигация по турнирам' })).toHaveLength(phone ? 1 : 0);
 });
 
 it.each([
-  ['superadmin', ['/events']],
-  ['ad_manager', ['/events']],
-  ['org_admin', ['/events', '/dashboard']],
-  ['viewer', ['/events']],
+  ['superadmin', ['/events', '/profile']],
+  ['ad_manager', ['/events', '/profile']],
+  ['org_admin', ['/events', '/profile', '/dashboard']],
+  ['account', ['/events', '/profile']],
 ] as const)('показывает внизу только доступные разделы для %s', async (role, links) => {
   get.mockResolvedValue({ role });
   await render('/events');
@@ -143,16 +147,23 @@ it.each([
   ['iPad Mobile', undefined, true],
   ['Android Mobile', false, true],
   ['Desktop', true, false],
-] as const)('в статической шапке определяет устройство при открытии (%s, %s)', async (userAgent, mobile, home) => {
+] as const)('на статической странице выбирает навигацию по устройству (%s, %s)', async (userAgent, mobile, home) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true, value: { userAgent, userAgentData: { mobile } },
   });
   try {
     await render('/streams', true);
-    openMenu();
-    expect(burger().findAllByType('a').some(link => link.children.includes('Главная'))).toBe(home);
-    expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/streams');
+    if (home) {
+      openMenu();
+      expect(burger().findByProps({ href: '/' }).children).toEqual(['Главная']);
+      expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/streams');
+    } else {
+      expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
+      expect(bottom().findByProps({ href: '/' }).children).toContain('Лента');
+      expect(bottom().findByProps({ href: '/profile' }).children).toContain('Профиль');
+      expect(bottom().findAllByProps({ 'aria-current': 'page' })).toHaveLength(0);
+    }
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');

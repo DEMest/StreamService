@@ -98,7 +98,8 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     } else if (hasNextPage) {
       return;
     }
-    saveFeed(next, null);
+    // Вкладку можно сменить снова, не пролистнув ни одной афиши.
+    saveFeed(next, restoreIndex > 0 ? restoreId : null);
     setRestoreId(null);
   }, [activeMode, canLoad, data, hasNextPage, isFetching, restoreId, restoreIndex, settings]);
 
@@ -130,7 +131,11 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     if (!root || !showCards) return;
     let height = root.clientHeight;
     const rememberCard = () => {
-      if (height && root.clientHeight === height) posterIndex.current = Math.round(root.scrollTop / height);
+      if (!height || root.clientHeight !== height) return;
+      const index = Math.round(root.scrollTop / height);
+      if (index === posterIndex.current || index < 0 || !cards[index]) return;
+      posterIndex.current = index;
+      saveFeed(settings, index ? cards[index].id : null);
     };
     rememberCard();
     const observer = new ResizeObserver(() => {
@@ -144,7 +149,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
       observer.disconnect();
       root.removeEventListener('scroll', rememberCard);
     };
-  }, [showCards]);
+  }, [showCards, settings, data]);
 
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';

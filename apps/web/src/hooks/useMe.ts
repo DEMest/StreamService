@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, type ApiSchemas } from '@/lib/api';
 
-interface Me { sub: string; role: string; orgSlug?: string }
-
-export function useMe() {
-  const { data, isError } = useQuery({
+export function useMeQuery(enabled = true) {
+  return useQuery({
     queryKey: ['me'],
-    queryFn: () => api.get<Me>('/v1/auth/me'),
+    enabled,
+    queryFn: ({ signal }) => api.get<ApiSchemas['CurrentUserDto']>('/v1/auth/me', { signal }),
     retry: false,
   });
+}
+
+export function useMe(enabled = true) {
+  const { data, isError } = useMeQuery(enabled);
   return isError ? undefined : data;
 }
