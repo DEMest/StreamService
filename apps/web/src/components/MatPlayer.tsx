@@ -5,6 +5,7 @@ import type { PlayerViewMode } from './ViewSwitcher';
 
 interface PropsBase {
   viewMode: PlayerViewMode;
+  cover?: boolean;
   volume?: number;
   isArchive?: boolean;
   paused?: boolean;
@@ -58,20 +59,27 @@ const QUAD: Record<string, [number, number]> = {
   cam1: [0, 0], cam2: [1, 0], cam3: [0, 1], cam4: [1, 1],
 };
 
-function drawContain(
+function drawFrame(
   ctx: CanvasRenderingContext2D,
   video: HTMLVideoElement,
   sx: number, sy: number, sw: number, sh: number,
-  dxBase: number, dyBase: number, dwBase: number, dhBase: number,
+  dwBase: number, dhBase: number, cover: boolean,
 ) {
   const ar = sw / sh;
   const car = dwBase / dhBase;
-  let dx = dxBase, dy = dyBase, dw = dwBase, dh = dhBase;
+  // Обрезаем внутри уже выбранной четверти, чтобы не захватить соседний ковёр.
+  if (cover) {
+    const width = Math.min(sw, sh * car);
+    const height = Math.min(sh, sw / car);
+    ctx.drawImage(video, sx + (sw - width) / 2, sy + (sh - height) / 2, width, height, 0, 0, dwBase, dhBase);
+    return;
+  }
+  let dx = 0, dy = 0, dw = dwBase, dh = dhBase;
   if (Math.abs(car - ar) > 0.01) {
     ctx.fillStyle = '#000';
-    ctx.fillRect(dxBase, dyBase, dwBase, dhBase);
-    if (car > ar) { dw = Math.round(dhBase * ar); dx = dxBase + Math.round((dwBase - dw) / 2); }
-    else           { dh = Math.round(dwBase / ar); dy = dyBase + Math.round((dhBase - dh) / 2); }
+    ctx.fillRect(0, 0, dwBase, dhBase);
+    if (car > ar) { dw = Math.round(dhBase * ar); dx = Math.round((dwBase - dw) / 2); }
+    else           { dh = Math.round(dwBase / ar); dy = Math.round((dhBase - dh) / 2); }
   }
   ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
 }
@@ -524,14 +532,11 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
 
-      if (mv === 'multicam') {
-        drawContain(ctx, video, 0, 0, vw, vh, 0, 0, cw, ch);
-      } else if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
+      if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
-        drawContain(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, 0, 0, cw, ch);
+        drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!props.cover);
       } else {
-        // unknown view — full frame
-        drawContain(ctx, video, 0, 0, vw, vh, 0, 0, cw, ch);
+        drawFrame(ctx, video, 0, 0, vw, vh, cw, ch, !!props.cover);
       }
       if (!hasDrawnFrame) {
         hasDrawnFrame = true;
@@ -541,7 +546,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [streamUrls[0], paused]);
+  }, [streamUrls[0], paused, props.cover]);
 
   return (
     <div className="relative w-full h-full bg-black">
