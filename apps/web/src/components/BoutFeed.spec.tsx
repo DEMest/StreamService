@@ -174,6 +174,23 @@ function click(label: string) {
   act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());
 }
 
+it('загружает фотографии на табло только для текущей и следующей карточки, сохраняя ссылки', async () => {
+  const person = (id: string) => ({ ...athlete, id, photoUrl: '/' + id + '.jpg' });
+  const cards = ['one', 'two', 'three', 'four'].map(id => ({
+    ...finished, id, redAthlete: person(id + '-red'), blueAthlete: person(id + '-blue'),
+  }));
+  const photos = () => Array.from(new Set(tree.root.findAllByType('img').map(image => image.props.src))).sort();
+  await mount(...cards);
+  expect(photos()).toEqual(['/one-blue.jpg', '/one-red.jpg', '/two-blue.jpg', '/two-red.jpg']);
+  expect(tree.root.findByProps({ href: '/events/cup/athletes/three-red' })).toBeDefined();
+  swipe('two');
+  await advance();
+  expect(photos()).toEqual(['/three-blue.jpg', '/three-red.jpg', '/two-blue.jpg', '/two-red.jpg']);
+  swipe('one');
+  await advance();
+  expect(photos()).toEqual(['/one-blue.jpg', '/one-red.jpg', '/two-blue.jpg', '/two-red.jpg']);
+});
+
 it('открывает профиль с табло и с видео, при возврате оставляет ту же запись со звуком', async () => {
   await mount({ ...finished, redAthlete: athlete }, { ...finished, id: 'two', blueAthlete: athlete, recording: clip });
   const path = '/events/cup/athletes/red';
