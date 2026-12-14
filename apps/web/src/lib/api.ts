@@ -46,8 +46,10 @@ async function callRefresh(): Promise<boolean> {
       // чтобы поправить метку. 401 = refresh-токена нет или он мёртв; всё
       // остальное (500, 502 при выкатке) про сессию не говорит ничего, и
       // метку такие ответы не трогают.
-      if (r.ok) setSessionHint(true);
-      else if (r.status === 401) setSessionHint(false);
+      if (r.ok) {
+        setSessionHint(true);
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_REFRESH_EVENT));
+      } else if (r.status === 401) setSessionHint(false);
       return r.ok;
     } catch {
       // Сеть отвалилась — про сессию мы ничего не узнали, метку не трогаем.
@@ -115,6 +117,12 @@ function redirectToLogin() {
  */
 const SESSION_HINT_KEY = 'auth_session';
 export const SESSION_CHANGE_KEY = 'auth_session_changed';
+export const SESSION_REFRESH_EVENT = 'auth-session-refreshed';
+
+// Продление cookie сохраняет аккаунт, вход и смена контекста могут его сменить.
+let version = 0;
+export function sessionVersion() { return version; }
+export function markSessionChanged() { version++; }
 
 /** false — только когда точно знаем, что сессии нет. */
 function maybeHasSession(): boolean {
@@ -140,6 +148,7 @@ async function request<T>(
   options?: RequestInit,
   retried = false,
 ): Promise<T> {
+  const startedIn = sessionVersion();
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
@@ -156,6 +165,7 @@ async function request<T>(
   // прежний кабинет даже при смене организации без выхода из аккаунта.
   if (res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent',
     '/v1/auth/verify-email', '/v1/auth/reset-password'].includes(path)) {
+    markSessionChanged();
     try {
       localStorage.setItem(SESSION_CHANGE_KEY, String(Date.now()));
     } catch {
@@ -167,17 +177,17 @@ async function request<T>(
   // и не тратим запрос на анонима, которому продлевать нечего.
   if (
     res.status === 401 &&
+    startedIn === sessionVersion() &&
     !retried &&
     !path.startsWith('/v1/auth/refresh') &&
     !path.startsWith('/v1/auth/login') &&
     (inAuthSection() || maybeHasSession())
   ) {
     const ok = await callRefresh();
-    if (ok) {
-      return request<T>(path, options, true);
+    if (startedIn === sessionVersion()) {
+      if (ok) return request<T>(path, options, true);
+      redirectToLogin();
     }
-    // refresh не получилось — кидаем юзера на /login
-    redirectToLogin();
   }
 
   if (!res.ok) {
@@ -200,6 +210,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   postForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'POST', headers: {}, body }),
+  put: <T>(path: string) => request<T>(path, { method: 'PUT' }),
   putForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'PUT', headers: {}, body }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),

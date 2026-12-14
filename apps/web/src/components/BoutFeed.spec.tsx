@@ -1,6 +1,6 @@
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { BoutFeed } from './BoutFeed';
 
 jest.mock('next/link', () => 'a');
@@ -203,7 +203,7 @@ it('для ссылки на схватку игнорирует фильтры 
     await advance();
     expect(current().props['data-bout-id']).toBe('one');
     expect(get).toHaveBeenCalledWith(url + '/bouts?boutId=one', expect.anything());
-    expect(tree.root.findByProps({ href: '/events/cup' })).toBeDefined();
+    expect(tree.root.findByProps({ href: '/events/cup' }).props['aria-label']).toBe('К ленте турнира');
     expect(storage.setItem).not.toHaveBeenCalled();
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage');
@@ -440,4 +440,98 @@ it('при ошибке записи оставляет итог без авто
   expect(tree.root.findByProps({ 'aria-label': 'На весь экран' }).props.disabled).toBe(true);
   act(() => tree.root.findByProps({ children: 'Повторить загрузку записи' }).props.onClick());
   expect(videos[1].src).toBe(clip.hlsUrl);
+});
+
+it('гостю предлагает вход, оставляет счётчик без изменений', async () => {
+  const put = jest.spyOn(api, 'put').mockRejectedValue(new ApiRequestError(401, undefined, 'Войдите'));
+  await mount(live);
+  click('Поставить лайк');
+  await advance();
+  expect(put).toHaveBeenCalledWith(url + '/bouts/one/like');
+  expect(current().findByProps({ href: '/profile' }).children).toContain('Войти');
+  expect(current().findByProps({ 'aria-label': 'Поставить лайк' }).props['aria-pressed']).toBe(false);
+});
+
+it('ставит и снимает лайк с серверным счётчиком во всех фильтрах без перезагрузки ленты', async () => {
+  const put = jest.spyOn(api, 'put').mockResolvedValue({ liked: true, likeCount: 7 });
+  const remove = jest.spyOn(api, 'delete').mockResolvedValue({ liked: false, likeCount: 6 });
+  const filtered = ['public-bouts', 'cup', 'q=test'];
+  client.setQueryData(filtered, { pages: [{ items: [live] }] });
+  await mount(live);
+  click('Поставить лайк');
+  await advance();
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(current().findByProps({ 'aria-label': 'Убрать лайк' }).props['aria-pressed']).toBe(true);
+  expect(client.getQueryData(filtered)).toMatchObject({ pages: [{ items: [{ liked: true, likeCount: 7 }] }] });
+  click('Убрать лайк');
+  await advance();
+  expect(remove).toHaveBeenCalledWith(url + '/bouts/one/like');
+  expect(client.getQueryData(filtered)).toMatchObject({ pages: [{ items: [{ liked: false, likeCount: 6 }] }] });
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path === url + '/bouts')).toHaveLength(1);
+});
+
+it('подписка обновляет шапку, помечает устаревшими все режимы ленты и список профиля', async () => {
+  const put = jest.spyOn(api, 'put').mockResolvedValue({ subscribed: true });
+  const remove = jest.spyOn(api, 'delete').mockResolvedValue({ subscribed: false });
+  const keys = [['public-event-feed', 'live'], ['public-event-feed', 'upcoming'], ['event-subscriptions', 'me']];
+  for (const key of keys) client.setQueryData(key, { pages: [{ items: [{ id: 'cup', subscribed: false }] }] });
+  await mount(live);
+  act(() => tree.root.findByProps({ 'aria-label': 'Подписаться' }).props.onClick());
+  await advance();
+  expect(put).toHaveBeenCalledWith(url + '/subscription');
+  expect(client.getQueryData(['public-event', 'cup'])).toMatchObject({ subscribed: true });
+  for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  act(() => tree.root.findByProps({ 'aria-label': 'Отписаться' }).props.onClick());
+  await advance();
+  expect(remove).toHaveBeenCalledWith(url + '/subscription');
+  expect(client.getQueryData(['public-event', 'cup'])).toMatchObject({ subscribed: false });
+});
+
+it('догрузка следующей страницы сохраняет лайк на предыдущей', async () => {
+  let finish!: () => void;
+  const next = { items: [{ ...live, id: 'two' }], nextCursor: null };
+  loadNext.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(next); }))
+    .mockResolvedValue(next);
+  jest.spyOn(api, 'put').mockResolvedValue({ liked: true, likeCount: 7 });
+  await mountPage([live], 'next');
+  expect(loadNext).toHaveBeenCalledTimes(1);
+  click('Поставить лайк');
+  await advance();
+  finish();
+  await advance();
+  expect(tree.root.findAllByType('article')).toHaveLength(2);
+  expect(current().findByProps({ 'aria-label': 'Убрать лайк' }).props['aria-pressed']).toBe(true);
+});
+
+it('запоздалый опрос ковров не отменяет подписку в шапке', async () => {
+  jest.spyOn(api, 'put').mockResolvedValue({ subscribed: true });
+  await mount(live);
+  let finish!: () => void;
+  jest.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ subscribed: false, venues: [] });
+  }));
+  await advance(3_000);
+  act(() => tree.root.findByProps({ 'aria-label': 'Подписаться' }).props.onClick());
+  await advance();
+  finish();
+  await advance();
+  expect(tree.root.findByProps({ 'aria-label': 'Отписаться' }).props['aria-pressed']).toBe(true);
+});
+
+it('во время сохранения лайка открытый фильтр получает первую страницу без зависания', async () => {
+  let finish!: () => void;
+  jest.spyOn(api, 'put').mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ liked: true, likeCount: 1 });
+  }));
+  await mount(live);
+  click('Поставить лайк');
+  await advance();
+  jest.mocked(api.get).mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ items: [{ ...live, liked: true, likeCount: 1 }], nextCursor: null });
+  act(() => tree.update(page('venueNumber=1')));
+  await advance();
+  expect(tree.root.findAllByType('article')).toHaveLength(0);
+  finish();
+  await advance();
+  expect(current().findByProps({ 'aria-label': 'Убрать лайк' }).props['aria-pressed']).toBe(true);
 });

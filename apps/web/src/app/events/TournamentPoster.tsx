@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
 
@@ -141,6 +142,9 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
           </span>
         </div>
       </Link>
+      <div className={`absolute top-4 ${event.isLive ? 'right-40' : 'right-4'}`}>
+        <TournamentSubscription eventId={event.id} subscribed={event.subscribed} compact={event.isLive} />
+      </div>
       {event.isLive && <Link prefetch={false} onClick={onOpen} href={`/events/${encodeURIComponent(event.id)}/multiview`}
         aria-label={`Мультивью · ${event.title}`}
         className="absolute right-4 top-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-950/90 px-4 text-sm font-semibold text-white hover:bg-zinc-800">
