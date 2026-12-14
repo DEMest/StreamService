@@ -1,61 +1,13 @@
 'use client';
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Trophy } from '@phosphor-icons/react';
 import { api, type ApiSchemas } from '@/lib/api';
-import type { operations } from '@/lib/api-schema';
-import { TournamentControls, type FeedMode, type Filters } from './TournamentControls';
+import { eventCards, useEventPages, type EventPage } from './useEventPages';
+import { initialSettings, saveFeed, selectedEventKey, settingsKey, type FeedSettings } from './feedSettings';
+import { TournamentControls } from './TournamentControls';
 import { TournamentPoster } from './TournamentPoster';
-
-type EventQuery = NonNullable<operations['eventFeedListEvents']['parameters']['query']>;
-
-interface FeedSettings {
-  mode: FeedMode;
-  q: string;
-  filters: Filters;
-}
-
-const settingsKey = 'tournament-feed:settings';
-const selectedEventKey = 'tournament-feed:selected-event';
-const initialSettings: FeedSettings = { mode: 'live', q: '', filters: {} };
-
-function saveFeed(settings: FeedSettings, selectedId: string | null) {
-  try {
-    sessionStorage.setItem(settingsKey, JSON.stringify(settings));
-    if (selectedId) sessionStorage.setItem(selectedEventKey, selectedId);
-    else sessionStorage.removeItem(selectedEventKey);
-  } catch {
-    // Лента работает и в браузере с заблокированным хранилищем.
-  }
-}
-
-function eventQuery(query: EventQuery) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.set(key, String(value));
-  }
-  return params.toString();
-}
-
-type EventPage = ApiSchemas['EventFeedPageDto'];
-
-function useEventPages(query: EventQuery, enabled: boolean, fetchedAt: number, initialPage?: EventPage) {
-  const params = eventQuery(query);
-  return useInfiniteQuery({
-    queryKey: ['public-event-feed', params],
-    queryFn: ({ pageParam }) => {
-      const search = pageParam ? `${params}&cursor=${encodeURIComponent(pageParam)}` : params;
-      return api.get<ApiSchemas['EventFeedPageDto']>(`/v1/public/events?${search}`);
-    },
-    enabled,
-    initialData: initialPage ? { pages: [initialPage], pageParams: [null] } : undefined,
-    initialDataUpdatedAt: fetchedAt,
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor,
-    staleTime: 15_000,
-  });
-}
 
 export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
   initialLive?: EventPage;
@@ -126,9 +78,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
   const feed = showUpcoming ? upcoming : events;
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed;
 
-  const cards = Array.from(new Map(
-    data?.pages.flatMap(({ items }) => items.map((event) => [event.id, event] as const)),
-  ).values());
+  const cards = eventCards(data);
   const restoreIndex = restoreId ? cards.findIndex((event) => event.id === restoreId) : -1;
   const lookingForCard = Boolean(restoreId && restoreIndex < 0);
   const lastId = cards.at(-1)?.id;
@@ -148,7 +98,8 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     } else if (hasNextPage) {
       return;
     }
-    saveFeed(next, null);
+    // Вкладку можно сменить снова, не пролистнув ни одной афиши.
+    saveFeed(next, restoreIndex > 0 ? restoreId : null);
     setRestoreId(null);
   }, [activeMode, canLoad, data, hasNextPage, isFetching, restoreId, restoreIndex, settings]);
 
@@ -180,7 +131,11 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     if (!root || !showCards) return;
     let height = root.clientHeight;
     const rememberCard = () => {
-      if (height && root.clientHeight === height) posterIndex.current = Math.round(root.scrollTop / height);
+      if (!height || root.clientHeight !== height) return;
+      const index = Math.round(root.scrollTop / height);
+      if (index === posterIndex.current || index < 0 || !cards[index]) return;
+      posterIndex.current = index;
+      saveFeed(settings, index ? cards[index].id : null);
     };
     rememberCard();
     const observer = new ResizeObserver(() => {
@@ -194,7 +149,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
       observer.disconnect();
       root.removeEventListener('scroll', rememberCard);
     };
-  }, [showCards]);
+  }, [showCards, settings, data]);
 
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';

@@ -114,6 +114,7 @@ function redirectToLogin() {
  * того же 401 на refresh, что и раньше. Решает всё сервер по HttpOnly cookie.
  */
 const SESSION_HINT_KEY = 'auth_session';
+export const SESSION_CHANGE_KEY = 'auth_session_changed';
 
 /** false — только когда точно знаем, что сессии нет. */
 function maybeHasSession(): boolean {
@@ -150,6 +151,16 @@ async function request<T>(
   if (path.startsWith('/v1/auth/login')) setSessionHint(res.ok);
   else if (path.startsWith('/v1/auth/logout')) setSessionHint(false);
   else if (path.startsWith('/v1/auth/me') && res.ok) setSessionHint(true);
+
+  // Cookie общая для вкладок одного хоста. Другие вкладки должны сбросить
+  // прежний кабинет даже при смене организации без выхода из аккаунта.
+  if (res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent'].includes(path)) {
+    try {
+      localStorage.setItem(SESSION_CHANGE_KEY, String(Date.now()));
+    } catch {
+      // Браузер может запретить localStorage.
+    }
+  }
 
   // Auto-refresh: одна попытка на запрос. Не пытаемся рефрешить сам /auth/*
   // и не тратим запрос на анонима, которому продлевать нечего.
