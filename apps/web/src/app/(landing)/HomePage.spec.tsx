@@ -62,11 +62,7 @@ it.each([
   );
 });
 
-it('сохраняет вторую афишу, когда при повороте scroll приходит раньше ResizeObserver', async () => {
-  mockHeaders.set('user-agent', 'iPhone');
-  const items = ['one', 'two', 'three'].map(id => ({ ...cup, id }));
-  fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }));
-  const scroller = Object.assign(new EventTarget(), { clientHeight: 600, scrollTop: 0 });
+function mockResize() {
   let resize!: () => void;
   Object.assign(globalThis, {
     ResizeObserver: class {
@@ -75,6 +71,41 @@ it('сохраняет вторую афишу, когда при поворот
       disconnect() {}
     },
   });
+  return () => resize();
+}
+
+it('восстанавливает выбранную афишу после закрытия формы, скрывавшей ленту', async () => {
+  mockHeaders.set('user-agent', 'iPhone');
+  const second = { ...cup, id: 'second' };
+  const resize = mockResize();
+  const scroller = Object.assign(new EventTarget(), { clientHeight: 0, scrollTop: 0 });
+  jest.useFakeTimers();
+  Object.assign(globalThis, {
+    sessionStorage: {
+      getItem: (key: string) => key === 'tournament-feed:selected-event' ? second.id : null,
+      setItem: jest.fn(), removeItem: jest.fn(),
+    },
+  });
+  try {
+    fetchMock.mockResolvedValueOnce(Response.json({ items: [cup, second], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json({ ...second, status: 'live' }));
+    await renderPage(HomePage, scroller);
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    scroller.clientHeight = 600;
+    resize();
+    expect(scroller.scrollTop).toBe(600);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+    jest.useRealTimers();
+  }
+});
+
+it('сохраняет вторую афишу, когда при повороте scroll приходит раньше ResizeObserver', async () => {
+  mockHeaders.set('user-agent', 'iPhone');
+  const items = ['one', 'two', 'three'].map(id => ({ ...cup, id }));
+  fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }));
+  const scroller = Object.assign(new EventTarget(), { clientHeight: 600, scrollTop: 0 });
+  const resize = mockResize();
   await renderPage(HomePage, scroller);
   scroller.scrollTop = 600;
   scroller.dispatchEvent(new Event('scroll'));
