@@ -238,6 +238,18 @@ HLS-локациях для публичных именованных поток
 `/var/log/capacity/capacity.log`. Телеметрия `/api/v1/public/qoe` делит
 общий лимит 10 запросов в секунду с навигацией.
 
+С 14 декабря файлы `/_next/static/` на основном домене используют отдельную
+зону `liga_next_static` внешнего nginx. Для каждого IP действует лимит
+30 запросов в секунду с `burst=48 delay=24`. Браузер может одновременно
+загрузить файлы интерфейса и запросить данные турнира. Лимиты страниц,
+API, авторизации и HLS остались прежними.
+
+В k3s сохраните `set $upstream_web $streamservice_k8s_web` для страниц и
+статики. Ingress направляет статику в `web-assets`. В примере для Compose
+оба пути используют `streamservice-web:3000`. Перед правкой сохраните копию
+рабочего файла вне `conf.d`, проверьте `docker exec edge-nginx nginx -t`
+и только после успешной проверки выполните `docker exec edge-nginx nginx -s reload`.
+
 Сертификат продлевается `/home/rootuser/edge/renew-certs.sh` (cron, дважды в
 день). Схема не webroot: скрипт поднимает контейнер `acme-responder`, а nginx
 проксирует на него `/.well-known/acme-challenge/`. Каталога `/var/www/certbot`
