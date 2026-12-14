@@ -66,6 +66,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
   const [appliedSearch, setAppliedSearch] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>();
   const scroller = useRef<HTMLDivElement>(null);
+  const posterIndex = useRef(0);
 
   useEffect(() => {
     try {
@@ -97,6 +98,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     setSettings(next);
     saveFeed(next, null);
     if (update.q === undefined) setAppliedSearch(next.q.trim());
+    posterIndex.current = 0;
     scroller.current?.scrollTo(0, 0);
   }
 
@@ -136,10 +138,9 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     let next = settings;
     if (restoreIndex >= 0) {
       const feedElement = scroller.current;
-      const card = feedElement?.children[restoreIndex];
-      if (feedElement && card instanceof HTMLElement) {
-        feedElement.scrollTop = card.offsetTop;
-      }
+      // Якорь #contact скрывает ленту. Сохраняем номер даже при нулевой высоте.
+      posterIndex.current = restoreIndex;
+      if (feedElement) feedElement.scrollTop = restoreIndex * feedElement.clientHeight;
       if (settings.mode !== activeMode) {
         next = { ...settings, mode: activeMode };
         setSettings(next);
@@ -171,6 +172,30 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
   const showError = feed.isError && (!lastId || lookingForCard);
   const showCards = Boolean(lastId) && !busy && !showError;
+
+  // WebKit при повороте может привязаться к другой афише и прислать scroll
+  // раньше ResizeObserver. Запоминаем позицию только при прежней высоте.
+  useLayoutEffect(() => {
+    const root = scroller.current;
+    if (!root || !showCards) return;
+    let height = root.clientHeight;
+    const rememberCard = () => {
+      if (height && root.clientHeight === height) posterIndex.current = Math.round(root.scrollTop / height);
+    };
+    rememberCard();
+    const observer = new ResizeObserver(() => {
+      if (root.clientHeight === height) return;
+      height = root.clientHeight;
+      if (height) root.scrollTop = posterIndex.current * height;
+    });
+    observer.observe(root);
+    root.addEventListener('scroll', rememberCard);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('scroll', rememberCard);
+    };
+  }, [showCards]);
+
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
   const boutFilters = new URLSearchParams();
