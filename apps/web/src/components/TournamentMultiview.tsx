@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
-import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
+import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
 import { Chat } from './Chat';
 import { VenueVideo } from './VenueVideo';
@@ -56,7 +56,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     queryKey: ['public-event', eventId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(`/v1/public${parent}`),
     refetchInterval: 5_000,
-    retry: false,
+    retry: retryRateLimitedRead,
   });
   const { bouts, snapshot } = usePublicScoreboard(eventId, !mini);
   const [selected, setSelected] = useState<string>();

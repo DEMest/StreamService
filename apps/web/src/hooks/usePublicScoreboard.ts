@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { createScoreboardSocket } from '@/lib/socket';
 
 type Bout = ApiSchemas['PublicScoreboardBoutDto'];
@@ -34,7 +34,7 @@ export function usePublicScoreboard(eventId: string, enabled = true) {
     enabled,
     queryFn: () => loadSnapshot(eventId),
     refetchInterval: connected ? 30_000 : 2_000,
-    retry: false,
+    retry: retryRateLimitedRead,
   });
 
   useEffect(() => {

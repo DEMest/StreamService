@@ -6,7 +6,7 @@ import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
-import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
+import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
@@ -100,7 +100,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const event = useQuery({
     queryKey: ['public-event', eventId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(eventUrl),
-    retry: false,
+    retry: retryRateLimitedRead,
   });
   const feed = useInfiniteQuery({
     queryKey: feedKey,
@@ -114,7 +114,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     enabled: !!singleBout || filters !== undefined,
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
-    retry: false,
+    retry: retryRateLimitedRead,
   });
   const viewport = useRef<HTMLDivElement>(null);
   const openTarget = useRef<string>();

@@ -5,7 +5,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
 
@@ -51,7 +51,7 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
     },
     initialPageParam: null as string | null,
     getNextPageParam: page => page.bouts.nextCursor,
-    retry: false,
+    retry: retryRateLimitedRead,
     gcTime: 0,
   });
   const missing = profile.error instanceof ApiRequestError && profile.error.status === 404;
