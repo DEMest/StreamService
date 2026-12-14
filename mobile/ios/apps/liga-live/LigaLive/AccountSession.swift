@@ -12,6 +12,7 @@ final class AccountSession {
   private(set) var busy = false
   var message: String?
   private var session: Session?
+  private var feedRefresh: Task<Bool, Error>?
   private let api: API
   private let token: RefreshToken
 
@@ -23,6 +24,34 @@ final class AccountSession {
   var feedAccess: String? {
     if case .profile = screen { return session?.accessToken }
     return nil
+  }
+
+  // Публичный API при истечении JWT молча возвращает гостевые данные и другой порядок ленты.
+  func personalizedAccess() async throws -> String? {
+    guard let access = feedAccess else { return nil }
+    let parts = access.split(separator: ".")
+    guard parts.count == 3 else { return access }
+    var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    while !payload.count.isMultiple(of: 4) { payload += "=" }
+    struct Expiry: Decodable { let exp: TimeInterval }
+    guard let data = Data(base64Encoded: payload),
+          let expiry = try? JSONDecoder().decode(Expiry.self, from: data),
+          expiry.exp < Date.now.timeIntervalSince1970 + 30 else { return access }
+
+    if let feedRefresh { return try await feedRefresh.value ? feedAccess : nil }
+    guard !busy, let saved = try token.read() else { return access }
+    busy = true
+    defer { busy = false; feedRefresh = nil }
+    let task = Task {
+      guard try await rotate(saved), let current = session else { return false }
+      if current.account.needsConsent {
+        screen = .consent(current.account)
+        return false
+      }
+      return true
+    }
+    feedRefresh = task
+    return try await task.value ? feedAccess : nil
   }
 
   var profileID: String? {
@@ -157,10 +186,11 @@ final class AccountSession {
     }
   }
 
-  private func authorized<T: Decodable>(_ path: String, body: (any Encodable)? = nil) async throws -> T? {
+  private func authorized<T: Decodable>(_ path: String, body: (any Encodable)? = nil,
+                                        method: String = "GET", query: [URLQueryItem] = []) async throws -> T? {
     guard let access = session?.accessToken else { return nil }
     do {
-      return try await api.request(path, body: body, access: access)
+      return try await api.request(path, body: body, access: access, query: query, method: method)
     } catch let error as APIError where error.status == 401 || error.code == "CONSENT_REQUIRED" {
       guard let saved = try token.read(), try await rotate(saved), let current = session else { return nil }
       if current.account.needsConsent && path != "auth/consent" {
@@ -168,12 +198,23 @@ final class AccountSession {
         return nil
       }
       do {
-        return try await api.request(path, body: body, access: current.accessToken)
+        return try await api.request(path, body: body, access: current.accessToken, query: query, method: method)
       } catch let retry as APIError where retry.status == 401 {
         try clear()
         return nil
       }
     }
+  }
+
+  func viewerRequest<T: Decodable>(_ path: String, method: String = "GET",
+                                    query: [URLQueryItem] = []) async throws -> T {
+    guard !busy, profileID != nil else { throw URLError(.userAuthenticationRequired) }
+    busy = true
+    defer { busy = false }
+    guard let result: T = try await authorized(path, method: method, query: query) else {
+      throw URLError(.userAuthenticationRequired)
+    }
+    return result
   }
 
   private func loadProfile(account: Account? = nil) async throws {

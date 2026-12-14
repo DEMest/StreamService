@@ -3,6 +3,11 @@ set -euo pipefail
 
 demo="$(cd "$(dirname "$0")" && pwd)"
 cd "$demo/../../../apps/api"
+mode="${1:-single}"
+if [[ $# -gt 1 || ( "$mode" != single && "$mode" != composite ) ]]; then
+  echo 'Запуск: mobile/ios/demo/start.sh [single|composite]' >&2
+  exit 1
+fi
 
 if [[ ! -x node_modules/.bin/prisma ]]; then
   echo 'Из корня проекта выполните pnpm install --frozen-lockfile и pnpm --filter api exec prisma generate' >&2
@@ -29,6 +34,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+echo "Готовим видео для четырёх ковров ($mode)…"
+DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
+  xcrun swift "$demo/render.swift" "$run/media" "$mode"
+
 "$PG_BIN/initdb" -D "$run/data" -U demo --no-locale -E UTF8 --auth-local=trust --auth-host=reject >/dev/null
 "$PG_BIN/pg_ctl" -D "$run/data" -l "$run/postgres.log" -o "-h '' -k $run" -w start || {
   cat "$run/postgres.log" >&2
@@ -37,4 +46,4 @@ trap cleanup EXIT
 export DATABASE_URL="postgresql://demo@localhost/postgres?host=$run"
 node_modules/.bin/prisma migrate deploy >/dev/null
 env -i PATH="$PATH" HOME="$HOME" NODE_PATH="$PWD/node_modules" DATABASE_URL="$DATABASE_URL" \
-  node -r ts-node/register "$demo/server.cjs"
+  node -r ts-node/register "$demo/server.cjs" "$run/media" "$mode"

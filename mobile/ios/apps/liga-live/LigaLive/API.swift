@@ -30,10 +30,11 @@ struct API {
   var send: (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
   func request<T: Decodable>(_ path: String, body: (any Encodable)? = nil, access: String? = nil,
-                             query: [URLQueryItem] = []) async throws -> T {
+                             query: [URLQueryItem] = [], method: String = "GET") async throws -> T {
     var url = Self.base.appending(path: "v1/\(path)")
     if !query.isEmpty { url.append(queryItems: query) }
     var request = URLRequest(url: url)
+    request.httpMethod = method
     request.setValue("app", forHTTPHeaderField: "X-Client")
     if let access { request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization") }
     if let body {
@@ -48,6 +49,7 @@ struct API {
       let code = try? decoder.decode(ErrorBody.self, from: data).code
       throw APIError(status: response.statusCode, code: code)
     }
+    if T.self == Data.self, let bytes = data as? T { return bytes }
     return try decoder.decode(T.self, from: data)
   }
 
@@ -107,6 +109,7 @@ struct Profile: Decodable {
   let id: String
   let displayName: String
   let email: String
+  let avatarUrl: String?
 }
 
 enum MailLink: String {

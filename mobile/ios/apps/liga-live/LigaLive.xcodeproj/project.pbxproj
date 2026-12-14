@@ -248,6 +248,7 @@
         PRODUCT_BUNDLE_IDENTIFIER = ru.ligalive.ios;
         GENERATE_INFOPLIST_FILE = YES;
         CODE_SIGN_STYLE = Automatic;
+        INFOPLIST_FILE = Background.plist;
         INFOPLIST_KEY_CFBundleDisplayName = "Liga Live";
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
         INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -266,6 +267,7 @@
         PRODUCT_BUNDLE_IDENTIFIER = ru.ligalive.ios.demo;
         GENERATE_INFOPLIST_FILE = YES;
         CODE_SIGN_STYLE = Automatic;
+        INFOPLIST_FILE = Background.plist;
         INFOPLIST_KEY_CFBundleDisplayName = "Liga Live Demo";
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
         INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -284,6 +286,7 @@
         PRODUCT_BUNDLE_IDENTIFIER = ru.ligalive.ios;
         GENERATE_INFOPLIST_FILE = YES;
         CODE_SIGN_STYLE = Automatic;
+        INFOPLIST_FILE = Background.plist;
         INFOPLIST_KEY_CFBundleDisplayName = "Liga Live";
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
         INFOPLIST_KEY_UILaunchScreen_Generation = YES;

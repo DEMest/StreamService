@@ -91,6 +91,20 @@ struct AccountTests {
     #expect(try token.read() == "rotated")
   }
 
+  @Test func expiredAccessIsRotatedBeforePublicFeed() async throws {
+    defer { try? token.clear() }
+    let payload = Data(#"{"exp":1}"#.utf8).base64EncodedString()
+    let server = Server([("auth/login", 200, Server.session(access: "a.\(payload).b")),
+                         ("me", 200, Server.profile), ("auth/refresh", 200, Server.session(access: "renewed"))])
+    let client = AccountSession(api: server.api, token: token)
+    try await client.login(email: email, password: password)
+    async let events = client.personalizedAccess()
+    async let bouts = client.personalizedAccess()
+    let tokens = try await [events, bouts]
+    #expect(tokens == ["renewed", "renewed"])
+    #expect(server.calls.count == 3)
+  }
+
   @Test func keepRefreshWhenOfflineAndClearWhenRevoked() async throws {
     defer { try? token.clear() }
     try token.save("saved")

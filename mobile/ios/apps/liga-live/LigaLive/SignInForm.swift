@@ -74,6 +74,10 @@ struct SignInForm: View {
       if mode != .forgot {
         SecureField(mode == .reset ? "Новый пароль" : "Пароль", text: $password)
           .textContentType(passwordType)
+          #if DEMO
+          // При русской раскладке XCTest пропускает латиницу в защищённом поле.
+          .keyboardType(ProcessInfo.processInfo.arguments.contains("-LatinTestKeyboard") ? .asciiCapable : .default)
+          #endif
           .accessibilityIdentifier("password")
           .fieldStyle()
       }

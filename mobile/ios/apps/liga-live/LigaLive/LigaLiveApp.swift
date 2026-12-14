@@ -1,18 +1,46 @@
 import SwiftUI
 
+@MainActor @Observable
+final class Viewer {
+  enum Tab { case feed, live, profile }
+
+  var tab: Tab = .feed
+  var tournament: Event?
+  var broadcast: Event?
+  var selectedVenue: Int?
+  var subscriptionsChanged = 0
+
+  func watch(_ event: Event, venue: Int? = nil) {
+    broadcast = event
+    selectedVenue = venue
+    tab = .live
+  }
+}
+
 @main
 struct LigaLiveApp: App {
   @State private var account = AccountSession()
+  @State private var viewer = Viewer()
 
   var body: some Scene {
     WindowGroup {
-      TabView {
-        Tournaments(access: account.feedAccess)
+      TabView(selection: Binding(get: { viewer.tab }, set: { tab in
+        if tab == .feed && viewer.tab == .feed { viewer.tournament = nil }
+        viewer.tab = tab
+      })) {
+        Tournaments()
           .id(account.profileID)
           .tabItem { Label("Лента", systemImage: "rectangle.stack.fill") }
+          .tag(Viewer.Tab.feed)
+        BroadcastView()
+          .tabItem { Label("Эфир", systemImage: "dot.radiowaves.left.and.right") }
+          .tag(Viewer.Tab.live)
         ProfileView(account: account)
           .tabItem { Label("Профиль", systemImage: "person.fill") }
+          .tag(Viewer.Tab.profile)
       }
+      .environment(account)
+      .environment(viewer)
       .tint(.gold)
       .preferredColorScheme(.dark)
       .task { await account.restore() }
