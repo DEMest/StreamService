@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PublicController } from './public.controller';
+import { PublicStreamsController } from './public-streams.controller';
 import { PublicService } from './public.service';
 import { ThumbnailModule } from '../thumbnail/thumbnail.module';
 import { ContactModule } from '../contact/contact.module';
@@ -14,7 +15,7 @@ import { TournamentEngagementService } from '../event/tournament-engagement.serv
 
 @Module({
   imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule],
-  controllers: [PublicController, EventFeedController, EventMapController, TournamentEngagementController],
+  controllers: [PublicController, PublicStreamsController, EventFeedController, EventMapController, TournamentEngagementController],
   providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService],
 })
 export class PublicModule {}

@@ -298,6 +298,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/streams/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Публичные трансляции, которые сейчас в эфире */
+        get: operations["publicStreamsGetLiveStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events": {
         parameters: {
             query?: never;
@@ -1073,6 +1090,20 @@ export interface components {
         };
         ScoreboardPageDto: {
             items: components["schemas"]["PublicScoreboardBoutDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        LiveStreamDto: {
+            orgSlug: string;
+            orgName: string;
+            /** @description У старых трансляций может быть пустой строкой. */
+            streamSlug: string;
+            streamName: string;
+            /** @description Адрес кадра эфира. Без slug кадр недоступен. */
+            thumbnailUrl: string | null;
+        };
+        LiveStreamPageDto: {
+            items: components["schemas"]["LiveStreamDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
@@ -2462,6 +2493,41 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    publicStreamsGetLiveStreams: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamPageDto"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

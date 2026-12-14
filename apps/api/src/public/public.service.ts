@@ -4,6 +4,13 @@ import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
 import { toRecordingSummary } from '../recording/recording-summary';
 import { canView, liveHlsUrl, mediaUrlPrefix } from '../stream/stream-access';
+import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
+import { LiveStreamPageDto } from './live-stream.dto';
+
+function isLiveStreamPosition(value: unknown): value is { streamId: string } {
+  return !!value && typeof value === 'object' && 'streamId' in value
+    && typeof value.streamId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.streamId);
+}
 
 /**
  * DTO `/v1/public/orgs/:orgSlug/streams/:streamSlug/stream` для viewer'а.
@@ -107,6 +114,39 @@ export class PublicService {
     });
 
     return cards.map(({ _createdAt, ...rest }) => rest);
+  }
+
+  async getLiveStreams(query: CursorQueryDto): Promise<LiveStreamPageDto> {
+    const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, isLiveStreamPosition);
+    const streams = await this.prisma.stream.findMany({
+      where: {
+        isLive: true,
+        isPublic: true,
+        org: { isActive: true },
+        ...(cursor && { id: { gt: cursor.streamId } }),
+      },
+      orderBy: { id: 'asc' },
+      take: query.limit + 1,
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        org: { select: { slug: true, name: true } },
+      },
+    });
+    const { items, nextCursor } = toCursorPage(streams, query.limit, (last) => ({ streamId: last.id }));
+    return {
+      items: items.map(({ org, slug, name }) => ({
+        orgSlug: org.slug,
+        orgName: org.name,
+        streamSlug: slug,
+        streamName: name,
+        thumbnailUrl: slug
+          ? `${mediaUrlPrefix(org.slug, slug, { isPublic: true, previewKey: null })}/thumbnail`
+          : null,
+      })),
+      nextCursor,
+    };
   }
 
   /**
