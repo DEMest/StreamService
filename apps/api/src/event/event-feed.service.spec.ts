@@ -37,6 +37,40 @@ describe('публичная лента турниров', () => {
 
   beforeEach(() => jest.resetAllMocks());
 
+  it('показывает указанный угол победителя только после завершения', async () => {
+    const card = { venue, event, startedAt: null, endedAt: new Date(), recordings: [], scoreboardRevision: 0,
+      scoreActions: [], _count: { likes: 0 } };
+    const bouts = [
+      { ...card, id: 'a', winner: 'blue' },
+      { ...card, id: 'b', winner: null },
+      { ...card, id: 'c', winner: 'red', endedAt: null },
+    ];
+    db.$queryRaw.mockResolvedValueOnce(bouts.map(({ id }) => ({ id, tier: 2, stamp: 10 })));
+    db.bout.findMany.mockResolvedValueOnce(bouts);
+    const page = await service.globalBouts({ limit: 3 });
+    expect(page.items.map(item => item.winner)).toEqual(['blue', null, null]);
+  });
+
+  it('собирает общую ленту в порядке запроса, сохраняет лайки и границу страницы', async () => {
+    const rows = ['live', 'waiting', 'archive'].map((id, tier) => ({ id, tier, stamp: 10 }));
+    const card = { venue, event, startedAt: null, endedAt: null, recordings: [], scoreboardRevision: 0,
+      scoreActions: [], _count: { likes: 1 }, likes: [{ accountId: 'viewer' }] };
+    db.$queryRaw.mockResolvedValueOnce(rows).mockResolvedValueOnce([]);
+    db.bout.findMany.mockResolvedValueOnce([
+      { ...card, id: 'waiting' }, { ...card, id: 'live', startedAt: new Date() },
+    ]);
+    const filters = { limit: 2, sport: ['Борьба', 'Самбо'], birthYear: ['2010'], regionCode: ['RU-NVS'], q: 'Орлов' };
+    const page = await service.globalBouts(filters, 'viewer');
+    expect(page.items).toMatchObject([
+      { id: 'live', eventId: event.id, title: event.title, liked: true },
+      { id: 'waiting', sport: event.sport, status: 'waiting' },
+    ]);
+    expect(db.$queryRaw.mock.calls[0][0].values).toEqual(expect.arrayContaining(['Самбо', 'Борьба', 2010, 'RU-NVS', 'Орлов']));
+    await service.globalBouts({ ...filters, cursor: page.nextCursor! });
+    expect(db.$queryRaw.mock.calls[1][0].values).toContain('waiting');
+    await expect(service.globalBouts({ limit: 2, cursor: 'bad' })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
     const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
     db.event.findFirst.mockResolvedValue(event);

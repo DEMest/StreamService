@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
+import { clockSnapshot } from './bout-clock';
 import { boutStatus } from './bout-status';
 import { EVENT_ID_PATTERN } from './event-feed.dto';
 import { publicEventWhere } from './event-visibility';
@@ -14,6 +15,7 @@ const athleteSelect = { orgId: true, lastName: true } satisfies Prisma.AthleteSe
 export const scoreboardBoutSelect = {
   id: true,
   scoreboardRevision: true,
+  periodNumber: true, periodSeconds: true, remainingMs: true, clockStartedAt: true,
   venue: { select: { number: true } },
   redAthlete: { select: athleteSelect },
   blueAthlete: { select: athleteSelect },
@@ -29,6 +31,7 @@ export function toScoreboardBout(row: ScoreboardBout, orgId: string): Scoreboard
   return {
     id: row.id,
     revision: row.scoreboardRevision,
+    clock: boutStatus(row) === 'live' && row.periodNumber ? clockSnapshot(row) : undefined,
     venueNumber: row.venue.number,
     redLastName: row.redAthlete?.orgId === orgId ? row.redAthlete.lastName : null,
     blueLastName: row.blueAthlete?.orgId === orgId ? row.blueAthlete.lastName : null,

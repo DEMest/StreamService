@@ -487,6 +487,10 @@ model Bout {
   highlightActionIds Json?
   /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
   scoreboardRevision Int @default(0)
+  periodNumber Int @default(1)
+  periodSeconds Int @default(180)
+  remainingMs Int @default(180000)
+  clockStartedAt DateTime?
   /// 'red' | 'blue'. NULL — схватка не завершена или победитель не назван.
   winner        String?
   /// Номер схватки в программе секретаря. Связывает пришедшие из неё данные с

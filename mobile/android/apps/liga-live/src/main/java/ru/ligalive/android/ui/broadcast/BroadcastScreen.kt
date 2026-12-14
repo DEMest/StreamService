@@ -1,0 +1,96 @@
+package ru.ligalive.android.ui.broadcast
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import ru.ligalive.android.R
+import ru.ligalive.android.domain.model.*
+import ru.ligalive.android.ui.*
+
+@Composable
+internal fun BroadcastScreen(
+  state: BroadcastState, vm: BroadcastViewModel, grid: LazyGridState,
+  players: Map<Int, Playback>, hidden: Boolean,
+  fullscreen: (Boolean) -> Unit, card: (Bout) -> Unit
+) {
+  BackHandler(state.expanded || hidden) { if (hidden) fullscreen(false) else vm.grid() }
+  val mat = state.selected
+  LaunchedEffect(state.broadcast?.eventId) {
+    val index = state.broadcast?.mats?.indexOfFirst { it.number == state.number } ?: -1
+    if (index >= 4 && !state.expanded) grid.scrollToItem(index)
+  }
+  LaunchedEffect(mat?.video, state.expanded) {
+    if (!state.expanded || mat?.video == null) fullscreen(false)
+  }
+  Column(Modifier.fillMaxSize().padding(horizontal = if (hidden) Dimens.none else Dimens.gutter),
+    verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
+    if (!hidden) {
+      Text(if (state.expanded) stringResource(R.string.mat_title, state.number.toString()) else stringResource(R.string.broadcast),
+        Modifier.padding(vertical = Dimens.medium), fontWeight = Bold, fontSize = LigaType.heading)
+      if (state.failed) Hint(stringResource(R.string.broadcast_failed), vm::retry)
+    }
+    when {
+      state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+      mat == null -> if (!state.failed) Text(stringResource(R.string.no_broadcasts), color = Gray)
+      state.expanded -> ExpandedMat(state, mat, players[mat.number], hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
+      else -> {
+        MatGrid(state, grid, players, vm::open, vm::sound, Modifier.weight(1f))
+        ScorePanel(mat, !state.muted && mat.video != null)
+      }
+    }
+  }
+}
+
+@Composable
+internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<Int, Playback>, open: (Int) -> Unit,
+  sound: (Int) -> Unit, modifier: Modifier) {
+  val mats = state.broadcast?.mats.orEmpty()
+  BoxWithConstraints(modifier.fillMaxWidth()) {
+    val height = ((maxHeight - Dimens.small) / 2).coerceAtLeast(Dimens.tileMinHeight)
+    LazyVerticalGrid(GridCells.Fixed(2), state = grid, verticalArrangement = Arrangement.spacedBy(Dimens.small),
+      horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+      items(mats, key = { it.number }) { mat ->
+        val active = state.number == mat.number
+        val audible = active && !state.muted && mat.video != null
+        Box(Modifier.height(height).clip(LigaShapes.card).background(RaisedPanel)
+          .border(if (active) Dimens.activeStroke else Dimens.stroke, if (active) Gold else Outline, LigaShapes.card)
+          .clickable { open(mat.number) }) {
+          val playback = players[mat.number]
+          if (mat.video != null && playback != null) {
+            if (playback.failure == null) PlayerBox(mat.video, playback, false, {}, controls = false)
+            else NoVideo(mat)
+          } else if (mat.video == null) NoVideo(mat)
+          Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(Dimens.tight),
+            color = if (active) Gold else Color.White, fontWeight = Bold, fontSize = LigaType.label)
+          IconButton({ sound(mat.number) }, Modifier.align(Alignment.TopEnd), enabled = mat.video != null) {
+            Glyph(if (audible) "volume" else "mute", stringResource(if (audible) R.string.mute else R.string.unmute),
+              size = Dimens.smallIcon)
+          }
+          mat.current?.let {
+            Text(stringResource(R.string.grid_score, it.redAthlete?.lastName.orEmpty(),
+                it.score.red, it.score.blue, it.blueAthlete?.lastName.orEmpty()),
+              Modifier.align(Alignment.BottomStart).padding(Dimens.tight), fontSize = LigaType.caption,
+              fontWeight = Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun NoVideo(mat: BroadcastMat) {
+  Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    mat.current?.score?.let { Text(stringResource(R.string.score, it.red, it.blue), fontWeight = Bold) }
+    Text(stringResource(if (mat.current == null) R.string.waiting_live else R.string.score_only), fontSize = LigaType.caption, color = Gray)
+  }
+}

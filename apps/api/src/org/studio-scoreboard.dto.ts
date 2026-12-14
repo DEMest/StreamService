@@ -13,10 +13,19 @@ export class StudioBoutParamsDto extends EventParamsDto {
   boutId: string;
 }
 
+const STUDIO_ACTIONS = [...SCORE_ACTION_KINDS, 'resumeClock', 'pauseClock', 'resetClock', 'nextPeriod'] as const;
+
 export class StudioScoreActionDto {
-  @ApiProperty({ enum: SCORE_ACTION_KINDS, description: 'Неизвестный тип действия отклоняется.' })
-  @IsIn(SCORE_ACTION_KINDS)
-  kind: (typeof SCORE_ACTION_KINDS)[number];
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 2147483 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(2147483)
+  durationSeconds?: number;
+
+  @ApiProperty({ enum: STUDIO_ACTIONS, description: 'Неизвестный тип действия отклоняется.' })
+  @IsIn(STUDIO_ACTIONS)
+  kind: (typeof STUDIO_ACTIONS)[number];
 
   @ApiProperty({ type: 'integer', minimum: 0, maximum: MAX_INT })
   @IsInt()

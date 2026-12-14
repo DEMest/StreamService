@@ -1,0 +1,25 @@
+package ru.ligalive.android.data.dto
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AccountDto(
+  val needsConsent: Boolean, val consentVersion: String, val needsContextSelection: Boolean
+)
+
+@Serializable
+data class SessionDto(
+  val account: AccountDto? = null, val orgId: String? = null,
+  val accessToken: String? = null, val refreshToken: String? = null
+)
+
+@Serializable
+data class ProfileDto(val displayName: String, val email: String, val avatarUrl: String? = null)
+
+@Serializable
+data class Consent(val consentVersion: String, val consent: Boolean = true)
+@Serializable
+data class Registration(
+  val email: String, val password: String, val displayName: String,
+  val consentVersion: String, val consent: Boolean = true
+)

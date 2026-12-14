@@ -299,6 +299,9 @@ export class BoutRecordingDto {
 }
 
 export class BoutCardDto extends BoutScoreDto {
+  @ApiProperty({ type: String, enum: ['red', 'blue'], nullable: true, description: 'Угол победителя, если он указан.' })
+  winner: 'red' | 'blue' | null;
+
   @ApiProperty({ description: 'Поставил ли текущий аккаунт лайк. Для гостя false.' })
   liked: boolean;
 

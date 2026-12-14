@@ -1,0 +1,6 @@
+<resources>
+  <style name="Liga" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#0D0E10</item>
+    <item name="android:colorAccent">#F7D154</item>
+  </style>
+</resources>

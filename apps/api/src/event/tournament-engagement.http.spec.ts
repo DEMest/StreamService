@@ -13,7 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
-import { EventFeedController } from './event-feed.controller';
+import { EventFeedController, GlobalBoutsController } from './event-feed.controller';
 import { EventFeedService } from './event-feed.service';
 import { EventLifecycleService } from './event-lifecycle.service';
 import { TournamentEngagementController } from './tournament-engagement.controller';
@@ -50,7 +50,7 @@ describePostgres('лайки, подписки и уведомления о ст
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'tournament-engagement-test' })],
-      controllers: [EventFeedController, TournamentEngagementController],
+      controllers: [EventFeedController, GlobalBoutsController, TournamentEngagementController],
       providers: [
         AccountSessionsService, EventFeedService, EventLifecycleService,
         TournamentEngagementService, TournamentStartEmailService,
@@ -126,6 +126,25 @@ describePostgres('лайки, подписки и уведомления о ст
       expect(result.status).toBe(200);
       await expect(result.json()).resolves.toEqual({ liked: true, likeCount: 1 });
     }
+    const other = await prisma.venue.create({ data: { eventId: hidden.id, number: 1 } });
+    await prisma.bout.create({ data: { eventId: hidden.id, venueId: other.id } });
+    await prisma.event.update({ where: { id: hidden.id }, data: { sport: 'Скрытый спорт' } });
+    const global = '/v1/public/bouts';
+    await expect(request(global + '/filters').then(r => r.json())).resolves.toEqual({
+      sports: ['Борьба'], regionCodes: [], birthYears: [],
+    });
+    const query = '?sport=Самбо&sport=борьба&q=кубок';
+    await expect(request(global + query, 'GET', viewer, true).then(r => r.json())).resolves.toMatchObject({
+      items: [{ id: bout.id, eventId: tournament.id, title: tournament.title, liked: true, likeCount: 1 }],
+    });
+    expect((await request(global + '?birthYear=bad')).status).toBe(400);
+    const live = await prisma.bout.create({ data: { eventId: tournament.id, venueId: venue.id, startedAt: date } });
+    const first = await request(global + '?limit=1').then(r => r.json());
+    expect(first.items).toMatchObject([{ id: live.id, status: 'live' }]);
+    await expect(request(global + '?cursor=' + first.nextCursor).then(r => r.json())).resolves.toMatchObject({
+      items: [{ id: bout.id, status: 'waiting' }], nextCursor: null,
+    });
+    await prisma.bout.delete({ where: { id: live.id } });
     await expect(request(cards, 'GET', viewer).then((response) => response.json())).resolves.toMatchObject({
       items: [{ id: bout.id, liked: true, likeCount: 1 }],
     });

@@ -1,0 +1,118 @@
+package ru.ligalive.android
+
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import ru.ligalive.android.domain.model.*
+import ru.ligalive.android.ui.*
+import ru.ligalive.android.ui.broadcast.MatGrid
+import ru.ligalive.android.ui.broadcast.BroadcastState
+import ru.ligalive.android.ui.detail.BoutBackCard
+import ru.ligalive.android.ui.detail.Moments
+
+class LigaUiTest {
+  @get:Rule val compose = createComposeRule()
+
+  private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+  private fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+  private val bout = Bout("b", "e", "Кубок", "Самбо", BoutStatus.Finished,
+    score = Score(3, 1), revision = 2, like = Like(false, 0))
+
+  @Test fun loginRequiresValidEmailAndPassword() {
+    var login: String? = null
+    compose.setContent {
+      LigaTheme {
+        Auth(AuthUiState(stage = Stage.Login), {}, {}, {}, { email, _, _ -> login = email })
+      }
+    }
+    text(R.string.login).assertIsNotEnabled()
+    val fields = compose.onAllNodes(hasSetTextAction())
+    fields[0].performTextInput("test@example.org")
+    text(R.string.login).assertIsNotEnabled()
+    fields[1].performTextInput("example-only")
+    text(R.string.login).assertIsEnabled().performClick()
+    compose.runOnIdle { assertEquals("test@example.org", login) }
+  }
+
+  @Test fun consentRequiresExplicitAgreement() {
+    var accepted = false
+    compose.setContent {
+      LigaTheme { Auth(AuthUiState(stage = Stage.Consent), {}, { accepted = true }, {}, { _, _, _ -> }) }
+    }
+    text(R.string.continue_button).assertIsNotEnabled()
+    compose.onNode(isToggleable()).performClick()
+    text(R.string.continue_button).performClick()
+    compose.runOnIdle { assertTrue(accepted) }
+  }
+
+  @Test fun feedDistinguishesLoadingErrorEmptyAndContent() {
+    val state = mutableStateOf(FeedUiState(busy = true))
+    var retries = 0
+    var opened: String? = null
+    compose.setContent {
+      LigaTheme {
+        Feed(state.value, {}, { _, _ -> }, { retries++ }, {}, {}, { opened = it }, {})
+      }
+    }
+    text(R.string.empty_feed).assertDoesNotExist()
+    compose.runOnIdle { state.value = FeedUiState(failure = UiFailure.Offline) }
+    text(R.string.error_offline).assertIsDisplayed()
+    text(R.string.empty_feed).assertDoesNotExist()
+    text(R.string.retry).performClick()
+    compose.runOnIdle {
+      assertEquals(1, retries)
+      state.value = FeedUiState()
+    }
+    text(R.string.empty_feed).assertIsDisplayed()
+    compose.runOnIdle { state.value = FeedUiState(bouts = listOf(bout)) }
+    compose.onNodeWithText(bout.title).performClick()
+    compose.runOnIdle { assertEquals(bout.id, opened) }
+  }
+
+  @Test fun selectedFilterIsAppliedOnlyOnConfirmation() {
+    var selection: Set<String>? = null
+    compose.setContent {
+      LigaTheme {
+        Feed(FeedUiState(options = Options(sports = listOf("Самбо"))), {},
+          { _, values -> selection = values }, {}, {}, {}, {}, {})
+      }
+    }
+    text(R.string.sport).performClick()
+    compose.onNodeWithText("Самбо").performClick()
+    compose.runOnIdle { assertNull(selection) }
+    text(R.string.apply_filters).performClick()
+    compose.runOnIdle { assertEquals(setOf("Самбо"), selection) }
+  }
+
+  @Test fun archiveHighlightPassesExactSeekOffset() {
+    var offset: Long? = null
+    compose.setContent {
+      LigaTheme {
+        BoutBackCard(bout.copy(recording = Video("/vod")), Moments.Ready(listOf(Highlight(2, 4100))),
+          {}, { offset = it }, {})
+      }
+    }
+    compose.onNodeWithContentDescription(context.getString(R.string.watch_highlight)).performClick()
+    compose.runOnIdle { assertEquals(4100L, offset) }
+  }
+
+  @Test fun multiviewCanOpenMatWithoutVideo() {
+    val mat = BroadcastMat(3, null, null, emptyList())
+    val state = BroadcastState(Broadcast("e", listOf(mat)), loading = false, number = 3)
+    var selected: Int? = null
+    compose.setContent {
+      LigaTheme {
+        MatGrid(state, rememberLazyGridState(), emptyMap(), open = { selected = it },
+          sound = {}, modifier = Modifier)
+      }
+    }
+    compose.onNodeWithText(context.getString(R.string.mat_title, 3)).performClick()
+    compose.runOnIdle { assertEquals(3, selected) }
+  }
+}

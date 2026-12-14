@@ -1,3 +1,4 @@
+import { GlobalBoutsPage, GlobalBoutsQuery, GlobalFiltersDto } from './global-bouts';
 import { applyDecorators, Controller, Get, Header, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
@@ -171,5 +172,27 @@ export class EventFeedController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   async getPartnerLogo(@Param() { eventId }: EventParamsDto): Promise<StreamableFile> {
     return new StreamableFile(await this.feed.getPartnerLogo(eventId), { type: 'image/jpeg' });
+  }
+}
+
+@ApiTags('event-feed')
+@Controller('v1/public/bouts')
+export class GlobalBoutsController {
+  constructor(private feed: EventFeedService) {}
+
+  @Get('filters')
+  @ApiOkResponse({ type: GlobalFiltersDto })
+  filters() {
+    return this.feed.globalFilters();
+  }
+
+  @Get()
+  @OptionalEventSession()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Все схватки: эфиры, расписание, архив. Повторяйте параметры внутри фильтра.' })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiOkResponse({ type: GlobalBoutsPage })
+  list(@Query() query: GlobalBoutsQuery, @Req() req: AccountRequest) {
+    return this.feed.globalBouts(query, req.accountSession?.accountId);
   }
 }

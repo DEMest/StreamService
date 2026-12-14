@@ -1,0 +1,71 @@
+import 'reflect-metadata';
+import { createServer } from 'node:net';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import * as cookieParser from 'cookie-parser';
+import { AuthModule } from '../../src/auth/auth.module';
+import { configureApi } from '../../src/common/api/configure-api';
+import { PrismaModule } from '../../src/prisma/prisma.module';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { StorageModule } from '../../src/storage/storage.module';
+import { ThumbnailModule } from '../../src/thumbnail/thumbnail.module';
+import { EventFeedController, GlobalBoutsController } from '../../src/event/event-feed.controller';
+import { EventFeedService } from '../../src/event/event-feed.service';
+import { EventLifecycleService } from '../../src/event/event-lifecycle.service';
+import { ScoreboardModule } from '../../src/event/scoreboard.module';
+import { BoutHighlightsModule } from '../../src/event/bout-highlights.controller';
+import { StudioScoreboardService } from '../../src/org/studio-scoreboard.service';
+import { mediaHandler } from './media';
+import { seed, tick } from './tournament';
+
+// Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
+@Module({
+  imports: [PrismaModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
+  controllers: [EventFeedController, GlobalBoutsController],
+  providers: [EventFeedService, StudioScoreboardService, EventLifecycleService],
+})
+class DemoModule {}
+
+async function start() {
+  const url = new URL(process.env.DATABASE_URL!);
+  if (!process.send || url.hostname !== '127.0.0.1' || url.pathname !== '/player_demo') {
+    throw new Error('Используйте pnpm demo:start');
+  }
+  const app = await NestFactory.create(DemoModule, { logger: ['error'], abortOnError: false });
+  const db = app.get(PrismaService);
+  const archives = await seed(db, process.env.MODE === 'composite', process.env.VIEWER_PASSWORD!);
+  app.use(cookieParser());
+  configureApi(app);
+  app.getHttpAdapter().getInstance().get('/api/v1/public/*', mediaHandler(process.env.MEDIA_DIR!, archives));
+  const clients = new Set<import('node:net').Socket>();
+  app.getHttpServer().on('connection', (client: import('node:net').Socket) => {
+    clients.add(client);
+    client.once('close', () => clients.delete(client));
+  });
+  await app.listen(3101, '127.0.0.1');
+  const studio = app.get(StudioScoreboardService);
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await tick(db, studio); }
+    catch (error) { console.error('Ошибка табло', error.message); }
+    finally { busy = false; }
+  }, 10000);
+  const control = createServer(socket => {
+    socket.once('data', async data => {
+      if (data.toString() !== 'stop') return socket.end();
+      clearInterval(timer);
+      control.close();
+      // Долгоживущий Socket.IO не должен блокировать закрытие HTTP-сервера.
+      const closing = app.close();
+      clients.forEach(client => client.destroy());
+      await Promise.race([closing, new Promise(resolve => setTimeout(resolve, 3000))]);
+      await db.$disconnect();
+      socket.end('stopped', () => process.exit(0));
+    });
+  });
+  control.listen(process.env.CONTROL, () => process.send!('ready'));
+}
+
+start().catch(error => { console.error(error.message); process.exit(1); });

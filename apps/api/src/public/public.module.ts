@@ -5,7 +5,7 @@ import { ThumbnailModule } from '../thumbnail/thumbnail.module';
 import { ContactModule } from '../contact/contact.module';
 import { FeedbackModule } from '../feedback/feedback.module';
 import { StorageModule } from '../storage/storage.module';
-import { EventFeedController } from '../event/event-feed.controller';
+import { GlobalBoutsController, EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
 import { EventMapController } from '../event/event-map.controller';
 import { EventMapService } from '../event/event-map.service';
@@ -14,7 +14,7 @@ import { TournamentEngagementService } from '../event/tournament-engagement.serv
 
 @Module({
   imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule],
-  controllers: [PublicController, EventFeedController, EventMapController, TournamentEngagementController],
+  controllers: [PublicController, GlobalBoutsController, EventFeedController, EventMapController, TournamentEngagementController],
   providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService],
 })
 export class PublicModule {}
