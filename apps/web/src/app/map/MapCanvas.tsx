@@ -4,9 +4,10 @@ import 'leaflet/dist/leaflet.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ListBullets, NavigationArrow } from '@phosphor-icons/react';
-import { divIcon, layerGroup, map, marker, tileLayer, type Map as LeafletMap } from 'leaflet';
+import { divIcon, layerGroup, map, marker, type Map as LeafletMap } from 'leaflet';
 import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { levels } from '@/lib/tournament';
+import { addTournamentTiles } from '@/lib/tournament-map';
 import { lastRegion, levelColors, mapBounds, region, saveRegion } from './map-region';
 
 type MapData = ApiSchemas['EventMapDto'];
@@ -81,9 +82,7 @@ export default function MapCanvas({ filters, onSelect }: {
     const saved = lastRegion();
     if (saved) instance.setView([saved.lat, saved.lng], saved.zoom);
     else showRussia(instance);
-    tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).on('tileerror', () => setTileError(true)).on('tileload', () => setTileError(false)).addTo(instance);
+    addTournamentTiles(instance, setTileError);
 
     const update = () => {
       const zoom = instance.getZoom();
