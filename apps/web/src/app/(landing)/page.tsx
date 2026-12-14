@@ -1,4 +1,4 @@
-import { headers } from 'next/headers';
+import { isPhoneRequest } from '@/lib/phone-request';
 import { ContactForm } from '@/components/ContactForm';
 import EventsLayout from '../events/layout';
 import { renderTournamentFeed } from '../events/renderTournamentFeed';
@@ -6,18 +6,8 @@ import Landing from './Landing';
 
 export const dynamic = 'force-dynamic';
 
-function isPhone() {
-  const request = headers();
-  const mobile = request.get('sec-ch-ua-mobile');
-  if (mobile === '?1' || mobile === '?0') return mobile === '?1';
-
-  // Safari и Firefox могут не прислать Client Hints. У iPad тоже встречается Mobile.
-  const agent = request.get('user-agent') ?? '';
-  return /\b(iPhone|iPod|Windows Phone)\b|\bAndroid\b.*\bMobile\b/i.test(agent);
-}
-
 export default async function HomePage() {
-  if (!isPhone()) return <Landing />;
+  if (!isPhoneRequest()) return <Landing />;
 
   return (
     <>

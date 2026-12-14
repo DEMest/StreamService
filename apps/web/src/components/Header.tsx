@@ -1,16 +1,16 @@
 'use client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole } from '@/lib/sections';
 import { Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
 import { FeedbackModal } from '@/components/FeedbackModal';
-
-interface Me { sub: string; role: string; orgSlug?: string }
+import { isPhoneBrowser } from '@/lib/phone';
+import { useMe } from '@/hooks/useMe';
 
 // Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
@@ -36,7 +36,7 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
   org_admin: { label: 'Студия', icon: Broadcast },
 };
 
-export function Header() {
+export function Header({ phone }: { phone?: boolean }) {
   const qc = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -45,11 +45,12 @@ export function Header() {
   // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => api.get<Me>('/v1/auth/me'),
-    retry: false,
-  });
+  const me = useMe();
+  const toggle = useRef<HTMLButtonElement>(null);
+  // На статических страницах узнаём устройство при первом открытии меню, до отрисовки ссылок.
+  const mobileFeed = phone ?? (menuOpen && isPhoneBrowser());
+  const links = mobileFeed ? NAV_LINKS.filter(link => link.href !== '/') : NAV_LINKS;
+  const onFeed = mobileFeed && (pathname === '/' || pathname === '/events');
 
   // Роль без своего раздела кнопку не получает вовсе: показать её со ссылкой
   // «/» и чужой подписью хуже, чем не показать.
@@ -65,24 +66,47 @@ export function Header() {
 
   function isActive(href: string) {
     if (href === '/') return pathname === '/';
-    return pathname.startsWith(href);
+    if (href === '/events' && onFeed) return true;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  function followLink(event: MouseEvent, href: string) {
+    if (onFeed && href === '/events') {
+      event.preventDefault();
+      toggle.current?.focus({ preventScroll: true });
+    }
+    setMenuOpen(false);
   }
 
   return (
-    <header className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <header
+      className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40
+        pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+      }}
+      onKeyDown={event => {
+        if (menuOpen && event.key === 'Escape') {
+          setMenuOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center">
         {/* Logo — left */}
-        <Link prefetch={false} href="/" className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
+        <Link prefetch={false} href="/" onClick={() => setMenuOpen(false)} className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
           Liga Live
         </Link>
 
         {/* Desktop nav — centered */}
         <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
-          {NAV_LINKS.map((link) => (
+          {links.map((link) => (
             <Link
               prefetch={false}
               key={link.href}
               href={link.href}
+              aria-current={isActive(link.href) ? 'page' : undefined}
+              onClick={event => followLink(event, link.href)}
               className={`px-3 py-1.5 rounded-lg text-sm no-underline transition-colors ${
                 isActive(link.href)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
@@ -154,10 +178,16 @@ export function Header() {
 
         {/* Mobile burger — right */}
         <button
+          ref={toggle}
+          aria-controls={menuOpen ? 'site-menu' : undefined}
           aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-          className="lg:hidden ml-auto flex items-center justify-center w-9 h-9 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
+          onClick={() => {
+            // В WebKit нажатие само по себе не переводит фокус на кнопку.
+            toggle.current?.focus({ preventScroll: true });
+            setMenuOpen((v) => !v);
+          }}
+          className="lg:hidden ml-auto flex items-center justify-center w-11 h-11 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
         >
           {menuOpen ? <X size={20} /> : <List size={20} />}
         </button>
@@ -165,14 +195,19 @@ export function Header() {
 
       {/* Mobile menu */}
       {menuOpen && (
-        <div className="lg:hidden border-t border-zinc-800/60 bg-surface-elevated absolute inset-x-0 z-50 shadow-xl shadow-black/30" style={{ top: 'calc(3.5rem + env(safe-area-inset-top))' }}>
-          <nav className="flex flex-col p-3 gap-0.5">
-            {NAV_LINKS.map((link) => (
+        <div className="lg:hidden absolute inset-x-0 top-full h-[calc(100dvh-100%)] bg-black/50"
+          onClick={event => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
+          <nav id="site-menu" aria-label="Разделы сайта"
+            className="flex max-h-full flex-col overflow-y-auto overscroll-contain border-t border-zinc-800/60
+              bg-surface-elevated pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-0.5 shadow-xl shadow-black/30
+              pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))]">
+            {links.map((link) => (
               <Link
                 prefetch={false}
                 key={link.href}
                 href={link.href}
-                onClick={() => setMenuOpen(false)}
+                aria-current={isActive(link.href) ? 'page' : undefined}
+                onClick={event => followLink(event, link.href)}
                 className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
                   isActive(link.href)
                     ? 'text-zinc-50 bg-zinc-800/70 font-medium'
@@ -211,12 +246,12 @@ export function Header() {
                   )}
                   {home && HomeIcon && (
                     <Link prefetch={false} href={homeHref} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-4 py-3 text-brand no-underline text-sm font-medium rounded-lg hover:bg-brand/10 transition-colors">
+                      className="flex items-center gap-2 px-4 py-3 text-red-400 no-underline text-sm font-medium rounded-lg hover:bg-brand/10 transition-colors">
                       <HomeIcon size={16} weight="fill" /> {home.label}
                     </Link>
                   )}
                   <button onClick={() => { handleLogout(); setMenuOpen(false); }}
-                    className="flex items-center gap-2 px-4 py-3 text-zinc-500 hover:text-zinc-300 bg-transparent border-none text-sm rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer text-left w-full">
+                    className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 bg-transparent border-none text-sm rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer text-left w-full">
                     <SignOut size={16} /> Выйти
                   </button>
                 </>

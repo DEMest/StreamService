@@ -12,6 +12,7 @@ jest.mock('next/headers', () => ({
 }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('next/link', () => 'a');
+jest.mock('../events/TournamentNavigation', () => ({ TournamentNavigation: () => <nav /> }));
 jest.mock('@/components/Header', () => ({ Header: () => <header /> }));
 jest.mock('@/components/ContactForm', () => ({ ContactForm: () => <form /> }));
 jest.mock('./Landing', () => () => <video />);
