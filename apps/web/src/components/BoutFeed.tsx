@@ -379,6 +379,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                   <BoutCard
                     {...display}
                     eventId={eventId}
+                    partner={event.data?.partner}
                     bout={index === activeIndex && activeBout ? activeBout : bout}
                     active={index === activeIndex}
                     visible={visible && !profileOpen}

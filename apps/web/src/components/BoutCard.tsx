@@ -6,6 +6,7 @@ import type { ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { AthleteFace } from './AthleteFace';
+import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
 import { BoutLike } from './BoutLike';
 import { Chat } from './Chat';
@@ -53,9 +54,10 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
 }
 
 export function BoutCard({
-  eventId, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
+  eventId, partner, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
 }: {
   eventId: string;
+  partner?: ApiSchemas['EventPartnerDto'] | null;
   bout: Bout;
   active: boolean;
   visible: boolean;
@@ -72,6 +74,8 @@ export function BoutCard({
   const player = useRef<MatPlayerHandle>(null);
   const chatDialog = useRef<HTMLDialogElement>(null);
   const [back, setBack] = useState(false);
+  const [restart, setRestart] = useState(0);
+  const [replay, setReplay] = useState<{ src: string; start: number; end?: number }>();
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string>();
@@ -92,6 +96,40 @@ export function BoutCard({
   useEffect(() => {
     if (chatOpen && (!chatAvailable || !active)) chatDialog.current?.close();
   }, [chatAvailable, chatOpen, active]);
+
+  function playRecording(start: number, end?: number) {
+    if (!active || !hlsUrl || bout.status !== 'finished') return;
+    // После конца записи или ошибки VenueVideo уже размонтировал плеер.
+    if (!player.current?.getVideoElement()) setRestart((value) => value + 1);
+    setReplay({ src: hlsUrl, start, end });
+    setBack(false);
+  }
+
+  useEffect(() => {
+    if (!replay) return;
+    if (!active || back || hlsUrl !== replay.src) {
+      setReplay(undefined);
+      return;
+    }
+    const video = player.current?.getVideoElement();
+    if (!video) return;
+    const seek = () => { video.currentTime = replay.start; };
+    if (video.readyState >= 1) seek();
+    else video.addEventListener('loadedmetadata', seek, { once: true });
+    const checkEnd = () => {
+      if (replay.end !== undefined && video.currentTime >= replay.end) setBack(true);
+    };
+    const finish = () => setBack(true);
+    if (replay.end !== undefined) {
+      video.addEventListener('timeupdate', checkEnd);
+      video.addEventListener('ended', finish);
+    }
+    return () => {
+      video.removeEventListener('loadedmetadata', seek);
+      video.removeEventListener('timeupdate', checkEnd);
+      video.removeEventListener('ended', finish);
+    };
+  }, [active, back, hlsUrl, replay]);
 
   function toggleSound() {
     const video = player.current?.getVideoElement();
@@ -126,7 +164,7 @@ export function BoutCard({
   function renderFrame(media: ReactNode, showVideo: boolean) {
     // В свёрнутой горизонтальной ленте подгоняем ширину видео 16:9 под
     // высоту article. Справа оставляем место для табло, пяти кнопок и зазора.
-    const compactLayout = showVideo ? `landscape:max-lg:grid landscape:max-lg:grid-cols-[minmax(0,1fr)_16.25rem]
+    const compactLayout = showVideo && !back ? `landscape:max-lg:grid landscape:max-lg:grid-cols-[minmax(0,1fr)_16.25rem]
       landscape:max-lg:items-center landscape:max-lg:gap-2 landscape:max-lg:max-w-[calc(177cqh+16.75rem)]` : '';
     const inlineMedia = showVideo ? `aspect-video lg:col-start-1 lg:row-start-1
       landscape:max-lg:col-start-1 landscape:max-lg:row-span-2 landscape:max-lg:row-start-1` : '';
@@ -134,7 +172,7 @@ export function BoutCard({
       pt-[calc(3.5rem+env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]
       pl-[env(safe-area-inset-left)] pr-[calc(4rem+env(safe-area-inset-right))]`;
     const frame = (
-      <div className={expanded ? 'h-full' : showVideo
+      <div className={back ? 'hidden' : expanded ? 'h-full' : showVideo
         ? 'flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
         : ''}>
         {showVideo && !expanded && (
@@ -160,12 +198,9 @@ export function BoutCard({
         )}
         <div className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
-          {back && (
-            <div className="absolute inset-0 grid place-content-center gap-2 bg-zinc-900 p-4 text-center">
-              <p className="font-semibold">{bout.redAthlete?.lastName ?? 'Красный угол'} — {bout.blueAthlete?.lastName ?? 'Синий угол'}</p>
-              <p className="text-sm text-zinc-400">
-                {[bout.sequence && `Схватка № ${bout.sequence}`, bout.weightClass].filter(Boolean).join(' · ') || `Ковёр ${bout.venueNumber}`}
-              </p>
+          {!back && partner && (active || warm) && (
+            <div className={`absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
+              <PartnerLogo partner={partner} />
             </div>
           )}
         </div>
@@ -175,6 +210,13 @@ export function BoutCard({
     return <div className={expanded ? 'relative h-full' : `flex w-full max-w-3xl
       lg:max-w-[min(100%,calc(155dvh_-_8rem))] flex-col gap-3 sm:gap-4 ${compactLayout}`}>
       {frame}
+      {back && active && (
+        <div className={expanded ? `grid h-full items-center overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))]
+          pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]
+          pr-[calc(4rem+env(safe-area-inset-right))]` : ''}>
+          <BoutCardBack eventId={eventId} bout={bout} partner={partner} play={playRecording} />
+        </div>
+      )}
       {expanded && (
         <div className="absolute inset-x-0 top-0 flex items-center gap-1 bg-black/70 pb-1 sm:gap-3
           pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]
@@ -208,6 +250,7 @@ export function BoutCard({
   return (
     <>
       <BoutCardMedia
+        key={restart}
         eventId={eventId}
         bout={bout}
         cover={expanded}

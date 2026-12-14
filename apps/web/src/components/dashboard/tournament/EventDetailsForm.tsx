@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useState, type FormEvent } from 'react';
+import { EventPartnerForm } from './EventPartnerForm';
 import { ApiSchemas } from '@/lib/api';
 import { ErrorMessage, Field, StudioImage, buttonClass, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
@@ -82,6 +83,7 @@ export function EventDetailsForm({ event, save, refresh }: {
       <ErrorMessage error={error} />
       <button type="submit" className={primaryClass} disabled={busy}>{event ? 'Сохранить событие и продолжить' : 'Сохранить черновик'}</button>
     </form>
+    {event && refresh && <EventPartnerForm event={event} refresh={refresh} />}
     {event && refresh && <div className="border-t border-zinc-800 pt-4">
       <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
     </div>}

@@ -32,6 +32,7 @@ const lookup = url + '/bouts?boutId=one&limit=1';
 
 class Video extends EventTarget {
   src = '';
+  currentTime = 0;
   muted = false;
   readyState = 2;
   videoWidth = 1280;
@@ -57,6 +58,8 @@ const viewport = Object.assign(new EventTarget(), {
 const drawImage = jest.fn();
 const loadCard = jest.fn();
 const loadNext = jest.fn();
+const loadMoments = jest.fn();
+const partner = { text: 'Школа борьбы', link: 'https://club.example/', logoUrl: '/api/v1/public/events/cup/partner/logo' };
 const page = (incomingQuery = '') => (
   <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery={incomingQuery} /></QueryClientProvider>
 );
@@ -69,11 +72,12 @@ function mount(...items: Bout[]) {
   return mountPage(items, null);
 }
 
-async function mountPage(items: Bout[], nextCursor: string | null) {
+async function mountPage(items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto']) {
   jest.spyOn(api, 'get').mockImplementation(async (path, options) => {
-    if (path === url) return { venues: [{ ...live, liveBout: live, id: 'mat' }] };
+    if (path === url) return { partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
     if (path === url + '/bouts') return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
+    if (path === url + '/bouts/one/highlights') return loadMoments();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
   });
@@ -152,6 +156,7 @@ beforeEach(() => {
   drawImage.mockClear();
   loadCard.mockReset();
   loadNext.mockReset();
+  loadMoments.mockReset();
   mockUpdates.clear();
 });
 
@@ -534,4 +539,63 @@ it('во время сохранения лайка открытый фильт�
   finish();
   await advance();
   expect(current().findByProps({ 'aria-label': 'Убрать лайк' }).props['aria-pressed']).toBe(true);
+});
+
+it('показывает партнёра на обеих сторонах и начинает всю запись с нуля без второго плеера', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mountPage([{ ...finished, recording: clip }], null, partner);
+  expect(current().findByProps({ src: partner.logoUrl })).toBeDefined();
+  expect(loadMoments).not.toHaveBeenCalled();
+  videos[0].currentTime = 25;
+  click('О схватке');
+  await advance();
+  expect(loadMoments).toHaveBeenCalledTimes(1);
+  expect(current().findByProps({ children: partner.text })).toBeDefined();
+  expect(current().findByProps({ href: partner.link }).props).toMatchObject({
+    target: '_blank', rel: 'noopener noreferrer sponsored',
+  });
+  expect(current().findAllByProps({ children: 'Лучшие моменты' })).toHaveLength(0);
+  const full = current().findAllByType('button').find((button) => button.children.includes('Смотреть запись целиком'));
+  act(() => full!.props.onClick());
+  expect(videos).toHaveLength(1);
+  expect(videos[0].currentTime).toBe(0);
+  expect(current().findByProps({ 'aria-label': 'О схватке' })).toBeDefined();
+});
+
+it('проигрывает границы момента из API и возвращает к подборке', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [{
+    actionId: 'act', points: 2, corner: 'red', startsAt: '2026-12-14T04:00:15Z', endsAt: '2026-12-14T04:00:30Z',
+  }] });
+  await mount({ ...finished, recording: clip });
+  click('О схватке');
+  await advance();
+  act(() => current().findByProps({ children: 'Лучшие моменты' }).parent!.findByType('button').props.onClick());
+  expect(videos[0].currentTime).toBe(15);
+  act(() => {
+    videos[0].currentTime = 30;
+    videos[0].dispatchEvent(new Event('timeupdate'));
+  });
+  expect(current().findByProps({ 'aria-label': 'К схватке' })).toBeDefined();
+  expect(videos[0].pause).toHaveBeenCalled();
+});
+
+it('не предлагает закрытую запись и не ищет моменты без записи', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: false, highlights: [] });
+  await mount({ ...finished, recording: clip }, { ...finished, id: 'two' });
+  click('О схватке');
+  await advance();
+  expect(current().findByProps({ children: 'Запись недоступна.' })).toBeDefined();
+  swipe('two');
+  click('О схватке');
+  expect(current().findByProps({ children: 'Записи схватки пока нет.' })).toBeDefined();
+  expect(loadMoments).toHaveBeenCalledTimes(1);
+});
+
+it('оставляет канал партнёра на платформе и не предлагает запись ожидающей схватки', async () => {
+  const local = { ...partner, link: '/watch/club/mat' };
+  await mountPage([{ ...live, status: 'waiting', startedAt: null }], null, local);
+  click('О схватке');
+  expect(current().findByProps({ href: local.link }).props.target).toBeUndefined();
+  expect(current().findByProps({ href: local.link }).children).toEqual(['Открыть канал партнёра']);
+  expect(loadMoments).not.toHaveBeenCalled();
 });
