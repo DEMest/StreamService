@@ -18,7 +18,11 @@ export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCa
     const update = latest.get(id);
     if (!update || update.revision <= card.revision) return;
     const { revision, status, startedAt, endedAt, redScore, blueScore, recentActions } = update;
-    cards.set(id, { ...card, revision, status, startedAt, endedAt, redScore, blueScore, recentActions });
+    const sameWindow = card.startedAt === startedAt && card.endedAt === endedAt;
+    cards.set(id, {
+      ...card, revision, status, startedAt, endedAt, redScore, blueScore, recentActions,
+      recording: sameWindow ? card.recording : null,
+    });
   });
 
   const media = useQuery({
@@ -41,4 +45,32 @@ export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCa
     const { hlsUrl, thumbnailUrl, quad } = venue;
     return { ...card, hlsUrl, thumbnailUrl, quad };
   });
+}
+
+// Готовность записи не меняет revision табло. Обновляем только открытую карточку,
+// после первых пяти минут реже: сборка возможна и после закрытия эфира ковра.
+export function useBoutRecording(eventId: string, bout?: BoutCard) {
+  const pending = bout?.status === 'finished' && !bout.recording && bout.startedAt && bout.endedAt
+    ? bout : undefined;
+  const { data } = useQuery({
+    queryKey: ['bout-recording', eventId, pending?.id, pending?.startedAt, pending?.endedAt],
+    enabled: !!pending,
+    queryFn: async ({ signal }) => {
+      if (!pending) return null;
+      const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(pending.id)}&limit=1`;
+      const { items: [card] } = await api.get<ApiSchemas['BoutFeedPageDto']>(url, { signal });
+      return card?.id === pending.id && card.status === 'finished'
+        && card.startedAt === pending.startedAt && card.endedAt === pending.endedAt
+        ? card.recording : null;
+    },
+    retry: false,
+    staleTime: (query) => query.state.data ? Infinity : 0,
+    refetchInterval: (query) => {
+      if (!pending?.endedAt || query.state.data) return false;
+      const age = Date.now() - Date.parse(pending.endedAt);
+      if (age >= 48 * 60 * 60_000) return false;
+      return age < 5 * 60_000 ? 10_000 : 60_000;
+    },
+  });
+  return pending && data ? { ...pending, recording: data } : bout;
 }

@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { BoutFilterQueryDto } from './event-feed.dto';
+import type { BoutFeedQueryDto, BoutFilterQueryDto } from './event-feed.dto';
 import { foldFeedText } from './feed-search-text';
 
 export function eventBoutsSql(eventId: string): Prisma.Sql {
@@ -39,8 +39,9 @@ export function athleteConditions({ q, school, birthYear, athleteId }: BoutFilte
   return conditions;
 }
 
-export function boutFeedFiltersSql(filters: BoutFilterQueryDto, orgId: string): Prisma.Sql {
+export function boutFeedFiltersSql(filters: Omit<BoutFeedQueryDto, 'limit' | 'cursor'>, orgId: string): Prisma.Sql {
   const bouts = boutConditions(filters);
+  if (filters.boutId) bouts.push(Prisma.sql`b.id = ${filters.boutId}`);
   const athletes = athleteConditions(filters);
   if (athletes.length) {
     bouts.push(Prisma.sql`EXISTS (

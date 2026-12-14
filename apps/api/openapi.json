@@ -1818,6 +1818,16 @@
             }
           },
           {
+            "name": "boutId",
+            "required": false,
+            "in": "query",
+            "description": "Обновить одну карточку по ID схватки.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,

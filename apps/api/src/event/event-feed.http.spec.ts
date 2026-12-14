@@ -74,6 +74,16 @@ describe('HLS из карточки турнира', () => {
     if (fixtureDir) fs.rmSync(fixtureDir, { recursive: true, force: true });
   });
 
+  it('передаёт ID для обновления одной карточки и отклоняет невалидный фильтр', async () => {
+    const list = jest.spyOn(app.get(EventFeedService), 'listBouts').mockResolvedValue({ items: [], nextCursor: null });
+    const url = `${base}/v1/public/events/event/bouts?limit=1&boutId=`;
+    expect((await fetch(url + 'bout-1')).status).toBe(200);
+    expect(list).toHaveBeenCalledWith('event', expect.objectContaining({ limit: 1, boutId: 'bout-1' }), undefined);
+    expect((await fetch(url + 'invalid/id')).status).toBe(400);
+    expect(list).toHaveBeenCalledTimes(1);
+    list.mockRestore();
+  });
+
   it('открывает master из карточки, вложенный плейлист и сегмент по HTTP', async () => {
     prisma.stream.findFirst.mockResolvedValue({ isPublic: true, previewKey: null });
     const card = await fetch(`${base}/v1/public/events/event`);

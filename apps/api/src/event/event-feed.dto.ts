@@ -85,7 +85,12 @@ export class BoutFilterQueryDto {
 
 export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
 
-export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {}
+export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обновить одну карточку по ID схватки.' })
+  @IsOptional()
+  @Matches(EVENT_ID_PATTERN)
+  boutId?: string;
+}
 
 export class BoutFilterOptionsDto {
   @ApiProperty({ type: [String] })

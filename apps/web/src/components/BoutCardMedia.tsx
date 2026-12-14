@@ -125,6 +125,7 @@ export function BoutCardMedia({
     <VenueVideo
       key={`${bout.id}|${hlsUrl}|${viewMode}`}
       src={hlsUrl}
+      isArchive={bout.status === 'finished'}
       viewMode={viewMode}
       active={active}
       fallback={fallback}

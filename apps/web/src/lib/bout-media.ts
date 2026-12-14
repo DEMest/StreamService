@@ -8,6 +8,14 @@ export function venueViewMode(quad: number | null) {
 }
 
 export function boutMedia(bout: ApiSchemas['BoutCardDto']) {
+  if (bout.status === 'finished') {
+    return {
+      hlsUrl: bout.recording?.hlsUrl ?? null,
+      viewMode: venueViewMode(bout.recording?.quad ?? null),
+      thumbnailUrl: null,
+      chat: null,
+    };
+  }
   // URL относится к ковру. Для ожидающей или завершённой схватки это
   // мог бы быть эфир совсем другой пары.
   const hlsUrl = bout.status === 'live' ? bout.hlsUrl : null;

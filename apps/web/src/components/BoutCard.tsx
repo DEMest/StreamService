@@ -70,11 +70,21 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
   const [expanded, setExpanded] = useState(false);
   const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string>();
   const muted = !sound || audioBlocked;
-  const playback = active ? 'active' : warm ? 'preload' : 'idle';
+  const playback = active && !back ? 'active' : active || warm ? 'preload' : 'idle';
+  const chatAvailable = Boolean(chat);
 
   useEffect(() => {
-    if (chatOpen && (!hlsUrl || !active)) chatDialog.current?.close();
-  }, [hlsUrl, chatOpen, active]);
+    setBack(false);
+    setExpanded(false);
+  }, [active, bout.status]);
+
+  useEffect(() => {
+    setAudioBlocked(false);
+  }, [active, hlsUrl]);
+
+  useEffect(() => {
+    if (chatOpen && (!chatAvailable || !active)) chatDialog.current?.close();
+  }, [chatAvailable, chatOpen, active]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -117,7 +127,7 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
   ) : null;
 
   function renderFrame(media: ReactNode, showVideo: boolean) {
-    return (
+    const frame = (
       <div className={showVideo ? 'flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center' : ''}>
         {showVideo && (
           <div className="lg:col-start-2 lg:row-start-1 rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4">
@@ -152,7 +162,7 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
               </p>
             </div>
           )}
-          {expanded && (
+          {expanded && showVideo && (
             <button
               type="button"
               className="absolute right-4 top-4 rounded-full bg-zinc-800 p-3 text-white"
@@ -165,6 +175,26 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
         </div>
       </div>
     );
+    const canPlay = active && showVideo && !back;
+    return <>
+      {frame}
+      <div className="flex justify-center gap-2.5" aria-label="Действия со схваткой">
+        <Action label="Лайки пока недоступны"><Heart size={20} /></Action>
+        <Action label="Чат ковра" onClick={active && chat ? () => {
+          chatDialog.current?.showModal();
+          setChatOpen(true);
+        } : undefined}><ChatCircle size={20} /></Action>
+        <Action label={back ? 'К схватке' : 'О схватке'} pressed={back} onClick={active ? () => setBack(!back) : undefined}>
+          <ArrowsClockwise size={20} />
+        </Action>
+        <Action label={muted ? 'Включить звук' : 'Выключить звук'} onClick={canPlay ? toggleSound : undefined}>
+          {muted ? <SpeakerSlash size={20} /> : <SpeakerHigh size={20} />}
+        </Action>
+        <Action label="На весь экран" onClick={canPlay ? () => setExpanded(true) : undefined}>
+          <ArrowsOut size={20} />
+        </Action>
+      </div>
+    </>;
   }
 
   return (
@@ -178,23 +208,6 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
         onMutedFallback={() => setAudioBlocked(true)}
         renderFrame={renderFrame}
       />
-
-      <div className="flex justify-center gap-2.5" aria-label="Действия со схваткой">
-        <Action label="Лайки пока недоступны"><Heart size={20} /></Action>
-        <Action label="Чат ковра" onClick={active && chat ? () => {
-          chatDialog.current?.showModal();
-          setChatOpen(true);
-        } : undefined}><ChatCircle size={20} /></Action>
-        <Action label={back ? 'К схватке' : 'О схватке'} pressed={back} onClick={active ? () => setBack(!back) : undefined}>
-          <ArrowsClockwise size={20} />
-        </Action>
-        <Action label={muted ? 'Включить звук' : 'Выключить звук'} onClick={active && hlsUrl ? toggleSound : undefined}>
-          {muted ? <SpeakerSlash size={20} /> : <SpeakerHigh size={20} />}
-        </Action>
-        <Action label="На весь экран" onClick={active && hlsUrl && !back ? () => setExpanded(true) : undefined}>
-          <ArrowsOut size={20} />
-        </Action>
-      </div>
 
       <dialog
         ref={chatDialog}

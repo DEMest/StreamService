@@ -2577,6 +2577,8 @@ export interface operations {
                 birthYear?: number;
                 /** @description ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла. */
                 athleteId?: string;
+                /** @description Обновить одну карточку по ID схватки. */
+                boutId?: string;
             };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
