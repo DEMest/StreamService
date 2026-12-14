@@ -9,9 +9,10 @@ const STARTUP_TIMEOUT_MS = 12_000;
 const VIDEO_RETRY_MS = 3_000;
 
 export function VenueVideo({
-  src, viewMode, active, fallback, pending, playerRef, volume, onMutedFallback, renderFrame,
+  src, viewMode, active, fallback, pending, playerRef, volume, onMutedFallback, renderFrame, isArchive = false,
 }: {
   src: string;
+  isArchive?: boolean;
   viewMode: PlayerViewMode;
   active: boolean;
   fallback: ReactNode;
@@ -22,12 +23,13 @@ export function VenueVideo({
   renderFrame?: (media: ReactNode, showVideo: boolean) => ReactNode;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'unavailable' | 'ended'>('loading');
   const progress = useRef({ at: 0, time: -1 });
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || state === 'ended') return;
     if (state === 'unavailable') {
+      if (isArchive) return;
       const retry = window.setTimeout(() => {
         setAttempt((previous) => previous + 1);
         setState('loading');
@@ -41,13 +43,22 @@ export function VenueVideo({
       if (performance.now() - progress.current.at >= timeout) setState('unavailable');
     }, 1_000);
     return () => window.clearInterval(watchdog);
-  }, [active, state]);
+  }, [active, state, isArchive]);
 
   const showingPoster = state === 'loading' && attempt === 0 && pending != null;
   const media = (
     <div className="relative h-full w-full">
       {state !== 'ready' && (showingPoster ? pending : fallback)}
-      {state !== 'unavailable' && (
+      {isArchive && active && (state === 'ended' || state === 'unavailable') && (
+        <button
+          type="button"
+          className="mx-auto mt-3 block rounded-lg bg-zinc-800 px-4 py-3 text-sm text-white"
+          onClick={() => setState('loading')}
+        >
+          {state === 'ended' ? 'Смотреть запись ещё раз' : 'Повторить загрузку записи'}
+        </button>
+      )}
+      {(state === 'ready' || state === 'loading') && (
         <div
           aria-hidden={state !== 'ready'}
           className={`absolute inset-0 ${state === 'ready' ? '' : 'pointer-events-none opacity-0'}`}
@@ -56,10 +67,12 @@ export function VenueVideo({
             ref={playerRef}
             viewMode={viewMode}
             streamUrl={src}
+            isArchive={isArchive}
             paused={!active}
             volume={active ? volume : 0}
             onMutedFallback={onMutedFallback}
             onFirstFrame={() => setState('ready')}
+            onEnded={isArchive ? () => setState('ended') : undefined}
             onPlaybackError={() => setState('unavailable')}
             onTimeUpdate={(time) => {
               if (time !== progress.current.time) progress.current = { at: performance.now(), time };

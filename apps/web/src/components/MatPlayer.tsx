@@ -9,6 +9,7 @@ interface PropsBase {
   isArchive?: boolean;
   paused?: boolean;
   onFirstFrame?: () => void;
+  onEnded?: () => void;
   onPlaybackError?: () => void;
   onMutedFallback?: () => void;
   onTimeUpdate?: (current: number, duration: number, isLive: boolean, seekableStart: number) => void;
@@ -190,7 +191,8 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     const video = primaryVideoRef.current;
     if (!video || pausedRef.current) return;
     video.play().catch((error: DOMException) => {
-      if (pausedRef.current || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
+      if (video !== primaryVideoRef.current || pausedRef.current
+        || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
       video.muted = true;
       onMutedFallbackRef.current?.();
       video.play().catch(() => {});
@@ -300,13 +302,18 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     let hls: Hls | null = null;
     let nativeCleanup: (() => void) | null = null;
 
+    const cardBuffer = pausedRef.current !== undefined
+      ? { maxBufferLength: 4, maxMaxBufferLength: 8, backBufferLength: 4 } : {};
     if (isArchive) {
       if (Hls.isSupported()) {
-        hls = new Hls();
+        hls = new Hls(cardBuffer);
         primaryHlsRef.current = hls;
         hls.loadSource(compositeUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) onPlaybackError?.();
+        });
         hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
           onQualityChange?.(data.level);
         });
@@ -330,11 +337,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         maxBufferHole: 1,
         backBufferLength: 600,
         startLevel: -1,
-        ...(pausedRef.current !== undefined && {
-          maxBufferLength: 4,
-          maxMaxBufferLength: 8,
-          backBufferLength: 4,
-        }),
+        ...cardBuffer,
       });
       primaryHlsRef.current = hls;
       hls.loadSource(compositeUrl);
@@ -503,7 +506,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   // ─── Draw loop ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || paused) return;
     let animId: number;
     let hasDrawnFrame = false;
 
@@ -538,7 +541,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [streamUrls[0]]);
+  }, [streamUrls[0], paused]);
 
   return (
     <div className="relative w-full h-full bg-black">
@@ -548,6 +551,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         autoPlay={paused === undefined}
         preload={paused === undefined ? undefined : 'auto'}
         onError={onPlaybackError}
+        onEnded={props.onEnded}
         playsInline
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
       />

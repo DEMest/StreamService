@@ -4,12 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useBoutCards } from '@/hooks/useBoutCards';
+import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { BoutCard } from './BoutCard';
 import { BoutFeedControls } from './BoutFeedControls';
+
+const ACTIVE_RATIO = 0.6;
 
 export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
   const id = encodeURIComponent(eventId);
@@ -43,11 +45,12 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   });
   const feed = useInfiniteQuery({
     queryKey: feedKey,
-    queryFn: ({ pageParam, signal }) => {
+    queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams(filterQuery);
       if (pageParam) params.set('cursor', pageParam);
       const query = params.toString();
-      return api.get<ApiSchemas['BoutFeedPageDto']>(`${eventUrl}/bouts${query ? `?${query}` : ''}`, { signal });
+      const page = await api.get<ApiSchemas['BoutFeedPageDto']>(`${eventUrl}/bouts${query ? `?${query}` : ''}`, { signal });
+      return { ...page, fetchedAt: Date.now() };
     },
     enabled: filters !== undefined,
     initialPageParam: null as string | null,
@@ -58,6 +61,17 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const openTarget = useRef<string>();
   const [activeId, setActiveId] = useState<string>();
   const [sound, setSound] = useState(false);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const sync = () => {
+      setVisible(!document.hidden);
+      if (document.hidden) void client.cancelQueries({ queryKey: ['bout-recording', eventId] });
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, [client, eventId]);
 
   const bouts = useBoutCards(eventId, feed.data?.pages.flatMap(({ items }) => items) ?? []);
   const activeIndex = Math.max(0, bouts.findIndex((bout) => bout.id === activeId));
@@ -84,9 +98,9 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     if (showResults || !root || !data) return;
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (entry.isIntersecting) setActiveId((entry.target as HTMLElement).dataset.boutId);
+        if (entry.intersectionRatio >= ACTIVE_RATIO) setActiveId((entry.target as HTMLElement).dataset.boutId);
       }
-    }, { root, threshold: 0.6 });
+    }, { root, threshold: ACTIVE_RATIO });
     root.querySelectorAll('[data-bout-id]').forEach((card) => observer.observe(card));
     return () => observer.disconnect();
   }, [data, showResults]);
@@ -100,6 +114,13 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const missing = [event.error, feed.error].some((error) => error instanceof ApiRequestError && error.status === 404);
   const cursorExpired = feed.error instanceof ApiRequestError && feed.error.code === 'BOUT_FEED_CHANGED';
   const hasBouts = !missing && bouts.length > 0;
+  const selected = !showResults && hasBouts ? bouts[activeIndex] : undefined;
+  // Догрузка следующей страницы не обновляет данные о записи на предыдущей.
+  const checkedAt = selected?.status === 'finished' && !selected.recording
+    ? data?.pages.find(page => page.items.some(row => row.id === selected.id
+      && row.startedAt === selected.startedAt && row.endedAt === selected.endedAt))?.fetchedAt
+    : undefined;
+  const activeBout = useBoutRecording(eventId, selected, checkedAt, visible);
 
   function changeFilters(next: BoutFilters, results = showResults) {
     const query = boutFilterParams(next).toString();
@@ -245,9 +266,10 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
               >
                 <div className="my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center">
                   <BoutCard
-                    bout={bout}
+                    bout={index === activeIndex && activeBout ? activeBout : bout}
                     active={index === activeIndex}
-                    warm={index === activeIndex + 1}
+                    visible={visible}
+                    warm={visible && index === activeIndex + 1}
                     sound={sound}
                     onSound={setSound}
                     onAccessChanged={() => void feed.refetch()}
