@@ -10,7 +10,7 @@ jest.mock('next/headers', () => ({ headers: () => mockHeaders }));
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPath,
   useRouter: () => ({}),
-  useParams: () => ({ eventId: mockPath.split('/')[2] }),
+  useParams: () => ({ streamSlug: mockPath.split('/')[3] }),
 }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
@@ -62,16 +62,24 @@ it.each([
   ['/events/cup/multiview', '/events', 'Эфир'],
   ['/events/cup/scoreboard', '/events', 'Лента'],
   ['/profile', '/', 'Профиль'],
+  ['/streams', '/', 'Эфир'],
+  ['/watch/club/mat', '/', 'Эфир'],
 ])('на телефоне на %s только нижняя навигация, активная вкладка соответствует экрану',
   async (path, feedHref, current) => {
     await render(path);
     expect(tree.root.findAllByType('header')).toHaveLength(0);
     expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
     const tabs = bottom().findAllByType('a');
-    expect(tabs.map(t => t.props.href)).toEqual([feedHref, '/profile']);
+    expect(tabs.map(t => t.props.href)).toEqual([feedHref, '/streams', '/profile']);
+    expect(tabs[1].children).toContain('Эфир');
+    expect(tabs[1].props.prefetch).toBe(false);
+    expect(bottom().findAllByType('button')).toHaveLength(0);
+    expect(tree.root.findAllByType('dialog')).toHaveLength(0);
     expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(current);
+    const preventDefault = jest.fn();
+    act(() => tabs[1].props.onClick({ preventDefault }));
+    expect(preventDefault).toHaveBeenCalledTimes(path === '/streams' ? 1 : 0);
     if (path === '/' || path === '/events') {
-      const preventDefault = jest.fn();
       act(() => tabs[0].props.onClick({ preventDefault }));
       expect(preventDefault).toHaveBeenCalledTimes(1);
     }
@@ -98,10 +106,10 @@ it.each([
 });
 
 it.each([
-  ['superadmin', ['/events', '/profile', '/admin']],
-  ['ad_manager', ['/events', '/profile', '/admin/ads']],
-  ['org_admin', ['/events', '/profile', '/dashboard']],
-  ['account', ['/events', '/profile']],
+  ['superadmin', ['/events', '/streams', '/profile', '/admin']],
+  ['ad_manager', ['/events', '/streams', '/profile', '/admin/ads']],
+  ['org_admin', ['/events', '/streams', '/profile', '/dashboard']],
+  ['account', ['/events', '/streams', '/profile']],
 ] as const)('показывает внизу только доступные разделы для %s', async (role, links) => {
   get.mockResolvedValue({ role });
   await render('/events');
@@ -109,28 +117,11 @@ it.each([
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-it('берёт текущий эфир из запроса страницы, переход к мультивью не запрашивает список', async () => {
-  client.setQueryData(['public-event', 'cup'], { isLive: true });
+it.each([true, false])('даже из турнира (isLive=%s) вкладка ведёт к списку стримов', async isLive => {
+  client.setQueryData(['public-event', 'cup'], { isLive });
   await render('/events/cup');
-  expect(bottom().findByProps({ href: '/events/cup/multiview' }).props.prefetch).toBe(false);
+  expect(bottom().findByProps({ href: '/streams' }).children).toContain('Эфир');
   expect(get).toHaveBeenCalledTimes(1);
-});
-
-it('открывает список из кэша ленты и загружает продолжение только по нажатию', async () => {
-  const page = { items: [{ id: 'one', title: 'Кубок' }], nextCursor: 'next' };
-  client.setQueryData(['public-event-feed', 'mode=live'], { pages: [page], pageParams: [null] });
-  await render('/');
-  act(() => bottom().findByType('button').props.onClick());
-  const dialog = bottom().findByType('dialog');
-  expect(dialog.findByType('a').props.href).toBe('/events/one/multiview');
-  expect(get).toHaveBeenCalledTimes(1);
-  get.mockResolvedValueOnce({ items: [{ id: 'two', title: 'Первенство' }], nextCursor: null });
-  await act(async () => {
-    dialog.findAllByType('button').find(button => button.children.includes('Ещё турниры'))!.props.onClick();
-    await jest.advanceTimersByTimeAsync(5);
-  });
-  expect(get).toHaveBeenLastCalledWith('/v1/public/events?mode=live&cursor=next');
-  expect(dialog.findAllByType('a')).toHaveLength(2);
 });
 
 it.each([
@@ -143,7 +134,7 @@ it.each([
     get.mockResolvedValue({ role });
     await render(path, true, true);
     expect(bottom().findAllByType('a').map(link => link.props.href)).toEqual([
-      '/events', '/events#live', '/profile', home,
+      '/events', '/streams', '/profile', home,
     ]);
     expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain(label);
     expect(tree.root.findAllByType('button').some(button => button.children.includes('Выйти'))).toBe(true);
@@ -156,32 +147,8 @@ it('сохраняет активную вкладку Студия внутри
   get.mockResolvedValue({ role: 'org_admin' });
   await render('/dashboard/events', true, true);
   expect(bottom().findByProps({ 'aria-current': 'page' }).children).toContain('Студия');
-  expect(bottom().findAllByType('button')).toHaveLength(1);
-});
-
-it('открывает список эфиров с домена панели на основном сайте и убирает метку перехода', async () => {
-  const replaceState = jest.fn();
-  Object.assign(globalThis, { window: {
-    location: { hash: '#live', search: '' }, history: { state: null, replaceState },
-  } });
-  get.mockImplementation(async path => path === '/v1/auth/me' ? null : { items: [], nextCursor: null });
-  try {
-    await render('/events');
-    expect(bottom().findByType('dialog')).toBeDefined();
-    expect(get).toHaveBeenCalledWith('/v1/public/events?mode=live');
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/events');
-  } finally {
-    Reflect.deleteProperty(globalThis, 'window');
-  }
-});
-
-it('в завершённом турнире предлагает выбрать эфир и объясняет пустой список', async () => {
-  client.setQueryData(['public-event', 'cup'], { isLive: false });
-  await render('/events/cup');
-  get.mockResolvedValueOnce({ items: [], nextCursor: null });
-  await act(async () => { bottom().findByType('button').props.onClick(); });
-  await act(async () => { await jest.advanceTimersByTimeAsync(5); });
-  expect(bottom().findByProps({ role: 'status' }).children).toContain('Сейчас эфиров нет');
+  expect(bottom().findByProps({ href: '/streams' }).children).toContain('Эфир');
+  expect(bottom().findAllByType('button')).toHaveLength(0);
 });
 
 it('показывает обычную навигацию в окружении без navigator', async () => {
@@ -216,26 +183,10 @@ it.each([
       expect(tree.root.findAllByProps({ 'aria-label': 'Открыть меню' })).toHaveLength(0);
       expect(bottom().findByProps({ href: '/' }).children).toContain('Лента');
       expect(bottom().findByProps({ href: '/profile' }).children).toContain('Профиль');
-      expect(bottom().findAllByProps({ 'aria-current': 'page' })).toHaveLength(0);
+      expect(bottom().findByProps({ 'aria-current': 'page' }).props.href).toBe('/streams');
     }
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
-});
-
-it('при ошибке списка эфиров даёт повторить запрос без перехода с афиши', async () => {
-  await render('/events');
-  get.mockRejectedValueOnce(new Error('offline'));
-  await act(async () => { bottom().findByType('button').props.onClick(); });
-  const dialog = bottom().findByType('dialog');
-  expect(dialog.findByProps({ role: 'status' }).children).toContain('Загружаем эфиры…');
-  await act(async () => { await jest.advanceTimersByTimeAsync(5); });
-  expect(dialog.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить эфиры');
-  get.mockResolvedValueOnce({ items: [{ id: 'cup', title: 'Кубок' }], nextCursor: null });
-  await act(async () => {
-    dialog.findAllByType('button').find(button => button.children.includes('Повторить'))!.props.onClick();
-    await jest.advanceTimersByTimeAsync(5);
-  });
-  expect(dialog.findByType('a').props.href).toBe('/events/cup/multiview');
 });

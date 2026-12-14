@@ -1502,6 +1502,69 @@
         ]
       }
     },
+    "/v1/public/streams/live": {
+      "get": {
+        "operationId": "publicStreamsGetLiveStreams",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStreamPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Публичные трансляции, которые сейчас в эфире",
+        "tags": [
+          "public-streams"
+        ]
+      }
+    },
     "/v1/public/events": {
       "get": {
         "description": "Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.",
@@ -6308,6 +6371,56 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicScoreboardBoutDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "LiveStreamDto": {
+        "type": "object",
+        "properties": {
+          "orgSlug": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "streamSlug": {
+            "type": "string",
+            "description": "У старых трансляций может быть пустой строкой."
+          },
+          "streamName": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Адрес кадра эфира. Без slug кадр недоступен."
+          }
+        },
+        "required": [
+          "orgSlug",
+          "orgName",
+          "streamSlug",
+          "streamName",
+          "thumbnailUrl"
+        ]
+      },
+      "LiveStreamPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveStreamDto"
             }
           },
           "nextCursor": {

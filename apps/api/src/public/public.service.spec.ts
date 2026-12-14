@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { PublicService } from './public.service';
+import { CursorQueryDto, encodeCursor } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
@@ -177,6 +178,52 @@ describe('PublicService', () => {
       const result = await service.getStreamUrl('club1', 'foo', 'stale-key');
       expect(result.hlsUrl).toBe('/api/v1/public/orgs/club1/streams/foo/live/hls/master.m3u8');
     });
+  });
+
+  describe('getLiveStreams', () => {
+    it('отдаёт только публичные эфиры активных организаций и продолжает после последнего ID', async () => {
+      const org = { slug: 'arena', name: 'Арена' };
+      const first = { id: 's1', slug: 'mat', name: 'Ковёр', org, previewKey: 'old', ingestKey: 'hidden' };
+      const legacy = { id: 's2', slug: '', name: '', org };
+      mockPrisma.stream.findMany.mockResolvedValueOnce([first, legacy]).mockResolvedValueOnce([legacy]);
+
+      const page = await service.getLiveStreams({ limit: 1 });
+      expect(mockPrisma.stream.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.stream.findMany).toHaveBeenCalledWith({
+        where: { isLive: true, isPublic: true, org: { isActive: true } },
+        orderBy: { id: 'asc' },
+        take: 2,
+        select: { id: true, slug: true, name: true, org: { select: { slug: true, name: true } } },
+      });
+      expect(page.items).toEqual([{
+        orgSlug: 'arena', orgName: 'Арена', streamSlug: 'mat', streamName: 'Ковёр',
+        thumbnailUrl: '/api/v1/public/orgs/arena/streams/mat/thumbnail',
+      }]);
+
+      const last = await service.getLiveStreams({ limit: 1, cursor: page.nextCursor! });
+      expect(mockPrisma.stream.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: { isLive: true, isPublic: true, org: { isActive: true }, id: { gt: 's1' } },
+      }));
+      expect(last).toEqual({
+        items: [{ orgSlug: 'arena', orgName: 'Арена', streamSlug: '', streamName: '', thumbnailUrl: null }],
+        nextCursor: null,
+      });
+    });
+
+    it('без эфиров возвращает пустую последнюю страницу', async () => {
+      mockPrisma.stream.findMany.mockResolvedValueOnce([]);
+      await expect(service.getLiveStreams(new CursorQueryDto())).resolves.toEqual({ items: [], nextCursor: null });
+    });
+
+    it.each(['', '%%%', encodeCursor({ id: 's1' }), encodeCursor({ streamId: 'bad/id' })])(
+      'отклоняет некорректный курсор %j до обращения к базе',
+      async (cursor) => {
+        await expect(service.getLiveStreams({ limit: 1, cursor })).rejects.toMatchObject({
+          status: 400, response: { code: 'INVALID_CURSOR' },
+        });
+        expect(mockPrisma.stream.findMany).not.toHaveBeenCalled();
+      },
+    );
   });
 
   // ───────────── catalog aggregates by Org (one card per org) ─────────────
