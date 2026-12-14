@@ -104,6 +104,8 @@ export default function MapCanvas({ filters, onSelect }: {
     return () => {
       request.current++;
       resize.disconnect();
+      // Leaflet может доставить отложенный moveend от invalidateSize уже после remove().
+      instance.off('moveend', update);
       instance.remove();
       current.current = undefined;
     };
