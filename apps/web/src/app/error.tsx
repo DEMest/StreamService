@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { isPhoneBrowser } from '@/lib/phone';
 
 const retryKey = 'last-chunk-reload';
-const tabPaths = ['/', '/events', '/streams', '/profile'];
+const tabPaths = ['/', '/events', '/map', '/streams', '/profile'];
 
 export default function PageError({ error }: { error: Error }) {
   const [retrying, setRetrying] = useState(false);

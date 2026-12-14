@@ -75,3 +75,11 @@ it.each([
   expect(reload).not.toHaveBeenCalled();
   expect(tree.root.findByType('button')).toBeDefined();
 });
+
+it('восстанавливает вкладку карты на телефоне после ошибки чанка', () => {
+  window.location.pathname = '/map';
+  window.location.href = 'https://example.test/map';
+  render();
+  act(() => jest.runAllTimers());
+  expect(reload).toHaveBeenCalledTimes(1);
+});

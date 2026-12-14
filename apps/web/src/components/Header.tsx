@@ -17,6 +17,7 @@ import { TournamentNavigation } from '@/app/events/TournamentNavigation';
 const NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/events', label: 'Турниры' },
+  { href: '/map', label: 'Карта' },
   { href: '/streams', label: 'Трансляции' },
   { href: '/archive', label: 'Архив' },
   { href: '/organizations', label: 'Организации' },
