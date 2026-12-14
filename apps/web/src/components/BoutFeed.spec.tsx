@@ -5,7 +5,7 @@ import { BoutFeed } from './BoutFeed';
 
 jest.mock('next/link', () => 'a');
 jest.mock('./BoutFeedControls', () => ({ BoutFeedControls: () => null }));
-jest.mock('./Chat', () => ({ Chat: () => null }));
+jest.mock('./Chat', () => ({ Chat: () => <input aria-label="Сообщение" /> }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('hls.js', () => ({ isSupported: () => false }));
 jest.mock('@/hooks/usePublicScoreboard', () => ({
@@ -82,6 +82,13 @@ function update(bout: Bout) {
   act(() => tree.update(page()));
 }
 
+function hideTab(hidden: boolean) {
+  act(() => {
+    Object.assign(document, { hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
 beforeEach(() => {
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
@@ -135,6 +142,8 @@ it('сменяет эфир на итог и запись той же схват
   expect(drawImage).toHaveBeenCalledWith(videos[1], 640, 360, 640, 360, 0, 0, 640, 360);
   expect(tree.root.findByProps({ 'aria-label': 'Счёт 7 : 2' })).toBeDefined();
   act(() => tree.root.findByType('video').props.onEnded());
+  hideTab(true);
+  hideTab(false);
   await advance(60_000);
   expect(videos).toHaveLength(2);
   expect(loadCard).toHaveBeenCalledTimes(3);
@@ -172,11 +181,51 @@ it('подгружает только следующую запись без з�
   expect(videos[1].muted).toBe(false);
   expect(videos[2].muted).toBe(true);
   expect(drawImage).toHaveBeenCalledWith(videos[1], 0, 0, 1280, 720, 0, 0, 640, 360);
-  act(() => {
-    Object.assign(document, { hidden: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  hideTab(true);
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(videos[1].muted).toBe(true);
+  expect(videos[1].pause).toHaveBeenCalled();
+  hideTab(false);
+  expect(videos[1].muted).toBe(false);
+  expect(videos[1].load).not.toHaveBeenCalled();
+});
+
+it('сохраняет открытый чат с черновиком, когда зритель сворачивает вкладку', async () => {
+  await mount(live);
+  act(() => tree.root.findByProps({ type: 'button', 'aria-label': 'Чат ковра' }).props.onClick());
+  const input = tree.root.findByType('input');
+  hideTab(true);
   expect(tree.root.findAllByType('video')).toHaveLength(0);
+  hideTab(false);
+  expect(tree.root.findByType('input')).toBe(input);
+});
+
+it('отменяет поиск записи в фоне и учитывает новый ответ ленты без клипа', async () => {
+  loadCard.mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValueOnce({ items: [{ ...finished, recording: clip }] });
+  await mount(live);
+  update(finished);
+  hideTab(true);
+  expect(loadCard.mock.calls[0][0].aborted).toBe(true);
+  await advance(30_000);
+  expect(loadCard).toHaveBeenCalledTimes(1);
+  hideTab(false);
+  await advance();
+  expect(videos.at(-1)?.src).toBe(clip.hlsUrl);
+  jest.mocked(api.get).mockResolvedValue({ items: [finished], nextCursor: null });
+  await act(async () => { await client.refetchQueries({ queryKey: ['public-bouts'] }); });
+  await advance();
+  expect(tree.root.findAllByType('video')).toHaveLength(0);
+  expect(loadCard).toHaveBeenCalledTimes(2);
+});
+
+it('не опрашивает архив без записи после 48 часов, в том числе при повторном свайпе', async () => {
+  jest.setSystemTime(Date.parse(finished.endedAt!) + 48 * 60 * 60_000);
+  await mount(finished, { ...finished, id: 'two' });
+  swipe('two');
+  swipe('one');
+  await advance(65_000);
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path.includes('boutId='))).toHaveLength(0);
 });
 
 it('проверяет позднюю запись раз в минуту и прекращает запросы после свайпа на итог без старта', async () => {
@@ -184,12 +233,16 @@ it('проверяет позднюю запись раз в минуту и п�
   loadCard.mockResolvedValue({ items: [finished] });
   await mount(finished, { ...finished, id: 'two', startedAt: null });
   await advance(59_000);
-  expect(loadCard).toHaveBeenCalledTimes(1);
+  expect(loadCard).not.toHaveBeenCalled();
   await advance(1_000);
-  expect(loadCard).toHaveBeenCalledTimes(2);
+  expect(loadCard).toHaveBeenCalledTimes(1);
+  swipe('two');
+  swipe('one');
+  await advance();
+  expect(loadCard).toHaveBeenCalledTimes(1);
   swipe('two');
   await advance(120_000);
-  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path.includes('boutId='))).toHaveLength(2);
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path.includes('boutId='))).toHaveLength(1);
   expect(videos).toHaveLength(0);
 });
 

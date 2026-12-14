@@ -53,9 +53,10 @@ function Action({ label, children, onClick, pressed }: {
   );
 }
 
-export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }: {
+export function BoutCard({ bout, active, visible, warm, sound, onSound, onAccessChanged }: {
   bout: Bout;
   active: boolean;
+  visible: boolean;
   warm: boolean;
   sound: boolean;
   onSound: (enabled: boolean) => void;
@@ -70,7 +71,9 @@ export function BoutCard({ bout, active, warm, sound, onSound, onAccessChanged }
   const [expanded, setExpanded] = useState(false);
   const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string>();
   const muted = !sound || audioBlocked;
-  const playback = active && !back ? 'active' : active || warm ? 'preload' : 'idle';
+  // Скрытая вкладка сохраняет диалог и позицию записи, но отключает прямой эфир.
+  const keepPlayer = warm || (active && (visible || bout.status === 'finished'));
+  const playback = active && visible && !back ? 'active' : keepPlayer ? 'preload' : 'idle';
   const chatAvailable = Boolean(chat);
 
   useEffect(() => {

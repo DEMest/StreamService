@@ -47,14 +47,24 @@ export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCa
   });
 }
 
-// Готовность записи не меняет revision табло. Обновляем только открытую карточку,
-// после первых пяти минут реже: сборка возможна и после закрытия эфира ковра.
-export function useBoutRecording(eventId: string, bout?: BoutCard) {
+function recordingInterval(endedAt?: string | null) {
+  if (!endedAt) return false;
+  const age = Date.now() - Date.parse(endedAt);
+  if (age >= 48 * 60 * 60_000) return false;
+  return age < 5 * 60_000 ? 10_000 : 60_000;
+}
+
+// Готовность записи не меняет revision табло. Свежий ответ ленты важнее старого
+// результата опроса, в том числе когда доступ к записи закрыли.
+export function useBoutRecording(eventId: string, bout: BoutCard | undefined, checkedAt: number | undefined, visible: boolean) {
   const pending = bout?.status === 'finished' && !bout.recording && bout.startedAt && bout.endedAt
     ? bout : undefined;
+  const interval = recordingInterval(pending?.endedAt);
   const { data } = useQuery({
-    queryKey: ['bout-recording', eventId, pending?.id, pending?.startedAt, pending?.endedAt],
-    enabled: !!pending,
+    queryKey: ['bout-recording', eventId, pending?.id, pending?.startedAt, pending?.endedAt, checkedAt],
+    enabled: visible && !!interval,
+    initialData: null,
+    initialDataUpdatedAt: checkedAt ?? 0,
     queryFn: async ({ signal }) => {
       if (!pending) return null;
       const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(pending.id)}&limit=1`;
@@ -64,13 +74,8 @@ export function useBoutRecording(eventId: string, bout?: BoutCard) {
         ? card.recording : null;
     },
     retry: false,
-    staleTime: (query) => query.state.data ? Infinity : 0,
-    refetchInterval: (query) => {
-      if (!pending?.endedAt || query.state.data) return false;
-      const age = Date.now() - Date.parse(pending.endedAt);
-      if (age >= 48 * 60 * 60_000) return false;
-      return age < 5 * 60_000 ? 10_000 : 60_000;
-    },
+    staleTime: (query) => query.state.data ? Infinity : interval || 0,
+    refetchInterval: (query) => query.state.data ? false : recordingInterval(pending?.endedAt),
   });
   return pending && data ? { ...pending, recording: data } : bout;
 }
