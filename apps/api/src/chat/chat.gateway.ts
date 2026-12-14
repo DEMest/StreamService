@@ -158,6 +158,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   ) {
     if (!data?.orgSlug) return;
 
+    // Второй join на том же сокете может закончиться раньше первого.
+    const attempt = Symbol('join');
+    client.data.chatJoin = attempt;
+    const isCurrent = () => !client.disconnected && client.data.chatJoin === attempt;
+
     // Проверка ключа — запрос в БД. Если за это время организация закрыла
     // стрим или сменила ссылку, сокет со старым ключом вошёл бы в только что
     // опустошённую комнату. Поэтому перепроверяем, пока отзывов за время
@@ -167,6 +172,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     do {
       epoch = this.accessEpoch;
       streamId = await this.chat.resolveStreamId(data.orgSlug, data.streamSlug, data.key);
+      if (!isCurrent()) return;
     } while (streamId && epoch !== this.accessEpoch);
     if (!streamId) {
       client.emit('error', { message: 'Stream not found' });
@@ -200,14 +206,18 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     client.emit('viewers', count);
     client.to(room).emit('viewers', count);
 
+    let history;
     try {
-      const { messages, ttlMinutes, chatEnabled } = await this.chat.listMessages(streamId);
-      client.emit('history', messages);
-      client.emit('chat_ttl', ttlMinutes);
-      client.emit('chat_enabled', chatEnabled);
+      history = await this.chat.listMessages(streamId);
     } catch (err) {
       this.logger.error(`Failed to load history for ${data.orgSlug}/${data.streamSlug ?? ''}: ${err}`);
-      client.emit('history', []);
+    }
+    // Пока читали историю, доступ могли отозвать даже без смены сокета.
+    if (!isCurrent() || this.socketRoom.get(client.id) !== room) return;
+    client.emit('history', history?.messages ?? []);
+    if (history) {
+      client.emit('chat_ttl', history.ttlMinutes);
+      client.emit('chat_enabled', history.chatEnabled);
     }
   }
 
@@ -230,10 +240,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
       );
       if (message) {
         client.to(room).emit('message', message);
-        client.emit('message', message);
+        if (this.socketRoom.get(client.id) === room) client.emit('message', message);
       } else {
         const enabled = await this.chat.isChatEnabled(orgSlug);
-        if (!enabled) client.emit('chat_enabled', false);
+        if (!enabled && this.socketRoom.get(client.id) === room) client.emit('chat_enabled', false);
       }
     } catch (err) {
       this.logger.error(`Failed to save message for socket ${client.id}: ${err}`);
