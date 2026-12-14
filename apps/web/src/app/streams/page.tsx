@@ -3,7 +3,7 @@ import type { ApiSchemas } from '@/lib/api';
 import { isPhoneRequest } from '@/lib/phone-request';
 import { fetchPublicPageData } from '@/lib/server-api';
 import { LiveStreams } from './LiveStreams';
-import { StreamsCatalog } from './StreamsCatalog';
+import { StreamsCatalog } from '../DesktopPages';
 
 export const dynamic = 'force-dynamic';
 
