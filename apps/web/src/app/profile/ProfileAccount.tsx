@@ -8,6 +8,7 @@ import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
 import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
+import { EventSubscriptions } from './EventSubscriptions';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
 
 function Retry({ retry }: { retry: () => void }) {
@@ -237,6 +238,7 @@ export function ProfileAccount() {
                   </a>
                 </div>
               )}
+              {account && !account.needsContextSelection && <EventSubscriptions key={account.id} accountId={account.id} />}
               {me.orgSlug && (
                 <Link prefetch={false} href={`/watch/${me.orgSlug}`} className={secondary}>Моя страница</Link>
               )}

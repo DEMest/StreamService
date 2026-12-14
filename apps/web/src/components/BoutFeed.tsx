@@ -10,6 +10,7 @@ import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { isPhoneBrowser } from '@/lib/phone';
+import { TournamentSubscription } from './TournamentSubscription';
 import { BoutCard } from './BoutCard';
 import { BoutFeedControls } from './BoutFeedControls';
 
@@ -263,6 +264,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
           <Link
             prefetch={false}
             href={singleBout ? `/events/${id}` : '/events'}
+            aria-label={singleBout ? 'К ленте турнира' : 'К турнирам'}
             onClick={() => {
               if (singleBout || missing || !event.data) return;
               try {
@@ -273,10 +275,12 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
             }}
             className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
           >
-            <CaretLeft size={16} aria-hidden /> {singleBout ? 'К ленте турнира' : 'К турнирам'}
+            <CaretLeft size={16} aria-hidden />
+            <span className="hidden sm:inline">{singleBout ? 'К ленте турнира' : 'К турнирам'}</span>
           </Link>
           <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
           {!missing && event.data && <>
+            <TournamentSubscription eventId={eventId} subscribed={event.data.subscribed} compact />
             <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
               className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-zinc-300 hover:bg-zinc-800">
               <ListNumbers size={18} aria-hidden /><span className="hidden sm:inline">Табло</span>

@@ -211,3 +211,17 @@ it('проверяет размер фото до отправки и обнов
     patch.mockRestore();
   }
 });
+
+it('загружает подписки по запросу и открывает следующие турниры по курсору', async () => {
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ items: [{ id: 'cup', title: 'Кубок', subscribed: true }], nextCursor: 'a/b' })
+    .mockResolvedValueOnce({ items: [{ id: 'cup2', title: 'Кубок 2', subscribed: true }], nextCursor: null });
+  await render();
+  expect(get).toHaveBeenCalledTimes(2);
+  await act(async () => { byText('Подписки на турниры').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(tree.root.findByProps({ href: '/events/cup' }).children).toContain('Кубок');
+  await act(async () => { byText('Ещё турниры').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(get).toHaveBeenLastCalledWith('/v1/me/event-subscriptions?cursor=a%2Fb', expect.anything());
+  expect(tree.root.findByProps({ href: '/events/cup2' }).children).toContain('Кубок 2');
+  expect(byText('Ещё турниры')).toBeUndefined();
+});

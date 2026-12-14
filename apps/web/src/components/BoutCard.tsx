@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, Heart, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { AthleteFace } from './AthleteFace';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
+import { BoutLike } from './BoutLike';
 import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
@@ -186,7 +187,7 @@ export function BoutCard({
         ? `absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))]
           flex flex-col gap-2 [@media(max-height:280px)]:flex-row`
         : 'flex justify-center gap-2.5'} aria-label="Действия со схваткой">
-        <Action label="Лайки пока недоступны"><Heart size={20} /></Action>
+        <BoutLike eventId={eventId} bout={bout} active={active} />
         <Action label="Чат ковра" onClick={active && chat ? () => {
           chatDialog.current?.showModal();
           setChatOpen(true);
