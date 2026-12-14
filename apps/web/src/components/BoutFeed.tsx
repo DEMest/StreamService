@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
+import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { isPhoneBrowser } from '@/lib/phone';
 import { TournamentSubscription } from './TournamentSubscription';
@@ -220,6 +221,21 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     window.history.replaceState({ ...window.history.state, boutReturn }, '');
   }, [profileOpen, selected?.id, filters, sound]);
 
+  // Два первых HLS-сегмента делят мобильный канал пополам. До первого
+  // кадра отдаём приоритет текущему видео. При сбое сосед не ждёт дольше секунды.
+  const source = activeBout && boutMedia(activeBout).hlsUrl;
+  const [preloadAfter, setPreloadAfter] = useState<string>();
+  const canPreload = !source || preloadAfter === source;
+  const onReady = useCallback(() => {
+    if (source) setPreloadAfter(source);
+    display.onReady?.();
+  }, [source, display.onReady]);
+  useEffect(() => {
+    if (!source || canPreload || !visible) return;
+    const timeout = window.setTimeout(() => setPreloadAfter(source), 1_000);
+    return () => window.clearTimeout(timeout);
+  }, [source, canPreload, visible]);
+
   function changeFilters(next: BoutFilters, results = showResults) {
     const query = boutFilterParams(next).toString();
     if (query !== filterQuery) {
@@ -383,7 +399,8 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
                     bout={index === activeIndex && activeBout ? activeBout : bout}
                     active={index === activeIndex}
                     visible={visible && !profileOpen}
-                    warm={visible && (index === activeIndex + 1 || (profileOpen && index === activeIndex))}
+                    onReady={onReady}
+                    warm={visible && ((canPreload && index === activeIndex + 1) || (profileOpen && index === activeIndex))}
                     sound={sound}
                     onSound={setSound}
                     onAccessChanged={() => void feed.refetch()}

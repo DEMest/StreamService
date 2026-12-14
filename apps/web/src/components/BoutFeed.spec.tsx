@@ -356,6 +356,28 @@ it('отменяет поиск при отмене финиша и отбрас
   expect(videos[2].src).toBe(live.hlsUrl);
 });
 
+it('отдаёт полосу активной записи до первого кадра и сразу после него начинает подгрузку', async () => {
+  canvasHeight = 0;
+  const second = { ...finished, id: 'two', recording: { hlsUrl: '/two/vod.m3u8', quad: null } };
+  await mount({ ...finished, recording: clip }, second);
+  await advance(300);
+  expect(videos.map(video => video.src)).toEqual([clip.hlsUrl]);
+  canvasHeight = 360;
+  await advance();
+  expect(videos.map(video => video.src)).toEqual([clip.hlsUrl, second.recording.hlsUrl]);
+  expect(videos[1].muted).toBe(true);
+  expect(videos[1].play).not.toHaveBeenCalled();
+});
+
+it('не блокирует подгрузку дольше секунды, если активное видео не запускается', async () => {
+  canvasHeight = 0;
+  await mount(live, { ...finished, id: 'two', recording: clip });
+  expect(videos).toHaveLength(1);
+  await advance(1_000);
+  expect(videos[1].src).toBe(clip.hlsUrl);
+  expect(videos[1].play).not.toHaveBeenCalled();
+});
+
 it('подгружает только следующую запись без звука, при свайпе передаёт звук и показывает полный кадр', async () => {
   const second = { ...finished, id: 'two', recording: { hlsUrl: '/two/vod.m3u8', quad: null } };
   await mount(live, second, { ...finished, id: 'three', recording: clip });
