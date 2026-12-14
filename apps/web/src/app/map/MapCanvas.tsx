@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ListBullets, NavigationArrow } from '@phosphor-icons/react';
 import { divIcon, layerGroup, map, marker, tileLayer, type Map as LeafletMap } from 'leaflet';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { levels } from '@/lib/tournament';
 import { lastRegion, levelColors, mapBounds, region, saveRegion } from './map-region';
 
@@ -113,7 +113,7 @@ export default function MapCanvas({ filters, onSelect }: {
     queryKey: ['public-event-map', view, filters],
     queryFn: ({ signal }) => api.get<MapData>(`/v1/public/map/events?${view}${filters ? `&${filters}` : ''}`, { signal }),
     enabled: !!view,
-    retry: false,
+    retry: retryRateLimitedRead,
     refetchInterval: 30_000,
   });
   const points = query.data?.points;

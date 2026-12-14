@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 import { Header } from '@/components/Header';
 import EventsLayout from './layout';
 
@@ -122,6 +122,15 @@ it.each([
   await render('/events');
   expect(bottom().findAllByType('a').map(link => link.props.href)).toEqual(links);
   expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('после разового 429 возвращает вкладку Студии без перезагрузки', async () => {
+  get.mockRejectedValueOnce(new ApiRequestError(429, undefined, 'busy')).mockResolvedValue({ role: 'org_admin' });
+  await render('/events/cup');
+  expect(get).toHaveBeenCalledTimes(1);
+  await act(async () => { await jest.advanceTimersByTimeAsync(1500); });
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(bottom().findByProps({ href: '/dashboard' }).children).toContain('Студия');
 });
 
 it.each([true, false])('даже из турнира (isLive=%s) вкладка ведёт к списку стримов', async isLive => {

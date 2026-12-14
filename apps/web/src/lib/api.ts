@@ -21,10 +21,17 @@ export class ApiRequestError extends Error {
     readonly code: string | undefined,
     message: string,
     readonly fields?: ApiSchemas['ApiFieldErrorDto'][],
+    readonly retryAfter?: string,
   ) {
     super(message);
     this.name = 'ApiRequestError';
   }
+}
+
+// При первом открытии турнира несколько запросов идут одновременно.
+// React Query даст чтению ещё одну попытку через секунду, если сервер не указал свою паузу.
+export function retryRateLimitedRead(failures: number, error: unknown): boolean {
+  return failures === 0 && error instanceof ApiRequestError && error.status === 429 && !error.retryAfter;
 }
 
 /**
@@ -200,6 +207,7 @@ async function request<T>(
       typeof error.code === 'string' ? error.code : undefined,
       error.message ?? 'Request failed',
       error.fields,
+      res.headers.get('Retry-After') ?? undefined,
     );
   }
   if (res.status === 204) return undefined as T;

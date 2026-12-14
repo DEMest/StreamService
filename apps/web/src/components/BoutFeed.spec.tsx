@@ -195,6 +195,28 @@ it('открывает профиль с табло и с видео, при в�
   expect(videos[0].load).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['единичный 429', 429, null, 2, true],
+  ['повторный 429', 429, null, 2, false],
+  ['сервер задал паузу', 429, '60', 1, false],
+  ['другая ошибка', 500, null, 1, false],
+] as const)('при открытии ленты восстанавливает только единичный отказ — %s', async (_, status, pause, calls, loaded) => {
+  let attempts = 0;
+  jest.spyOn(globalThis, 'fetch').mockImplementation(async path => {
+    if (path === '/api' + url) return Response.json({ venues: [] });
+    if (path !== '/api' + url + '/bouts') throw new Error(String(path));
+    if (++attempts === 2 && loaded) return Response.json({ items: [finished], nextCursor: null });
+    return new Response('busy', { status, headers: pause ? { 'Retry-After': pause } : {} });
+  });
+  act(() => { tree = create(page()); });
+  await advance(500);
+  expect(attempts).toBe(1);
+  await advance(3500);
+  expect(attempts).toBe(calls);
+  if (loaded) expect(current().props['data-bout-id']).toBe('one');
+  else expect(tree.root.findByProps({ children: 'Повторить' })).toBeDefined();
+});
+
 it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {
   const storage = { getItem: jest.fn(() => 'venueNumber=2'), setItem: jest.fn() };
   Object.assign(globalThis, { localStorage: storage });

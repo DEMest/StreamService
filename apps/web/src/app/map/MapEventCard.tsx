@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { X } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { levels, tournamentDates } from '@/lib/tournament';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 
@@ -12,7 +12,7 @@ export function MapEventCard({ eventId, onClose }: { eventId: string; onClose: (
   const detail = useQuery({
     queryKey: ['public-event', eventId],
     queryFn: ({ signal }) => api.get<ApiSchemas['EventDetailDto']>(`/v1/public${href}`, { signal }),
-    retry: false,
+    retry: retryRateLimitedRead,
     refetchInterval: 15_000,
   });
   const event = detail.data;

@@ -3,8 +3,36 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import type { TournamentMultiview } from '@/components/TournamentMultiview';
 
-const Player = dynamic(() => import('@/components/TournamentMultiview').then(m => m.TournamentMultiview));
+const message = 'fixed inset-x-4 top-1/2 -translate-y-1/2 text-center text-zinc-200';
+
+function LoadingPlayer() {
+  const path = usePathname();
+  return path?.endsWith('/multiview') ? <p className={message} role="status">Загружаем ковры…</p> : null;
+}
+
+const UnavailablePlayer: typeof TournamentMultiview = ({ eventId, mini }) => mini ? null : (
+  <div className={message}>
+    <p role="alert">Не удалось загрузить ковры</p>
+    <button className="mt-4 min-h-11 rounded-xl bg-[#f7d155] px-4 font-semibold text-black"
+      onClick={() => window.location.reload()}>Обновить страницу</button>
+    <a className="mx-auto block w-fit py-3 underline" href={`/events/${encodeURIComponent(eventId)}`}>К схваткам</a>
+  </div>
+);
+
+// На телефоне плеер живёт над границей ошибок маршрута, чтобы переживать переходы.
+// Повторяем только загрузку его модуля, сохраняя страницу и нижние вкладки.
+const Player = dynamic(async () => {
+  const load = () => import('@/components/TournamentMultiview').then(m => m.TournamentMultiview);
+  try {
+    return await load();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'ChunkLoadError') throw error;
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    return load().catch(() => UnavailablePlayer);
+  }
+}, { loading: LoadingPlayer });
 const StartViewing = createContext<((eventId: string) => void) | null>(null);
 
 export function MultiviewRoute({ eventId, phone }: { eventId: string; phone: boolean }) {
