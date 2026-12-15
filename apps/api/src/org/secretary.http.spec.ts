@@ -118,6 +118,7 @@ describePostgres('Закрытый пульт секретаря через HTTP
   }
   const login = (name: string) => session('/auth/login', { login: name, password });
   const board = () => `/secretary/events/${eventId}`;
+  const bouts = (venueId: string) => `${board()}/venues/${venueId}/bouts`;
   const management = () => `/org/events/${eventId}`;
   const actions = (pair: Pair) =>
     `/secretary/events/${pair.eventId}/venues/${pair.venueId}/bouts/${pair.id}/actions`;
@@ -287,6 +288,118 @@ describePostgres('Закрытый пульт секретаря через HTTP
     const snapshot = await (await request(`/public/events/${eventId}/scoreboard`, '')).json();
     expect(snapshot.items).toContainEqual(expect.objectContaining({ id: third.id, redScore: 3, blueScore: 3, revision: 5 }));
     expect(JSON.stringify(snapshot)).not.toContain(action.commandId);
+  });
+
+  it('открывает пустой ковёр один раз, уточняет углы и сохраняет запись при правках после финиша', async () => {
+    const stream = await prisma.stream.create({
+      data: { orgId, slug: 'quick', ingestKey: randomUUID(), isLive: true, recordingEnabled: true },
+    });
+    const broadcast = await prisma.broadcast.create({ data: { streamId: stream.id, title: 'Ковёр', startedAt: date } });
+    await prisma.stream.update({ where: { id: stream.id }, data: { currentBroadcastId: broadcast.id } });
+    const venue = await prisma.venue.create({ data: { eventId, number: 3, streamId: stream.id } });
+    const path = bouts(venue.id);
+    const start = { commandId: randomUUID(), assignmentVersion: 0 };
+    const replies = await Promise.all([request(path, owner, 'POST', start), request(path, owner, 'POST', start)]);
+    expect(replies.map(r => r.status)).toEqual([200, 200]);
+    const live = await replies[0].json();
+    expect(await replies[1].json()).toEqual(live);
+    expect(live).toMatchObject({
+      quickStart: true, sequence: 1, status: 'live', redScore: 0, blueScore: 0, revision: 1,
+      redLastName: null, blueLastName: null, redAthleteId: null, blueAthleteId: null,
+    });
+    expect(publishBoutUpdate).toHaveBeenCalledTimes(1);
+    expect(publishBoutUpdate).toHaveBeenCalledWith(eventId, live.id, 'bout_status');
+    expect((await request(path, owner, 'POST', { ...start, redLabel: 'А' })).status).toBe(409);
+    const pair = { eventId, venueId: venue.id, id: live.id };
+    const labels = path + '/' + live.id + '/participants';
+    const points = command('score', 1, { corner: 'red', points: 2, reason: 'action' });
+    expect((await apply(pair, points)).status).toBe(200);
+    const edit = { commandId: randomUUID(), assignmentVersion: 0, revision: 2, redLabel: ' № 17 ', blueLabel: '' };
+    expect((await request(labels, owner, 'PUT', { ...edit, revision: 1 })).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      const result = await request(labels, owner, 'PUT', edit);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({
+        redLastName: '№ 17', blueLastName: null, redScore: 2, canUndo: true, revision: 3, startedAt: live.startedAt,
+      });
+    }
+    expect((await request(labels, owner, 'PUT', { ...edit, redLabel: '№ 12' })).status).toBe(409);
+    for (const { commandId } of [start, edit]) {
+      expect((await history(pair, '?commandId=' + commandId)).items).toEqual([expect.objectContaining({ commandId })]);
+    }
+    expect(publishBoutUpdate).toHaveBeenCalledTimes(3);
+    expect(publishBoutUpdate).toHaveBeenLastCalledWith(eventId, live.id, 'bout_score');
+    const undone = await apply(pair, command('undo', 3));
+    expect(await undone.json()).toMatchObject({ redScore: 0, redLastName: '№ 17', revision: 4 });
+    expect((await apply(pair, command('finish', 4, { corner: 'blue', method: 'fall' }))).status).toBe(200);
+    const before = await read(pair);
+    const recording = await prisma.boutRecording.findFirstOrThrow({ where: { boutId: live.id } });
+    expect(recording).toMatchObject({ broadcastId: broadcast.id, startedAt: before.startedAt, endedAt: before.endedAt });
+    const another = await request(path, owner, 'POST', {
+      ...start, commandId: randomUUID(), redLabel: 'Петров', blueLabel: '28', weightClass: ' 60 кг ',
+    });
+    expect(await another.json()).toMatchObject({
+      sequence: 2, redLastName: 'Петров', blueLastName: '28', weightClass: '60 кг', status: 'live', redScore: 0,
+    });
+    const archived = await request(labels, owner, 'PUT', {
+      ...edit, commandId: randomUUID(), revision: 5, redLabel: '', blueLabel: 'Смирнов',
+    });
+    expect(archived.status).toBe(200);
+    expect(await read(pair)).toEqual({ ...before, scoreboardRevision: 6, redLabel: null, blueLabel: 'Смирнов' });
+    expect(await prisma.boutRecording.findMany({ where: { boutId: live.id } })).toEqual([recording]);
+    expect(await prisma.athlete.count({ where: { orgId } })).toBe(2);
+    expect(await prisma.bout.count({ where: { venueId: venue.id } })).toBe(2);
+    expect(await (await request(path, owner, 'POST', start)).json()).toMatchObject({
+      id: live.id, status: 'finished', revision: 6, winner: 'blue', blueLastName: 'Смирнов',
+    });
+  });
+
+  it('при одновременном быстром старте оставляет одну схватку и не трогает расписание', async () => {
+    const path = bouts(first.venueId);
+    const attempts = await Promise.all(['№ 11', '№ 12'].map(redLabel =>
+      request(path, owner, 'POST', { commandId: randomUUID(), assignmentVersion: 0, redLabel })));
+    expect(attempts.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(await attempts.find(r => r.ok)!.json()).toMatchObject({ sequence: 13, blueLastName: null });
+    expect(await attempts.find(r => !r.ok)!.json()).toMatchObject({ code: 'VENUE_BOUT_LIVE' });
+    expect((await apply(first, command('start', 0))).status).toBe(409);
+    expect(await read(first)).toMatchObject({ ...athletes, quickStart: false, startedAt: null, sequence: 12 });
+    expect(await prisma.bout.count({ where: { venueId: first.venueId } })).toBe(2);
+    expect(await prisma.bout.count({ where: { venueId: second.venueId } })).toBe(1);
+  });
+
+  it('ограничивает старт и подписи назначенным ковром, после турнира оставляет правку организатору', async () => {
+    const anna = await delegate('Анна', first);
+    const path = bouts(first.venueId);
+    const start = { commandId: randomUUID(), assignmentVersion: 1, blueLabel: '№ 4' };
+    const edit = { commandId: randomUUID(), assignmentVersion: 1, revision: 1, redLabel: '№ 2', blueLabel: '№ 4' };
+    expect((await request(path, anna.cookie, 'POST', start, 'https://other.invalid')).status).toBe(403);
+    expect((await request(bouts(second.venueId), anna.cookie, 'POST', start)).status).toBe(404);
+    expect((await request(path, owner, 'POST', start)).status).toBe(409);
+    expect((await request(path, anna.cookie, 'POST', { ...start, assignmentVersion: 0 })).status).toBe(409);
+    for (const redLabel of [null, 17, 'А\nБ', 'Я'.repeat(101)]) {
+      expect((await request(path, anna.cookie, 'POST', { ...start, redLabel })).status).toBe(400);
+    }
+    expect((await request(path + '/' + first.id + '/participants', anna.cookie, 'PUT', { ...edit, revision: 0 })).status)
+      .toBe(400);
+    await prisma.organization.update({ where: { id: orgId }, data: { secretaryUntil: expired } });
+    expect((await request(path, anna.cookie, 'POST', start)).status).toBe(404);
+    await prisma.organization.update({ where: { id: orgId }, data: { secretaryUntil: paid } });
+    expect(await prisma.bout.count({ where: { eventId, quickStart: true } })).toBe(0);
+    const active = await request(path, anna.cookie, 'POST', start);
+    expect(active.status).toBe(200);
+    const { id } = await active.json();
+    const labels = path + '/' + id + '/participants';
+    expect((await request(labels, anna.cookie, 'PUT', edit, 'https://other.invalid')).status).toBe(403);
+    expect((await request(labels, anna.cookie, 'PUT', { ...edit, blueLabel: undefined })).status).toBe(400);
+    expect((await request(labels, owner, 'PUT', edit)).status).toBe(409);
+    expect((await request(labels, anna.cookie, 'PUT', edit)).status).toBe(200);
+    const finish = command('finish', 2, { assignmentVersion: 1, corner: 'red', method: 'fall' });
+    expect((await apply({ ...first, id }, finish, anna.cookie)).status).toBe(200);
+    expect((await request('/org/scoreboard/events/' + eventId + '/finish', owner, 'POST')).status).toBe(200);
+    const archive = { ...edit, commandId: randomUUID(), revision: 3, redLabel: 'Ильин' };
+    expect((await request(labels, anna.cookie, 'PUT', archive)).status).toBe(404);
+    expect((await request(labels, owner, 'PUT', archive)).status).toBe(200);
+    expect((await request(path, owner, 'POST', { ...start, commandId: randomUUID() })).status).toBe(409);
   });
 
   it('исключает параллельный старт двух пар и две записи на одной версии', async () => {

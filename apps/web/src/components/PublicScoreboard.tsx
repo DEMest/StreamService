@@ -21,7 +21,7 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   });
 
   const unavailable = snapshot.error instanceof ApiRequestError && snapshot.error.status === 404;
-  const bouts = (snapshot.data ?? []).map((bout) => latest.get(bout.id) ?? bout);
+  const bouts = Array.from(latest.values());
   const venues = new Map<number, Bout[]>();
   for (const bout of bouts) {
     const group = venues.get(bout.venueNumber);

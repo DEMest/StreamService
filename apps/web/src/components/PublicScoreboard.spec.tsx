@@ -68,6 +68,19 @@ it('после переподключения повторяет join и не о
     await client.invalidateQueries({ queryKey: ['public-scoreboard', 'cup'] });
     await flush();
     expect(tree.root.findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
+
+    const quick = {
+      ...live, id: 'quick', venueNumber: 2, eventId: 'cup', revision: 0,
+      redLastName: null, blueLastName: '№17', redAthleteId: null, blueAthleteId: null,
+    };
+    send('bout_status', quick);
+    expect(tree.root.findByProps({ children: 'Красный' })).toBeDefined();
+    expect(tree.root.findByProps({ children: '№17' })).toBeDefined();
+    send('bout_score', { ...quick, revision: 1, blueLastName: 'Орлов' });
+    await flush();
+    expect(tree.root.findByProps({ children: 'Орлов' })).toBeDefined();
+    expect(tree.root.findAllByProps({ children: '№17' })).toHaveLength(0);
+    expect(tree.root.findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
   } finally {
     act(() => tree?.unmount());
     client.clear();

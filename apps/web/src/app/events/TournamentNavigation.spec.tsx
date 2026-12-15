@@ -167,6 +167,21 @@ it('сохраняет активную вкладку Студия внутри
   expect(bottom().findAllByType('button')).toHaveLength(0);
 });
 
+it.each([
+  ['org_admin', '/dashboard'],
+  ['account', '/profile'],
+  ['ad_manager', '/admin/ads'],
+  ['superadmin', '/admin'],
+])('на десктопе и планшете даёт %s ссылку на свой раздел и выделяет поиск', async (role, home) => {
+  get.mockResolvedValue({ role });
+  await render('/search', true, false);
+  expect(tree.root.findByProps({ href: home })).toBeDefined();
+  expect(tree.root.findByProps({ 'aria-current': 'page' }).props.href).toBe('/search');
+  openMenu();
+  expect(burger().findByProps({ href: home })).toBeDefined();
+  expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/search');
+});
+
 it('показывает обычную навигацию в окружении без navigator', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Reflect.deleteProperty(globalThis, 'navigator');

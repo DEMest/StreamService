@@ -14,6 +14,9 @@ import {
 export const boutResultSelect = {
   id: true,
   venueId: true,
+  quickStart: true,
+  redLabel: true,
+  blueLabel: true,
   scoreboardRevision: true,
   redScore: true,
   blueScore: true,
@@ -63,14 +66,15 @@ export function toScoreboardBout(row: ScoreboardBout, orgId: string): Scoreboard
     venueNumber: row.venue.number,
     redAthleteId: red?.id ?? null,
     blueAthleteId: blue?.id ?? null,
-    redLastName: red?.lastName ?? null,
-    blueLastName: blue?.lastName ?? null,
+    redLastName: red?.lastName ?? (row.quickStart ? row.redLabel : null),
+    blueLastName: blue?.lastName ?? (row.quickStart ? row.blueLabel : null),
     startedAt: row.startedAt?.toISOString() ?? null,
     endedAt: row.endedAt?.toISOString() ?? null,
   };
 }
 
 export const recentScoreActions = {
+  where: { kind: { not: 'participants' } },
   orderBy: { revision: 'desc' },
   take: 3,
   select: { revision: true, kind: true, after: true },
@@ -79,12 +83,13 @@ export const recentScoreActions = {
 type ScoreActionRow = Prisma.BoutScoreActionGetPayload<{ select: typeof recentScoreActions.select }>;
 
 export function toRecentScoreActions(rows: ScoreActionRow[], revision: number): BoutRecentActionDto[] {
-  // После исправления прежний «Итог» вводит зрителя в заблуждение. История остаётся в Студии.
-  if (rows.some(row => row.revision === revision && row.kind === 'correct')) return [];
+  // Уточнение подписей повышает версию, но не должно возвращать на табло исправленный «Итог».
+  const correction = rows.find(row => row.revision <= revision && row.kind === 'correct');
   return rows.flatMap((row) => {
+    if (row.revision > revision || (correction && row.revision <= correction.revision)) return [];
     const kind = SCORE_ACTION_KINDS.find((value) => value === row.kind);
     const score = row.after;
-    if (!kind || row.revision > revision || !score || typeof score !== 'object' || Array.isArray(score)) return [];
+    if (!kind || !score || typeof score !== 'object' || Array.isArray(score)) return [];
     const { redScore, blueScore } = score;
     if (typeof redScore !== 'number' || typeof blueScore !== 'number') return [];
     return [{ revision: row.revision, kind, redScore, blueScore }];

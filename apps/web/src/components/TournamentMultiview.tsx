@@ -32,7 +32,8 @@ function videoSources(venues: Venue[]) {
 
 function venueBout({ liveBout }: Venue, bouts: Bout[]) {
   // Между снимками турнира табло уже может сообщить о смене пары на ковре.
-  const live = bouts.find(bout => bout.status === 'live');
+  const live = bouts.reduce<Bout | undefined>((prev, bout) =>
+    bout.status === 'live' && (!prev || (bout.startedAt ?? '') > (prev.startedAt ?? '')) ? bout : prev, undefined);
   if (liveBout && (!live || live.id === liveBout.id || (liveBout.startedAt ?? '') > (live.startedAt ?? ''))) {
     const known = bouts.find(bout => bout.id === liveBout.id);
     if (!known || (liveBout.revision ?? -1) > known.revision) return liveBout;

@@ -315,6 +315,28 @@ it('различает ковры по ID, сохраняет итог до ст
   expect(videos).toHaveLength(2);
 });
 
+it('показывает подписи быстрой схватки и выбирает последний старт до получения финиша предыдущей пары', () => {
+  const quick = {
+    id: 'quick', venueId: 'c', venueNumber: 3, status: 'live', redScore: 0, blueScore: 0, revision: 1,
+    startedAt: '2026-12-15T10:01:00Z', redAthlete: null, blueAthlete: null, redLabel: '№17', blueLabel: null,
+  };
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: null, liveBout: quick });
+  const render = () => act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  const third = () => tree.root.findByProps({ 'aria-label': 'Ковёр 3' });
+  render();
+  expect(third().findByProps({ children: '№17' })).toBeDefined();
+  expect(third().findByProps({ children: 'Синий' })).toBeDefined();
+  mockBouts.push(
+    { ...quick, id: 'old', startedAt: '2026-12-15T10:00:00Z', redLastName: 'Иванов', blueLastName: 'Петров' },
+    { ...quick, revision: 2, redLastName: 'Смирнов', blueLastName: '№9' },
+  );
+  render();
+  expect(third().findByProps({ children: 'Смирнов' })).toBeDefined();
+  expect(third().findByProps({ children: '№9' })).toBeDefined();
+  expect(third().findAllByProps({ children: '№17' })).toHaveLength(0);
+  expect(videos).toHaveLength(2);
+});
+
 it('выбирает более свежую версию пары и не возвращает её в эфир при запоздалом ответе турнира', () => {
   const live = { id: 'one', venueId: 'c', venueNumber: 3, status: 'live', redScore: 4, blueScore: 2, revision: 3 };
   mockExtra.push({ id: 'c', number: 3, hlsUrl: null, liveBout: live });

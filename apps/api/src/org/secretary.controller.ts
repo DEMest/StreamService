@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiForbiddenResponse,
   ApiNotFoundResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse,
@@ -8,11 +8,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApiErrorDto } from '../common/api/api-error';
-import { EventParamsDto } from '../event/event-feed.dto';
+import { EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
 import { secretaryAccount, SecretaryActor, SecretaryOriginGuard } from './secretary-access-policy';
 import {
   SecretaryActionDto, SecretaryBoardDto, SecretaryBoutDto, SecretaryBoutParamsDto,
-  SecretaryHistoryDto, SecretaryHistoryQueryDto,
+  SecretaryHistoryDto, SecretaryHistoryQueryDto, SecretaryParticipantsDto, SecretaryQuickStartDto,
 } from './secretary.dto';
 import { SecretaryService } from './secretary.service';
 import { StudioScoreboardService } from './studio-scoreboard.service';
@@ -23,7 +23,8 @@ function actor(req: AccountRequest): SecretaryActor {
   return { orgId: user.role === 'org_admin' ? user.orgId : undefined, accountId, actorId: accountId ?? user.sub };
 }
 
-const actions = ':eventId/venues/:venueId/bouts/:boutId/actions';
+const bouts = ':eventId/venues/:venueId/bouts';
+const actions = bouts + '/:boutId/actions';
 
 @ApiTags('secretary')
 @ApiBearerAuth()
@@ -43,6 +44,29 @@ export class SecretaryController {
   @ApiOkResponse({ type: SecretaryBoardDto })
   board(@Req() req: AccountRequest, @Param() { eventId }: EventParamsDto): Promise<SecretaryBoardDto> {
     return this.desk.board(actor(req), eventId);
+  }
+
+  @Post(bouts)
+  @UseGuards(SecretaryOriginGuard)
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SecretaryBoutDto })
+  @ApiConflictResponse({ type: ApiErrorDto })
+  quickStart(
+    @Req() req: AccountRequest, @Param() params: EventVenueParamsDto, @Body() input: SecretaryQuickStartDto,
+  ): Promise<SecretaryBoutDto> {
+    return this.studio.quickStart(actor(req), params, input);
+  }
+
+  @Put(bouts + '/:boutId/participants')
+  @UseGuards(SecretaryOriginGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SecretaryBoutDto })
+  @ApiConflictResponse({ type: ApiErrorDto })
+  participants(
+    @Req() req: AccountRequest, @Param() params: SecretaryBoutParamsDto, @Body() input: SecretaryParticipantsDto,
+  ): Promise<SecretaryBoutDto> {
+    return this.studio.setParticipants(actor(req), params, input);
   }
 
   @Get(actions)

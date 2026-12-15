@@ -15,13 +15,16 @@ interface Org {
   secretaryUntil: string | null;
 }
 
+const FOREVER_DAY = '2085-12-31';
+const formatDay = (day: string) => day.split('-').reverse().join('.');
+
 function SecretarySubscription({ org }: { org: Org }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<string>();
   const until = org.secretaryUntil ? Date.parse(org.secretaryUntil) : null;
   // В ответе API — начало следующего дня UTC, в форме — последний оплаченный день.
   const day = until === null ? '' : new Date(until - 1).toISOString().slice(0, 10);
-  const date = day.split('-').reverse().join('.');
+  const date = formatDay(day);
   const save = useMutation({
     mutationFn: (secretaryUntil: string | null) => api.patch<Org>(
       `/v1/admin/orgs/${encodeURIComponent(org.slug)}`, { secretaryUntil },
@@ -48,13 +51,19 @@ function SecretarySubscription({ org }: { org: Org }) {
         if (draft && !save.isPending) save.mutate(draft);
       }}>
       <fieldset disabled={save.isPending} className="flex min-w-0 flex-wrap items-center gap-2">
-        <legend className="mb-1.5">«Секретарь» действует до конца выбранного дня по UTC.</legend>
+        <legend className="mb-1.5">
+          «Секретарь» действует до конца выбранного дня по UTC. «Навсегда» — по {formatDay(FOREVER_DAY)}.
+        </legend>
         <input type="date" required aria-label="Последний день подписки" value={draft}
           className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-base [color-scheme:dark]"
           onChange={event => { setDraft(event.target.value); save.reset(); }} />
         <button type="submit" disabled={!draft || draft === day}
           className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">
           {save.isPending ? 'Сохраняем…' : 'Сохранить'}
+        </button>
+        <button type="button" disabled={day >= FOREVER_DAY} onClick={() => save.mutate(FOREVER_DAY)}
+          className="rounded-lg bg-amber-400/10 px-3 py-2 font-semibold text-amber-200 enabled:hover:bg-amber-400/20 disabled:opacity-50">
+          Навсегда
         </button>
         {day && <button type="button" className="px-2 py-2 text-rose-300 hover:text-rose-200"
           onClick={() => save.mutate(null)}>Отключить подписку</button>}
