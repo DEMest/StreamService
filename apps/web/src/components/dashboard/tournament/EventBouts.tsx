@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { BoutHighlights } from './BoutHighlights';
 import { boutTemplate, parseBoutTable } from './bout-import';
 import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
 
@@ -271,6 +272,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
               {bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
                 onClick={() => void remove(bout)}>Удалить</button>}
             </div>
+            {bout.status === 'finished' && <BoutHighlights eventId={event.id} boutId={bout.id} timeZone={event.timeZone} />}
           </li>)}
         </ul>
       </div>;
