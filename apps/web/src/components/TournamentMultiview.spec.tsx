@@ -6,6 +6,8 @@ jest.mock('@phosphor-icons/react', () => ({
   ChatCircle: 'svg', X: 'svg', ArrowsOut: 'svg', CaretLeft: 'svg', SpeakerHigh: 'svg', SpeakerSlash: 'svg', SquaresFour: 'svg',
 }));
 let mockFirstUrl: string | null;
+let mockFirstQuad: number | null;
+let mockSecondUrl: string;
 const mockExtra: unknown[] = [];
 const mockBouts: unknown[] = [];
 jest.mock('./Chat', () => ({ Chat: 'aside' }));
@@ -13,8 +15,8 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: {
       venues: [
-        { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: null },
-        { id: 'b', number: 2, hlsUrl: '/b.m3u8', quad: 2 }, ...mockExtra,
+        { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: mockFirstQuad },
+        { id: 'b', number: 2, hlsUrl: mockSecondUrl, quad: 2 }, ...mockExtra,
       ],
     },
   }),
@@ -61,6 +63,8 @@ beforeEach(() => {
     cancelAnimationFrame: clearTimeout,
   });
   mockFirstUrl = '/a.m3u8';
+  mockFirstQuad = null;
+  mockSecondUrl = '/b.m3u8';
   mockExtra.length = mockBouts.length = 0;
   videos = [];
   drawImage.mockClear();
@@ -84,6 +88,83 @@ beforeEach(() => {
 afterEach(() => {
   act(() => tree.unmount());
   jest.useRealTimers();
+});
+
+function showComposite() {
+  const url = 'https://cdn.example/api/v1/public/orgs/club/streams/mats/live/hls/master.m3u8';
+  mockFirstUrl = mockSecondUrl = url;
+  mockFirstQuad = 1;
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: url, quad: 3 }, { id: 'd', number: 4, hlsUrl: url, quad: 4 });
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  const streams = videos.filter(v => v.src === url);
+  expect(streams).toHaveLength(1);
+  return streams[0];
+}
+
+it('рисует четыре квадранта одного CDN-потока без повторной загрузки при выборе, развороте и сворачивании', () => {
+  const video = showComposite();
+  expect(tree.root.findByType('video').props.crossOrigin).toBe('anonymous');
+  video.readyState = 2;
+  advance(16);
+  expect(drawImage).toHaveBeenCalledTimes(4);
+  for (const [x, y] of [[0, 0], [640, 0], [0, 360], [640, 360]]) {
+    expect(drawImage).toHaveBeenCalledWith(video, x, y, 640, 360, 0, 0, 640, 360);
+  }
+  click('Выбрать ковёр · Ковёр 4');
+  expect(video.muted).toBe(false);
+  expect(tree.root.findByProps({ 'aria-pressed': true }).props['aria-label']).toBe('Выключить звук · Ковёр 4');
+  click('Развернуть ковёр · Ковёр 4');
+  drawImage.mockClear();
+  advance(16);
+  expect(drawImage).toHaveBeenCalledTimes(1);
+  expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 0, 640, 360);
+  click('К сетке ковров · Ковёр 4');
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="posters" />));
+  expect(tree.root.findAllByType('canvas')).toHaveLength(1);
+  expect(video.muted).toBe(false);
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="bouts" />));
+  expect(video.muted).toBe(true);
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(tree.root.findAllByType('canvas')).toHaveLength(4);
+  expect(video.load).not.toHaveBeenCalled();
+  expect(videos.filter(v => v.src === video.src)).toHaveLength(1);
+});
+
+it('после ошибки скрывает все квадранты и делает один повтор на источник', () => {
+  const video = showComposite();
+  video.readyState = 2;
+  advance(16);
+  act(() => tree.root.findByType('video').props.onError());
+  advance(16);
+  const waiting = () => tree.root.findAllByType('p').filter(p => p.children.includes('Ожидаем видео с ковра…'));
+  expect(waiting()).toHaveLength(4);
+  advance(3000);
+  const attempts = videos.filter(v => v.src === video.src);
+  expect(attempts).toHaveLength(2);
+  attempts[1].readyState = 2;
+  drawImage.mockClear();
+  advance(16);
+  expect(waiting()).toHaveLength(0);
+  expect(drawImage).toHaveBeenCalledTimes(4);
+  expect(drawImage.mock.calls.every(([v]) => v === attempts[1])).toBe(true);
+});
+
+it('различает полные URL, сохраняет порядок ковров и звук при смене первого ковра общего потока', () => {
+  mockFirstUrl = '/live.m3u8?key=a';
+  mockSecondUrl = '/live.m3u8?key=b';
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: mockFirstUrl, quad: 3 });
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  expect(tree.root.findAllByType('video')).toHaveLength(2);
+  expect(tree.root.findAllByType('section').slice(0, 3).map(s => s.props['aria-label'])).toEqual(['Ковёр 1', 'Ковёр 2', 'Ковёр 3']);
+  const shared = videos.find(v => v.src === mockFirstUrl)!;
+  click('Выбрать ковёр · Ковёр 3');
+  expect(shared.muted).toBe(false);
+  expect(videos.find(v => v.src === mockSecondUrl)?.muted).toBe(true);
+  mockFirstUrl = null;
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  expect(shared.load).not.toHaveBeenCalled();
+  expect(shared.muted).toBe(false);
+  expect(videos.filter(v => v.src === shared.src)).toHaveLength(1);
 });
 
 it('показывает видео только после первого кадра и вырезает нужный квадрант', () => {
