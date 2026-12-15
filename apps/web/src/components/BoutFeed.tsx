@@ -9,10 +9,10 @@ import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { boutMedia } from '@/lib/bout-media';
-import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { isPhoneBrowser } from '@/lib/phone';
 import { TournamentSubscription } from './TournamentSubscription';
-import { BoutCard } from './BoutCard';
+import { BoutCard, BoutVideoScore } from './BoutCard';
+import { BoutList } from './BoutList';
 import { BoutFeedControls } from './BoutFeedControls';
 
 const ACTIVE_RATIO = 0.6;
@@ -77,7 +77,22 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const [returnPoint] = useState<{ filters: BoutFilters; activeId: string; sound: boolean } | undefined>(() =>
     profileOpen && typeof window !== 'undefined' ? window.history.state?.boutReturn : undefined);
   const [filters, setFilters] = useState<BoutFilters | undefined>(returnPoint?.filters);
+  const [wide, setWide] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const desktop = wide && !singleBout;
+
+  useEffect(() => {
+    if (isPhoneBrowser()) return;
+    const screen = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setWide(screen.matches);
+      if (screen.matches) setShowResults(false);
+    };
+    sync();
+    screen.addEventListener('change', sync);
+    return () => screen.removeEventListener('change', sync);
+  }, []);
+
   const filterQuery = singleBout ? `boutId=${singleBout}` : boutFilterParams(filters ?? {}).toString();
   const feedKey = ['public-bouts', eventId, filterQuery];
 
@@ -145,13 +160,14 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
     const root = viewport.current;
     const target = openTarget.current;
     if (showResults || !root || !target) return;
-    const article = root.querySelector<HTMLElement>(`[data-bout-id="${CSS.escape(target)}"]`);
+    openTarget.current = undefined;
+    if (target !== activeId) return;
+    const article = root.querySelector<HTMLElement>('[aria-current="true"]');
     if (article) {
       root.scrollTop = article.offsetTop;
-      root.focus({ preventScroll: true });
+      if (!desktop) root.focus({ preventScroll: true });
     }
-    openTarget.current = undefined;
-  }, [showResults]);
+  }, [activeId, desktop, showResults]);
 
   useLayoutEffect(() => {
     const root = viewport.current;
@@ -207,6 +223,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
   const cursorExpired = feed.error instanceof ApiRequestError && feed.error.code === 'BOUT_FEED_CHANGED';
   const hasBouts = !missing && bouts.length > 0;
   const expanded = display.expanded && hasBouts && !showResults;
+  const sidePanel = desktop && hasBouts && !expanded;
   const selected = !showResults && hasBouts ? bouts[activeIndex] : undefined;
   // Догрузка следующей страницы не обновляет данные о записи на предыдущей.
   const checkedAt = selected?.status === 'finished' && !selected.recording
@@ -249,7 +266,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
         // Фильтры остаются в адресе страницы.
       }
     }
-    setShowResults(Boolean(next.q) && results);
+    setShowResults(!desktop && Boolean(next.q) && results);
   }
 
   function openBout(boutId: string) {
@@ -312,7 +329,7 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
           venues={event.data.venues}
           filters={filters}
           chosenAthlete={chosenAthlete}
-          viewingResults={showResults}
+          viewingResults={showResults || desktop}
           onChange={changeFilters}
           onShowResults={() => setShowResults(true)}
         />}
@@ -339,76 +356,70 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
               </button>
             </div>
           )}
-          {showResults ? hasBouts && (
-            <section
+          <div className={sidePanel ? 'mx-auto flex min-h-0 w-full max-w-[1600px] flex-1' : 'contents'}>
+            {!showResults && <div
               key={filterQuery}
-              aria-label="Результаты поиска схваток"
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
+              ref={viewport}
+              className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${expanded
+                ? 'fixed inset-0 z-[60] bg-black'
+                : hasBouts ? 'relative flex-1' : 'relative'}`}
+              tabIndex={hasBouts ? 0 : undefined}
+              role="region"
+              aria-label="Лента схваток"
             >
-              <ul className="mx-auto max-w-3xl lg:max-w-[1600px] divide-y divide-white/10">
-                {bouts.map((bout) => (
-                  <li key={bout.id}>
-                    <button
-                      type="button"
-                      onClick={() => openBout(bout.id)}
-                      className="w-full rounded-lg px-3 py-3 text-left hover:bg-zinc-900 focus-visible:bg-zinc-900"
-                    >
-                      <span className="block font-medium">
-                        {bout.redAthlete?.lastName ?? 'Красный'} — {bout.blueAthlete?.lastName ?? 'Синий'}
-                      </span>
-                      <span className="block text-xs text-zinc-400">
-                        {[`Ковёр ${bout.venueNumber}`, bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {hasNextPage && !isFetchNextPageError && <button
-                type="button"
-                disabled={feed.isFetchingNextPage}
-                onClick={() => void fetchNextPage()}
-                className="mx-auto my-2 block rounded-lg bg-zinc-800 px-4 py-2 text-sm disabled:opacity-50"
-              >
-                {feed.isFetchingNextPage ? 'Загружаем…' : 'Ещё схватки'}
-              </button>}
-            </section>
-          ) : <div
-            key={filterQuery}
-            ref={viewport}
-            className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${expanded
-              ? 'fixed inset-0 z-[60] bg-black'
-              : hasBouts ? 'relative flex-1' : 'relative'}`}
-            tabIndex={hasBouts ? 0 : undefined}
-            role="region"
-            aria-label="Лента схваток"
-          >
-            {bouts.map((bout, index) => (
-              <article
-                key={bout.id}
-                data-bout-id={bout.id}
-                aria-current={index === activeIndex ? true : undefined}
-                className={`h-full snap-start snap-always ${display.expanded
-                  ? 'overflow-hidden'
-                  : 'flex flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [container-type:size]'}`}
-              >
-                <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
-                  <BoutCard
-                    {...display}
-                    eventId={eventId}
-                    partner={event.data?.partner}
-                    bout={index === activeIndex && activeBout ? activeBout : bout}
-                    active={index === activeIndex}
-                    visible={visible && !profileOpen}
-                    onReady={onReady}
-                    warm={visible && ((canPreload && index === activeIndex + 1) || (profileOpen && index === activeIndex))}
-                    sound={sound}
-                    onSound={setSound}
-                    onAccessChanged={() => void feed.refetch()}
-                  />
-                </div>
-              </article>
-            ))}
-          </div>}
+              {bouts.map((bout, index) => (
+                <article
+                  key={bout.id}
+                  data-bout-id={bout.id}
+                  aria-current={index === activeIndex ? true : undefined}
+                  className={`h-full snap-start snap-always ${display.expanded
+                    ? 'overflow-hidden'
+                    : 'flex flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [container-type:size]'}`}
+                >
+                  <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
+                    <BoutCard
+                      {...display}
+                      sidePanel={sidePanel}
+                      eventId={eventId}
+                      partner={event.data?.partner}
+                      bout={index === activeIndex && activeBout ? activeBout : bout}
+                      active={index === activeIndex}
+                      visible={visible && !profileOpen}
+                      onReady={onReady}
+                      warm={visible && ((canPreload && index === activeIndex + 1) || (profileOpen && index === activeIndex))}
+                      sound={sound}
+                      onSound={setSound}
+                      onAccessChanged={() => void feed.refetch()}
+                    />
+                  </div>
+                </article>
+              ))}
+            </div>}
+            {hasBouts && (showResults || sidePanel) && (
+              <div className={sidePanel
+                ? 'my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
+                : 'contents'}>
+                {sidePanel && (
+                  <>
+                    {source && activeBout && (
+                      <div className="max-h-[45%] shrink-0 overflow-y-auto scrollbar-thin">
+                        <BoutVideoScore eventId={eventId} bout={activeBout} active={visible && !profileOpen} />
+                      </div>
+                    )}
+                    <h2 className="border-b border-white/10 px-6 py-3 text-lg font-bold tracking-tight">Схватки</h2>
+                  </>
+                )}
+                <BoutList
+                  key={filterQuery}
+                  bouts={bouts}
+                  currentId={sidePanel ? selected?.id : undefined}
+                  onOpen={openBout}
+                  onLoadMore={hasNextPage && !isFetchNextPageError ? () => void fetchNextPage() : undefined}
+                  loadingMore={feed.isFetchingNextPage}
+                />
+              </div>
+            )}
+          </div>
         </>
       )}
     </main>
