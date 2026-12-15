@@ -53,8 +53,34 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
   );
 }
 
+export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bout: Bout; active: boolean }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4
+      landscape:max-lg:p-2 lg:col-start-2 lg:row-start-1">
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
+        <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
+        <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
+          {BOUT_STATUS_LABELS[bout.status]}
+        </span>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        <AthleteFace eventId={eventId} athlete={bout.redAthlete} red />
+        <div className="flex flex-col items-center">
+          <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl landscape:max-lg:text-2xl"
+            aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
+            {bout.redScore} <span className="text-zinc-500">:</span> {bout.blueScore}
+          </span>
+          <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
+        </div>
+        <AthleteFace eventId={eventId} athlete={bout.blueAthlete} />
+      </div>
+    </div>
+  );
+}
+
 export function BoutCard({
   eventId, partner, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
+  sidePanel,
 }: {
   eventId: string;
   partner?: ApiSchemas['EventPartnerDto'] | null;
@@ -67,6 +93,7 @@ export function BoutCard({
   onAccessChanged: () => void;
   expanded: boolean;
   onReady?: () => void;
+  sidePanel: boolean;
   expand: () => void;
   collapse: () => void;
 }) {
@@ -172,29 +199,11 @@ export function BoutCard({
       pt-[calc(3.5rem+env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]
       pl-[env(safe-area-inset-left)] pr-[calc(4rem+env(safe-area-inset-right))]`;
     const frame = (
-      <div className={back ? 'hidden' : expanded ? 'h-full' : showVideo
+      <div className={back ? 'hidden' : expanded ? 'h-full' : showVideo && !sidePanel
         ? 'flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
         : ''}>
-        {showVideo && !expanded && (
-          <div className="lg:col-start-2 lg:row-start-1 rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4 landscape:max-lg:p-2">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
-              <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
-              <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
-                {BOUT_STATUS_LABELS[bout.status]}
-              </span>
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-              <AthleteFace eventId={eventId} athlete={bout.redAthlete} red />
-              <div className="flex flex-col items-center">
-                <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl landscape:max-lg:text-2xl"
-                  aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
-                  {bout.redScore} <span className="text-zinc-500">:</span> {bout.blueScore}
-                </span>
-                <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
-              </div>
-              <AthleteFace eventId={eventId} athlete={bout.blueAthlete} />
-            </div>
-          </div>
+        {showVideo && !expanded && !sidePanel && (
+          <BoutVideoScore eventId={eventId} bout={bout} active={active} />
         )}
         <div className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
@@ -207,7 +216,9 @@ export function BoutCard({
       </div>
     );
     const canPlay = active && showVideo && !back;
-    return <div className={expanded ? 'relative h-full' : `flex w-full max-w-3xl
+    return <div className={expanded ? 'relative h-full' : sidePanel && showVideo && !back
+      ? 'flex w-full max-w-[max(24rem,calc(177cqh_-_7rem))] flex-col gap-4'
+      : `flex w-full max-w-3xl
       lg:max-w-[min(100%,calc(155dvh_-_8rem))] flex-col gap-3 sm:gap-4 ${compactLayout}`}>
       {frame}
       {back && active && (
