@@ -2,24 +2,44 @@
 
 ## Лимит прямого live HLS на liga-live.ru
 
-**До подключения CDN отложите слияние в `main` и ручную правку внешнего nginx.**
-Слияние запустит автовыкладку в k3s. Сначала проверьте плейлисты и сегменты
-выбранных публичных потоков через [CDN](TIMEWEB-HLS.md) и по прямым ссылкам.
+При `LIVE_HLS_CDN_STREAM=*` публичные эфиры идут через [Timeweb](TIMEWEB-HLS.md).
+Его источник `hls-origin.liga-live.ru` обращается к Web напрямую. Лимит зрителя
+на этом хосте объединил бы множество клиентов одной точки CDN. Отдельная зона
+на основном домене нужна для приватных эфиров и прямых ссылок, в том числе
+при отключении CDN. Запросы архива остаются в прежней зоне.
 
 При открытии четырёх камер Chrome отправил 26, 17 и 12 запросов за первые три
 секунды. Лимит в 30 запросов в секунду на IP покрывает наблюдаемый пик.
 С `burst=64 nodelay` новый клиент может сразу отправить все 55 запросов и
 10 повторов. Зрители за одним NAT делят лимит плейлистов и сегментов.
 
-1. После выкладки в k3s проверьте, что nginx в `web-assets` получает IP зрителя
-   от доверенного прокси. Сохраните копию `~/edge/nginx/conf.d/streamservice.conf`
+1. Проверьте фактический маршрут. Сейчас на HostKey в `web-assets` идёт только
+   статика. Если через него пойдёт HLS, проверьте, что IP зрителя передаёт
+   доверенный прокси. Сохраните копию `~/edge/nginx/conf.d/streamservice.conf`
    вне `conf.d`. Из [снимка Compose](nginx-streamservice.conf) перенесите в
    контекст `http` только `limit_req_zone $binary_remote_addr zone=liga_live_hls:10m rate=30r/s;`.
 2. На `liga-live.ru` в действующих блоках `.../live/hls/` для `.ts` и `.m3u8`
    замените `limit_req zone=global burst=20 nodelay;` на
    `limit_req zone=liga_live_hls burst=64 nodelay;`. Сохраните маршруты,
    ключи кэша, логи и `limit_conn`. Хост `hls-origin.liga-live.ru` не меняйте.
-3. Выполните `docker exec edge-nginx nginx -t`. Только при успехе выполните
+3. Если блоки кэша покрывают только именованные публичные потоки, добавьте
+   после них отдельный блок для прежних путей без slug и приватного live HLS.
+   Сохраните настройки проксирования из `location /` и не включайте кэш.
+
+   ```nginx
+   location ~* ^/api/v1/public/orgs/[^/]+/(?:streams/[^/]+/private/[^/]+/)?live/hls/.+\.(?:ts|m3u8)$ {
+       limit_conn conns 30;
+       limit_req zone=liga_live_hls burst=64 nodelay;
+       set $upstream_web $streamservice_k8s_web;
+       proxy_pass http://$upstream_web;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto https;
+   }
+   ```
+
+4. Выполните `docker exec edge-nginx nginx -t`. Только при успехе выполните
    `docker exec edge-nginx nginx -s reload`. Проверьте четыре камеры напрямую,
    страницы и API без отказов лимитера, попадания в кэш и 404 при чужом
    приватном ключе. При ошибке верните копию, повторите проверку и reload.
