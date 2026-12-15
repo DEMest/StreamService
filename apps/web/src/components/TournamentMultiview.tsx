@@ -130,8 +130,12 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   }, [mini, ended, onClose]);
   if (mini && ended) return null;
 
+  function canExpand(venue: Venue) {
+    return selected === venue.id && (focus || phone || !venue.hlsUrl || audible === channel(venue));
+  }
+
   function select(venue: Venue) {
-    if (selected === venue.id) setExpanded(!focus);
+    if (canExpand(venue)) setExpanded(!focus);
     else {
       setSelected(venue.id);
       setAudible(venue.hlsUrl ? channel(venue) : undefined);
@@ -142,7 +146,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     <div role={mini ? 'complementary' : 'main'} aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'}
       data-multiview={!mini && phone ? '' : undefined} data-bottom={mini && atBottom ? '' : undefined}
       className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : ''}`}>
-      <div className={styles.content}>
+      <div className={styles.content} data-split={!phone && !mini && !showChat && active ? '' : undefined}>
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
           <Link prefetch={false} href={parent} className={control}><CaretLeft size={16} /> К схваткам</Link>
           <Link prefetch={false} href={`${parent}/scoreboard`} className={control}>Табло</Link>
@@ -155,7 +159,10 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
         {!mini && <header className={styles.title}>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#f7d155]">Мультивью</p>
           <h1 className="break-words text-xl font-bold sm:text-3xl">{(!missing && event.data?.title) || 'Ковры турнира'}</h1>
-          {venues.length > 1 && !focus && <p className="mt-1 text-sm text-zinc-400">Коснитесь ковра, чтобы включить звук. Ещё раз — чтобы развернуть.</p>}
+          {venues.length > 1 && !focus && <p className="mt-1 text-sm text-zinc-400">
+            {phone ? 'Коснитесь ковра, чтобы включить звук. Ещё раз — чтобы развернуть.'
+              : 'Нажмите на ковёр, чтобы включить звук. Нажмите ещё раз, чтобы развернуть.'}
+          </p>}
         </header>}
         {missing ? <p role="status">Турнир недоступен.</p>
           : !event.data ? <p role="status">{event.isError ? 'Не удалось загрузить ковры. Пробуем снова…' : 'Загружаем ковры…'}</p>
@@ -169,7 +176,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             const primary = source?.first === venue.id;
             const playSound = !silent && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
             const score = info(venue);
-            const label = `${focus ? 'К сетке ковров' : selected === venue.id ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
+            const label = `${focus ? 'К сетке ковров' : canExpand(venue) ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
             // При развороте любой четверти React сохраняет плеер по ключу потока.
             const key = primary ? `player:${venue.hlsUrl}` : JSON.stringify([venue.id, venue.hlsUrl]);
             return <section key={key} aria-label={name}
@@ -208,15 +215,38 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
           })}
         </div>
         {!mini && active && details && <section className={styles.details} aria-label="Выбранный ковёр">
+          {!phone && venues.length > 1 && <div className={styles.picker}>
+            {venues.map(venue => <button key={venue.id} type="button" className={`${control} min-w-0 flex-col
+              border border-white/10 py-2 aria-pressed:border-white aria-pressed:bg-white/10`}
+              aria-label={`Показать схватки · ${venueName(venue)}`} aria-pressed={venue === active}
+              onClick={() => {
+                setSelected(venue.id);
+                setAudible(audible && venue.hlsUrl ? channel(venue) : undefined);
+              }}>
+              <span className="max-w-full truncate">{venueName(venue)}</span>
+              <span className="text-xs text-zinc-300">{info(venue).score ?? (venue.hlsUrl ? 'Эфир' : 'Без видео')}</span>
+            </button>)}
+          </div>}
           <h2 className="font-semibold">{venueName(active)}</h2>
           <div className="mt-2 text-base [&_strong]:text-2xl"><VenueScore info={details} loading={snapshot.isPending} /></div>
-          {details.waiting.length === 1 && <p className="mt-2 text-sm text-zinc-400">Дальше на ковре · {details.waiting[0].redLastName ?? 'Красный'} — {details.waiting[0].blueLastName ?? 'Синий'}</p>}
-          {details.waiting.length > 1 && <p className="mt-2 text-sm text-zinc-400">Схваток в ожидании: {details.waiting.length}</p>}
+          {details.waiting.length === 1 && <p className={`${styles.compact} mt-2 text-sm text-zinc-400`}>Дальше на ковре · {details.waiting[0].redLastName ?? 'Красный'} — {details.waiting[0].blueLastName ?? 'Синий'}</p>}
+          {details.waiting.length > 1 && <p className={`${styles.compact} mt-2 text-sm text-zinc-400`}>Схваток в ожидании: {details.waiting.length}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
             {details.id && <Link prefetch={false} className={`${control} bg-white/10`} href={`${parent}?boutId=${encodeURIComponent(details.id)}`}>Карточка схватки</Link>}
             <Link prefetch={false} className={control} href={`${parent}?venueNumber=${active.number}`}>Схватки этого ковра</Link>
           </div>
-          {focus && venues.length > 1 && <div className="mt-2 flex flex-wrap gap-2">
+          {!phone && details.waiting.length > 0 && <div className={styles.queue}>
+            <h3 className="mt-4 text-sm font-semibold text-zinc-300">Дальше на ковре · {details.waiting.length}</h3>
+            <ul className="mt-1 divide-y divide-white/10">
+              {details.waiting.map(bout => <li key={bout.id}>
+                <Link prefetch={false} href={`${parent}?boutId=${encodeURIComponent(bout.id)}`}
+                  className="block rounded-lg px-1 py-3 text-sm hover:bg-white/5 [overflow-wrap:anywhere]">
+                  {bout.redLastName ?? 'Красный'} — {bout.blueLastName ?? 'Синий'}
+                </Link>
+              </li>)}
+            </ul>
+          </div>}
+          {focus && venues.length > 1 && <div className={`${styles.compact} mt-2 flex flex-wrap gap-2`}>
             {venues.filter(v => v !== active).map(v => <button key={v.id} className={`${control} border border-white/10`}
               onClick={() => select(v)}>{venueName(v)} · {info(v).score ?? 'Ожидание'}</button>)}
           </div>}

@@ -102,6 +102,64 @@
   border-left: 1px solid #303036;
 }
 
+.picker, .queue {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .content[data-split] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 24rem);
+    align-content: start;
+    align-items: start;
+    column-gap: 16px;
+  }
+
+  .content[data-split] > :is(nav, header, p) {
+    grid-column: 1 / -1;
+  }
+
+  .content[data-split] .grid {
+    width: 100%;
+    margin-top: 0;
+  }
+
+  .content[data-split] .title {
+    margin: 4px 0 12px;
+  }
+
+  /* Два ряда видео 16:9 вместе с подписями и счётом на экране ноутбука. */
+  .content[data-split] .grid:is([data-count="3"], [data-count="4"]) {
+    justify-self: center;
+    max-width: max(36rem, calc((100dvh - 25rem) * 16 / 9));
+  }
+
+  .content[data-split] .details {
+    position: sticky;
+    top: 8px;
+    margin: 0;
+    min-width: 0;
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .content[data-split] .picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .content[data-split] .queue {
+    display: block;
+  }
+
+  .content[data-split] .compact {
+    display: none;
+  }
+}
+
 .mini {
   position: fixed;
   z-index: 20;
