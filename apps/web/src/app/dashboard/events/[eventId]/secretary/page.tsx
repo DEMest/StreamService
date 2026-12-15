@@ -44,6 +44,8 @@ function Secretary({ eventId }: { eventId: string }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-300">
         <p>{!data.isPublished ? 'Черновик' : data.status === 'live' ? 'Турнир идёт'
           : data.status === 'finished' ? 'Турнир завершён' : 'Турнир ещё не начался'}</p>
+        {data.organizer && data.enabled && !data.isPublished && data.venues.length > 0 &&
+          <Link className="underline" href={`${organizerUrl(data.id)}?step=3`}>К публикации турнира</Link>}
         {data.organizer && data.enabled && data.isPublished && data.status !== 'finished' &&
           <Link className="underline" href={basicDeskUrl(data.id)}>{data.status === 'waiting' ? 'К запуску турнира' : 'Управление турниром'}</Link>}
         {access?.enabled && <p>Греко-римская борьба{access.secretaryUntil &&

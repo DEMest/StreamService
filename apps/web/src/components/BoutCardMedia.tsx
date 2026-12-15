@@ -80,9 +80,9 @@ function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'e
           </p>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2">
-          <AthleteFace eventId={eventId} athlete={bout.redAthlete} showPhoto={showPhoto} red />
+          <AthleteFace eventId={eventId} athlete={bout.redAthlete} label={bout.redLabel} showPhoto={showPhoto} red />
           <span className="row-span-2 text-2xl text-zinc-200" aria-hidden="true">{walkover ? '—' : ':'}</span>
-          <AthleteFace eventId={eventId} athlete={bout.blueAthlete} showPhoto={showPhoto} />
+          <AthleteFace eventId={eventId} athlete={bout.blueAthlete} label={bout.blueLabel} showPhoto={showPhoto} />
           {!walkover && <>
             <span className={points}>{bout.redScore}</span>
             <span className={points}>{bout.blueScore}</span>

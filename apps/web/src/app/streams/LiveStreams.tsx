@@ -8,7 +8,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 
 type LivePage = ApiSchemas['LiveStreamPageDto'];
 
-function LiveCard({ stream, updatedAt }: { stream: ApiSchemas['LiveStreamDto']; updatedAt: number }) {
+export function LiveCard({ stream, updatedAt }: { stream: ApiSchemas['LiveStreamDto']; updatedAt: number }) {
   const { orgName, orgSlug, streamName, streamSlug, thumbnailUrl } = stream;
   // В начале эфира первый кадр может ещё не быть готов. Повторяем при обновлении списка.
   const [failedAt, setFailedAt] = useState<number>();
@@ -21,8 +21,13 @@ function LiveCard({ stream, updatedAt }: { stream: ApiSchemas['LiveStreamDto']; 
       <Link href={href} prefetch={false}
         className="block overflow-hidden rounded-2xl bg-surface-elevated ring-1 ring-white/10 active:opacity-80">
         <div className="relative grid aspect-video place-items-center bg-gradient-to-br from-zinc-800 to-zinc-950">
+          <Broadcast aria-hidden className="absolute right-4 bottom-4 text-white/5" size={112} weight="duotone" />
           {thumbnailUrl && failedAt !== updatedAt && (
             <img src={thumbnailUrl} alt="" loading="lazy" onError={() => setFailedAt(updatedAt)}
+              ref={image => {
+                // Картинка из серверного HTML могла не загрузиться до гидратации.
+                if (image?.complete && !image.naturalWidth) setFailedAt(updatedAt);
+              }}
               className="absolute inset-0 size-full object-cover" />
           )}
           <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-md bg-red-700 px-2 py-1 text-[11px] font-bold text-white">

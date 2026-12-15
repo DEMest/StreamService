@@ -5,7 +5,6 @@ import { SlidersHorizontal } from '@phosphor-icons/react';
 import { useCallback, useState, type FormEvent } from 'react';
 import { levels } from '@/lib/tournament';
 import { levelColors } from './map-region';
-import { MapEventCard } from './MapEventCard';
 
 const MapCanvas = dynamic(() => import('./MapCanvas'), {
   ssr: false, loading: () => <p role="status" className="m-auto">Загружаем карту…</p>,
@@ -70,7 +69,7 @@ function MapFilters({ filters, onApply }: {
   );
 }
 
-export function TournamentMap() {
+export function TournamentMap({ phone }: { phone: boolean }) {
   const [filters, setFilters] = useState(() => new URLSearchParams());
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string>();
@@ -104,8 +103,9 @@ export function TournamentMap() {
           </li>
         </ul>}
       </header>
-      <MapCanvas filters={filters.toString()} onSelect={select} />
-      {selected && <MapEventCard eventId={selected} onClose={() => setSelected(undefined)} />}
+      <div className={`flex min-h-0 flex-1 flex-col ${phone ? '' : 'lg:flex-row'}`}>
+        <MapCanvas phone={phone} filters={filters.toString()} selected={selected} onSelect={select} />
+      </div>
     </main>
   );
 }

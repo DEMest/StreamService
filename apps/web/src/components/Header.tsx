@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole, isAdminPath } from '@/lib/sections';
-import { Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone } from '@phosphor-icons/react';
+import {
+  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User,
+} from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
 import { FeedbackModal } from '@/components/FeedbackModal';
@@ -33,6 +35,7 @@ const NAV_LINKS = [
  * middleware тут же развернёт.
  */
 const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
+  account: { label: 'Профиль', icon: User },
   superadmin: { label: 'Организации', icon: Buildings },
   ad_manager: { label: 'Реклама', icon: Megaphone },
   org_admin: { label: 'Студия', icon: Broadcast },
@@ -68,7 +71,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   // Роль без своего раздела кнопку не получает вовсе: показать её со ссылкой
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
-  const homeHref = me ? homeForRole(me.role) : '/';
+  const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
   const HomeIcon = home?.icon;
 
   async function handleLogout() {
@@ -95,6 +98,8 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   return (
     <header
       className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40
+        [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2
+        [&_:focus-visible]:outline-[#f7d155]
         pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
@@ -113,7 +118,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
         </Link>
 
         {/* Desktop nav — centered */}
-        <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
+        <nav aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
           {NAV_LINKS.map((link) => (
             <Link
               prefetch={false}
@@ -121,10 +126,10 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               href={link.href}
               aria-current={isActive(link.href) ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
-              className={`px-3 py-1.5 rounded-lg text-sm no-underline transition-colors ${
+              className={`px-2 xl:px-3 py-2 rounded-lg text-sm no-underline transition-colors ${
                 isActive(link.href)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40'
+                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800/50'
               }`}
             >
               {link.label}
@@ -134,12 +139,13 @@ function SiteHeader({ compact }: { compact?: boolean }) {
           <Link
             prefetch={false}
             href="/search"
+            aria-current={isActive('/search') ? 'page' : undefined}
             aria-label="Поиск"
             title="Поиск"
             className={`px-3 py-1.5 rounded-lg no-underline transition-colors flex items-center ${
               isActive('/search')
                 ? 'text-zinc-50 bg-zinc-800/70'
-                : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40'
+                : 'text-zinc-400 hover:text-white hover:bg-zinc-800/50'
             }`}
           >
             <MagnifyingGlass size={18} weight="bold" />
@@ -154,17 +160,20 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                 <Link
                   prefetch={false}
                   href={`/watch/${me.orgSlug}`}
-                  className="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 no-underline text-sm transition-colors px-2 py-1.5 rounded-lg hover:bg-zinc-800/50"
+                  title="Моя страница"
+                  className="flex items-center gap-1.5 text-zinc-400 hover:text-white no-underline text-sm
+                    transition-colors px-2 py-2 rounded-lg hover:bg-zinc-800/50"
                 >
                   <Monitor size={16} />
-                  Моя страница
+                  <span className="sr-only xl:not-sr-only">Моя страница</span>
                 </Link>
               )}
               {home && HomeIcon && (
                 <Link
                   prefetch={false}
                   href={homeHref}
-                  className="flex items-center gap-1.5 bg-brand hover:bg-brand-hover text-white no-underline text-sm font-medium px-3 py-1.5 rounded-lg transition-all duration-200 active:scale-[0.98]"
+                  className="flex items-center gap-1.5 rounded-lg bg-brand-hover px-3 py-2 text-sm font-medium
+                    text-white no-underline transition-colors hover:bg-red-700 active:scale-[0.98]"
                 >
                   <HomeIcon size={16} weight="fill" />
                   {home.label}
@@ -172,10 +181,12 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               )}
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 bg-transparent border border-zinc-800 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800/50 active:scale-[0.98] cursor-pointer"
+                title="Выйти"
+                className="flex items-center gap-1.5 text-zinc-400 hover:text-white border border-zinc-800 px-3 py-2
+                  rounded-lg text-sm transition-colors hover:border-zinc-700 hover:bg-zinc-800/50"
               >
                 <SignOut size={16} />
-                Выйти
+                <span className="sr-only xl:not-sr-only">Выйти</span>
               </button>
             </>
           ) : (
@@ -232,6 +243,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
             <Link
               prefetch={false}
               href="/search"
+              aria-current={isActive('/search') ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
               className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
                 isActive('/search')

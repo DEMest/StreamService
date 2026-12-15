@@ -7,6 +7,7 @@ import { SecretaryAssignedVenueDto } from './secretary-access.dto';
 import { StudioEventDto } from './studio-scoreboard.dto';
 
 const MAX_INT = 2147483647;
+const SINGLE_LINE = /^[^\p{Cc}\p{Zl}\p{Zp}]*$/u;
 const ACTIONS = ['start', 'score', 'warning', 'leader', 'undo', 'finish', 'correct'] as const;
 
 export class SecretaryBoutParamsDto extends EventVenueParamsDto {
@@ -15,7 +16,7 @@ export class SecretaryBoutParamsDto extends EventVenueParamsDto {
   boutId: string;
 }
 
-export class SecretaryActionDto {
+class SecretaryCommandDto {
   @ApiProperty({ format: 'uuid', description: 'При повторной доставке команды ID остаётся прежним.' })
   @IsUUID()
   commandId: string;
@@ -24,14 +25,55 @@ export class SecretaryActionDto {
   @IsInt()
   @Min(0)
   @Max(MAX_INT)
-  revision: number;
+  assignmentVersion: number;
+}
 
+export class SecretaryQuickStartDto extends SecretaryCommandDto {
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(100)
+  @Matches(SINGLE_LINE)
+  redLabel?: string;
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(100)
+  @Matches(SINGLE_LINE)
+  blueLabel?: string;
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(100)
+  @Matches(SINGLE_LINE)
+  weightClass?: string;
+}
+
+class SecretaryRevisionDto extends SecretaryCommandDto {
   @ApiProperty({ type: 'integer', minimum: 0, maximum: MAX_INT })
   @IsInt()
   @Min(0)
   @Max(MAX_INT)
-  assignmentVersion: number;
+  revision: number;
+}
 
+export class SecretaryParticipantsDto extends SecretaryRevisionDto {
+  @ApiProperty({ maxLength: 100, description: 'Пустая строка убирает подпись красного угла.' })
+  @IsString()
+  @MaxLength(100)
+  @Matches(SINGLE_LINE)
+  redLabel: string;
+
+  @ApiProperty({ maxLength: 100, description: 'Пустая строка убирает подпись синего угла.' })
+  @IsString()
+  @MaxLength(100)
+  @Matches(SINGLE_LINE)
+  blueLabel: string;
+}
+
+export class SecretaryActionDto extends SecretaryRevisionDto {
   @ApiProperty({ enum: ACTIONS })
   @IsIn(ACTIONS)
   kind: (typeof ACTIONS)[number];
@@ -83,6 +125,9 @@ export class SecretaryActionDto {
 }
 
 export class SecretaryBoutDto extends ScoreboardBoutDto {
+  @ApiPropertyOptional({ description: 'Подписи углов можно уточнить без изменения счёта.' })
+  quickStart?: boolean;
+
   @ApiProperty({ type: 'integer', nullable: true })
   sequence: number | null;
 

@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BOUT_RECORDINGS_PREFIX } from '../recording/bout-recording-path';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
+import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
   StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
@@ -101,6 +102,7 @@ export class StudioEventService {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId, orgId, org: { isActive: true } },
       include: {
+        org: secretarySelect.org,
         venues: { orderBy: { number: 'asc' }, include: { stream: { select: { orgId: true } } } },
         bouts: {
           where: { venue: { eventId } },
@@ -117,6 +119,7 @@ export class StudioEventService {
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
       partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
       startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null,
+      ...(secretaryEnabled(event) && { secretaryEnabled: true }),
       venues: event.venues.map(({ id, number, name, streamId, quad, stream }) => {
         const ownedStream = stream?.orgId === orgId;
         return { id, number, name, streamId: ownedStream ? streamId : null, quad: ownedStream ? quad : null };
@@ -126,6 +129,7 @@ export class StudioEventService {
         localTime: bout.scheduledAt ? toLocalTime(bout.scheduledAt, formatter) : null,
         red: bout.redAthlete?.orgId === orgId ? toAthlete(bout.redAthlete) : null,
         blue: bout.blueAthlete?.orgId === orgId ? toAthlete(bout.blueAthlete) : null,
+        ...(bout.quickStart && { quickStart: true, redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
         status: boutStatus(bout),
       })),
     };
@@ -157,12 +161,21 @@ export class StudioEventService {
         where: { eventId }, select: { venueId: true, redAthlete: { select: { id: true, orgId: true } }, blueAthlete: { select: { id: true, orgId: true } } },
       });
       const venueIds = new Set(venues.map(({ id }) => id));
-      if (!bouts.length || bouts.some(({ venueId, redAthlete, blueAthlete }) =>
+      if (bouts.some(({ venueId, redAthlete, blueAthlete }) =>
         !venueIds.has(venueId) || redAthlete?.orgId !== orgId || blueAthlete?.orgId !== orgId || redAthlete.id === blueAthlete.id,
       )) {
-        throw new ConflictException('Добавьте расписание и укажите двух спортсменов для каждой схватки');
+        throw new ConflictException('Укажите двух спортсменов для каждой схватки в расписании');
       }
-      return tx.event.update({ where: { id: eventId, orgId }, data: { publishedAt: new Date() }, select: { id: true } });
+      // Пока ждали блокировку турнира, организатор мог отключить профиль.
+      // Проверяем его в обновлённой строке до фиксации публикации.
+      const updated = await tx.event.update({
+        where: { id: eventId, orgId }, data: { publishedAt: new Date() },
+        select: { id: true, endedAt: true, ...secretarySelect },
+      });
+      if (!bouts.length && (updated.endedAt || !secretaryEnabled(updated))) {
+        throw new ConflictException('Добавьте расписание или включите «Секретаря» для публикации без схваток');
+      }
+      return { id: updated.id };
     });
   }
 
@@ -217,6 +230,7 @@ export class StudioEventService {
   saveBout(orgId: string, eventId: string, input: StudioBoutInputDto, boutId?: string) {
     return this.inEvent(orgId, eventId, async (tx, event) => {
       const bout = boutId ? await this.boutForUpdate(tx, orgId, eventId, boutId) : null;
+      if (bout?.quickStart) throw new ConflictException('Уточните участников быстрой схватки на пульте «Секретарь»');
       const started = bout && boutStatus(bout) !== 'waiting';
       if (started && bout.venueId !== input.venueId) {
         throw new ConflictException('Ковёр начавшейся схватки изменить нельзя');
@@ -263,7 +277,7 @@ export class StudioEventService {
   deleteBout(orgId: string, eventId: string, boutId: string) {
     return this.inEvent(orgId, eventId, async (tx) => {
       const bout = await this.boutForUpdate(tx, orgId, eventId, boutId);
-      if (bout.startedAt || bout.endedAt) throw new ConflictException('Начавшуюся схватку удалить нельзя');
+      if (bout.quickStart || bout.startedAt || bout.endedAt) throw new ConflictException('Начавшуюся схватку удалить нельзя');
       await this.deleteBoutMedia(tx, eventId, boutId);
       await tx.bout.delete({ where: { id: boutId, eventId } });
     });
@@ -428,7 +442,7 @@ export class StudioEventService {
   }
 
   private async boutForUpdate(tx: Prisma.TransactionClient, orgId: string, eventId: string, boutId: string) {
-    type Pair = Pick<Bout, 'venueId' | 'sequence' | 'startedAt' | 'endedAt' | 'redAthleteId' | 'blueAthleteId'>;
+    type Pair = Pick<Bout, 'venueId' | 'sequence' | 'startedAt' | 'endedAt' | 'redAthleteId' | 'blueAthleteId' | 'quickStart'>;
     // После чтения турнира в inEvent могли включить профиль и запустить схватку.
     // Блокируем турнир перед схваткой в том же порядке, что при записи счёта.
     const [bout] = await tx.$queryRaw<(Pair & Pick<Event, 'secretaryProfile'>)[]>`
@@ -437,7 +451,7 @@ export class StudioEventService {
         WHERE id = ${eventId} AND "orgId" = ${orgId} FOR SHARE
       )
       SELECT e."secretaryProfile", b."venueId", b.sequence, b."startedAt", b."endedAt",
-             b."redAthleteId", b."blueAthleteId"
+             b."redAthleteId", b."blueAthleteId", b."quickStart"
       FROM tournament e JOIN "Bout" b ON b."eventId" = e.id
       WHERE b.id = ${boutId}
       FOR UPDATE OF b

@@ -13,6 +13,7 @@ const patch = jest.spyOn(api, 'patch');
 const flush = () => act(async () => { await jest.advanceTimersByTimeAsync(10); });
 const toggle = (slug: string) => tree.root.findByProps({ 'aria-label': `Подписка на «Секретарь» для @${slug}` });
 const input = () => tree.root.findByProps({ 'aria-label': 'Последний день подписки' });
+const forever = () => tree.root.findByProps({ children: 'Навсегда' });
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: Date.parse('2026-12-15T12:00:00Z') });
@@ -32,6 +33,32 @@ afterEach(() => {
   jest.useRealTimers();
 });
 afterAll(() => jest.restoreAllMocks());
+
+it('«Навсегда» подключает выбранную организацию по 31 декабря 2085 года без ввода даты', async () => {
+  patch.mockResolvedValueOnce({ secretaryUntil: '2086-01-01T00:00:00.000Z' });
+  act(() => toggle('club').props.onClick());
+  expect(forever().props.type).toBe('button');
+  expect(forever().props.disabled).toBe(false);
+  act(() => forever().props.onClick());
+  await flush();
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(patch).toHaveBeenCalledWith('/v1/admin/orgs/club', { secretaryUntil: '2085-12-31' });
+  expect(toggle('club').children.join('')).toContain('31.12.2085 (UTC)');
+  expect(toggle('school').children.join('')).toContain('31.12.2026 (UTC)');
+  act(() => toggle('club').props.onClick());
+  expect(input().props.value).toBe('2085-12-31');
+  expect(forever().props.disabled).toBe(true);
+});
+
+it('«Навсегда» не сокращает подписку с более поздним сроком', async () => {
+  patch.mockResolvedValueOnce({ secretaryUntil: '2091-01-01T00:00:00.000Z' });
+  act(() => toggle('school').props.onClick());
+  act(() => input().props.onChange({ target: { value: '2090-12-31' } }));
+  act(() => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }));
+  await flush();
+  act(() => toggle('school').props.onClick());
+  expect(forever().props.disabled).toBe(true);
+});
 
 it('показывает последний оплаченный день UTC и меняет только подписку выбранной организации', async () => {
   expect(toggle('school').children.join('')).toContain('31.12.2026 (UTC)');

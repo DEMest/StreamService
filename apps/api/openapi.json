@@ -2357,6 +2357,249 @@
         ]
       }
     },
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts": {
+      "post": {
+        "operationId": "secretaryQuickStart",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryQuickStartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/participants": {
+      "put": {
+        "operationId": "secretaryParticipants",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryParticipantsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
     "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/actions": {
       "get": {
         "operationId": "secretaryHistory",
@@ -7384,11 +7627,13 @@
           },
           "redLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
           },
           "blueLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
           },
           "status": {
             "description": "Неизвестное значение показывается как waiting.",
@@ -7921,11 +8166,13 @@
           },
           "redLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
           },
           "blueLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
           },
           "status": {
             "description": "Неизвестное значение показывается как waiting.",
@@ -7944,6 +8191,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "quickStart": {
+            "type": "boolean",
+            "description": "Подписи углов можно уточнить без изменения счёта."
           },
           "sequence": {
             "type": "integer",
@@ -8075,6 +8326,74 @@
           "venues"
         ]
       },
+      "SecretaryQuickStartDto": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "При повторной доставке команды ID остаётся прежним."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "redLabel": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "blueLabel": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "weightClass": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "commandId",
+          "assignmentVersion"
+        ]
+      },
+      "SecretaryParticipantsDto": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "При повторной доставке команды ID остаётся прежним."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "redLabel": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Пустая строка убирает подпись красного угла."
+          },
+          "blueLabel": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Пустая строка убирает подпись синего угла."
+          }
+        },
+        "required": [
+          "commandId",
+          "assignmentVersion",
+          "revision",
+          "redLabel",
+          "blueLabel"
+        ]
+      },
       "SecretaryHistoryItemDto": {
         "type": "object",
         "properties": {
@@ -8141,12 +8460,12 @@
             "format": "uuid",
             "description": "При повторной доставке команды ID остаётся прежним."
           },
-          "revision": {
+          "assignmentVersion": {
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
           },
-          "assignmentVersion": {
+          "revision": {
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
@@ -8206,8 +8525,8 @@
         },
         "required": [
           "commandId",
-          "revision",
           "assignmentVersion",
+          "revision",
           "kind"
         ]
       },
@@ -8311,11 +8630,13 @@
           },
           "redLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
           },
           "blueLastName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
           },
           "status": {
             "description": "Неизвестное значение показывается как waiting.",
@@ -8564,6 +8885,16 @@
                 ]
               }
             ]
+          },
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           }
         },
         "required": [
@@ -9028,6 +9359,16 @@
               }
             ]
           },
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
+          },
           "liked": {
             "type": "boolean",
             "description": "Поставил ли текущий аккаунт лайк. Для гостя false."
@@ -9281,6 +9622,16 @@
                 ]
               }
             ]
+          },
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
           "eventId": {
             "type": "string"
@@ -9868,6 +10219,18 @@
               }
             ]
           },
+          "quickStart": {
+            "type": "boolean",
+            "description": "Схватка запущена на ковре без расписания."
+          },
+          "redLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -9961,6 +10324,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "secretaryEnabled": {
+            "type": "boolean",
+            "description": "Активен «Секретарь». Можно опубликовать турнир без расписания."
           },
           "venues": {
             "type": "array",

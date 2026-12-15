@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
-import { BoutResult, boutScoreText } from './BoutResult';
+import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 
 type Bout = ApiSchemas['BoutCardDto'];
 
@@ -36,6 +36,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
         {bouts.map((bout) => {
           const current = currentId === bout.id;
           const status = BOUT_STATUS_LABELS[bout.status];
+          const { red, blue } = boutLastNames(bout);
           return (
             <li key={bout.id}>
               <button
@@ -49,7 +50,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
               >
                 <span className="flex items-center justify-between gap-2 font-medium">
                   <span className="min-w-0 break-words">
-                    {bout.redAthlete?.lastName || 'Красный'} — {bout.blueAthlete?.lastName || 'Синий'}
+                    {red || 'Красный'} — {blue || 'Синий'}
                   </span>
                   {currentId && bout.status !== 'waiting' && (
                     <span className="shrink-0 font-bold tabular-nums">

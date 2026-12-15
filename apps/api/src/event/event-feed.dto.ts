@@ -190,6 +190,16 @@ export class BoutScoreDto extends BoutResultDto {
 
   @ApiProperty(nullableObject(EventAthleteDto))
   blueAthlete: EventAthleteDto | null;
+
+  @ApiPropertyOptional({
+    type: String, nullable: true, description: 'Подпись красного угла быстрой схватки без профиля спортсмена.',
+  })
+  redLabel?: string | null;
+
+  @ApiPropertyOptional({
+    type: String, nullable: true, description: 'Подпись синего угла быстрой схватки без профиля спортсмена.',
+  })
+  blueLabel?: string | null;
 }
 
 @ApiExtraModels(BoutScoreDto)

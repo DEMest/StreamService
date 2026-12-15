@@ -425,6 +425,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["secretaryQuickStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["secretaryParticipants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/actions": {
         parameters: {
             query?: never;
@@ -1210,7 +1242,9 @@ export interface components {
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
             redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
             blueLastName: string | null;
             /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
@@ -1354,7 +1388,9 @@ export interface components {
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
             redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
             blueLastName: string | null;
             /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
@@ -1362,6 +1398,8 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             endedAt: string | null;
+            /** @description Подписи углов можно уточнить без изменения счёта. */
+            quickStart?: boolean;
             sequence: number | null;
             weightClass: string | null;
             canUndo: boolean;
@@ -1388,6 +1426,30 @@ export interface components {
             technicalDifference: number;
             venues: components["schemas"]["SecretaryVenueDto"][];
         };
+        SecretaryQuickStartDto: {
+            /**
+             * Format: uuid
+             * @description При повторной доставке команды ID остаётся прежним.
+             */
+            commandId: string;
+            assignmentVersion: number;
+            redLabel?: string;
+            blueLabel?: string;
+            weightClass?: string;
+        };
+        SecretaryParticipantsDto: {
+            /**
+             * Format: uuid
+             * @description При повторной доставке команды ID остаётся прежним.
+             */
+            commandId: string;
+            assignmentVersion: number;
+            revision: number;
+            /** @description Пустая строка убирает подпись красного угла. */
+            redLabel: string;
+            /** @description Пустая строка убирает подпись синего угла. */
+            blueLabel: string;
+        };
         SecretaryHistoryItemDto: {
             id: string;
             revision: number;
@@ -1410,8 +1472,8 @@ export interface components {
              * @description При повторной доставке команды ID остаётся прежним.
              */
             commandId: string;
-            revision: number;
             assignmentVersion: number;
+            revision: number;
             /** @enum {string} */
             kind: "start" | "score" | "warning" | "leader" | "undo" | "finish" | "correct";
             /** @enum {string} */
@@ -1456,7 +1518,9 @@ export interface components {
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
             redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
             blueLastName: string | null;
             /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
@@ -1526,6 +1590,10 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
         };
         EventVenueSummaryDto: {
             id: string;
@@ -1643,6 +1711,10 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;
@@ -1708,6 +1780,10 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
             eventId: string;
             eventTitle: string;
             venueNumber: number;
@@ -1861,6 +1937,10 @@ export interface components {
             weightClass: string | null;
             red: components["schemas"]["StudioAthleteDto"] | null;
             blue: components["schemas"]["StudioAthleteDto"] | null;
+            /** @description Схватка запущена на ковре без расписания. */
+            quickStart?: boolean;
+            redLabel?: string | null;
+            blueLabel?: string | null;
             /** @enum {string} */
             status: "waiting" | "live" | "finished";
         };
@@ -1887,6 +1967,8 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             endedAt: string | null;
+            /** @description Активен «Секретарь». Можно опубликовать турнир без расписания. */
+            secretaryEnabled?: boolean;
             venues: components["schemas"]["StudioTournamentVenueDto"][];
             bouts: components["schemas"]["StudioScheduledBoutDto"][];
         };
@@ -3483,6 +3565,145 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryQuickStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryQuickStartDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryParticipants: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryParticipantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
