@@ -46,19 +46,25 @@ describe('PublicService', () => {
   describe('getStreamUrl', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    const pilot = 'pilot/live, sports/court';
+    const cdn = 'https://cdn.example.com';
     it.each([
-      ['выбранный публичный эфир', 'pilot', 'live', true, 'https://cdn.example.com/', 'https://cdn.example.com'],
-      ['второй выбранный публичный эфир', 'sports', 'court', true, 'https://cdn.example.com', 'https://cdn.example.com'],
-      ['другой эфир', 'pilot', 'other', true, 'https://cdn.example.com', ''],
-      ['приватный эфир', 'pilot', 'live', false, 'https://cdn.example.com', ''],
-      ['CDN выключен', 'pilot', 'live', true, '', ''],
-      ['CDN настроен с путём', 'pilot', 'live', true, 'https://cdn.example.com/extra', ''],
-      ['CDN настроен без HTTPS', 'pilot', 'live', true, 'http://cdn.example.com', ''],
-    ] as const)('%s получает ожидаемый HLS-адрес', async (_name, org, slug, isPublic, origin, expectedOrigin) => {
+      ['выбранный публичный эфир', 'pilot', 'live', true, pilot, `${cdn}/`, cdn],
+      ['второй выбранный публичный эфир', 'sports', 'court', true, pilot, cdn, cdn],
+      ['другой эфир', 'pilot', 'other', true, pilot, cdn, ''],
+      ['приватный эфир', 'pilot', 'live', false, pilot, cdn, ''],
+      ['новый публичный эфир', 'club', 'new-mat', true, ' * ', cdn, cdn],
+      ['публичный эфир без slug', 'club', '', true, '*', cdn, cdn],
+      ['приватный эфир при общем CDN', 'club', 'new-mat', false, '*', cdn, ''],
+      ['пустой список', 'club', 'new-mat', true, '', cdn, ''],
+      ['CDN выключен', 'pilot', 'live', true, pilot, '', ''],
+      ['CDN настроен с путём', 'pilot', 'live', true, pilot, `${cdn}/extra`, ''],
+      ['CDN настроен без HTTPS', 'pilot', 'live', true, pilot, 'http://cdn.example.com', ''],
+    ] as const)('%s получает ожидаемый HLS-адрес', async (_name, org, slug, isPublic, selection, origin, expectedOrigin) => {
       jest.replaceProperty(process, 'env', {
         ...process.env,
         LIVE_HLS_CDN_ORIGIN: origin,
-        LIVE_HLS_CDN_STREAM: 'pilot/live, sports/court',
+        LIVE_HLS_CDN_STREAM: selection,
       });
       mockPrisma.stream.findFirst.mockResolvedValueOnce({
         isLive: true,
@@ -68,7 +74,7 @@ describe('PublicService', () => {
       });
 
       const { hlsUrl } = await service.getStreamUrl(org, slug, 'preview');
-      const route = `/api/v1/public/orgs/${org}/streams/${slug}`;
+      const route = `/api/v1/public/orgs/${org}` + (slug ? `/streams/${slug}` : '');
       const accessPath = isPublic ? route : `${route}/private/preview`;
       expect(hlsUrl).toBe(`${expectedOrigin}${accessPath}/live/hls/master.m3u8`);
     });
