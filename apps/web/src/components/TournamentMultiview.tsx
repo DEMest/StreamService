@@ -7,6 +7,7 @@ import { ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFou
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
+import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 import { Chat } from './Chat';
 import { MatMirror, type MatPlayerHandle } from './MatPlayer';
 import { VenueVideo } from './VenueVideo';
@@ -29,27 +30,43 @@ function videoSources(venues: Venue[]) {
   return sources;
 }
 
-function venueInfo(venue: Venue, bouts: Bout[]) {
+function venueBout({ liveBout }: Venue, bouts: Bout[]) {
   // Между снимками турнира табло уже может сообщить о смене пары на ковре.
-  const current = bouts.find(bout => bout.status === 'live');
-  const initial = venue.liveBout && !bouts.some(bout => bout.id === venue.liveBout?.id) ? venue.liveBout : null;
-  const score = current ?? initial;
+  const live = bouts.find(bout => bout.status === 'live');
+  if (liveBout && (!live || live.id === liveBout.id || (liveBout.startedAt ?? '') > (live.startedAt ?? ''))) {
+    const known = bouts.find(bout => bout.id === liveBout.id);
+    if (!known || (liveBout.revision ?? -1) > known.revision) return liveBout;
+  }
+  if (live) return live;
+
+  // Пока не началась следующая пара, оставляем последний подтверждённый итог.
+  const last = bouts.reduce<Bout | undefined>((prev, bout) =>
+    bout.endedAt && bout.endedAt > (prev?.endedAt ?? '') ? bout : prev, undefined);
+  return last?.winner ? last : null;
+}
+
+function venueInfo(venue: Venue, bouts: Bout[]) {
+  const bout = venueBout(venue, bouts);
+  const names = bout && boutLastNames(bout);
   return {
-    id: score?.id,
-    score: score ? `${score.redScore} : ${score.blueScore}` : null,
-    red: current?.redLastName ?? initial?.redAthlete?.lastName ?? 'Красный',
-    blue: current?.blueLastName ?? initial?.blueAthlete?.lastName ?? 'Синий',
-    waiting: bouts.filter(bout => bout.status === 'waiting'),
+    bout,
+    id: bout?.id,
+    score: bout && boutScoreText(bout),
+    red: names?.red ?? 'Красный',
+    blue: names?.blue ?? 'Синий',
+    waiting: bouts.filter(item => item.status === 'waiting' && item.id !== bout?.id),
   };
 }
 
 function VenueScore({ info, loading }: { info: ReturnType<typeof venueInfo>; loading: boolean }) {
-  const { score, red, blue } = info;
-  return score ? (
+  const { bout, score, red, blue } = info;
+  return bout ? (
     <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 text-center">
       <span className="break-words font-semibold text-rose-200">{red}</span>
-      <strong className="whitespace-nowrap tabular-nums" aria-label={`Счёт ${score}`}>{score}</strong>
+      <strong className="whitespace-nowrap tabular-nums"
+        aria-label={bout.victoryMethod === 'walkover' ? undefined : `Счёт ${score}`}>{score}</strong>
       <span className="break-words font-semibold text-sky-200">{blue}</span>
+      <BoutResult bout={bout} className="col-span-3" />
     </div>
   ) : <p className="text-center text-sm text-zinc-400">{loading ? 'Загружаем счёт…' : 'Сейчас схватки нет'}</p>;
 }
@@ -86,13 +103,16 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   const chat = liveChat(active?.hlsUrl ?? null);
   const hasChat = Boolean(chat);
   const showChat = chatOpen && chat && !mini;
-  const byVenue = new Map<number, Bout[]>();
+  const venueIds = new Map(venues.map(venue => [venue.number, venue.id]));
+  const byVenue = new Map<string, Bout[]>();
   bouts.forEach(bout => {
-    const group = byVenue.get(bout.venueNumber);
+    const id = bout.venueId ?? venueIds.get(bout.venueNumber);
+    if (!id) return;
+    const group = byVenue.get(id);
     if (group) group.push(bout);
-    else byVenue.set(bout.venueNumber, [bout]);
+    else byVenue.set(id, [bout]);
   });
-  const info = (venue: Venue) => venueInfo(venue, byVenue.get(venue.number) ?? []);
+  const info = (venue: Venue) => venueInfo(venue, byVenue.get(venue.id) ?? []);
   const details = active && info(active);
   const silent = mini === 'bouts';
 

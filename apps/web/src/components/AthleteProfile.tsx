@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
+import { BoutResult, boutScoreText } from './BoutResult';
 
 function AthleteBout({ bout }: { bout: ApiSchemas['AthleteBoutDto'] }) {
   const date = bout.startedAt ?? bout.scheduledAt;
@@ -20,10 +21,11 @@ function AthleteBout({ bout }: { bout: ApiSchemas['AthleteBoutDto'] }) {
           <div className="flex items-center gap-2 font-semibold">
             <span className="min-w-0 flex-1 text-rose-200">{bout.redAthlete?.lastName || 'Красный угол'}</span>
             <span className="whitespace-nowrap text-lg tabular-nums">
-              {bout.status === 'waiting' ? '—' : `${bout.redScore} : ${bout.blueScore}`}
+              {bout.status === 'waiting' ? '—' : boutScoreText(bout)}
             </span>
             <span className="min-w-0 flex-1 text-right text-sky-200">{bout.blueAthlete?.lastName || 'Синий угол'}</span>
           </div>
+          <BoutResult bout={bout} />
           <p className="text-xs text-zinc-400">
             {[BOUT_STATUS_LABELS[bout.status], `Ковёр ${bout.venueNumber}`,
               date && new Date(date).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ')}

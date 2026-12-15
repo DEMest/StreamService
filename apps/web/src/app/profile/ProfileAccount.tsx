@@ -9,6 +9,7 @@ import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
 import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
 import { EventSubscriptions } from './EventSubscriptions';
+import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
 
 function Retry({ retry }: { retry: () => void }) {
@@ -186,6 +187,8 @@ export function ProfileAccount() {
         Подождите…
       </dialog>
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
+        && !('token' in access) ? account.id : undefined} />
       {session.isPending ? <p role="status">Проверяем сессию…</p> : guest || 'token' in access ? (
         <AccountAccess access={access} submit={submit} change={changeAccess} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
@@ -238,6 +241,7 @@ export function ProfileAccount() {
                   </a>
                 </div>
               )}
+              {account && <SecretaryAssignments key={`assignments-${account.id}`} accountId={account.id} />}
               {account && !account.needsContextSelection && <EventSubscriptions key={account.id} accountId={account.id} />}
               {me.orgSlug && (
                 <Link prefetch={false} href={`/watch/${me.orgSlug}`} className={secondary}>Моя страница</Link>

@@ -27,6 +27,20 @@ afterEach(() => {
 
 afterAll(() => jest.restoreAllMocks());
 
+it('при включённом профиле оставляет управление турниром, а ввод счёта ведёт в пульт', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'waiting', secretaryEnabled: true };
+  get.mockImplementation(async (path) => path.endsWith('/cup')
+    ? { ...event, venues: [{ id: 'mat', number: 1, bouts: [{ id: 'one', status: 'waiting' }] }] }
+    : { items: [{ ...event, id: 'other' }], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
+  expect(tree.root.findAllByType('button').some(node => node.children.includes('Начать турнир'))).toBe(true);
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+});
+
 it.each([
   ['no_stream', 'привяжите трансляцию', 'no_stream', 'не была привязана'],
   ['offline', 'запустите эфир', 'offline', 'эфир ковра не шёл'],

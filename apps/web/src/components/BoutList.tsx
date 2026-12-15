@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { BoutResult, boutScoreText } from './BoutResult';
 
 type Bout = ApiSchemas['BoutCardDto'];
 
@@ -52,9 +53,11 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
                   </span>
                   {currentId && bout.status !== 'waiting' && (
                     <span className="shrink-0 font-bold tabular-nums">
-                      <span className="text-rose-200">{bout.redScore}</span>
-                      <span className="px-1 text-zinc-500">:</span>
-                      <span className="text-sky-200">{bout.blueScore}</span>
+                      {bout.victoryMethod === 'walkover' ? boutScoreText(bout) : <>
+                        <span className="text-rose-200">{bout.redScore}</span>
+                        <span className="px-1 text-zinc-500">:</span>
+                        <span className="text-sky-200">{bout.blueScore}</span>
+                      </>}
                     </span>
                   )}
                 </span>
@@ -62,6 +65,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
                   {[`Ковёр ${bout.venueNumber}`, bout.weightClass].filter(Boolean).join(' · ')} ·{' '}
                   <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : ''}>{status}</span>
                 </span>
+                {currentId && bout.status === 'finished' && <BoutResult bout={bout} className="mt-1" />}
               </button>
             </li>
           );

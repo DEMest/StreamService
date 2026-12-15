@@ -319,6 +319,95 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect((await send(studio + `/venues/${ownVenue}`, 'DELETE')).status).toBe(204);
   });
 
+  async function scheduledBout() {
+    const eventId = await create(studioUrl, input);
+    const studio = `${studioUrl}/${eventId}`;
+    const venueId = await create(studio + '/venues', { number: 1 });
+    const other = await create(studio + '/venues', { number: 2 });
+    const boutId = await create(studio + '/bouts', { venueId, red, blue });
+    const path = `${studio}/bouts/${boutId}`;
+    return { eventId, venueId, other, boutId, path };
+  }
+
+  it('в «Секретаре» до старта смена углов и перенос пары на другой ковёр повышают версию', async () => {
+    const { eventId, venueId, other, boutId, path } = await scheduledBout();
+    await prisma.event.update({ where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1' } });
+    const before = await prisma.bout.findUniqueOrThrow({ where: { id: boutId } });
+    expect((await send(path, 'PATCH', { venueId, red: blue, blue: red })).status).toBe(200);
+    expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toMatchObject({
+      venueId, redAthleteId: before.blueAthleteId, blueAthleteId: before.redAthleteId,
+      scoreboardRevision: before.scoreboardRevision + 1,
+    });
+    await prisma.$transaction(async tx => {
+      // Проверка внешнего ключа при переносе совместима с блокировкой ковра на пульте.
+      await tx.$queryRaw`SELECT id FROM "Venue" WHERE id = ${other} FOR NO KEY UPDATE`;
+      expect((await send(path, 'PATCH', { venueId: other, red: blue, blue: red })).status).toBe(200);
+    });
+    expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toMatchObject({
+      venueId: other, redAthleteId: before.blueAthleteId, blueAthleteId: before.redAthleteId,
+      scoreboardRevision: before.scoreboardRevision + 2,
+    });
+  });
+
+  it('в «Секретаре» после старта или итога без старта сохраняет пару и ковёр, но разрешает править вес', async () => {
+    const { eventId, venueId, other, boutId, path } = await scheduledBout();
+    const pair = { venueId, red, blue };
+    const now = new Date();
+    await prisma.event.update({
+      where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1', secretaryStartedAt: now },
+    });
+    const substitute = { athlete: { ...red.athlete, lastName: 'Запасной' } };
+    for (const timing of [
+      { startedAt: now, endedAt: null },
+      { startedAt: now, endedAt: now },
+      { startedAt: null, endedAt: now },
+    ]) {
+      const current = await prisma.bout.update({ where: { id: boutId }, data: timing });
+      for (const change of [{ venueId: other }, { red: substitute }, { blue: substitute }, { red: blue, blue: red }]) {
+        expect((await send(path, 'PATCH', { ...pair, ...change })).status).toBe(409);
+      }
+      const edit = { ...pair, red: { athleteId: current.redAthleteId }, weightClass: '67 кг' };
+      expect((await send(path, 'PATCH', edit)).status).toBe(200);
+      expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toEqual({ ...current, weightClass: '67 кг' });
+    }
+    expect(await prisma.athlete.count({ where: { orgId, lastName: substitute.athlete.lastName } })).toBe(0);
+  });
+
+  it('повторно проверяет состав пары, если «Секретарь» запускает схватку одновременно с правкой', async () => {
+    const { eventId, venueId, boutId, path } = await scheduledBout();
+    const { request, started } = await prisma.$transaction(async tx => {
+      const now = new Date();
+      await tx.event.update({
+        where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1', secretaryStartedAt: now },
+      });
+      const started = await tx.bout.update({ where: { id: boutId }, data: { startedAt: now } });
+      const request = send(path, 'PATCH', { venueId, red: blue, blue: red });
+      // Завершаем старт только после того, как правка дошла до блокировки в PostgreSQL.
+      for (let i = 0; i < 100; i++) {
+        const waiting = await tx.$queryRaw<{ pid: number }[]>`
+          SELECT waiter.pid FROM pg_locks waiter JOIN pg_locks held USING (transactionid)
+          WHERE held.pid = pg_backend_pid() AND NOT waiter.granted
+        `;
+        if (waiting.length) return { request, started };
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error('Правка не дождалась блокировки старта');
+    });
+    expect((await request).status).toBe(409);
+    expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toEqual(started);
+  });
+
+  it('без профиля «Секретаря» после старта по-прежнему можно править участников, но нельзя сменить ковёр', async () => {
+    const { venueId, other, boutId, path } = await scheduledBout();
+    const started = await prisma.bout.update({ where: { id: boutId }, data: { startedAt: new Date() } });
+    expect((await send(path, 'PATCH', { venueId: other, red, blue })).status).toBe(409);
+    expect((await send(path, 'PATCH', { venueId, red: blue, blue: red })).status).toBe(200);
+    expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toMatchObject({
+      redAthleteId: started.blueAthleteId, blueAthleteId: started.redAthleteId,
+      scoreboardRevision: started.scoreboardRevision,
+    });
+  });
+
   it('держит афишу в черновике, проверяет загрузку и удаляет файлы перед удалением записей', async () => {
     const id = await create(studioUrl, input);
     const studio = `${studioUrl}/${id}`;

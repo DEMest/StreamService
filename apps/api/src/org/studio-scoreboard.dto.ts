@@ -87,6 +87,9 @@ export class StudioVenueDto {
 }
 
 export class StudioScoreboardDto extends StudioEventDto {
+  @ApiPropertyOptional()
+  secretaryEnabled?: boolean;
+
   @ApiProperty({ type: [StudioVenueDto] })
   venues: StudioVenueDto[];
 }

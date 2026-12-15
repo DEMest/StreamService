@@ -9,6 +9,7 @@ import { AthleteFace } from './AthleteFace';
 import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
 import { BoutLike } from './BoutLike';
+import { BoutResult } from './BoutResult';
 import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
@@ -74,6 +75,7 @@ export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bou
         </div>
         <AthleteFace eventId={eventId} athlete={bout.blueAthlete} />
       </div>
+      <BoutResult bout={bout} className="mt-2" />
     </div>
   );
 }
@@ -233,7 +235,10 @@ export function BoutCard({
           pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]
           pt-[max(0.25rem,env(safe-area-inset-top))]">
           <Action label="Закрыть полноэкранный режим" onClick={active ? collapse : undefined}><CaretLeft size={22} /></Action>
-          {showVideo && <VideoScore bout={bout} active={active} />}
+          {showVideo && <div className="min-w-0 flex-1">
+            <VideoScore bout={bout} active={active} />
+            <BoutResult bout={bout} />
+          </div>}
         </div>
       )}
       <div className={expanded

@@ -1,28 +1,64 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CursorPage } from '../common/api/cursor';
 import type { BoutStatus } from './bout-status';
 
-export class ScoreboardBoutDto {
+export const BOUT_CORNERS = ['red', 'blue'] as const;
+export const VICTORY_METHODS = ['points', 'technical', 'fall', 'walkover', 'warnings'] as const;
+
+export class BoutResultDto {
   @ApiProperty()
   id: string;
 
-  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
-  revision: number;
+  @ApiPropertyOptional()
+  venueId?: string;
 
-  @ApiProperty({ type: 'integer' })
-  venueNumber: number;
-
-  @ApiProperty({ type: String, nullable: true })
-  redLastName: string | null;
-
-  @ApiProperty({ type: String, nullable: true })
-  blueLastName: string | null;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  revision?: number;
 
   @ApiProperty({ type: 'integer' })
   redScore: number;
 
   @ApiProperty({ type: 'integer' })
   blueScore: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 })
+  redWarnings?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 })
+  blueWarnings?: number;
+
+  @ApiPropertyOptional({
+    enum: BOUT_CORNERS, nullable: true, description: 'Угол с преимуществом, в том числе при равенстве баллов.',
+  })
+  leader?: (typeof BOUT_CORNERS)[number] | null;
+
+  @ApiPropertyOptional({ enum: BOUT_CORNERS, nullable: true })
+  winner?: (typeof BOUT_CORNERS)[number] | null;
+
+  @ApiPropertyOptional({
+    enum: VICTORY_METHODS, nullable: true, description: 'При walkover показывать неявку и победителя без счёта.',
+  })
+  victoryMethod?: (typeof VICTORY_METHODS)[number] | null;
+}
+
+export class ScoreboardBoutDto extends BoutResultDto {
+  @ApiProperty({ required: true })
+  revision: number;
+
+  @ApiProperty({ type: 'integer' })
+  venueNumber: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  redAthleteId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  blueAthleteId?: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  redLastName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  blueLastName: string | null;
 
   @ApiProperty({
     enum: ['waiting', 'live', 'finished'], enumName: 'BoutStatus',

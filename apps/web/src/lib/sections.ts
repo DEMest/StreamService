@@ -22,12 +22,26 @@
 export interface Section {
   path: string;
   roles: string[];
-  home: string;
+  home?: string;
+  exact?: RegExp;
+}
+
+// Личный аккаунт получает только страницу пульта. Назначение на ковёр
+// проверяет API при каждом чтении и изменении счёта.
+export const secretarySection = {
+  path: '/dashboard/events/:eventId/secretary',
+  roles: ['org_admin', 'account'],
+  exact: /^\/dashboard\/events\/(?!new\/)[A-Za-z0-9_-]{1,128}\/secretary$/,
+};
+
+export function secretaryUrl(eventId: string): string {
+  return secretarySection.path.replace(':eventId', encodeURIComponent(eventId));
 }
 
 export const SECTIONS: Section[] = [
   { path: '/admin/ads', roles: ['superadmin', 'ad_manager'], home: 'ad_manager' },
   { path: '/admin', roles: ['superadmin'], home: 'superadmin' },
+  secretarySection,
   { path: '/dashboard', roles: ['org_admin'], home: 'org_admin' },
 ];
 
@@ -40,7 +54,9 @@ export const SECTIONS: Section[] = [
  * но цена ошибки здесь — чужой раздел у чужой роли.
  */
 export function sectionFor(pathname: string): Section | null {
-  return SECTIONS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
+  return SECTIONS.find((s) => s.exact
+    ? s.exact.test(pathname)
+    : pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
 }
 
 export function isAdminPath(pathname: string): boolean {

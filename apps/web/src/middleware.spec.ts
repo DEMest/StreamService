@@ -47,9 +47,24 @@ it.each([
   ['/admin', 'ad_manager', '/admin/ads'],
   ['/dashboard', 'org_admin', null],
   ['/dashboard', 'superadmin', '/admin'],
+  ['/dashboard/events/cup-12/secretary', 'account', null],
+  ['/dashboard/events/cup-12/secretary', 'org_admin', null],
+  ['/dashboard/events/cup-12/secretary', 'ad_manager', '/admin/ads'],
+  ['/dashboard/events/cup-12/secretary/history', 'account', '/'],
+  ['/dashboard/events/cup-12/secretary-admin', 'account', '/'],
+  ['/dashboard/events/new/secretary', 'account', '/'],
+  ['/dashboard/events/cup-12', 'account', '/'],
+  ['/dashboard/scoreboard', 'account', '/'],
+  ['/dashboard', 'account', '/'],
 ])('сохраняет переход из %s для %s', async (path, role, target) => {
   const origin = 'https://example.test';
   const res = await middleware(new NextRequest(origin + path, { headers: { cookie: accessCookie(role) } }));
   expect(res.headers.get('location')).toBe(target && origin + target);
   expect(res.status).toBe(target ? 307 : 200);
+});
+
+it('возвращает гостя к конкретному пульту через вход без параметров запроса', async () => {
+  const path = '/dashboard/events/cup-12/secretary';
+  const res = await middleware(new NextRequest(`https://example.test${path}?source=old`));
+  expect(res.headers.get('location')).toBe(`https://example.test/login?next=${encodeURIComponent(path)}`);
 });

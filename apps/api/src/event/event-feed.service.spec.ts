@@ -37,6 +37,27 @@ describe('публичная лента турниров', () => {
 
   beforeEach(() => jest.resetAllMocks());
 
+  it('показывает в ленте и на ковре один и тот же счёт без журнала исправлений', async () => {
+    const result = {
+      id: 'bout1', venueId: venue.id, redScore: 3, blueScore: 3, redWarnings: 2, blueWarnings: 1,
+      leader: 'blue', winner: null, victoryMethod: null,
+    };
+    const live = {
+      ...result, startedAt: event.startedAt, endedAt: null, venue, scoreboardRevision: 8,
+      recordings: [], _count: { likes: 0 }, leaderReason: 'private',
+      scoreActions: [{ revision: 8, kind: 'score', after: { ...result, reason: 'private' } }],
+    };
+    prisma.event.findFirst.mockResolvedValue({ ...event, venues: [venue], bouts: [live] });
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [{ id: live.id }] }]);
+    db.bout.findMany.mockResolvedValue([live]);
+
+    const detail = await service.getEvent(event.id);
+    const { items: [card] } = await service.listBouts(event.id, { limit: 1 });
+    expect(detail.venues[0].liveBout).toMatchObject({ ...result, revision: 8, status: 'live' });
+    expect(card).toMatchObject(detail.venues[0].liveBout!);
+    expect(JSON.stringify([detail, card])).not.toContain('private');
+  });
+
   it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
     const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
     db.event.findFirst.mockResolvedValue(event);

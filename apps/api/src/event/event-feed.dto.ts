@@ -5,7 +5,7 @@ import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
 import { EventPartnerDto } from './event-partner.dto';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
-import { BoutRecentActionDto } from './scoreboard.dto';
+import { BoutRecentActionDto, BoutResultDto } from './scoreboard.dto';
 
 export const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -175,10 +175,7 @@ const nullableObject = (model: typeof EventAthleteDto | typeof BoutScoreDto) => 
 });
 
 @ApiExtraModels(EventAthleteDto)
-export class BoutScoreDto {
-  @ApiProperty()
-  id: string;
-
+export class BoutScoreDto extends BoutResultDto {
   @ApiProperty({ enum: ['waiting', 'live', 'finished'], description: 'Неизвестное значение показывается как waiting.' })
   status: BoutStatus;
 
@@ -193,12 +190,6 @@ export class BoutScoreDto {
 
   @ApiProperty(nullableObject(EventAthleteDto))
   blueAthlete: EventAthleteDto | null;
-
-  @ApiProperty({ type: 'integer' })
-  redScore: number;
-
-  @ApiProperty({ type: 'integer' })
-  blueScore: number;
 }
 
 @ApiExtraModels(BoutScoreDto)
@@ -308,7 +299,7 @@ export class BoutCardDto extends BoutScoreDto {
   @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
   recording: BoutRecordingDto | null;
 
-  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  @ApiProperty({ required: true })
   revision: number;
 
   @ApiProperty({ type: [BoutRecentActionDto], description: 'До трёх действий, от последнего к первому.' })
@@ -323,7 +314,7 @@ export class BoutCardDto extends BoutScoreDto {
   @ApiProperty({ type: String, nullable: true })
   weightClass: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ required: true })
   venueId: string;
 
   @ApiProperty({ type: 'integer' })

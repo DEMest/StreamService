@@ -12,6 +12,14 @@ export const eventStateSelect = {
 type EventState = Prisma.EventGetPayload<{ select: typeof eventStateSelect }>;
 type OwnedEvent = { eventId: string; orgId: string };
 
+// Если пульт уже использовали, итог последней пары нужен даже после истечения подписки.
+const canFinish = {
+  OR: [
+    { secretaryStartedAt: null },
+    { bouts: { none: { startedAt: { not: null }, endedAt: null } } },
+  ],
+} satisfies Prisma.EventWhereInput;
+
 function calendarDay(now: Date, timeZone: string | null): string {
   if (timeZone) {
     try {
@@ -63,9 +71,13 @@ export class EventLifecycleService {
         throw new ApiException(HttpStatus.CONFLICT, 'EVENT_NOT_STARTED', 'Сначала начните турнир');
       }
       const endedAt = new Date(Math.max(Date.now(), event.startedAt.getTime()));
-      return tx.event.update({
-        where: { id: scope.eventId, orgId: scope.orgId }, data: { endedAt }, select: eventStateSelect,
+      const [finished] = await tx.event.updateManyAndReturn({
+        where: { id: scope.eventId, orgId: scope.orgId, ...canFinish }, data: { endedAt }, select: eventStateSelect,
       });
+      if (!finished) {
+        throw new ApiException(HttpStatus.CONFLICT, 'EVENT_BOUT_LIVE', 'Сначала завершите схватки на всех коврах');
+      }
+      return finished;
     });
   }
 
@@ -81,14 +93,22 @@ export class EventLifecycleService {
     });
   }
 
-  private async lockPublishedEvent(tx: Prisma.TransactionClient, { eventId, orgId }: OwnedEvent): Promise<EventState> {
-    // Блокировка до записи схватки упорядочивает её старт и завершение турнира.
+  private async lockEvent(
+    tx: Prisma.TransactionClient, { eventId, orgId }: OwnedEvent,
+  ): Promise<EventState | undefined> {
+    // Проверяем схватки отдельным запросом после блокировки. Пока ждали Event,
+    // пульт мог записать старт пары, который ещё не виден в снимке этого SELECT.
     const [event] = await tx.$queryRaw<EventState[]>`
       SELECT e.id, e.title, e."publishedAt", e."startedAt", e."endedAt"
       FROM "Event" e JOIN "Organization" o ON o.id = e."orgId"
       WHERE e.id = ${eventId} AND e."orgId" = ${orgId} AND o."isActive"
       FOR NO KEY UPDATE OF e
     `;
+    return event;
+  }
+
+  private async lockPublishedEvent(tx: Prisma.TransactionClient, scope: OwnedEvent): Promise<EventState> {
+    const event = await this.lockEvent(tx, scope);
     if (!event) throw new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
     if (!event.publishedAt) {
       throw new ApiException(HttpStatus.CONFLICT, 'EVENT_NOT_PUBLISHED', 'Сначала опубликуйте турнир');
@@ -111,12 +131,16 @@ export class EventLifecycleService {
     for (const { id, orgId, endsOn, timeZone, startedAt } of candidates) {
       if (endsOn.toISOString().slice(0, 10) >= calendarDay(now, timeZone)) continue;
       const endedAt = startedAt && startedAt > now ? startedAt : now;
-      await this.prisma.event.updateMany({
-        where: {
-          ...publicEventWhere, id, orgId, endedAt: null, endsOn, timeZone, startedAt,
-          venues: { none: { stream: { orgId, isLive: true } } },
-        },
-        data: { endedAt },
+      await this.prisma.$transaction(async tx => {
+        const event = await this.lockEvent(tx, { eventId: id, orgId });
+        if (!event?.publishedAt || event.endedAt) return;
+        await tx.event.updateMany({
+          where: {
+            ...publicEventWhere, ...canFinish, id, orgId, endedAt: null, endsOn, timeZone, startedAt,
+            venues: { none: { stream: { orgId, isLive: true } } },
+          },
+          data: { endedAt },
+        });
       });
     }
   }

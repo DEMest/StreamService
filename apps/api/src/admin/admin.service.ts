@@ -1,9 +1,44 @@
-import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MediamtxService } from '../mediamtx/mediamtx.service';
 import { RecordingService } from '../recording/recording.service';
+import { calendarDate } from '../org/studio-event-time';
 import { S3Service } from '../storage/s3.service';
 import * as bcrypt from 'bcrypt';
+
+const orgSelect = {
+  id: true, slug: true, name: true, isActive: true, createdAt: true, secretaryUntil: true,
+} satisfies Prisma.OrganizationSelect;
+
+export type AdminOrgPatch = {
+  name?: string;
+  isActive?: boolean;
+  secretaryUntil?: string | null;
+};
+
+function orgChanges(input: AdminOrgPatch): Prisma.OrganizationUpdateInput {
+  const data: Prisma.OrganizationUpdateInput = {};
+  if (input?.name !== undefined) {
+    if (typeof input.name !== 'string' || !input.name.trim()) throw new BadRequestException('Укажите название');
+    data.name = input.name.trim();
+  }
+  if (input?.isActive !== undefined) {
+    if (typeof input.isActive !== 'boolean') throw new BadRequestException('Некорректный статус организации');
+    data.isActive = input.isActive;
+  }
+  if (input?.secretaryUntil === null) {
+    data.secretaryUntil = null;
+  } else if (input?.secretaryUntil !== undefined) {
+    if (typeof input.secretaryUntil !== 'string') throw new BadRequestException('Укажите дату в формате ГГГГ-ММ-ДД');
+    // Администратор выбирает последний оплаченный день, API проверяет now < secretaryUntil.
+    const end = calendarDate(input.secretaryUntil);
+    end.setUTCDate(end.getUTCDate() + 1);
+    data.secretaryUntil = end;
+  }
+  if (!Object.keys(data).length) throw new BadRequestException('Нет настроек для изменения');
+  return data;
+}
 
 @Injectable()
 export class AdminService implements OnModuleInit {
@@ -69,7 +104,7 @@ export class AdminService implements OnModuleInit {
     try {
       const org = await this.prisma.organization.create({
         data: { slug: data.slug, name: data.slug, passwordHash },
-        select: { id: true, slug: true, name: true, isActive: true, createdAt: true },
+        select: orgSelect,
       });
       return org;
     } catch (e: any) {
@@ -80,17 +115,18 @@ export class AdminService implements OnModuleInit {
 
   async listOrgs() {
     return this.prisma.organization.findMany({
-      select: { id: true, slug: true, name: true, isActive: true, createdAt: true },
+      select: orgSelect,
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async updateOrg(slug: string, data: { name?: string; isActive?: boolean }) {
+  async updateOrg(slug: string, input: AdminOrgPatch) {
+    const data = orgChanges(input);
     try {
       return await this.prisma.organization.update({
         where: { slug },
         data,
-        select: { id: true, slug: true, name: true, isActive: true },
+        select: orgSelect,
       });
     } catch (e: any) {
       if (e.code === 'P2025') throw new NotFoundException(`Org '${slug}' not found`);

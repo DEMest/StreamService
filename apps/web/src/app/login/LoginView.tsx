@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
-import { homeForRole, isAdminPath } from '@/lib/sections';
+import { homeForRole, isAdminPath, secretarySection } from '@/lib/sections';
 import { Footer } from '@/components/Footer';
 import { Eye, EyeSlash, Warning, Broadcast, VideoCamera, ChatCircle, Archive } from '@phosphor-icons/react';
 
@@ -29,7 +29,11 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
         setError('Для этого аккаунта откройте профиль на основном сайте.');
         return;
       }
-      window.location.replace(res.account?.needsContextSelection || res.account?.needsConsent ? '/profile' : home);
+      const next = new URLSearchParams(window.location.search).get('next');
+      const desk = !panel && next && secretarySection.exact.test(next) && secretarySection.roles.includes(res.role)
+        ? next : undefined;
+      const destination = res.account?.needsContextSelection ? '/profile' : home;
+      window.location.replace(res.account?.needsConsent ? '/profile' : desk ?? destination);
     } catch (err: unknown) {
       if (panel && err instanceof ApiRequestError && err.status === 401) {
         setPassword('');

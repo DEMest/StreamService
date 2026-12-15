@@ -40,6 +40,7 @@ model Account {
   sessions          AccountSession[]
   boutLikes         BoutLike[]
   tournamentSubscriptions TournamentSubscription[]
+  secretaryVenues   Venue[]
 }
 
 model AccountSession {
@@ -67,6 +68,7 @@ model Organization {
   // Показывается на карточках каталога/архива вместо стримовых thumbnail'ов.
   imagePath      String?
   ownerAccountId String?
+  secretaryUntil DateTime?
   ownerAccount   Account?      @relation(fields: [ownerAccountId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   // Relations
@@ -381,6 +383,11 @@ model Event {
   bouts         Bout[]
   subscriptions TournamentSubscription[]
   tournamentStarted TournamentStarted?
+  secretaryProfile   String?
+  /// Гарантирует завершение начатого турнира после истечения подписки.
+  secretaryStartedAt DateTime?
+  secretaryInvitations SecretaryInvitation[]
+  secretaryAudit     SecretaryAudit[]
 
   @@index([orgId])
 }
@@ -405,11 +412,45 @@ model Venue {
   /// 1–4 — четверть композитного кадра в том же порядке, что `cam1`–`cam4` у
   /// плеера (карта `QUAD` в MatPlayer.tsx): 1 и 2 — верхний ряд, 3 и 4 — нижний.
   quad     Int?
+  secretaryAccountId String?
+  secretaryAccount   Account? @relation(fields: [secretaryAccountId], references: [id], onDelete: SetNull)
+  assignmentVersion  Int      @default(0)
   // Relations
   bouts    Bout[]
 
   @@unique([eventId, number])
+  @@index([secretaryAccountId])
   @@index([streamId])
+}
+
+model SecretaryInvitation {
+  id           String    @id @default(cuid())
+  eventId      String
+  event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  actorId      String
+  email        String
+  tokenHash    String    @unique
+  /// Ковры с версиями назначений в момент приглашения.
+  venues       Json
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  acceptedById String?
+  revokedAt    DateTime?
+
+  @@index([eventId, email])
+}
+
+model SecretaryAudit {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  actorId   String
+  kind      String
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([eventId, createdAt])
 }
 
 /// Спортсмен. Пока у участников нет своих аккаунтов, это карточка-заглушка
@@ -483,6 +524,10 @@ model Bout {
   endedAt       DateTime?
   redScore      Int       @default(0)
   blueScore     Int       @default(0)
+  redWarnings   Int       @default(0)
+  blueWarnings  Int       @default(0)
+  leader        String?
+  victoryMethod String?
   /// NULL — автоматическая подборка. Массив содержит ID выбранных действий, [] скрывает все моменты.
   highlightActionIds Json?
   /// Версия счёта и статуса для HTTP и Socket.IO. Её повышает триггер PostgreSQL.
@@ -534,11 +579,16 @@ model BoutScoreAction {
   before          Json
   after           Json
   undoesActionId  String?  @unique
+  actorId         String?
+  commandId       String?
+  commandHash     String?
+  label           String?
   undoesAction    BoutScoreAction? @relation("BoutScoreUndo", fields: [undoesActionId], references: [id], onDelete: NoAction)
   undoneBy        BoutScoreAction? @relation("BoutScoreUndo")
   createdAt       DateTime @default(now())
 
   @@unique([boutId, revision])
+  @@unique([boutId, commandId])
 }
 
 model BoutLike {

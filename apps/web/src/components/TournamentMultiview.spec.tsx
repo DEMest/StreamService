@@ -258,6 +258,57 @@ it('переключает чат по каналу и показывает та
   expect(tree.root.findByProps({ href: '/events/cup?boutId=fight' })).toBeDefined();
 });
 
+it('различает ковры по ID, сохраняет итог до старта следующей пары и не затрагивает соседний ковёр', () => {
+  const bout = {
+    id: 'one', venueId: 'b', venueNumber: 1, redLastName: 'Иванов', blueLastName: 'Петров',
+    status: 'live', redScore: 3, blueScore: 3, redWarnings: 1, blueWarnings: 2, leader: 'blue',
+  };
+  const render = () => act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  const first = () => tree.root.findByProps({ 'aria-label': 'Ковёр 1' });
+  const second = () => tree.root.findByProps({ 'aria-label': 'Ковёр 2' });
+  mockBouts.push(bout);
+  render();
+  expect(first().findAllByType('strong')).toHaveLength(0);
+  expect(second().findByProps({ children: 'Лидер · Петров' })).toBeDefined();
+  expect(second().findByProps({ 'aria-label': 'Счёт 3 : 3' })).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).toContain('Предупреждения');
+  mockBouts[0] = {
+    ...bout, status: 'finished', endedAt: '2026-12-15T10:01:00Z', redWarnings: 3,
+    winner: 'blue', victoryMethod: 'warnings',
+  };
+  render();
+  expect(second().findByProps({ children: 'Победитель · Петров' })).toBeDefined();
+  expect(second().findByProps({ children: 'Три предупреждения' })).toBeDefined();
+  mockBouts.push({
+    ...bout, id: 'two', status: 'finished', endedAt: '2026-12-15T10:02:00Z', redScore: 0, blueScore: 0,
+    redWarnings: 0, blueWarnings: 0, winner: 'red', victoryMethod: 'walkover',
+  });
+  render();
+  expect(second().findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
+  expect(second().findByType('strong').children).toEqual(['Неявка']);
+  mockBouts.push({ ...bout, id: 'three', leader: null });
+  render();
+  expect(second().findByType('strong').children).toEqual(['3 : 3']);
+  expect(second().findAllByProps({ children: 'Лидер · Петров' })).toHaveLength(0);
+  expect(first().findAllByType('strong')).toHaveLength(0);
+  expect(videos).toHaveLength(2);
+});
+
+it('выбирает более свежую версию пары и не возвращает её в эфир при запоздалом ответе турнира', () => {
+  const live = { id: 'one', venueId: 'c', venueNumber: 3, status: 'live', redScore: 4, blueScore: 2, revision: 3 };
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: null, liveBout: live });
+  mockBouts.push({ ...live, revision: 2, redScore: 2 });
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт 4 : 2' })).toBeDefined();
+  mockBouts[0] = {
+    ...live, status: 'finished', revision: 4, redScore: 10, endedAt: '2026-12-15T10:01:00Z',
+    winner: 'red', victoryMethod: 'technical',
+  };
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт 10 : 2' })).toBeDefined();
+  expect(tree.root.findByProps({ children: 'Техническое превосходство' })).toBeDefined();
+});
+
 it('убирает мини-плеер после окончания выбранного канала, не включая чужой звук', () => {
   mockExtra.push({ id: 'c', number: 3, hlsUrl: '/c.m3u8' });
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
