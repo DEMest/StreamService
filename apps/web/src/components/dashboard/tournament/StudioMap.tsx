@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { circleMarker, map, type CircleMarker, type LatLngTuple, type Map as LeafletMap } from 'leaflet';
 import { addTournamentTiles } from '@/lib/tournament-map';
 
-export default function StudioMap({ point, onPick }: {
+export default function StudioMap({ point, focus, onPick }: {
   point: LatLngTuple | null;
+  focus?: LatLngTuple;
   onPick: (point: LatLngTuple) => void;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -42,6 +43,10 @@ export default function StudioMap({ point, onPick }: {
     instance.on('click', pick);
     return () => { instance.off('click', pick); };
   }, [onPick]);
+
+  useEffect(() => {
+    if (focus) currentMap.current?.setView(focus, 16, { animate: false });
+  }, [focus]);
 
   const lat = point?.[0];
   const lng = point?.[1];

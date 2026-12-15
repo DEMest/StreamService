@@ -12,7 +12,54 @@ Docker-сети, к которой подключается Nest API. Лимит
 [Архивы России](https://download1.graphhopper.com/public/europe/russia/index.html) ·
 [Атрибуция OpenStreetMap](https://www.openstreetmap.org/copyright)
 
-## Подготовка отдельного проекта
+## k3s на HostKey
+
+В одноузловом кластере используйте [отдельный манифест](../../k8s/photon/production.yaml).
+Сервис доступен внутри кластера. NetworkPolicy разрешает обращения только
+от API в том же пространстве имён. Процесс работает от UID и GID 1000.
+Проверьте владельца на узле и совпадение путей перед применением.
+Манифест не входит в автоматическое обновление образов приложений.
+
+1. Создайте новый каталог релиза внутри `/home/rootuser/ops/streamservice-photon`.
+   Загрузите JAR и индекс по инструкциям ниже, сверьте контрольные суммы.
+   Сложите `photon-1.3.0.jar` и распакованный `index/photon_data` в этот каталог.
+   У процесса Photon должны быть права записи в каталог индекса.
+2. Установите ссылку `current` на подготовленный каталог релиза.
+   Для обновления сохраните путь к прежнему релизу и переключите ссылку
+   атомарно. У каждого релиза должен быть собственный индекс.
+3. Проверьте текущий контекст kubectl и манифест, примените только ресурсы Photon.
+
+   ```bash
+   kubectl apply --dry-run=server --validate=strict -f k8s/photon/production.yaml
+   kubectl apply -f k8s/photon/production.yaml
+   kubectl -n streamservice rollout status deployment/photon --timeout=180s
+   ```
+
+   При замене индекса без изменения манифеста после переключения ссылки
+   выполните `kubectl -n streamservice rollout restart deployment/photon`
+   и дождитесь готовности. Стратегия Recreate защищает индекс от одновременной записи.
+4. Проверьте из API ответ на тестовый адрес. Для индекса России язык выбирается автоматически.
+
+   ```bash
+   kubectl -n streamservice exec deployment/api -- node -e '
+     const url = new URL("http://photon:2322/api")
+     url.searchParams.set("q", "Новосибирск, Красный проспект 36")
+     url.searchParams.set("limit", "5")
+     fetch(url, { signal: AbortSignal.timeout(3000) }).then(r => r.json()).then(data => {
+       if (!data.features.some(f => f.properties.housenumber === "36" && f.geometry.type === "Point")) process.exitCode = 1
+       console.log(data.features.length)
+     })'
+   ```
+
+5. В production-оверлее задано `GEOCODER_URL=http://photon:2322/api`.
+   В действующем кластере перед первой выкладкой сохраните текущее значение,
+   измените только этот ключ в ConfigMap `streamservice-config` и дождитесь
+   штатного обновления API. Подтвердите результат в Студии через «Найти по адресу».
+   При откате восстановите предыдущую ссылку и перезапустите только Photon.
+   Для отключения поиска верните прежнее значение ключа при штатном обновлении
+   API. Ввод координат и выбор точки вручную работают при недоступности Photon.
+
+## Подготовка отдельного проекта Compose
 
 Команды рассчитаны на запуск Photon на том же Linux-хосте, что и Nest API.
 Скопируйте оба Compose-файла в постоянный каталог вне рабочего checkout.

@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState, type FormEvent } from 'react';
 import { EventPartnerForm } from './EventPartnerForm';
+import { StudioAddressSearch } from './StudioAddressSearch';
 import { ApiSchemas } from '@/lib/api';
 import { ErrorMessage, Field, StudioImage, buttonClass, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
@@ -20,6 +21,11 @@ export function EventDetailsForm({ event, save, refresh }: {
   const [lat, setLat] = useState(String(event?.lat ?? ''));
   const [lng, setLng] = useState(String(event?.lng ?? ''));
   const [showMap, setShowMap] = useState(false);
+  const [city, setCity] = useState(event?.city ?? '');
+  const [address, setAddress] = useState(event?.address ?? '');
+  const query = city.trim() && address.trim() ? `${city.trim()}, ${address.trim()}` : '';
+  const [pointAddress, setPointAddress] = useState(query);
+  const [focus, setFocus] = useState<[number, number]>();
   const [timeZone, setTimeZone] = useState(event?.timeZone ?? '');
   const [timeZones, setTimeZones] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -71,22 +77,40 @@ export function EventDetailsForm({ event, save, refresh }: {
         <Field label="Уровень"><select name="level" defaultValue={event?.level ?? 'local'} required className={inputClass}>
           {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></Field>
-        <Field label="Город"><input name="city" defaultValue={event?.city ?? ''} maxLength={100} required className={inputClass} /></Field>
-        <Field label="Адрес"><input name="address" defaultValue={event?.address ?? ''} maxLength={200} required className={inputClass} /></Field>
+        <Field label="Город"><input name="city" value={city} onChange={e => setCity(e.target.value)} maxLength={100} required className={inputClass} /></Field>
+        <Field label="Адрес"><input name="address" value={address} onChange={e => setAddress(e.target.value)} maxLength={200} required className={inputClass} /></Field>
         <Field label="Код региона (если известен)"><input name="regionCode" defaultValue={event?.regionCode ?? ''} maxLength={32} placeholder="RU-NVS" className={inputClass} /></Field>
       </fieldset>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <legend className="mb-2 text-sm font-medium text-zinc-100">Точка на карте</legend>
+        {/* Смена адреса размонтирует старый поиск вместе с его запросом и результатами. */}
+        <StudioAddressSearch key={query} query={query} onPick={location => {
+          setPointAddress(query);
+          setLat(String(location[0]));
+          setLng(String(location[1]));
+          setFocus(location);
+          setShowMap(true);
+        }} />
+        {point && pointAddress !== query && <p role="status" className="text-sm text-amber-300">
+          Адрес изменён. Проверьте прежнюю точку на карте или повторите поиск.
+        </p>}
         <button type="button" aria-expanded={showMap} onClick={() => setShowMap(!showMap)} className={buttonClass}>
           {showMap ? 'Свернуть карту' : 'Выбрать точку на карте'}
         </button>
         {showMap && <>
           <p className="text-sm text-zinc-400">Нажмите на место проведения, чтобы перенести координаты в форму.</p>
-          <StudioMap point={point} onPick={([latitude, longitude]) => { setLat(String(latitude)); setLng(String(longitude)); }} />
+          <StudioMap point={point} focus={focus} onPick={([latitude, longitude]) => {
+            setPointAddress(query);
+            setFocus(undefined);
+            setLat(String(latitude));
+            setLng(String(longitude));
+          }} />
         </>}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Широта"><input name="lat" type="number" step="any" min={-90} max={90} value={lat} onChange={(e) => setLat(e.target.value)} required className={inputClass} /></Field>
-          <Field label="Долгота"><input name="lng" type="number" step="any" min={-180} max={180} value={lng} onChange={(e) => setLng(e.target.value)} required className={inputClass} /></Field>
+          <Field label="Широта"><input name="lat" type="number" step="any" min={-90} max={90} value={lat}
+            onChange={e => { setPointAddress(query); setFocus(undefined); setLat(e.target.value); }} required className={inputClass} /></Field>
+          <Field label="Долгота"><input name="lng" type="number" step="any" min={-180} max={180} value={lng}
+            onChange={e => { setPointAddress(query); setFocus(undefined); setLng(e.target.value); }} required className={inputClass} /></Field>
         </div>
       </fieldset>
       <ErrorMessage error={error} />
