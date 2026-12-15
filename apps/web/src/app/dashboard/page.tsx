@@ -47,6 +47,8 @@ export default function DashboardPage() {
   const [deleteTarget, setDeleteTarget] = useState<OrgStreamSummary | null>(null);
   const [renameTarget, setRenameTarget] = useState<OrgStreamSummary | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [liveOnly, setLiveOnly] = useState(false);
 
   const { data: profile } = useQuery({
     queryKey: ['org-profile'],
@@ -63,7 +65,7 @@ export default function DashboardPage() {
     }
   }, [profile, nameSynced]);
 
-  const { data: streamsList } = useQuery({
+  const { data: streamsList, isPending: loadingStreams, isError: streamsError, refetch: reloadStreams } = useQuery({
     queryKey: ['org-streams-list'],
     queryFn: () => api.get<OrgStreamSummary[]>('/v1/org/streams'),
     refetchInterval: 30_000,
@@ -72,6 +74,9 @@ export default function DashboardPage() {
   const sortedStreams = [...(streamsList ?? [])].sort((a, b) =>
     (a.name || a.slug).localeCompare(b.name || b.slug, 'ru'),
   );
+  const term = search.trim().toLowerCase();
+  const visibleStreams = sortedStreams.filter(stream => (!liveOnly || stream.isLive)
+    && (!term || stream.name?.toLowerCase().includes(term) || `/${stream.slug}`.includes(term)));
 
   const createStreamMutation = useMutation({
     mutationFn: (data: { slug: string; name?: string }) =>
@@ -146,8 +151,8 @@ export default function DashboardPage() {
   }, [menuFor]);
 
   return (
-    <DashboardLayout>
-      <div className="max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 space-y-5 [overflow-wrap:anywhere]
+    <DashboardLayout section="streams">
+      <div className="max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:max-w-6xl space-y-5 [overflow-wrap:anywhere]
         max-sm:[&>section]:rounded-2xl max-sm:[&>section]:p-4 max-sm:[&_button]:min-h-11">
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <div className="min-w-0">
@@ -159,7 +164,7 @@ export default function DashboardPage() {
             </h1>
             {profile && <p className="mt-1 text-sm text-zinc-400 sm:hidden">{profile.name}</p>}
           </div>
-          <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap">
+          <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap lg:hidden">
             <Link href="/dashboard/events" className={studioLink}>
               Турниры <ArrowRight size={14} />
             </Link>
@@ -174,7 +179,7 @@ export default function DashboardPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300">
               <Stack size={18} weight="fill" className="text-[#f7d155] sm:text-brand" />
-              Мои стримы
+              <span className="lg:hidden">Мои стримы</span><span className="hidden lg:inline">Каналы</span>
               <span className="ml-1 text-xs text-zinc-400 sm:text-zinc-600 font-mono tabular-nums">
                 {sortedStreams.length}
               </span>
@@ -188,14 +193,30 @@ export default function DashboardPage() {
             </button>
           </div>
 
-          {sortedStreams.length === 0 ? (
+          {streamsError && <p role="alert" className="mb-3 text-sm text-rose-300">
+            Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
+          </p>}
+          {sortedStreams.length > 0 && <div className={`mb-4 flex-wrap items-center gap-3 ${search || liveOnly ? 'flex' : 'hidden lg:flex'}`}>
+            <input type="search" aria-label="Поиск каналов" placeholder="Название или адрес канала"
+              className={`${inputClasses} max-w-sm`} value={search} onChange={event => setSearch(event.target.value)} />
+            <button type="button" aria-pressed={liveOnly} aria-label="Только в эфире" onClick={() => setLiveOnly(!liveOnly)}
+              className={`${studioLink} aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/10 aria-pressed:text-emerald-300`}>
+              В эфире · {sortedStreams.filter(stream => stream.isLive).length}
+            </button>
+            {(search || liveOnly) && <button type="button" className="text-sm text-zinc-300 underline"
+              onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
+          </div>}
+          {loadingStreams ? <p role="status" className="text-sm text-zinc-400">Загружаем каналы…</p>
+            : !streamsList ? null : sortedStreams.length === 0 ? (
             <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:opacity-40">
               <VideoCamera size={32} weight="thin" className="text-zinc-600" />
               <p className="text-zinc-400 sm:text-zinc-500 text-sm">Стримы не настроены</p>
             </div>
+          ) : !visibleStreams.length ? (
+            <p role="status" className="py-5 text-center text-sm text-zinc-400">Подходящих каналов нет.</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {sortedStreams.map((s) => (
+              {visibleStreams.map((s) => (
                 <div
                   key={s.id}
                   className="relative flex flex-col gap-2.5 p-4 rounded-xl bg-surface-primary border border-zinc-800/60 hover:border-zinc-700 transition-colors"
@@ -256,10 +277,14 @@ export default function DashboardPage() {
                         <LockSimple size={10} weight="bold" /> Приватная
                       </span>
                     )}
+                    {profile?.slug && s.isPublic && s.isLive && <Link prefetch={false}
+                      href={`/watch/${encodeURIComponent(profile.slug)}${s.slug ? `/${encodeURIComponent(s.slug)}` : ''}`}
+                      className="ml-auto hidden text-xs text-zinc-200 underline hover:text-white lg:inline"
+                      aria-label={`Смотреть эфир · ${s.name || s.slug}`}>Смотреть эфир</Link>}
                   </div>
 
                   <Link
-                    href={`/dashboard/streams/${s.id}`}
+                    href={`/dashboard/streams/${s.id}`} prefetch={false} aria-label={`Открыть · ${s.name || s.slug}`}
                     className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:bg-brand/20 sm:hover:bg-brand/30 sm:text-brand sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
                   >
                     Открыть <ArrowRight size={12} weight="bold" />

@@ -39,6 +39,40 @@ it('при включённом профиле оставляет управле
   expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
   expect(tree.root.findAllByType('button').some(node => node.children.includes('Начать турнир'))).toBe(true);
   expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Схватки ковра' })).toHaveLength(0);
+});
+
+it('показывает очередь только выбранного ковра и отправляет действие для выбранной пары', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live' };
+  const bout = { id: 'one', status: 'waiting', clipStatus: 'no_stream', redScore: 0, blueScore: 0, revision: 3 };
+  get.mockImplementation(async path => path.endsWith('/cup') ? {
+    ...event, venues: [
+      { id: 'first', number: 1, bouts: [
+        { ...bout, id: 'live', status: 'live' }, bout,
+        { ...bout, id: 'past', status: 'finished', victoryMethod: 'walkover', winner: 'red' },
+      ] },
+      { id: 'second', number: 2, bouts: [{ ...bout, id: 'other' }] },
+    ],
+  } : { items: [event], nextCursor: null });
+  post.mockResolvedValue({ ...bout, status: 'live' });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup' })).toBeDefined();
+  const rows = () => tree.root.findByProps({ 'aria-label': 'Схватки ковра' }).findAllByType('button');
+  expect(rows().map(row => row.props['aria-pressed'])).toEqual([true, false, false]);
+  expect(rows()[2].findAllByType('span').some(span => span.children.includes(' · Неявка'))).toBe(true);
+  act(() => rows()[1].props.onClick());
+  expect(rows().map(row => row.props['aria-pressed'])).toEqual([false, true, false]);
+  expect(tree.root.findAllByType('select').some(select => select.props.value === 'one')).toBe(true);
+  await act(async () => {
+    tree.root.findAllByType('button').find(button => button.children.includes('Записать итог'))!.props.onClick();
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(post).toHaveBeenCalledWith('/v1/org/scoreboard/events/cup/bouts/one/actions', expect.objectContaining({ revision: 3 }));
+  act(() => tree.root.findAllByType('button').find(button => button.children.includes('Ковёр 2'))!.props.onClick());
+  expect(rows()).toHaveLength(1);
 });
 
 it.each([

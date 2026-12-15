@@ -310,7 +310,7 @@ export default function StreamDetailPage() {
 
   if (streamLoading || profileLoading) {
     return (
-      <DashboardLayout>
+      <DashboardLayout section="streams">
         <div className="max-w-[920px] mx-auto px-6 py-8 text-zinc-500 text-sm">Загрузка...</div>
       </DashboardLayout>
     );
@@ -318,7 +318,7 @@ export default function StreamDetailPage() {
 
   if (!stream) {
     return (
-      <DashboardLayout>
+      <DashboardLayout section="streams">
         <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
           <p className="text-zinc-400 text-sm">Стрим не найден.</p>
           <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-brand text-sm hover:underline">
@@ -330,7 +330,7 @@ export default function StreamDetailPage() {
   }
 
   return (
-    <DashboardLayout>
+    <DashboardLayout section="streams">
       <div className="max-w-[920px] mx-auto px-4 py-4 sm:px-6 sm:py-8 space-y-5 [overflow-wrap:anywhere]
         max-sm:[&>section]:p-4 max-sm:[&_button:not([role=switch])]:min-h-11">
 
