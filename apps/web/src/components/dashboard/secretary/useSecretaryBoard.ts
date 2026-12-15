@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
-import { actionsUrl, boardUrl, type Action, type Board, type Bout, type Send } from './secretary';
+import { actionsUrl, boardUrl, boutsUrl, latestQuickBout,
+  type Action, type Board, type Bout, type Send, type Venue } from './secretary';
 
-type Pending = { venueId: string; boutId: string; commandId: string };
+type Pending = { venueId: string; boutId: string | null; commandId: string; assignmentVersion?: number };
 const denied = (e: unknown) => e instanceof ApiRequestError && [401, 403, 404].includes(e.status);
 
 // Даже после перезагрузки можно проверить запись. Саму команду, фамилии,
@@ -21,8 +22,18 @@ function readPending(key: string): Pending | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) ?? 'null');
     return data && typeof data.commandId === 'string' && typeof data.venueId === 'string'
-      && typeof data.boutId === 'string' ? data : null;
+      && (typeof data.boutId === 'string' || data.boutId === null) ? data : null;
   } catch { return null; }
+}
+
+function updateVenue(venue: Venue, updated: Bout, created: boolean) {
+  // Опрос мог получить новую схватку раньше ответа на POST.
+  if (created && !venue.bouts.some(item => item.id === updated.id)) {
+    if (venue.bouts.some(item => item.status === 'live')) return venue;
+    return { ...venue, bouts: [...venue.bouts, updated] };
+  }
+  return { ...venue, bouts: venue.bouts.map(item =>
+    item.id === updated.id && item.revision <= updated.revision ? updated : item) };
 }
 
 export function useSecretaryBoard(eventId: string) {
@@ -67,15 +78,20 @@ export function useSecretaryBoard(eventId: string) {
   // Сначала проверяем доступ и актуальную пару. Сверка живёт независимо от
   // опроса ковров, иначе медленный ответ отменялся бы с каждым новым снимком.
   const canCheck = !!pending && !offline && !saving && board.isSuccess;
-  const known = pending && board.data?.venues.some(venue => venue.id === pending.venueId
-    && venue.bouts.some(bout => bout.id === pending.boutId));
+  const pendingVenue = pending && board.data?.venues.find(item => item.id === pending.venueId
+    && (pending.assignmentVersion === undefined || item.assignmentVersion === pending.assignmentVersion));
+  // При быстром старте ID схватки назначает сервер. Если ответ потерялся,
+  // сверяем команду по журналу новой пары, даже когда её уже завершили.
+  const pendingBout = pending && pendingVenue && (pending.boutId === null
+    ? latestQuickBout(pendingVenue)
+    : pendingVenue.bouts.find(item => item.id === pending.boutId));
   const check = useQuery({
-    queryKey: ['secretary-check', eventId, pending?.commandId],
-    enabled: canCheck && !!known,
+    queryKey: ['secretary-check', eventId, pending?.commandId, pendingBout?.id],
+    enabled: canCheck && !!pendingBout,
     queryFn: async () => {
-      if (!pending) return false;
-      const { venueId, boutId, commandId } = pending;
-      const path = `${actionsUrl(eventId, venueId, boutId)}?commandId=${encodeURIComponent(commandId)}`;
+      if (!pending || !pendingBout) return false;
+      const { venueId, commandId } = pending;
+      const path = `${actionsUrl(eventId, venueId, pendingBout.id)}?commandId=${encodeURIComponent(commandId)}`;
       try {
         const history = await api.get<ApiSchemas['SecretaryHistoryDto']>(path, { signal: AbortSignal.timeout(6_000) });
         return history.items.some(item => item.commandId === commandId);
@@ -89,36 +105,49 @@ export function useSecretaryBoard(eventId: string) {
     refetchInterval: query => query.state.status === 'error' ? 2_000 : false,
   });
   useEffect(() => {
-    if (!canCheck || (known && !check.isSuccess && !denied(check.error))) return;
+    if (!canCheck || (pendingBout && !check.isSuccess && !denied(check.error))) return;
     writePending(storageKey, null);
     setPending(null);
-    if (known) {
+    if (pendingVenue) {
       setSaved(!!check.data);
-      setNotice(check.data ? '' : 'Нет подтверждения. Сверьте счёт с историей перед повторным вводом.');
+      setNotice(check.data ? '' : 'Нет подтверждения. Сверьте схватку и счёт с историей перед повторным вводом.');
     }
-  }, [canCheck, known, check.isSuccess, check.data, check.error, storageKey]);
+  }, [canCheck, pendingVenue, pendingBout, check.isSuccess, check.data, check.error, storageKey]);
 
   const noConnection = offline || board.isError || board.isPaused;
   const blocked = noConnection || saving || !!pending || !board.data;
-  const send: Send = async (venue, bout, decision) => {
+  const send: Send = async (venue, command) => {
     if (blocked || sending.current) return;
-    const commandId = crypto.randomUUID();
-    const action: Action = { ...decision, commandId, revision: bout.revision, assignmentVersion: venue.assignmentVersion };
-    const reference = { venueId: venue.id, boutId: bout.id, commandId };
+    const { assignmentVersion } = venue;
+    const commandId = 'action' in command ? crypto.randomUUID()
+      : 'quickStart' in command ? command.quickStart.commandId : command.participants.commandId;
+    const reference = { venueId: venue.id, boutId: command.bout?.id ?? null, assignmentVersion, commandId };
     sending.current = true;
     setSaving(true);
     setSaved(false);
     setNotice('');
     writePending(storageKey, reference);
     try {
-      const updated = await api.post<Bout>(actionsUrl(eventId, venue.id, bout.id), action,
-        { signal: AbortSignal.timeout(10_000) });
+      const options = { signal: AbortSignal.timeout(10_000) };
+      const url = boutsUrl(eventId, venue.id);
+      let updated: Bout;
+      if ('quickStart' in command) {
+        updated = await api.post<Bout>(url, {
+          ...command.quickStart, assignmentVersion,
+        } satisfies ApiSchemas['SecretaryQuickStartDto'], options);
+      } else if ('participants' in command) {
+        updated = await api.put<Bout>(`${url}/${encodeURIComponent(command.bout.id)}/participants`, {
+          ...command.participants, assignmentVersion, revision: command.bout.revision,
+        } satisfies ApiSchemas['SecretaryParticipantsDto'], options);
+      } else {
+        const action: Action = { ...command.action, commandId, assignmentVersion, revision: command.bout.revision };
+        updated = await api.post<Bout>(actionsUrl(eventId, venue.id, command.bout.id), action, options);
+      }
       await client.cancelQueries({ queryKey });
       client.setQueryData<Board | null>(queryKey, current => current && ({
         ...current,
         venues: current.venues.map(item => item.id !== venue.id || item.assignmentVersion !== venue.assignmentVersion
-          ? item : { ...item, bouts: item.bouts.map(existing =>
-            existing.id === updated.id && existing.revision <= updated.revision ? updated : existing) }),
+          ? item : updateVenue(item, updated, 'quickStart' in command)),
       }));
       setSaved(true);
       writePending(storageKey, null);
@@ -127,7 +156,7 @@ export function useSecretaryBoard(eventId: string) {
         writePending(storageKey, null);
         if (denied(reason)) client.setQueryData(queryKey, null);
         setNotice(reason.status === 409
-          ? 'Состояние изменилось. Проверьте обновлённый счёт и повторите действие при необходимости.'
+          ? 'Состояние изменилось. Проверьте схватку и счёт. При необходимости повторите действие.'
           : reason.message);
       } else {
         // Даже при пустом журнале нельзя заново отправлять нажатие.

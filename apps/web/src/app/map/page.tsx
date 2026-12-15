@@ -14,10 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default function MapPage() {
+  const phone = isPhoneRequest();
   return (
     <div className="flex h-dvh flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-      <Header phone={isPhoneRequest()} />
-      <TournamentMap />
+      <Header phone={phone} />
+      <TournamentMap phone={phone} />
     </div>
   );
 }

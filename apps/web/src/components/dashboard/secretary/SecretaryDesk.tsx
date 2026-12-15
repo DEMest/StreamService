@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { buttonClass, panelClass, primaryClass } from '../tournament/StudioFields';
 import { BoutHistory, FinishedBouts } from './BoutHistory';
 import { BoutResultForm } from './BoutResultForm';
 import { LiveControls } from './LiveControls';
-import { athlete, boutNumber, cornerLabel, corners, nextBout, organizerUrl, pair, score, venueLabel,
+import { QuickBoutForm } from './QuickBoutForm';
+import { athlete, boutNumber, cornerLabel, corners, latestQuickBout, nextBout, organizerUrl, pair, score, venueLabel,
   type Access, type Board, type Bout, type Decision, type Send, type Venue } from './secretary';
 
 type Props = {
@@ -49,7 +50,7 @@ function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'b
         {noConnection ? 'Нет связи' : status}
       </span>
     </div>
-    <h2 className="text-sm font-semibold tabular-nums text-zinc-100 sm:text-lg">
+    <h2 className="line-clamp-2 text-sm font-semibold tabular-nums text-zinc-100 sm:text-lg">
       Ковёр № {venue.number} · Схватка {boutNumber(venue, bout)}
       {bout.weightClass && ` · ${bout.weightClass}`}
     </h2>
@@ -57,10 +58,10 @@ function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'b
       {corners.map(corner => <div key={corner} className={`flex min-w-0 flex-col rounded-xl border p-2 sm:p-3 ${corner === 'red'
         ? 'border-rose-700 bg-rose-950/60 text-rose-200' : 'border-blue-700 bg-blue-950/60 text-sky-200'}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs">
-          {cornerLabel[corner]}
+          {bout[`${corner}LastName`] && cornerLabel[corner]}
           {live && bout.leader === corner && <span className="font-bold text-white">Лидер</span>}
         </div>
-        <p className="break-words font-semibold leading-tight sm:text-xl">{athlete(bout, corner)}</p>
+        <p className="line-clamp-2 break-words font-semibold leading-tight sm:text-xl">{athlete(bout, corner)}</p>
         {live && <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 pt-1">
           <b className="text-3xl tabular-nums text-white sm:text-5xl">{bout[`${corner}Score`]}</b>
           <span className="text-xs tabular-nums">Предупреждения · {bout[`${corner}Warnings`] ?? 0}</span>
@@ -72,35 +73,46 @@ function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'b
 
 function SelectedVenue({ venue, board, blocked, noConnection, status, send }: Props & { venue: Venue }) {
   const [choice, setChoice] = useState('');
+  const [outsideQueue, setOutsideQueue] = useState(false);
   const waiting = venue.bouts.filter(bout => bout.status === 'waiting');
   const bout = venue.bouts.find(item => item.status === 'live') ?? waiting.find(item => item.id === choice) ?? waiting[0];
   const canWrite = board.isPublished && board.status === 'live' && venue.canWrite;
-  const ready = !!bout?.redLastName && !!bout?.blueLastName;
-  const onAction = (decision: Decision) => send(venue, bout, decision);
+  const live = bout?.status === 'live';
+  const lastQuickId = latestQuickBout(venue)?.id;
+  const showQuick = canWrite && !live && (outsideQueue || !waiting.length);
+  const ready = (live && bout.quickStart) || (!!bout?.redLastName && !!bout?.blueLastName);
+  const onAction = (action: Decision) => send(venue, { bout, action });
+  // За время обрыва новая пара могла и начаться, и завершиться.
+  // Следующему старту нужны чистые поля и новый идентификатор команды.
+  useEffect(() => setOutsideQueue(false), [live, lastQuickId]);
   return <div className="space-y-4">
-    {!venue.bouts.length && <p className="text-sm text-zinc-400">На ковре нет схваток.</p>}
-    {bout && <>
+    {!venue.bouts.length && !showQuick && <p className="text-sm text-zinc-400">На ковре нет схваток.</p>}
+    {showQuick ? <QuickBoutForm key={lastQuickId} venue={venue} blocked={blocked} send={send}
+      cancel={waiting.length ? () => setOutsideQueue(false) : undefined} /> : bout && <>
       <PairHeader board={board} venue={venue} bout={bout} noConnection={noConnection} status={status} />
       {canWrite && ready && <fieldset key={`${bout.id}:${bout.revision}`} className="min-w-0 space-y-3" disabled={blocked}>
-        {bout.status === 'live'
+        {live
           ? <LiveControls venue={venue} bout={bout} points={board.points} onAction={onAction} />
           : <button type="button" className={`${primaryClass} min-h-12 w-full`} onClick={() => onAction({ kind: 'start' })}>
             Начать схватку
           </button>}
+        {live && bout.quickStart && <QuickBoutForm venue={venue} bout={bout} blocked={blocked} send={send} />}
         <BoutResultForm venue={venue} bout={bout} technicalDifference={board.technicalDifference} onAction={onAction} />
       </fieldset>}
       {!ready && <p className="text-sm text-amber-300">Для старта нужны оба участника.</p>}
-      {!venue.canWrite && board.status === 'live' && <p className="text-sm text-zinc-400">
-        Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}
-      </p>}
-      {bout.status === 'live' && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
+      {canWrite && !live && <button type="button" className={`${buttonClass} min-h-12 w-full`}
+        disabled={blocked} onClick={() => setOutsideQueue(true)}>Быстрый старт вне очереди</button>}
+      {live && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
     </>}
+    {!venue.canWrite && board.status === 'live' && <p className="text-sm text-zinc-400">
+      Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}
+    </p>}
     {waiting.length > 0 && <section className={panelClass}>
       <h2 className="font-semibold">Очередь</h2>
       <ol className="mt-2 divide-y divide-zinc-800">
         {waiting.map(item => <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
           <span>{boutNumber(venue, item)} · {pair(item)}{item.weightClass && ` · ${item.weightClass}`}</span>
-          {bout?.status === 'waiting' && waiting.length > 1 && <button type="button" className={buttonClass}
+          {!showQuick && bout?.status === 'waiting' && waiting.length > 1 && <button type="button" className={buttonClass}
             disabled={blocked || item === bout} onClick={() => setChoice(item.id)}>{item === bout ? 'Выбрана' : 'Выбрать'}</button>}
         </li>)}
       </ol>

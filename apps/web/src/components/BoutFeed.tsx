@@ -150,7 +150,10 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     return () => document.removeEventListener('visibilitychange', sync);
   }, [client, eventId]);
 
-  const bouts = useBoutCards(eventId, feed.data?.pages.flatMap(({ items }) => items) ?? []);
+  const bouts = useBoutCards(
+    eventId, feed.data?.pages.flatMap(({ items }) => items) ?? [],
+    filters?.venueNumber, feed.data && !singleBout ? feed.refetch : undefined,
+  );
   const activeIndex = Math.max(0, bouts.findIndex((bout) => bout.id === activeId));
   const chosenAthlete = filters?.athleteId
     ? bouts.flatMap(({ redAthlete, blueAthlete }) => [redAthlete, blueAthlete])

@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, retryRateLimitedRead } from '@/lib/api';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { OrgAvatar } from '@/components/OrgAvatar';
@@ -34,10 +34,11 @@ function formatDate(iso: string, timeZone: string): string {
 export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[] }) {
   const [timeZone, setTimeZone] = useState('UTC');
   useEffect(() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  const { data: items, isLoading, isError, refetch } = useQuery({
+  const { data: items, isLoading, isPaused, isError, refetch } = useQuery({
     queryKey: ['global-archive'],
     queryFn: async () => (await api.get<ArchiveFeedItem[]>('/v1/public/broadcasts')).filter((item) => item.recording),
     initialData: initialItems,
+    retry: retryRateLimitedRead,
     staleTime: 30_000,
     refetchInterval: 30_000,
   });
@@ -51,17 +52,19 @@ export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[]
       <main className="flex-1 max-w-[1400px] mx-auto px-4 sm:px-6 py-8 w-full">
         <ServiceNotice />
         <section>
-          <h2 className="text-lg font-semibold text-zinc-50 tracking-tight mb-2">
+          <h1 className="mb-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
             Архив трансляций
-          </h2>
-          <p className="text-zinc-500 text-sm mb-5">
+          </h1>
+          <p className="text-zinc-400 text-sm mb-5">
             Все записи, от новых к старым
           </p>
 
           <AdCatalogBanner />
 
+          {isPaused && !items && <p role="status" className="py-12 text-center">Ждём подключения к сети…</p>}
           {isLoading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5" role="status">
+              <span className="sr-only">Загружаем записи…</span>
               {Array.from({ length: 8 }).map((_, i) => <SkeletonVideoCard key={i} />)}
             </div>
           )}
@@ -73,9 +76,10 @@ export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[]
           )}
 
           {items && videos.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-20 gap-3 rounded-xl bg-surface-elevated border border-zinc-800/50">
-              <VideoCamera size={40} className="text-zinc-700" weight="thin" />
-              <p className="text-zinc-500 text-sm">Записей пока нет</p>
+            <div role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl
+              border border-white/10 bg-surface-elevated py-20">
+              <VideoCamera size={40} className="text-zinc-400" aria-hidden />
+              <p className="text-lg font-semibold">Записей пока нет</p>
             </div>
           )}
 
@@ -110,7 +114,9 @@ function VideoCard({ item, timeZone }: { item: ArchiveFeedItem; timeZone: string
   return (
     <Link
       href={archiveHref}
-      className="no-underline group block"
+      prefetch={false}
+      className="group block rounded-xl no-underline focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-[#f7d155]"
     >
       <article
         className={`rounded-xl overflow-hidden border transition-all duration-200 ${

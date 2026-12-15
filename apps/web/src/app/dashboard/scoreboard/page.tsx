@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowSquareOut } from '@phosphor-icons/react';
 import { DashboardLayout } from '@/components/DashboardLayout';
+import { BoutResult, boutScoreText } from '@/components/BoutResult';
+import { organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS, scoreboardUrl } from '@/lib/scoreboard';
 import { secretaryUrl } from '@/lib/sections';
@@ -112,11 +114,32 @@ function EventDesk({ event }: { event: StudioEvent }) {
   const client = useQueryClient();
   const [venueId, setVenueId] = useState<string>();
   const [boutId, setBoutId] = useState<string>();
+  const activeRow = useRef<HTMLButtonElement>(null);
   const venue = event.venues.find(({ id }) => id === venueId)
     ?? event.venues.find(({ bouts }) => bouts.some(({ status }) => status === 'live')) ?? event.venues[0];
   const bout = venue?.bouts.find(({ id }) => id === boutId)
     ?? venue?.bouts.find(({ status }) => status === 'live')
     ?? venue?.bouts.find(({ status }) => status === 'waiting') ?? venue?.bouts[0];
+
+  useEffect(() => {
+    const row = activeRow.current;
+    const list = row?.closest('ol');
+    if (!row || !list) return;
+    const resize = new ResizeObserver(() => {
+      const top = row.offsetTop;
+      if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = top - (list.clientHeight - row.offsetHeight) / 2;
+      }
+    });
+    resize.observe(list);
+    return () => resize.disconnect();
+  }, [bout?.id]);
+
+  function chooseBout(id: string) {
+    // Автовыбор живого ковра при обновлении не должен сбрасывать выбранную пару.
+    setVenueId(venue?.id);
+    setBoutId(id);
+  }
 
   const queryKey = ['studio-scoreboard', event.id];
   const eventUrl = `${eventsUrl}/${encodeURIComponent(event.id)}`;
@@ -142,7 +165,9 @@ function EventDesk({ event }: { event: StudioEvent }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-zinc-100">{event.title}</h2>
+        <h2 className="mr-auto text-lg font-semibold text-zinc-100">{event.title}</h2>
+        <Link href={organizerUrl(event.id)} prefetch={false}
+          className="hidden text-sm text-zinc-300 hover:text-white lg:inline-flex">Управление турниром</Link>
         {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-zinc-300 hover:text-white">
           Табло для зрителей <ArrowSquareOut size={16} />
         </Link>}
@@ -182,15 +207,35 @@ function EventDesk({ event }: { event: StudioEvent }) {
           </button>)}
         </div>
         {venue && !bout && <p className="text-sm text-zinc-400">На этом ковре пока нет схваток.</p>}
-        {bout && venue && <>
-          <label className="block space-y-1.5 text-sm text-zinc-300">
+        {bout && venue && <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5 lg:space-y-0">
+          <label className="block space-y-1.5 text-sm text-zinc-300 lg:hidden">
             <span>Схватка</span>
-            <select className={selectClass} value={bout.id} onChange={(event) => setBoutId(event.target.value)}>
+            <select className={selectClass} value={bout.id} onChange={(event) => chooseBout(event.target.value)}>
               {venue.bouts.map((item) => <option key={item.id} value={item.id}>
                 {boutLabel(item)} · {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
               </option>)}
             </select>
           </label>
+          <div className="hidden min-w-0 overflow-hidden rounded-xl border border-zinc-800 lg:block">
+            <h3 className="bg-surface-elevated px-4 py-3 text-sm font-medium">
+              {venue.name || `Ковёр ${venue.number}`} · Схватки ({venue.bouts.length})
+            </h3>
+            <ol aria-label="Схватки ковра" className="relative max-h-[55dvh] divide-y divide-zinc-800 overflow-y-auto">
+              {venue.bouts.map(item => <li key={item.id}>
+                <button type="button" aria-pressed={item.id === bout.id} onClick={() => chooseBout(item.id)}
+                  ref={item.id === bout.id ? activeRow : undefined}
+                  className="w-full border-l-2 border-transparent px-4 py-3 text-left text-sm hover:bg-white/5
+                    focus-visible:outline-offset-[-2px] aria-pressed:border-[#f7d155] aria-pressed:bg-white/10">
+                  <span className="block font-medium">{boutLabel(item)}</span>
+                  <span className={item.status === 'live' ? 'text-emerald-400' : 'text-zinc-400'}>
+                    {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
+                    {item.status !== 'waiting' && ` · ${boutScoreText(item)}`}
+                  </span>
+                  {item.status === 'finished' && <BoutResult bout={item} className="mt-1 !justify-start" />}
+                </button>
+              </li>)}
+            </ol>
+          </div>
           <ScoreEditor key={`${bout.id}:${bout.revision}`} bout={bout}
             canStart={event.isPublished && event.status !== 'finished'} busy={action.isPending || eventAction.isPending}
             error={action.variables?.id === bout.id ? action.error?.message : undefined}
@@ -199,7 +244,7 @@ function EventDesk({ event }: { event: StudioEvent }) {
               setBoutId(bout.id);
               action.mutate({ id: bout.id, data });
             }} />
-        </>}
+        </div>}
       </>}
     </section>
   );
@@ -223,9 +268,9 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
   });
 
   return (
-    <DashboardLayout>
-      <div className="mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 [overflow-wrap:anywhere]">
-        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-zinc-400 hover:text-zinc-100">
+    <DashboardLayout section="scoreboard" eventId={eventId}>
+      <div className="mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 lg:max-w-6xl [overflow-wrap:anywhere]">
+        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-zinc-400 hover:text-zinc-100 lg:hidden">
           <ArrowLeft size={16} /> Студия
         </Link>
         <h1 className="text-xl font-semibold text-zinc-50">Ведение счёта</h1>

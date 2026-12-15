@@ -101,6 +101,27 @@ function showComposite() {
   return streams[0];
 }
 
+it('панель позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: null });
+  mockBouts.push({ id: 'next/1', status: 'waiting', venueId: 'c', redLastName: 'Котов', blueLastName: 'Львов' },
+    { id: 'foreign', status: 'waiting', venueId: 'b' });
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  const players = videos.slice();
+  click('Показать схватки · Ковёр 3');
+  click('Показать схватки · Ковёр 3');
+  expect(tree.root.findAllByProps({ 'aria-label': 'Ковёр 1' })).toHaveLength(1);
+  expect(tree.root.findByProps({ 'aria-label': 'Показать схватки · Ковёр 3' }).props['aria-pressed']).toBe(true);
+  expect(tree.root.findByProps({ href: '/events/cup?boutId=next%2F1' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/events/cup?boutId=foreign' })).toHaveLength(0);
+  expect(videos).toEqual(players);
+  click('Показать схватки · Ковёр 2');
+  click('Выбрать ковёр · Ковёр 2');
+  expect(tree.root.findByProps({ 'aria-label': 'Выключить звук · Ковёр 2' })).toBeDefined();
+  expect(tree.root.findAllByProps({ 'aria-label': 'Ковёр 1' })).toHaveLength(1);
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(tree.root.findAllByProps({ 'aria-label': 'Показать схватки · Ковёр 3' })).toHaveLength(0);
+});
+
 it('рисует четыре квадранта одного CDN-потока без повторной загрузки при выборе, развороте и сворачивании', () => {
   const video = showComposite();
   expect(tree.root.findByType('video').props.crossOrigin).toBe('anonymous');
@@ -291,6 +312,28 @@ it('различает ковры по ID, сохраняет итог до ст
   expect(second().findByType('strong').children).toEqual(['3 : 3']);
   expect(second().findAllByProps({ children: 'Лидер · Петров' })).toHaveLength(0);
   expect(first().findAllByType('strong')).toHaveLength(0);
+  expect(videos).toHaveLength(2);
+});
+
+it('показывает подписи быстрой схватки и выбирает последний старт до получения финиша предыдущей пары', () => {
+  const quick = {
+    id: 'quick', venueId: 'c', venueNumber: 3, status: 'live', redScore: 0, blueScore: 0, revision: 1,
+    startedAt: '2026-12-15T10:01:00Z', redAthlete: null, blueAthlete: null, redLabel: '№17', blueLabel: null,
+  };
+  mockExtra.push({ id: 'c', number: 3, hlsUrl: null, liveBout: quick });
+  const render = () => act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  const third = () => tree.root.findByProps({ 'aria-label': 'Ковёр 3' });
+  render();
+  expect(third().findByProps({ children: '№17' })).toBeDefined();
+  expect(third().findByProps({ children: 'Синий' })).toBeDefined();
+  mockBouts.push(
+    { ...quick, id: 'old', startedAt: '2026-12-15T10:00:00Z', redLastName: 'Иванов', blueLastName: 'Петров' },
+    { ...quick, revision: 2, redLastName: 'Смирнов', blueLastName: '№9' },
+  );
+  render();
+  expect(third().findByProps({ children: 'Смирнов' })).toBeDefined();
+  expect(third().findByProps({ children: '№9' })).toBeDefined();
+  expect(third().findAllByProps({ children: '№17' })).toHaveLength(0);
   expect(videos).toHaveLength(2);
 });
 
