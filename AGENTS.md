@@ -158,6 +158,9 @@ pnpm --filter web build
 
 ## Production safety и Git
 
+- Если с мобильной сети зависает TLS и запросов нет в access.log nginx, проверь на HOSTKEY
+  `liga-https-mss.service` и таблицу nftables `ip liga_https_mss`. Ограничение TCP MSS до 1200
+  на публичном IPv4:443 помогло при неполном ClientHello. [Проверка и откат](infra/deploy/DEPLOY.md#https-mss).
 - Не запускай `docker compose up`, `down`, `restart` или production deploy только ради проверки. На production checkout это управляет живым сервисом.
 - Любой diff в `infra/mediamtx/*` или `docker-compose.yml` требует рестарта MediaMTX и может оборвать ingest у всех стримеров. Отмечай это явно до merge.
 - Обычный deploy перезапускает только `api` и `web` с `--no-deps`; MediaMTX, FFmpeg, PostgreSQL и MinIO не трогаются.

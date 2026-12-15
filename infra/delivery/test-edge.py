@@ -1,6 +1,7 @@
 """Проверка production nginx на loopback без кластера. NGINX_BIN указывает путь к nginx."""
 import http.client
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -10,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 PROD = Path(__file__).resolve().parents[2] / "k8s/overlays/prod"
+EXTERNAL = Path(__file__).resolve().parents[1] / "deploy/nginx-streamservice.conf"
 
 
 def check_events(directory, request, path):
@@ -51,7 +53,26 @@ class Origin(BaseHTTPRequestHandler):
         pass
 
 
-def check(directory, port):
+def check_limits(request):
+    def exhaust(path):
+        for _ in range(100):
+            if request(path, (200, 429)).status == 429:
+                return
+        raise AssertionError(f"Нет ограничения частоты запросов для {path}")
+
+    streams = "/api/v1/public/orgs/club/streams"
+    for i in range(55):
+        filename = "index.m3u8" if (i // 4) % 2 == 0 else f"seg{i:05}.ts"
+        request(f"{streams}/mat{i % 4}/live/hls/hd/{filename}", 200)
+    request("/api/v1/public/orgs/club/live/hls/master.m3u8", 200)
+    exhaust(f"{streams}/mat0/live/hls/hd/seg00004.ts")
+    request("/", 200)
+    request("/api/v1/public/orgs", 200)
+    request(f"{streams}/mat0/broadcasts/1/recording/hls/master.m3u8", 200)
+    exhaust("/api/v1/public/orgs")
+
+
+def check(directory, port, external):
     def request(path, status, host="liga-live.ru"):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
         try:
@@ -72,7 +93,8 @@ def check(directory, port):
             time.sleep(0.1)
     request("/api/metrics", 404)
     request("/API/METRICS", 404)
-    request("/api/v1/internal", 404)
+    if not external:
+        request("/api/v1/internal", 404)
     native = "api.liga-live.ru"
     request("/v1/public/orgs", 200, native)
     request("/v1/admin", 404, native)
@@ -87,12 +109,28 @@ def check(directory, port):
         assert request(url, 200).getheader("X-Cache-Status") == "HIT"
         request(url.replace("example", "wrong"), 404)
     request("/api" + path.replace("private", "Private") + "?key=hidden", 200)
-    check_events(directory, request, path)
-    log = (directory / "capacity.log").read_text()
-    assert "|HIT|" in log and "/private/redacted/" in log and "example" not in log and "hidden" not in log
+    if not external:
+        check_events(directory, request, path)
+        log = (directory / "capacity.log").read_text()
+        assert "|HIT|" in log and "/private/redacted/" in log and "example" not in log and "hidden" not in log
+    check_limits(request)
 
 
-def main():
+def external_config(tmp, port, upstream):
+    config = EXTERNAL.read_text().replace("listen 443 ssl;", f"listen 127.0.0.1:{port};")
+    config = config.replace("listen 80;", f"listen unix:{tmp}/http.sock;")
+    config = config.replace("listen 9443 ssl;", f"listen unix:{tmp}/minio.sock;")
+    config = re.sub(r"^ +ssl_.*$", "", config, flags=re.MULTILINE)
+    config = config.replace("streamservice-web:3000", upstream).replace("streamservice-api:3001", upstream)
+    return """
+limit_req_zone $binary_remote_addr zone=global:10m rate=10r/s;
+limit_conn_zone $binary_remote_addr zone=conns:10m;
+limit_req_status 429;
+map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+""" + config
+
+
+def main(external):
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Origin) as origin:
         directory = Path(tmp)
         threading.Thread(target=origin.serve_forever, daemon=True).start()
@@ -100,10 +138,12 @@ def main():
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         upstream = f"127.0.0.1:{origin.server_port}"
-        config = (PROD / "edge.conf").read_text().replace("listen 8081", f"listen 127.0.0.1:{port}")
-        config = config.replace("/etc/nginx/conf.d/", tmp + "/").replace("/var/cache/nginx/hls", tmp + "/cache")
-        # Внешний HTTPS origin проксирует прямо в Web. На loopback воспроизводим только выбор Host.
-        config += f"""
+        if external:
+            config = external_config(tmp, port, upstream)
+        else:
+            config = (PROD / "edge.conf").read_text().replace("listen 8081", f"listen 127.0.0.1:{port}")
+            # Внешний HTTPS origin проксирует прямо в Web. На loopback воспроизводим только выбор Host.
+            config += f"""
 server {{
   listen 127.0.0.1:{port};
   server_name hls-origin.liga-live.ru hls-origin.liga-live.ru.test;
@@ -111,7 +151,8 @@ server {{
   location / {{ proxy_pass http://{upstream}; }}
 }}
 """
-        (directory / "edge-events.inc").write_text((PROD / "edge-events.inc").read_text())
+            (directory / "edge-events.inc").write_text((PROD / "edge-events.inc").read_text())
+        config = config.replace("/etc/nginx/conf.d/", tmp + "/").replace("/var/cache/nginx/hls", tmp + "/cache")
         for name, contents in [("edge.conf", config), ("hls.inc", (PROD / "hls.inc").read_text())]:
             contents = contents.replace("web:3000", upstream).replace("api:3001", upstream)
             (directory / name).write_text(contents.replace("/var/log/capacity/", tmp + "/"))
@@ -119,9 +160,11 @@ server {{
             "daemon off;\npid nginx.pid;\nerror_log stderr;\nevents {}\nhttp { include edge.conf; }\n"
         )
         (directory / "logs").mkdir()
-        nginx = subprocess.Popen([os.environ.get("NGINX_BIN", "nginx"), "-p", tmp + "/", "-c", "nginx.conf"])
+        command = [os.environ.get("NGINX_BIN", "nginx"), "-p", tmp + "/", "-c", "nginx.conf"]
+        subprocess.run(command + ["-t"], check=True)
+        nginx = subprocess.Popen(command)
         try:
-            check(directory, port)
+            check(directory, port, external)
         finally:
             nginx.terminate()
             nginx.wait(timeout=5)
@@ -129,4 +172,5 @@ server {{
 
 
 if __name__ == "__main__":
-    main()
+    main(external=False)
+    main(external=True)

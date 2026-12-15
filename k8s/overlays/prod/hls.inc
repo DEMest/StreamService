@@ -1,5 +1,5 @@
 limit_conn conns 100;
-limit_req zone=global burst=20 nodelay;
+limit_req zone=liga_live_hls burst=64 nodelay;
 access_log /var/log/capacity/capacity.log capacity;
 access_log /var/log/capacity/edge-events.log edge_events if=$edge_event;
 proxy_pass http://web:3000;

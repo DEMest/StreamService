@@ -1,5 +1,5 @@
 'use client';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
 
@@ -181,18 +181,16 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const streamUrlsSig = arrSig(rawUrls);
   const streamUrls = useMemo<string[]>(() => rawUrls, [streamUrlsSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canvasRef       = useRef<HTMLCanvasElement>(null);
   const primaryVideoRef = useRef<HTMLVideoElement>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
-  const modeRef         = useRef(viewMode);
+  const canvasRef = useMatCanvas({
+    getVideo: getActiveVideo, viewMode, cover: props.cover, paused, onFirstFrame, source: streamUrls[0],
+  });
 
   const pausedRef = useRef(paused);
-  const onFirstFrameRef = useRef(onFirstFrame);
   const onMutedFallbackRef = useRef(onMutedFallback);
 
-  modeRef.current = viewMode;
   pausedRef.current = paused;
-  onFirstFrameRef.current = onFirstFrame;
   onMutedFallbackRef.current = onMutedFallback;
 
   const playWhenActive = useCallback(() => {
@@ -498,6 +496,36 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onBuffering, streamUrls.length]);
 
+  return (
+    <div className="relative w-full h-full bg-black">
+      <video
+        ref={primaryVideoRef}
+        crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
+        autoPlay={paused === undefined}
+        preload={paused === undefined ? undefined : 'auto'}
+        onError={onPlaybackError}
+        onEnded={props.onEnded}
+        playsInline
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
+      />
+      <canvas
+        ref={canvasRef}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
+      />
+    </div>
+  );
+});
+
+function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' | 'onFirstFrame'> & {
+  getVideo: () => HTMLVideoElement | null;
+  source?: string;
+  onDetached?: () => void;
+}) {
+  const { paused, source, cover } = options;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(options);
+  latest.current = options;
+
   // ─── Canvas DPR sync ─────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -520,53 +548,61 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
     const draw = () => {
       animId = requestAnimationFrame(draw);
+      const video = latest.current.getVideo();
+      if (!video) {
+        if (hasDrawnFrame) latest.current.onDetached?.();
+        hasDrawnFrame = false;
+        return;
+      }
+      if (video.readyState < 2 || !video.videoWidth) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const cw = canvas.width;
       const ch = canvas.height;
       if (cw === 0 || ch === 0) return;
-      const mv = modeRef.current;
-
-      const video = primaryVideoRef.current;
-      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      const mv = latest.current.viewMode;
       const vw = video.videoWidth;
       const vh = video.videoHeight;
 
       if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
-        drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!props.cover);
+        drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!cover);
       } else {
-        drawFrame(ctx, video, 0, 0, vw, vh, cw, ch, !!props.cover);
+        drawFrame(ctx, video, 0, 0, vw, vh, cw, ch, !!cover);
       }
       if (!hasDrawnFrame) {
         hasDrawnFrame = true;
-        onFirstFrameRef.current?.();
+        latest.current.onFirstFrame?.();
       }
     };
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [streamUrls[0], paused, props.cover]);
+  }, [source, paused, cover]);
 
+  return canvasRef;
+}
+
+/** Ещё один ракурс того же видео. Подключение HLS, звук и повторы остаются у исходного плеера. */
+export function MatMirror({ player, viewMode, fallback }: {
+  player: RefObject<MatPlayerHandle>;
+  viewMode: PlayerViewMode;
+  fallback: ReactNode;
+}) {
+  const [ready, setReady] = useState(false);
+  const canvasRef = useMatCanvas({
+    getVideo: () => player.current?.getVideoElement() ?? null,
+    viewMode,
+    onFirstFrame: () => setReady(true),
+    onDetached: () => setReady(false),
+  });
   return (
-    <div className="relative w-full h-full bg-black">
-      <video
-        ref={primaryVideoRef}
-        crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
-        autoPlay={paused === undefined}
-        preload={paused === undefined ? undefined : 'auto'}
-        onError={onPlaybackError}
-        onEnded={props.onEnded}
-        playsInline
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
-      />
-      <canvas
-        ref={canvasRef}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
-      />
-    </div>
+    <>
+      {!ready && fallback}
+      <canvas ref={canvasRef} aria-hidden={!ready} className={`absolute inset-0 h-full w-full ${ready ? '' : 'opacity-0'}`} />
+    </>
   );
-});
+}
 
 MatPlayer.displayName = 'MatPlayer';
 export default MatPlayer;
