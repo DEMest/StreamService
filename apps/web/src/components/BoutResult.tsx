@@ -1,7 +1,7 @@
 import type { ApiSchemas } from '@/lib/api';
 import { VICTORY_METHOD_LABELS } from '@/lib/scoreboard';
 
-type Bout = ApiSchemas['PublicScoreboardBoutDto'] | ApiSchemas['BoutScoreDto'];
+type Bout = ApiSchemas['PublicScoreboardBoutDto'] | ApiSchemas['BoutScoreDto'] | ApiSchemas['StudioBoutDto'];
 
 export function boutScoreText(bout: Bout) {
   return bout.victoryMethod === 'walkover' ? VICTORY_METHOD_LABELS.walkover : `${bout.redScore} : ${bout.blueScore}`;
