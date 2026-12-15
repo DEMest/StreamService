@@ -33,17 +33,19 @@
 1. Проверьте общий том. Путь `/var/log/capacity` во внешнем nginx и
    `/var/log/nginx` (только чтение) в поде API должны указывать на один каталог.
    На HostKey это `/var/lib/docker/volumes/streamservice_nginx_logs/_data`.
-   Включите `edge-events.log` в ротацию этого тома вместе с `capacity.log`
-   с ограничением размера и `copytruncate`.
-2. Сохраните копию рабочего конфига вне `conf.d`. Скопируйте
-   [edge-events.inc](../k8s/overlays/prod/edge-events.inc) в
-   `~/edge/nginx/conf.d/`. Подключите файл один раз в контексте `http`
-   перед всеми использующими формат блоками `server`, в том числе перед
-   конфигурацией HTTPS-источника Timeweb.
+   Если системной ротации нет, скопируйте [скрипт ротации](../infra/deploy/rotate-edge-events.sh)
+   в `~/ops/streamservice-k3s-prod/edge/` и запускайте его из crontab владельца
+   контейнера. Он хранит одну предыдущую копию при достижении 128 МиБ и
+   сохраняет открытый nginx файловый дескриптор.
 
-   ```nginx
-   include /etc/nginx/conf.d/edge-events.inc;
+   ```cron
+   */5 * * * * /usr/bin/docker exec -i edge-nginx sh < "$HOME/ops/streamservice-k3s-prod/edge/rotate-edge-events.sh"
    ```
+2. Сохраните копию рабочего конфига вне `conf.d`. Скопируйте
+   [edge-events.inc](../k8s/overlays/prod/edge-events.inc) как
+   `~/edge/nginx/conf.d/01-streamservice-events.conf`. Внешний nginx подключает
+   `conf.d/*.conf` в контексте `http`. Формат должен быть объявлен один раз
+   перед всеми использующими его блоками `server`, включая HTTPS-источник Timeweb.
 
 3. В публичных `server`, где основной журнал наследовался от `http`,
    **повторите прежний access_log** с его путём, форматом и параметрами.
