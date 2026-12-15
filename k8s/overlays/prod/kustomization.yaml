@@ -65,6 +65,10 @@ patches:
       - op: replace
         path: /data/LIVE_HLS_CDN_STREAM
         value: "*"
+      # Отдельный внутренний сервис из k8s/photon/production.yaml.
+      - op: add
+        path: /data/GEOCODER_URL
+        value: "http://photon:2322/api"
       # Presigned-ссылки архива идут на :9443 того же домена (entrypoint
       # `minio` в k8s/cluster/traefik-config.yaml), как сейчас на проде.
       - op: replace

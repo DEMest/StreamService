@@ -14,8 +14,12 @@ k8s/
     local/          локальный стенд в k3d: http://localhost:8080, игрушечные секреты
     prod/           ЧЕРНОВИК боевого оверлея: домены, TLS, Traefik middleware
   monitoring/       Prometheus, экспортёры, Grafana и Alertmanager
+  photon/           отдельный поиск адресов Студии на HostKey
   cluster/          ставится один раз на кластер: настройка Traefik и ClusterIssuer
 ```
+
+Для поиска площадок в Студии отдельно подготовьте [Photon и индекс России](../infra/photon/README.md#k3s-на-hostkey).
+В локальной конфигурации доступен ручной ввод координат.
 
 Имена сервисов (`postgres`, `minio`, `mediamtx`, `api`, `web`) намеренно те же,
 что в compose: на них завязаны `mediamtx.yml` (`http://api:3001`), `on-ready.sh`
