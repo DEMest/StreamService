@@ -130,7 +130,7 @@ beforeEach(() => {
   Object.assign(globalThis, {
     window: globalThis,
     history: { replaceState: jest.fn() },
-    matchMedia: () => ({ matches: true }),
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
     screen: { orientation },
     document: Object.assign(new EventTarget(), { hidden: false, querySelector: () => null }),
     IntersectionObserver: class {
@@ -292,7 +292,65 @@ it.each([
   else expect(tree.root.findByProps({ children: 'Повторить' })).toBeDefined();
 });
 
+it('показывает преимущество на боковом табло и неявку без нулевого счёта в списке', async () => {
+  Object.assign(navigator, { userAgent: 'Desktop' });
+  await mount(
+    { ...live, redAthlete: athlete },
+    { ...finished, id: 'two', startedAt: null, redScore: 0, blueScore: 0, victoryMethod: 'walkover', winner: 'blue' },
+  );
+  update({ ...live, revision: 2, redScore: 1, blueScore: 1, leader: 'red' });
+  expect(tree.root.findByProps({ children: 'Лидер · Иванов' })).toBeDefined();
+  const list = tree.root.findByProps({ 'aria-label': 'Список схваток' });
+  const result = list.findAllByType('li')[1];
+  expect(result.findByProps({ children: 'Неявка' })).toBeDefined();
+  expect(result.findByProps({ children: 'Победитель · Синий угол' })).toBeDefined();
+  expect(result.findAllByType('span').map(node => node.children.join(''))).not.toContain('0');
+});
+
+it('на десктопе список переключает плеер и табло, а прокрутка ленты меняет выделенный результат', async () => {
+  Object.assign(navigator, { userAgent: 'Desktop' });
+  const second = { ...finished, id: 'two', recording: clip, redAthlete: athlete };
+  await mount(live, second);
+  const list = () => tree.root.findByProps({ 'aria-label': 'Список схваток' });
+  const rows = () => list().findAllByType('li');
+  expect(rows()).toHaveLength(2);
+  expect(rows()[0].findByType('button').props['aria-current']).toBe('true');
+  jest.spyOn(viewport, 'querySelector').mockReturnValue({ offsetTop: 600 });
+  act(() => rows()[1].findByType('button').props.onClick());
+  await advance();
+  expect(viewport.scrollTop).toBe(600);
+  expect(current().props['data-bout-id']).toBe('two');
+  expect(rows()[1].findByType('button').props['aria-current']).toBe('true');
+  expect(rows()[0].findByType('button').props['aria-current']).toBeUndefined();
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт 7 : 2' })).toBeDefined();
+  expect(current().findAllByType('video')).toHaveLength(1);
+  expect(list().findAllByType('video')).toHaveLength(0);
+  swipe('one');
+  expect(rows()[0].findByType('button').props['aria-current']).toBe('true');
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт 0 : 0' })).toBeDefined();
+});
+
+it('показывает панель при расширении окна и сохраняет запись при повторном сужении', async () => {
+  Object.assign(navigator, { userAgent: 'Desktop' });
+  const media = Object.assign(new EventTarget(), { matches: false });
+  Object.assign(window, { matchMedia: () => media });
+  await mount(live, { ...finished, id: 'two', recording: clip });
+  const list = () => tree.root.findAllByProps({ 'aria-label': 'Список схваток' });
+  expect(list()).toHaveLength(0);
+  media.matches = true;
+  act(() => { media.dispatchEvent(new Event('change')); });
+  expect(list()).toHaveLength(1);
+  swipe('two');
+  const recording = current().findByType('video');
+  media.matches = false;
+  act(() => { media.dispatchEvent(new Event('change')); });
+  expect(list()).toHaveLength(0);
+  expect(current().props['data-bout-id']).toBe('two');
+  expect(current().findByType('video')).toBe(recording);
+});
+
 it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {
+  Object.assign(navigator, { userAgent: 'Desktop' });
   const storage = { getItem: jest.fn(() => 'venueNumber=2'), setItem: jest.fn() };
   Object.assign(globalThis, { localStorage: storage });
   const get = jest.spyOn(api, 'get').mockImplementation(async path => {
@@ -306,6 +364,7 @@ it('для ссылки на схватку игнорирует фильтры 
     expect(current().props['data-bout-id']).toBe('one');
     expect(get).toHaveBeenCalledWith(url + '/bouts?boutId=one', expect.anything());
     expect(tree.root.findByProps({ href: '/events/cup' }).props['aria-label']).toBe('К ленте турнира');
+    expect(tree.root.findAllByProps({ 'aria-label': 'Список схваток' })).toHaveLength(0);
     expect(storage.setItem).not.toHaveBeenCalled();
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage');
