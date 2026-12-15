@@ -305,7 +305,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Публичные трансляции, которые сейчас в эфире */
+        /**
+         * Публичные трансляции, которые сейчас в эфире
+         * @description Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.
+         */
         get: operations["publicStreamsGetLiveStreams"];
         put?: never;
         post?: never;

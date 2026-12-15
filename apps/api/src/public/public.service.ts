@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { eventStatusWhereSql } from '../event/event-status';
+import { publicEventWhereSql } from '../event/event-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
@@ -7,9 +11,28 @@ import { canView, liveHlsUrl, mediaUrlPrefix } from '../stream/stream-access';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { LiveStreamPageDto } from './live-stream.dto';
 
-function isLiveStreamPosition(value: unknown): value is { streamId: string } {
-  return !!value && typeof value === 'object' && 'streamId' in value
-    && typeof value.streamId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.streamId);
+interface LiveStreamPosition {
+  streamId: string;
+  filtersKey?: string;
+  subscribed?: boolean;
+}
+
+interface LiveStreamRow {
+  id: string;
+  slug: string;
+  name: string;
+  org: { slug: string; name: string };
+  subscribed?: boolean;
+}
+
+function readLiveStreamPosition(raw: string, filtersKey?: string): LiveStreamPosition {
+  return decodeCursor(raw, (value): value is LiveStreamPosition => {
+    if (!value || typeof value !== 'object') return false;
+    const cursor = value as Partial<LiveStreamPosition>;
+    return typeof cursor.streamId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(cursor.streamId)
+      && cursor.filtersKey === filtersKey
+      && (filtersKey ? typeof cursor.subscribed === 'boolean' : cursor.subscribed === undefined);
+  });
 }
 
 /**
@@ -116,9 +139,29 @@ export class PublicService {
     return cards.map(({ _createdAt, ...rest }) => rest);
   }
 
-  async getLiveStreams(query: CursorQueryDto): Promise<LiveStreamPageDto> {
-    const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, isLiveStreamPosition);
-    const streams = await this.prisma.stream.findMany({
+  private personalizedStreams(accountId: string, take: number, cursor?: LiveStreamPosition) {
+    // У нескольких ковров может быть один поток. EXISTS сохраняет одну карточку и одну позицию.
+    const after = cursor ? Prisma.sql`WHERE subscribed < ${cursor.subscribed}
+      OR (subscribed = ${cursor.subscribed} AND id > ${cursor.streamId})` : Prisma.empty;
+    return this.prisma.$queryRaw<LiveStreamRow[]>`
+      SELECT * FROM (
+        SELECT s.id, s.slug, s.name, json_build_object('slug', o.slug, 'name', o.name) AS org,
+          EXISTS (
+            SELECT 1 FROM "Venue" v
+            JOIN "Event" e ON e.id = v."eventId"
+            JOIN "TournamentSubscription" t ON t."eventId" = e.id
+            WHERE v."streamId" = s.id AND e."orgId" = s."orgId" AND t."accountId" = ${accountId}
+              AND ${publicEventWhereSql} AND ${eventStatusWhereSql.live}
+          ) AS subscribed
+        FROM "Stream" s JOIN "Organization" o ON o.id = s."orgId"
+        WHERE s."isLive" AND s."isPublic" AND o."isActive"
+      ) ranked
+      ${after}
+      ORDER BY subscribed DESC, id ASC LIMIT ${take}`;
+  }
+
+  private guestStreams(take: number, cursor?: LiveStreamPosition) {
+    return this.prisma.stream.findMany({
       where: {
         isLive: true,
         isPublic: true,
@@ -126,7 +169,7 @@ export class PublicService {
         ...(cursor && { id: { gt: cursor.streamId } }),
       },
       orderBy: { id: 'asc' },
-      take: query.limit + 1,
+      take,
       select: {
         id: true,
         slug: true,
@@ -134,7 +177,17 @@ export class PublicService {
         org: { select: { slug: true, name: true } },
       },
     });
-    const { items, nextCursor } = toCursorPage(streams, query.limit, (last) => ({ streamId: last.id }));
+  }
+
+  async getLiveStreams(query: CursorQueryDto, accountId?: string): Promise<LiveStreamPageDto> {
+    const filtersKey = accountId ? createHash('sha256').update(accountId).digest('hex') : undefined;
+    const cursor = query.cursor === undefined ? undefined : readLiveStreamPosition(query.cursor, filtersKey);
+    const streams: LiveStreamRow[] = accountId
+      ? await this.personalizedStreams(accountId, query.limit + 1, cursor)
+      : await this.guestStreams(query.limit + 1, cursor);
+    const { items, nextCursor } = toCursorPage(streams, query.limit, (last) => ({
+      streamId: last.id, subscribed: last.subscribed, filtersKey,
+    }));
     return {
       items: items.map(({ org, slug, name }) => ({
         orgSlug: org.slug,

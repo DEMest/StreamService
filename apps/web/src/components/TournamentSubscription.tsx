@@ -35,8 +35,9 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
   const client = useQueryClient();
   const url = `/v1/public/events/${encodeURIComponent(eventId)}/subscription`;
   const detailKey = ['public-event', eventId];
+  const lists = [['public-event-feed'], ['event-subscriptions'], ['public-live-streams']];
   const mutation = useEngagementMutation<ApiSchemas['TournamentSubscriptionDto']>(
-    url, subscribed, [detailKey, ['public-event-feed'], ['event-subscriptions']], async result => {
+    url, subscribed, [detailKey, ...lists], async result => {
       client.setQueryData<ApiSchemas['EventDetailDto']>(detailKey, data => data && { ...data, ...result });
       client.setQueriesData<InfiniteData<ApiSchemas['EventFeedPageDto']>>({ queryKey: ['public-event-feed'] }, data =>
         data && {
@@ -46,8 +47,7 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
           })),
         });
       // Подписки меняют порядок до пагинации. React Query заново строит цепочку курсоров с первой страницы.
-      await Promise.all(['public-event-feed', 'event-subscriptions'].map(key =>
-        client.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(lists.map(queryKey => client.invalidateQueries({ queryKey })));
     },
   );
   const label = subscribed ? 'Отписаться' : 'Подписаться';

@@ -539,7 +539,9 @@ it('ставит и снимает лайк с серверным счётчик
 it('подписка обновляет шапку, помечает устаревшими все режимы ленты и список профиля', async () => {
   const put = jest.spyOn(api, 'put').mockResolvedValue({ subscribed: true });
   const remove = jest.spyOn(api, 'delete').mockResolvedValue({ subscribed: false });
-  const keys = [['public-event-feed', 'live'], ['public-event-feed', 'upcoming'], ['event-subscriptions', 'me']];
+  const keys = [
+    ['public-event-feed', 'live'], ['public-event-feed', 'upcoming'], ['event-subscriptions', 'me'], ['public-live-streams'],
+  ];
   for (const key of keys) client.setQueryData(key, { pages: [{ items: [{ id: 'cup', subscribed: false }] }] });
   await mount(live);
   act(() => tree.root.findByProps({ 'aria-label': 'Подписаться' }).props.onClick());
