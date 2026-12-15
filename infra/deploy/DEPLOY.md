@@ -1,5 +1,29 @@
 # Деплой StreamService (liga-live.ru)
 
+## Лимит прямого live HLS на liga-live.ru
+
+**До подключения CDN отложите слияние в `main` и ручную правку внешнего nginx.**
+Слияние запустит автовыкладку в k3s. Сначала проверьте плейлисты и сегменты
+выбранных публичных потоков через [CDN](TIMEWEB-HLS.md) и по прямым ссылкам.
+
+При открытии четырёх камер Chrome отправил 26, 17 и 12 запросов за первые три
+секунды. Лимит в 30 запросов в секунду на IP покрывает наблюдаемый пик.
+С `burst=64 nodelay` новый клиент может сразу отправить все 55 запросов и
+10 повторов. Зрители за одним NAT делят лимит плейлистов и сегментов.
+
+1. После выкладки в k3s проверьте, что nginx в `web-assets` получает IP зрителя
+   от доверенного прокси. Сохраните копию `~/edge/nginx/conf.d/streamservice.conf`
+   вне `conf.d`. Из [снимка Compose](nginx-streamservice.conf) перенесите в
+   контекст `http` только `limit_req_zone $binary_remote_addr zone=liga_live_hls:10m rate=30r/s;`.
+2. На `liga-live.ru` в действующих блоках `.../live/hls/` для `.ts` и `.m3u8`
+   замените `limit_req zone=global burst=20 nodelay;` на
+   `limit_req zone=liga_live_hls burst=64 nodelay;`. Сохраните маршруты,
+   ключи кэша, логи и `limit_conn`. Хост `hls-origin.liga-live.ru` не меняйте.
+3. Выполните `docker exec edge-nginx nginx -t`. Только при успехе выполните
+   `docker exec edge-nginx nginx -s reload`. Проверьте четыре камеры напрямую,
+   страницы и API без отказов лимитера, попадания в кэш и 404 при чужом
+   приватном ключе. При ошибке верните копию, повторите проверку и reload.
+
 ## Grafana на HostKey
 
 В серверном `.env` задайте `GRAFANA_ROOT_URL=https://grafana.liga-live.ru/`.
