@@ -34,7 +34,9 @@ export function OrgCard({ org, href }: { org: CatalogOrgCard; href?: string }) {
   useEffect(() => { setImgError(false); }, [org.orgSlug, org.hasImage]);
 
   return (
-    <Link href={href ?? `/watch/${org.orgSlug}`} className="no-underline group">
+    <Link href={href ?? `/watch/${org.orgSlug}`} prefetch={false}
+      className="group block rounded-xl no-underline focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-[#f7d155]">
       <article
         className={`rounded-xl overflow-hidden border transition-all duration-200 active:scale-[0.99] ${
           isLive
@@ -69,7 +71,8 @@ export function OrgCard({ org, href }: { org: CatalogOrgCard; href?: string }) {
           )}
         </div>
         <div className="p-4">
-          <p className={`font-semibold text-sm group-hover:text-white transition-colors ${isLive ? 'text-zinc-100' : 'text-zinc-300'}`}>
+          <p className={`break-words font-semibold text-sm group-hover:text-white transition-colors
+            ${isLive ? 'text-zinc-100' : 'text-zinc-300'}`}>
             {org.orgName}
           </p>
         </div>
