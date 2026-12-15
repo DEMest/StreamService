@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import { buttonClass, panelClass } from '../tournament/StudioFields';
 import { BoutResultForm } from './BoutResultForm';
+import { QuickBoutForm } from './QuickBoutForm';
 import { actionsUrl, athlete, boutNumber, methods, pair, score, type Board, type Bout, type Send, type Venue } from './secretary';
 
 export function BoutHistory({ eventId, venue, bout }: { eventId: string; venue: Venue; bout: Bout }) {
@@ -39,6 +40,8 @@ export function FinishedBouts({ board, venue, blocked, send }: {
 }) {
   const [detailId, setDetailId] = useState('');
   const results = venue.bouts.filter(bout => bout.status === 'finished').reverse();
+  const canEditLabels = board.isPublished && (board.status === 'live' ? venue.canWrite
+    : board.status === 'finished' && board.organizer);
   if (!results.length) return null;
   return <section className={panelClass}>
     <h2 className="font-semibold">Завершённые схватки</h2>
@@ -59,10 +62,12 @@ export function FinishedBouts({ board, venue, blocked, send }: {
           </span>
         </button>
         {detailId === bout.id && <>
+          {canEditLabels && bout.quickStart && <QuickBoutForm key={bout.revision} venue={venue}
+            bout={bout} send={send} blocked={blocked} />}
           <BoutHistory eventId={board.id} venue={venue} bout={bout} />
           {board.organizer && board.status === 'live' && <fieldset className="min-w-0" disabled={blocked}>
             <BoutResultForm key={bout.revision} venue={venue} bout={bout} technicalDifference={board.technicalDifference}
-              onAction={decision => send(venue, bout, decision)} />
+              onAction={action => send(venue, { bout, action })} />
           </fieldset>}
         </>}
       </li>)}

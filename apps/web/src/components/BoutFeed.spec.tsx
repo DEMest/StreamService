@@ -174,6 +174,53 @@ function click(label: string) {
   act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());
 }
 
+it('добавляет первую быструю схватку в пустую ленту и уточняет подписи без ссылок на профили', async () => {
+  await mount();
+  expect(tree.root.findAllByType('article')).toHaveLength(0);
+
+  const quick = { ...live, id: 'quick', redLabel: '№17', blueLabel: null, hlsUrl: null };
+  const start = { ...quick, redAthleteId: null, blueAthleteId: null, redLastName: '№17', blueLastName: null };
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [quick], nextCursor: null });
+  update(start);
+  await advance();
+  expect(current().props['data-bout-id']).toBe('quick');
+  expect(current().findByProps({ children: '№17' })).toBeDefined();
+  expect(current().findByProps({ children: 'Синий' })).toBeDefined();
+  expect(current().findAllByType('a')).toHaveLength(0);
+
+  update({ ...start, revision: 2, redLastName: null, blueLastName: 'Орлов', leader: 'blue' });
+  expect(current().findByProps({ children: 'Красный' })).toBeDefined();
+  expect(current().findByProps({ children: 'Лидер · Орлов' })).toBeDefined();
+  expect(current().findAllByProps({ children: '№17' })).toHaveLength(0);
+  expect(current().findAllByType('a')).toHaveLength(0);
+  click('О схватке');
+  expect(current().findAllByType('h2').map(node => node.children.join(''))).toContain('Красный — Орлов');
+  await advance();
+  expect(loadCard).not.toHaveBeenCalled();
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path === url + '/bouts')).toHaveLength(2);
+});
+
+it('при старте и изменении счёта на другом ковре не перезагружает отфильтрованную ленту', async () => {
+  const get = jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { venues: [] };
+    if (path === url + '/bouts?venueNumber=1') return { items: [live], nextCursor: null };
+    throw new Error(path);
+  });
+  const render = () => page('venueNumber=1');
+  act(() => { tree = create(render()); });
+  await advance();
+  const other = { ...live, id: 'other', venueId: 'second', venueNumber: 2 };
+  mockUpdates.set(other.id, other);
+  act(() => tree.update(render()));
+  await advance();
+  mockUpdates.set(other.id, { ...other, revision: 2, redScore: 4 });
+  act(() => tree.update(render()));
+  await advance();
+  const requests = get.mock.calls.map(([path]) => path).filter(path => path.includes('/bouts'));
+  expect(requests).toEqual([url + '/bouts?venueNumber=1']);
+  expect(tree.root.findAllByType('article').map(article => article.props['data-bout-id'])).toEqual(['one']);
+});
+
 it('показывает преимущество при равенстве на видео и итог по туше на табло с фактическим счётом', async () => {
   await mount({ ...live, redAthlete: athlete });
   update({ ...live, revision: 2, redScore: 3, blueScore: 3, redWarnings: 2, blueWarnings: 1, leader: 'red' });
