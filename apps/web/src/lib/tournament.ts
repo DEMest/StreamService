@@ -10,6 +10,10 @@ const dayMonth = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'long', timeZone: 'UTC',
 });
 
+export function tournamentStart(startsOn: string) {
+  return dayMonth.format(new Date(startsOn));
+}
+
 // formatRange в Node и WebKit ставит разные тире и суффиксы года.
 // При гидратации текст должен совпадать, иначе теряется и цель ссылки #contact.
 export function tournamentDates({ startsOn, endsOn }: Pick<ApiSchemas['EventFeedCardDto'], 'startsOn' | 'endsOn'>): string {
