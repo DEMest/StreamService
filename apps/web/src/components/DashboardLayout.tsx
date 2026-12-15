@@ -5,12 +5,13 @@ import { Footer } from './Footer';
 
 interface DashboardProps {
   children: React.ReactNode;
+  containerClassName?: string;
   // Общий пульт секретаря доступен и личным аккаунтам, у них нет разделов Студии.
   section?: 'streams' | 'events' | 'scoreboard';
   eventId?: string;
 }
 
-export function DashboardLayout({ children, section, eventId }: DashboardProps) {
+export function DashboardLayout({ children, section, eventId, containerClassName }: DashboardProps) {
   const links = [
     { id: 'streams', href: '/dashboard', title: 'Каналы' },
     { id: 'events', href: '/dashboard/events', title: 'Турниры' },
@@ -29,8 +30,8 @@ export function DashboardLayout({ children, section, eventId }: DashboardProps) 
           </Link>)}
         </div>
       </nav>}
-      <main className="flex-1">{children}</main>
-      <Footer variant="compact" />
+      <main className={containerClassName ? `mx-auto w-full flex-1 ${containerClassName}` : 'flex-1'}>{children}</main>
+      <Footer variant="compact" containerClassName={containerClassName} />
     </div>
   );
 }
