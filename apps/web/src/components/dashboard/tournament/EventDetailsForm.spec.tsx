@@ -14,22 +14,62 @@ const event = {
 describe('адрес площадки', () => {
   const place = { label: 'Спортивный зал, Омск', lat: 54.98, lng: 73.37 };
   const request = jest.spyOn(globalThis, 'fetch');
+  const save = jest.fn();
   let tree: ReactTestRenderer;
   const field = (name: string) => tree.root.findByProps({ name });
   const button = (text: string) => tree.root.findAllByType('button').find(b => b.children.includes(text))!;
   const search = () => button('Найти по адресу');
+  const submitButton = () => tree.root.findByProps({ type: 'submit' });
   function change(name: string, value: string) {
     act(() => field(name).props.onChange({ target: { value } }));
+  }
+  async function submit() {
+    const data = new FormData();
+    data.set('level', event.level);
+    const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+    try {
+      await act(async () => { await tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }); });
+    } finally {
+      formData.mockRestore();
+    }
   }
 
   beforeEach(() => {
     request.mockReset();
-    act(() => { tree = create(<EventDetailsForm event={{ ...event, lat: 54, lng: 73 }} save={jest.fn()} />); });
+    save.mockReset();
+    const saved = { ...event, address: 'Зал', lat: 54, lng: 73 };
+    act(() => { tree = create(<EventDetailsForm event={saved} save={save} />); });
   });
   afterEach(() => act(() => tree.unmount()));
   afterAll(() => request.mockRestore());
 
+  it('не сохраняет новый адрес с прежней точкой без подтверждения', async () => {
+    change('address', ' Зал ');
+    expect(submitButton().props.disabled).toBe(false);
+    change('address', 'Зал №1');
+    expect(submitButton().props.disabled).toBe(true);
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => button('Оставить прежнюю точку').props.onClick());
+    expect(submitButton().props.disabled).toBe(false);
+    await submit();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ address: 'Зал №1', lat: 54, lng: 73 }));
+  });
+
+  it('после смены города требует повторной проверки и принимает точку с карты', async () => {
+    change('address', 'Стадион');
+    act(() => button('Оставить прежнюю точку').props.onClick());
+    change('city', 'Томск');
+    expect(submitButton().props.disabled).toBe(true);
+    act(() => button('Выбрать точку на карте').props.onClick());
+    act(() => tree.root.find(node => node.props.point != null).props.onPick([56.5, 85]));
+    await submit();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ city: 'Томск', lat: 56.5, lng: 85 }));
+  });
+
   it('ищет только по кнопке, переносит точку только после выбора и оставляет ручную правку', async () => {
+    change('address', '');
     expect(search().props.disabled).toBe(true);
     change('address', ' Спортивная, 1 & 2 ');
     expect(request).not.toHaveBeenCalled();
@@ -39,7 +79,9 @@ describe('адрес площадки', () => {
     expect(url.pathname).toBe('/api/v1/org/geo/geocode');
     expect(url.searchParams.get('q')).toBe('Омск, Спортивная, 1 & 2');
     expect(field('lat').props.value).toBe('54');
+    expect(submitButton().props.disabled).toBe(true);
     act(() => button(place.label).props.onClick());
+    expect(submitButton().props.disabled).toBe(false);
     expect(field('lat').props.value).toBe('54.98');
     expect(field('lng').props.value).toBe('73.37');
     expect(tree.root.find(node => node.props.point != null).props.point).toEqual([54.98, 73.37]);
@@ -48,6 +90,8 @@ describe('адрес площадки', () => {
     change('lng', '73.4');
     expect(field('lng').props.value).toBe('73.4');
     expect(JSON.stringify(tree.toJSON())).not.toContain('Адрес изменён');
+    await submit();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ address: 'Стадион', lat: 54.98, lng: 73.4 }));
   });
 
   it('отменяет поиск при правке города и игнорирует запоздалый ответ', async () => {
