@@ -32,6 +32,7 @@ export function EventDetailsForm({ event, save, refresh }: {
   const [error, setError] = useState<unknown>();
   const point: [number, number] | null = lat && lng && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180
     ? [Number(lat), Number(lng)] : null;
+  const needsPointConfirmation = point !== null && pointAddress !== query;
 
   useEffect(() => {
     // У сервера и телефона могут отличаться и местное время, и список зон Intl.
@@ -41,6 +42,7 @@ export function EventDetailsForm({ event, save, refresh }: {
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    if (needsPointConfirmation) return;
     const data = new FormData(form.currentTarget);
     const text = (name: string) => String(data.get(name) ?? '').trim();
     setBusy(true);
@@ -51,7 +53,7 @@ export function EventDetailsForm({ event, save, refresh }: {
       if (level !== 'local' && level !== 'regional' && level !== 'international') throw new Error('Выберите уровень турнира');
       await save({
         title: text('title'), sport: text('sport'), level, startsOn: text('startsOn'), endsOn: text('endsOn'),
-        timeZone: text('timeZone'), city: text('city'), address: text('address'), lat: point[0], lng: point[1],
+        timeZone: text('timeZone'), city: city.trim(), address: address.trim(), lat: point[0], lng: point[1],
         regionCode: optionalText(text('regionCode')),
       });
     } catch (reason) {
@@ -91,9 +93,14 @@ export function EventDetailsForm({ event, save, refresh }: {
           setFocus(location);
           setShowMap(true);
         }} />
-        {point && pointAddress !== query && <p role="status" className="text-sm text-amber-300">
-          Адрес изменён. Проверьте прежнюю точку на карте или повторите поиск.
-        </p>}
+        {needsPointConfirmation && <div className="space-y-2">
+          <p role="status" className="text-sm text-amber-300">
+            Адрес изменён. Перед сохранением выберите точку заново, введите координаты вручную или подтвердите прежнюю точку.
+          </p>
+          <button type="button" className={buttonClass} onClick={() => setPointAddress(query)}>
+            Оставить прежнюю точку
+          </button>
+        </div>}
         <button type="button" aria-expanded={showMap} onClick={() => setShowMap(!showMap)} className={buttonClass}>
           {showMap ? 'Свернуть карту' : 'Выбрать точку на карте'}
         </button>
@@ -114,7 +121,9 @@ export function EventDetailsForm({ event, save, refresh }: {
         </div>
       </fieldset>
       <ErrorMessage error={error} />
-      <button type="submit" className={primaryClass} disabled={busy}>{event ? 'Сохранить событие и продолжить' : 'Сохранить черновик'}</button>
+      <button type="submit" className={primaryClass} disabled={busy || needsPointConfirmation}>
+        {event ? 'Сохранить событие и продолжить' : 'Сохранить черновик'}
+      </button>
     </form>
     {event && refresh && <EventPartnerForm event={event} refresh={refresh} />}
     {event && refresh && <div className="border-t border-zinc-800 pt-4">
