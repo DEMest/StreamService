@@ -78,8 +78,8 @@ function Secretary({ eventId }: { eventId: string }) {
 }
 
 export default function SecretaryPage({ params }: { params: { eventId: string } }) {
-  return <DashboardLayout>
-    <div className="mx-auto max-w-4xl space-y-4 px-3 py-5 [overflow-wrap:anywhere] sm:px-6 sm:py-8">
+  return <DashboardLayout containerClassName="max-w-4xl px-3 sm:px-6">
+    <div className="space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
       <Secretary key={params.eventId} eventId={params.eventId} />
     </div>
   </DashboardLayout>;
