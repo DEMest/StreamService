@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ApiSchemas } from '@/lib/api';
 import { EventBouts } from './EventBouts';
 
+jest.mock('next/link', () => 'a');
+
 const event = {
   id: 'cup', title: 'Кубок', startsOn: '2026-12-15', endsOn: '2026-12-15', sport: 'Борьба',
   level: 'local', timeZone: 'Asia/Novosibirsk', city: 'Новосибирск', address: null, lat: null, lng: null,
@@ -44,6 +46,47 @@ afterEach(() => {
   jest.useRealTimers();
 });
 afterAll(() => request.mockRestore());
+
+function showTournament(data: ApiSchemas['StudioTournamentDto']) {
+  act(() => {
+    tree.update(<QueryClientProvider client={client}><EventBouts event={data} refresh={jest.fn()} /></QueryClientProvider>);
+  });
+}
+
+it('ведёт от включения «Секретаря» к публикации без расписания, запуску турнира и пульту', async () => {
+  const empty = { ...event, bouts: [] };
+  showTournament(empty);
+  expect(button('Опубликовать турнир').props.disabled).toBe(true);
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
+  showTournament({ ...empty, secretaryEnabled: true });
+  expect(button('Опубликовать турнир').props.disabled).toBe(false);
+  expect(JSON.stringify(tree.toJSON())).toContain('без списка схваток');
+  request.mockResolvedValueOnce(Response.json({ id: event.id }));
+  await click('Опубликовать турнир');
+  expect(request).toHaveBeenCalledWith('/api/v1/org/events/cup/publish', expect.objectContaining({ method: 'POST' }));
+  const published = { ...empty, secretaryEnabled: true, publishedAt: '2026-12-15T10:00:00Z' };
+  showTournament(published);
+  expect(tree.root.findByProps({ href: '/dashboard/scoreboard?eventId=cup' })).toBeDefined();
+  showTournament({ ...published, startedAt: published.publishedAt });
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
+});
+
+it('даже с «Секретарём» требует пару для добавленных в расписание схваток', () => {
+  showTournament({ ...event, secretaryEnabled: true });
+  expect(button('Опубликовать турнир').props.disabled).toBe(true);
+  expect(JSON.stringify(tree.toJSON())).toContain('укажите обоих спортсменов');
+});
+
+it('для быстрой схватки показывает подписи и ссылку на пульт вместо замены пары', () => {
+  showTournament({
+    ...event, secretaryEnabled: true, publishedAt: '2026-12-15T10:00:00Z',
+    bouts: [{ ...event.bouts[1], quickStart: true, redLabel: '№ 17', blueLabel: null }],
+  });
+  expect(JSON.stringify(tree.toJSON())).toContain('№ 17 — Синий');
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
+  expect(button('Изменить')).toBeUndefined();
+  expect(button('Удалить')).toBeUndefined();
+});
 
 it('загружает моменты только по нажатию у завершённой схватки и сохраняет замену в выбранном порядке', async () => {
   expect(request).not.toHaveBeenCalled();

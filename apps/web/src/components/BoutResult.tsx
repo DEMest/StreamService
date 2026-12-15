@@ -9,8 +9,8 @@ export function boutScoreText(bout: Bout) {
 
 export function boutLastNames(bout: Bout) {
   return {
-    red: 'redLastName' in bout ? bout.redLastName : bout.redAthlete?.lastName,
-    blue: 'blueLastName' in bout ? bout.blueLastName : bout.blueAthlete?.lastName,
+    red: 'redLastName' in bout ? bout.redLastName : bout.redAthlete?.lastName ?? bout.redLabel,
+    blue: 'blueLastName' in bout ? bout.blueLastName : bout.blueAthlete?.lastName ?? bout.blueLabel,
   };
 }
 

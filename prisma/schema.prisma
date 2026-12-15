@@ -510,6 +510,11 @@ model Bout {
   redAthlete    Athlete?  @relation("BoutRed", fields: [redAthleteId], references: [id], onDelete: SetNull)
   blueAthleteId String?
   blueAthlete   Athlete?  @relation("BoutBlue", fields: [blueAthleteId], references: [id], onDelete: SetNull)
+  /// Быстрый старт ведёт счёт по углам. Подписи относятся только к этой
+  /// схватке и не создают карточек спортсменов в справочнике организации.
+  quickStart    Boolean   @default(false)
+  redLabel      String?
+  blueLabel     String?
   /// Время по расписанию. Часто неизвестно: в расписании турнира есть только
   /// очередь на ковре — тогда порядок задаёт `sequence`.
   scheduledAt   DateTime?

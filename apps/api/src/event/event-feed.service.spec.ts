@@ -58,6 +58,28 @@ describe('публичная лента турниров', () => {
     expect(JSON.stringify([detail, card])).not.toContain('private');
   });
 
+  it('отдаёт подписи быстрой схватки в ленте и на ковре без фиктивных спортсменов', async () => {
+    const live = {
+      id: 'quick', venueId: venue.id, venue, quickStart: true, redLabel: null, blueLabel: '№17',
+      redAthlete: null, blueAthlete: null, redScore: 0, blueScore: 0,
+      startedAt: event.startedAt, endedAt: null, scoreboardRevision: 1, scoreActions: [],
+      recordings: [], _count: { likes: 0 },
+    };
+    prisma.event.findFirst.mockResolvedValue({ ...event, venues: [venue], bouts: [live] });
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [{ id: live.id }] }]);
+    db.bout.findMany.mockResolvedValue([live]);
+
+    const detail = await service.getEvent(event.id);
+    const { items: [card] } = await service.listBouts(event.id, { limit: 1 });
+    expect(detail.venues[0].liveBout).toMatchObject({
+      status: 'live', redAthlete: null, blueAthlete: null, redLabel: null, blueLabel: '№17',
+    });
+    expect(card).toMatchObject(detail.venues[0].liveBout!);
+    expect(db.bout.findMany.mock.calls[0][0].select).toMatchObject({
+      quickStart: true, redLabel: true, blueLabel: true,
+    });
+  });
+
   it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
     const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
     db.event.findFirst.mockResolvedValue(event);

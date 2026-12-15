@@ -262,6 +262,39 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect(await prisma.bout.count({ where: { eventId: id } })).toBe(10);
   });
 
+  it('публикует пустое расписание только с активным «Секретарём» и ковром, сохраняя проверку пар', async () => {
+    const eventId = await create(studioUrl, input);
+    const studio = `${studioUrl}/${eventId}`;
+    const publish = () => send(studio + '/publish', 'POST');
+    const subscribe = (secretaryUntil: Date | null) =>
+      prisma.organization.update({ where: { id: orgId }, data: { secretaryUntil } });
+    const active = new Date(Date.now() + 86_400_000);
+    try {
+      await subscribe(active);
+      await prisma.event.update({ where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1' } });
+      expect((await publish()).status).toBe(409);
+      const venueId = await create(studio + '/venues', { number: 1 });
+      const partial = await prisma.bout.create({ data: { eventId, venueId } });
+      expect((await publish()).status).toBe(409);
+      expect((await send(studio + '/bouts/' + partial.id, 'DELETE')).status).toBe(204);
+      expect(await (await send(studio, 'GET')).json()).toMatchObject({
+        secretaryEnabled: true, publishedAt: null, partner: null, bouts: [],
+      });
+
+      await subscribe(new Date(0));
+      expect((await publish()).status).toBe(409);
+      expect((await fetch(`${base}${publicUrl}/${eventId}`)).status).toBe(404);
+      await subscribe(active);
+      expect((await send(studio + '/publish', 'POST', undefined, outsider)).status).toBe(404);
+      expect((await publish()).status).toBe(200);
+      const visible = await fetch(`${base}${publicUrl}/${eventId}/bouts`);
+      expect(visible.status).toBe(200);
+      expect((await visible.json()).items).toEqual([]);
+    } finally {
+      await subscribe(null);
+    }
+  });
+
   it('ограничивает доступ, проверяет связи и откатывает импорт целиком', async () => {
     const id = await create(studioUrl, input);
     const otherEvent = await create(studioUrl, { ...input, title: 'Чужой' }, outsider);
@@ -371,6 +404,26 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       expect(await prisma.bout.findUniqueOrThrow({ where: { id: boutId } })).toEqual({ ...current, weightClass: '67 кг' });
     }
     expect(await prisma.athlete.count({ where: { orgId, lastName: substitute.athlete.lastName } })).toBe(0);
+  });
+
+  it('показывает подписи быстрой схватки без профилей и запрещает подменять пару через расписание', async () => {
+    const eventId = await create(studioUrl, input);
+    const studio = `${studioUrl}/${eventId}`;
+    const venueId = await create(studio + '/venues', { number: 1 });
+    const now = new Date();
+    await prisma.event.update({
+      where: { id: eventId }, data: { publishedAt: now, startedAt: now, secretaryProfile: 'greco-roman-v1', secretaryStartedAt: now },
+    });
+    const bout = await prisma.bout.create({
+      data: { eventId, venueId, startedAt: now, quickStart: true, redLabel: '№ 17' },
+    });
+    const path = `${studio}/bouts/${bout.id}`;
+    expect(await (await send(studio, 'GET')).json()).toMatchObject({
+      bouts: [{ quickStart: true, redLabel: '№ 17', blueLabel: null, red: null, blue: null, status: 'live' }],
+    });
+    expect((await send(path, 'PATCH', { venueId, red, blue })).status).toBe(409);
+    expect((await send(path, 'DELETE')).status).toBe(409);
+    expect(await prisma.bout.findUniqueOrThrow({ where: { id: bout.id } })).toEqual(bout);
   });
 
   it('повторно проверяет состав пары, если «Секретарь» запускает схватку одновременно с правкой', async () => {

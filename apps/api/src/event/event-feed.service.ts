@@ -138,6 +138,7 @@ function toScore(bout: ScoreRow, event: EventIdentity) {
     ...toBoutResult(bout),
     redAthlete: toAthlete(bout.redAthlete, event),
     blueAthlete: toAthlete(bout.blueAthlete, event),
+    ...(bout.quickStart && { redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
   };
 }
 
