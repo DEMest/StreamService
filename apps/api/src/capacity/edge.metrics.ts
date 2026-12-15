@@ -3,7 +3,7 @@ import { Counter, Gauge, Registry } from 'prom-client';
 import { LogTailer } from './log-tailer';
 
 // Только фиксированные метки из edge-events.inc. Путь, IP и query в журнал не попадают.
-const routes = ['site', 'static', 'api', 'qoe', 'hls'];
+const routes = ['site', 'static', 'api', 'qoe', 'hls', 'cdn_origin'];
 const sources = ['local', 'upstream', 'limit_req', 'limit_conn'];
 const actions = [
   { limiter: 'limit_req', action: 'rejected' },

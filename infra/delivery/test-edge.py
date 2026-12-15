@@ -18,10 +18,15 @@ def check_events(directory, request, path):
     request("/api" + path.replace("a.ts", "error.ts") + "?upstream=502&key=hidden", 502)
     request("/?upstream=429", 429)
     request("/v1/public/orgs?upstream=502", 502, "api.liga-live.ru")
+    public_hls = "/api/v1/public/orgs/club/streams/mat/live/hls/master.m3u8?upstream=502"
+    request(public_hls, 502, "hls-origin.liga-live.ru")
+    request(public_hls, 502, "hls-origin.liga-live.ru.test")
     assert [line.split("|")[1:] for line in events.read_text().splitlines()] == [
         ["502", "hls", "upstream", "PASSED", "PASSED"],
         ["429", "site", "upstream", "PASSED", "PASSED"],
         ["502", "api", "upstream", "PASSED", "PASSED"],
+        ["502", "cdn_origin", "upstream", "-", "-"],
+        ["502", "hls", "upstream", "-", "-"],
     ]
     for _ in range(20):
         request("/api/v1/public/qoe", (200, 429))
@@ -97,6 +102,15 @@ def main():
         upstream = f"127.0.0.1:{origin.server_port}"
         config = (PROD / "edge.conf").read_text().replace("listen 8081", f"listen 127.0.0.1:{port}")
         config = config.replace("/etc/nginx/conf.d/", tmp + "/").replace("/var/cache/nginx/hls", tmp + "/cache")
+        # Внешний HTTPS origin проксирует прямо в Web. На loopback воспроизводим только выбор Host.
+        config += f"""
+server {{
+  listen 127.0.0.1:{port};
+  server_name hls-origin.liga-live.ru hls-origin.liga-live.ru.test;
+  access_log {tmp}/edge-events.log edge_events if=$edge_event;
+  location / {{ proxy_pass http://{upstream}; }}
+}}
+"""
         (directory / "edge-events.inc").write_text((PROD / "edge-events.inc").read_text())
         for name, contents in [("edge.conf", config), ("hls.inc", (PROD / "hls.inc").read_text())]:
             contents = contents.replace("web:3000", upstream).replace("api:3001", upstream)
