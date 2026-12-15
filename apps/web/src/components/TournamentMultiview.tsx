@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createRef, useEffect, useMemo, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
@@ -8,6 +8,7 @@ import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
 import { Chat } from './Chat';
+import { MatMirror, type MatPlayerHandle } from './MatPlayer';
 import { VenueVideo } from './VenueVideo';
 import styles from './TournamentMultiview.module.css';
 
@@ -17,6 +18,16 @@ const control = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-1
 const unavailable = (error: unknown) => error instanceof ApiRequestError && error.status === 404;
 const channel = (venue: Venue) => JSON.stringify([venue.id, venue.hlsUrl, venue.quad]);
 const venueName = (venue: Venue) => venue.name || `Ковёр ${venue.number}`;
+const waitingForVideo = <p className="grid h-full place-items-center text-center text-xs text-zinc-400">Ожидаем видео с ковра…</p>;
+
+function videoSources(venues: Venue[]) {
+  const sources = new Map<string, { first: string; player: RefObject<MatPlayerHandle> }>();
+  for (const { id, hlsUrl } of venues) {
+    // Учитываем полный адрес с доменом CDN, путём доступа и параметрами.
+    if (hlsUrl && !sources.has(hlsUrl)) sources.set(hlsUrl, { first: id, player: createRef() });
+  }
+  return sources;
+}
 
 function venueInfo(venue: Venue, bouts: Bout[]) {
   // Между снимками турнира табло уже может сообщить о смене пары на ковре.
@@ -71,6 +82,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   const activeChannel = active && channel(active);
   const focus = expanded && active?.id === selected;
   const visible = (focus || mini) && active ? [active] : venues;
+  const sources = useMemo(() => videoSources(visible), [visible]);
   const chat = liveChat(active?.hlsUrl ?? null);
   const hasChat = Boolean(chat);
   const showChat = chatOpen && chat && !mini;
@@ -133,9 +145,14 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
           {visible.map(venue => {
             const name = venueName(venue);
             const sound = audible === channel(venue) && Boolean(venue.hlsUrl) && !silent;
+            const source = venue.hlsUrl ? sources.get(venue.hlsUrl) : undefined;
+            const primary = source?.first === venue.id;
+            const playSound = !silent && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
             const score = info(venue);
             const label = `${focus ? 'К сетке ковров' : selected === venue.id ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
-            return <section key={venue.id} aria-label={name}
+            // При развороте любой четверти React сохраняет плеер по ключу потока.
+            const key = primary ? `player:${venue.hlsUrl}` : JSON.stringify([venue.id, venue.hlsUrl]);
+            return <section key={key} aria-label={name}
               className={`${styles.tile} ${active === venue ? 'border-white' : 'border-zinc-800'}`}>
               <div className={styles.bar}>
                 {mini ? <button className="mr-auto min-h-11 min-w-0 truncate pl-2 text-sm font-semibold"
@@ -152,10 +169,12 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                     <ArrowsOut size={18} />
                   </button>}
               </div>
-              {venue.hlsUrl ? <div className={styles.video}>
-                <VenueVideo key={venue.hlsUrl} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active volume={sound ? 1 : 0}
-                  onMutedFallback={() => setAudible(id => id === channel(venue) ? undefined : id)}
-                  fallback={<p className="grid h-full place-items-center text-center text-xs text-zinc-400">Ожидаем видео с ковра…</p>} />
+              {venue.hlsUrl && source ? <div className={styles.video}>
+                {primary ? <VenueVideo playerRef={source.player} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active
+                  volume={playSound ? 1 : 0}
+                  onMutedFallback={() => { if (playSound) setAudible(undefined); }}
+                  fallback={waitingForVideo} />
+                  : <MatMirror player={source.player} viewMode={venueViewMode(venue.quad)} fallback={waitingForVideo} />}
                 {mini ? <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>Вернуться в эфир</Link>
                   : <button className="absolute inset-0 w-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
                     aria-label={label} onClick={() => select(venue)} />}
