@@ -156,7 +156,7 @@ export class SecretaryAccessService {
         select: { id: true, email: true, displayName: true }, orderBy: { displayName: 'asc' },
       });
       return {
-        eventId, title: event.title, secretaryProfile: event.secretaryProfile,
+        eventId, title: event.title || 'Турнир без названия', secretaryProfile: event.secretaryProfile,
         secretaryUntil: event.org.secretaryUntil?.toISOString() ?? null, ended, locked,
         enabled: !ended && secretaryEnabled(event),
         canActivate: !ended && !locked && !!event.org.secretaryUntil && event.org.secretaryUntil > new Date(),
@@ -187,7 +187,7 @@ export class SecretaryAccessService {
     });
     return {
       items: events.filter(e => e.venues.length && secretaryEnabled(e)).map(e => ({
-        eventId: e.id, title: e.title, orgName: e.org.name, isPublished: !!e.publishedAt,
+        eventId: e.id, title: e.title || 'Турнир без названия', orgName: e.org.name, isPublished: !!e.publishedAt,
         venues: e.publishedAt ? e.venues : [],
       })),
     };

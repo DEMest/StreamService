@@ -23,9 +23,9 @@ describe('адрес площадки', () => {
   function change(name: string, value: string) {
     act(() => field(name).props.onChange({ target: { value } }));
   }
-  async function submit() {
+  async function submit(values: Record<string, string> = {}) {
     const data = new FormData();
-    data.set('level', event.level);
+    for (const [key, value] of Object.entries({ level: event.level, ...values })) data.set(key, value);
     const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
     try {
       await act(async () => { await tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }); });
@@ -43,6 +43,38 @@ describe('адрес площадки', () => {
   afterEach(() => act(() => tree.unmount()));
   afterAll(() => request.mockRestore());
 
+  it('позволяет убрать точку и сохранить черновик без необязательных данных', async () => {
+    act(() => button('Убрать точку').props.onClick());
+    change('city', '');
+    change('address', '');
+    await submit({ level: '' });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      title: null, sport: null, level: null, city: null, address: null, lat: null, lng: null,
+      startsOn: null, endsOn: null, plannedStartTime: null, plannedEndTime: null,
+    }));
+  });
+
+  it('для одного дня не требует даты окончания и позволяет добавить диапазон', async () => {
+    act(() => button('Убрать дату окончания').props.onClick());
+    expect(tree.root.findAllByProps({ name: 'endsOn' })).toHaveLength(0);
+    await submit({ startsOn: '2027-05-01', plannedStartTime: '14:00', timeZone: 'Asia/Omsk' });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      startsOn: '2027-05-01', endsOn: null, plannedStartTime: '14:00', plannedEndTime: null, timeZone: 'Asia/Omsk',
+    }));
+    act(() => button('Добавить дату окончания').props.onClick());
+    expect(field('endsOn').props.required).toBeFalsy();
+  });
+
+  it('не отправляет неполную точку и время без пояса', async () => {
+    change('lat', '');
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+    act(() => button('Убрать точку').props.onClick());
+    await submit({ plannedEndTime: '18:00', timeZone: '' });
+    expect(save).not.toHaveBeenCalled();
+    expect(JSON.stringify(tree.toJSON())).toContain('часовой пояс');
+  });
+
   it('не сохраняет новый адрес с прежней точкой без подтверждения', async () => {
     change('address', ' Зал ');
     expect(submitButton().props.disabled).toBe(false);
@@ -55,6 +87,18 @@ describe('адрес площадки', () => {
     expect(submitButton().props.disabled).toBe(false);
     await submit();
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ address: 'Зал №1', lat: 54, lng: 73 }));
+  });
+
+  it('просит перепроверить точку при смене города даже без адреса', async () => {
+    change('address', '');
+    act(() => button('Оставить прежнюю точку').props.onClick());
+    change('city', 'Томск');
+    expect(submitButton().props.disabled).toBe(true);
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+    act(() => button('Убрать точку').props.onClick());
+    await submit();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ city: 'Томск', address: null, lat: null, lng: null }));
   });
 
   it('после смены города требует повторной проверки и принимает точку с карты', async () => {

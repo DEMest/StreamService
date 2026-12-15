@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/DashboardLayout';
+import { DraftAssistant, useDraft } from '@/components/dashboard/tournament/DraftAssistant';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { buttonClass, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
@@ -10,6 +11,7 @@ import { secretaryUrl } from '@/lib/sections';
 import { tournamentDates } from '@/lib/tournament';
 
 export default function StudioEventsPage() {
+  const draft = useDraft();
   const events = useInfiniteQuery({
     queryKey: ['studio-events'],
     queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventPageDto']>(
@@ -26,8 +28,12 @@ export default function StudioEventsPage() {
       <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-zinc-400 hover:text-white lg:hidden">← Студия</Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-zinc-100">Турниры</h1>
-        <Link href="/dashboard/events/new" className={primaryClass}>Создать турнир</Link>
+        <button type="button" className={primaryClass} disabled={!!draft.busy} onClick={() => void draft.save()}>
+          {draft.busy === 'blank' ? 'Создаём черновик…' : 'Создать турнир'}
+        </button>
       </header>
+      <p className="text-sm text-zinc-400">Новый турнир сохранится как черновик. Зрители увидят его только после публикации премьеры.</p>
+      <DraftAssistant draft={draft} />
       <section className={panelClass}>
         {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
         {events.isError && <p role="alert" className="text-sm text-rose-300">
@@ -39,14 +45,15 @@ export default function StudioEventsPage() {
             <Link href={organizerUrl(event.id)} prefetch={false}
               className="group flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-white lg:flex-nowrap">
               <div className="min-w-0">
-                <h2 className="break-words font-medium text-zinc-100 group-hover:underline">{event.title}</h2>
-                <p className="text-sm text-zinc-400">{tournamentDates(event)}</p>
+                <h2 className="break-words font-medium text-zinc-100 group-hover:underline">{event.title || 'Турнир без названия'}</h2>
+                {(!event.datesPending || event.plannedStartTime || event.plannedEndTime) &&
+                  <p className="text-sm text-zinc-400">{tournamentDates(event)}</p>}
               </div>
               <span className={`text-sm ${event.publishedAt ? 'text-emerald-300' : 'text-zinc-400'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
             </Link>
             <div className="hidden shrink-0 gap-2 lg:flex">
-              <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title}`} className={buttonClass}>Табло</Link>
-              <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title}`} className={buttonClass}>Секретарь</Link>
+              <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
+              <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Секретарь</Link>
             </div>
           </li>)}
         </ul>

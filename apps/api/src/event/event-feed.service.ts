@@ -1,3 +1,4 @@
+import { calendarSelect, eventCalendar } from './event-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
@@ -60,7 +61,7 @@ const eventTimingSelect = { startedAt: true, endedAt: true } satisfies Prisma.Ev
 
 const eventCardSelect = {
   id: true, orgId: true, title: true, sport: true, birthYearFrom: true, birthYearTo: true, level: true,
-  startsOn: true, endsOn: true, timeZone: true, city: true, address: true, regionCode: true, posterPath: true,
+  ...calendarSelect, city: true, address: true, regionCode: true, posterPath: true,
   ...eventTimingSelect,
 } satisfies Prisma.EventSelect;
 
@@ -110,13 +111,11 @@ function imageNotFound(): ApiException {
 
 function toEventCard(event: EventRow, subscribed: boolean): EventCardDto {
   const {
-    id, title, sport, birthYearFrom, birthYearTo, level, startsOn, endsOn, timeZone, city, address, regionCode,
+    id, title, sport, birthYearFrom, birthYearTo, level, city, address, regionCode,
   } = event;
   const status = eventStatus(event);
   return {
-    id, title, sport, birthYearFrom, birthYearTo, level, timeZone, city, address, regionCode,
-    startsOn: startsOn.toISOString().slice(0, 10),
-    endsOn: endsOn.toISOString().slice(0, 10),
+    id, title, sport, birthYearFrom, birthYearTo, level, city, address, regionCode, ...eventCalendar(event),
     posterUrl: event.posterPath ? `${FEED_URL}/${id}/poster` : null,
     isLive: status === 'live',
     status,

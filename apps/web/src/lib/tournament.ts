@@ -14,9 +14,19 @@ export function tournamentStart(startsOn: string) {
   return dayMonth.format(new Date(startsOn));
 }
 
+type Calendar = Pick<ApiSchemas['EventFeedCardDto'],
+  'startsOn' | 'endsOn' | 'datesPending' | 'plannedStartTime' | 'plannedEndTime' | 'timeZone'>;
+
+export function tournamentDates(event: Calendar): string {
+  const { plannedStartTime: start, plannedEndTime: end } = event;
+  const time = start && end ? `${start}–${end}` : start ? `с ${start}` : end && `до ${end}`;
+  const dates = event.datesPending ? null : calendarDays(event);
+  return [dates, time, time && event.timeZone].filter(Boolean).join(' · ') || 'Дата уточняется';
+}
+
 // formatRange в Node и WebKit ставит разные тире и суффиксы года.
 // При гидратации текст должен совпадать, иначе теряется и цель ссылки #contact.
-export function tournamentDates({ startsOn, endsOn }: Pick<ApiSchemas['EventFeedCardDto'], 'startsOn' | 'endsOn'>): string {
+function calendarDays({ startsOn, endsOn }: Calendar): string {
   const start = new Date(startsOn);
   const end = new Date(endsOn);
   const endLabel = `${dayMonth.format(end)} ${end.getUTCFullYear()} г.`;

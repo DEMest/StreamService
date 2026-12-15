@@ -439,6 +439,9 @@ docker compose up -d mediamtx postgres minio
 
 Для показов на отдельном стенде есть [тестовый турнир](docs/demo-tournament.md).
 
+В [Студии](docs/studio-assistant.md) можно сразу сохранить пустой турнир,
+дополнить черновик в диалоге и отдельно опубликовать премьеру.
+
 Тесты API (Jest, `apps/api`):
 
 ```bash

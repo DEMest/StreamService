@@ -4933,6 +4933,253 @@
         ]
       }
     },
+    "/v1/org/events/drafts": {
+      "post": {
+        "operationId": "studioEventDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSavedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant/status": {
+      "get": {
+        "operationId": "studioEventAssistantStatus",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAssistantStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant": {
+      "post": {
+        "operationId": "studioEventAssist",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAssistantInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSavedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}": {
       "get": {
         "operationId": "studioEventGet",
@@ -8975,6 +9222,20 @@
             "type": "string",
             "format": "date"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты уточняются. У старых клиентов остаётся день создания карточки."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое начало по местному времени, ЧЧ:ММ."
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое окончание по местному времени, ЧЧ:ММ."
+          },
           "timeZone": {
             "type": "string",
             "nullable": true
@@ -9165,6 +9426,20 @@
           "endsOn": {
             "type": "string",
             "format": "date"
+          },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты уточняются. У старых клиентов остаётся день создания карточки."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое начало по местному времени, ЧЧ:ММ."
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое окончание по местному времени, ЧЧ:ММ."
           },
           "timeZone": {
             "type": "string",
@@ -9996,6 +10271,24 @@
           "title": {
             "type": "string"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
           "startsOn": {
             "type": "string",
             "format": "date"
@@ -10013,6 +10306,7 @@
         "required": [
           "id",
           "title",
+          "timeZone",
           "startsOn",
           "endsOn",
           "publishedAt"
@@ -10043,11 +10337,13 @@
         "properties": {
           "title": {
             "type": "string",
-            "maxLength": 160
+            "maxLength": 160,
+            "nullable": true
           },
           "sport": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "nullable": true
           },
           "level": {
             "type": "string",
@@ -10055,56 +10351,62 @@
               "local",
               "regional",
               "international"
-            ]
+            ],
+            "nullable": true
           },
           "startsOn": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
           },
           "endsOn": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
           },
           "timeZone": {
             "type": "string",
-            "example": "Asia/Novosibirsk"
+            "example": "Asia/Novosibirsk",
+            "nullable": true
           },
           "city": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "nullable": true
           },
           "address": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "lat": {
             "type": "number",
             "minimum": -90,
-            "maximum": 90
+            "maximum": 90,
+            "nullable": true
           },
           "lng": {
             "type": "number",
             "minimum": -180,
-            "maximum": 180
+            "maximum": 180,
+            "nullable": true
           },
           "regionCode": {
             "type": "string",
             "maxLength": 32,
             "nullable": true
           }
-        },
-        "required": [
-          "title",
-          "sport",
-          "level",
-          "startsOn",
-          "endsOn",
-          "timeZone",
-          "city",
-          "address",
-          "lat",
-          "lng"
-        ]
+        }
       },
       "StudioSavedDto": {
         "type": "object",
@@ -10115,6 +10417,56 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "StudioAssistantStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "StudioAssistantInputDto": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Пояс устройства для слов «сегодня» и «завтра»."
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "StudioAssistantMessageDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
         ]
       },
       "StudioTournamentVenueDto": {
@@ -10260,6 +10612,24 @@
           "title": {
             "type": "string"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
           "startsOn": {
             "type": "string",
             "format": "date"
@@ -10279,9 +10649,11 @@
           "level": {
             "type": "string"
           },
-          "timeZone": {
-            "type": "string",
-            "nullable": true
+          "assistantMessages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioAssistantMessageDto"
+            }
           },
           "city": {
             "type": "string",
@@ -10345,12 +10717,12 @@
         "required": [
           "id",
           "title",
+          "timeZone",
           "startsOn",
           "endsOn",
           "publishedAt",
           "sport",
           "level",
-          "timeZone",
           "city",
           "address",
           "lat",

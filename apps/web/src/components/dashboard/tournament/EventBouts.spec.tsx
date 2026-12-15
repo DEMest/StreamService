@@ -56,13 +56,13 @@ function showTournament(data: ApiSchemas['StudioTournamentDto']) {
 it('ведёт от включения «Секретаря» к публикации без расписания, запуску турнира и пульту', async () => {
   const empty = { ...event, bouts: [] };
   showTournament(empty);
-  expect(button('Опубликовать турнир').props.disabled).toBe(true);
+  expect(button('Опубликовать премьеру').props.disabled).toBe(true);
   expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
   showTournament({ ...empty, secretaryEnabled: true });
-  expect(button('Опубликовать турнир').props.disabled).toBe(false);
+  expect(button('Опубликовать премьеру').props.disabled).toBe(false);
   expect(JSON.stringify(tree.toJSON())).toContain('без списка схваток');
   request.mockResolvedValueOnce(Response.json({ id: event.id }));
-  await click('Опубликовать турнир');
+  await click('Опубликовать премьеру');
   expect(request).toHaveBeenCalledWith('/api/v1/org/events/cup/publish', expect.objectContaining({ method: 'POST' }));
   const published = { ...empty, secretaryEnabled: true, publishedAt: '2026-12-15T10:00:00Z' };
   showTournament(published);
@@ -73,8 +73,14 @@ it('ведёт от включения «Секретаря» к публика�
 
 it('даже с «Секретарём» требует пару для добавленных в расписание схваток', () => {
   showTournament({ ...event, secretaryEnabled: true });
-  expect(button('Опубликовать турнир').props.disabled).toBe(true);
+  expect(button('Опубликовать премьеру').props.disabled).toBe(true);
   expect(JSON.stringify(tree.toJSON())).toContain('укажите обоих спортсменов');
+});
+
+it('показывает недостающие данные черновика и блокирует публикацию с «Секретарём»', () => {
+  showTournament({ ...event, secretaryEnabled: true, bouts: [], title: '', datesPending: true, level: '' });
+  expect(button('Опубликовать премьеру').props.disabled).toBe(true);
+  expect(JSON.stringify(tree.toJSON())).toContain('укажите название турнира');
 });
 
 it('для быстрой схватки показывает подписи и ссылку на пульт вместо замены пары', () => {

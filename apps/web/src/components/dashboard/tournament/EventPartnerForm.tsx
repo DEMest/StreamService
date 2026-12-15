@@ -4,9 +4,10 @@ import { useState, type FormEvent } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
 import { buttonClass, ErrorMessage, Field, inputClass, primaryClass, studioEventsUrl } from './StudioFields';
 
-export function EventPartnerForm({ event, refresh }: {
+export function EventPartnerForm({ event, refresh, onDirtyChange }: {
   event: Pick<ApiSchemas['StudioTournamentDto'], 'id' | 'partner'>;
   refresh: () => Promise<unknown>;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { partner } = event;
   const path = `${studioEventsUrl}/${event.id}/partner`;
@@ -32,6 +33,7 @@ export function EventPartnerForm({ event, refresh }: {
         await api.delete(path);
       }
       await refresh();
+      onDirtyChange?.(false);
       setStamp(Date.now());
       setStatus(form ? 'Партнёр сохранён' : 'Партнёр удалён');
     } catch (reason) {
@@ -45,7 +47,7 @@ export function EventPartnerForm({ event, refresh }: {
     <h3 className="font-semibold text-zinc-100">Партнёр турнира · по желанию</h3>
     <p className="text-sm text-zinc-400">На каждой карточке появится логотип. На обороте зрители увидят текст и ссылку.</p>
     {partner && <img src={`${partner.logoUrl}?v=${stamp}`} alt="Логотип партнёра" className="size-16 rounded-lg bg-white object-contain" />}
-    <form key={stamp} onSubmit={change} onChange={() => setStatus('')}>
+    <form key={stamp} aria-label="Партнёр турнира" onSubmit={change} onChange={() => { setStatus(''); onDirtyChange?.(true); }}>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <Field label="Текст о партнёре">
           <input name="text" defaultValue={partner?.text} required maxLength={160} className={inputClass} />

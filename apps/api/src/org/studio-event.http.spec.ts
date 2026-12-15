@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
+import axios from 'axios';
 import * as sharp from 'sharp';
 import { configureApi } from '../common/api/configure-api';
 import { athleteIdentityKey } from '../event/athlete-identity';
@@ -209,6 +210,182 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
 
     const split = await feedPage({ ...criteria, weightClass: '65 кг', birthYear: '2012' });
     expect(split.items).toEqual([]);
+  });
+
+  it('создаёт пустой черновик одним действием и скрывает его до явной публикации', async () => {
+    const path = studioUrl + '/drafts';
+    expect((await send(path, 'POST', {}, viewer)).status).toBe(403);
+    const id = await create(path, { title: 'Не заполнять', orgId: outsiderOrgId, publishedAt: new Date() });
+    const studio = studioUrl + '/' + id;
+    const publicPath = publicUrl + '/' + id;
+    expect(await (await send(studio, 'GET')).json()).toMatchObject({
+      id, title: '', sport: '', datesPending: true, city: null, lat: null, venues: [], bouts: [], publishedAt: null,
+    });
+    expect((await send(studio, 'GET', undefined, outsider)).status).toBe(404);
+    expect((await fetch(base + publicPath)).status).toBe(404);
+    expect((await feedPage({ mode: 'upcoming' })).items.map(item => item.id)).not.toContain(id);
+    const venueId = await create(studio + '/venues', { number: 1 });
+    await create(studio + '/bouts', { venueId, red, blue });
+    expect((await send(studio + '/publish', 'POST')).status).toBe(409);
+    expect((await send(studio, 'PATCH', input)).status).toBe(200);
+    const saved = await (await send(studio, 'GET')).json();
+    expect(saved).toMatchObject({ ...input, publishedAt: null });
+    expect(saved.datesPending).toBeFalsy();
+    expect((await fetch(base + publicPath)).status).toBe(404);
+    expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+    expect((await fetch(base + publicPath)).status).toBe(200);
+  });
+
+  describe('помощник организатора', () => {
+    const path = studioUrl + '/assistant';
+    const prompt = 'Кубок Студии в Новосибирске, четыре ковра';
+    const status = async (token = organizer) => (await send(path + '/status', 'GET', undefined, token)).json();
+    const reply = (fields: object, mode = 'create') => ({ data: { choices: [{
+      finish_reason: 'tool_calls', message: { tool_calls: [{ type: 'function', function: {
+        name: mode + '_tournament_draft', arguments: JSON.stringify(fields),
+      } }] },
+    }] } });
+
+    beforeEach(async () => {
+      jest.replaceProperty(process, 'env', { ...process.env, DEEPSEEK_API_KEY: 'test-only' });
+      jest.spyOn(axios, 'post').mockRejectedValue(new Error('Unexpected request'));
+      await prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled: true } });
+    });
+    afterEach(async () => {
+      jest.restoreAllMocks();
+      await prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled: false } });
+    });
+
+    it('только для подключённых организаций, проверяет доступ до вызова модели', async () => {
+      const eventId = await create(studioUrl, input);
+      expect(await status()).toMatchObject({ enabled: true });
+      expect(await status(outsider)).toMatchObject({ enabled: false });
+      expect((await send(path, 'POST', { prompt, orgId }, outsider)).status).toBe(403);
+      expect((await send(path, 'POST', { prompt }, viewer)).status).toBe(403);
+      expect((await send(path, 'POST', { prompt: ' ' })).status).toBe(400);
+      expect((await send(path, 'POST', { prompt, eventId: null })).status).toBe(400);
+      await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
+      try {
+        expect((await send(path, 'POST', { prompt, eventId }, outsider)).status).toBe(404);
+      } finally {
+        await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: false } });
+      }
+      delete process.env.DEEPSEEK_API_KEY;
+      expect((await status()).enabled).toBe(false);
+      expect((await send(path, 'POST', { prompt })).status).toBe(403);
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    it('по одному запросу сохраняет только черновик и ковры своей организации', async () => {
+      jest.mocked(axios.post).mockResolvedValueOnce(reply({
+        title: input.title, sport: input.sport, startsOn: input.startsOn, endsOn: input.endsOn, city: input.city, venueCount: 4,
+      }));
+      const response = await send(path, 'POST', { prompt, orgId: outsiderOrgId });
+      expect(response.status).toBe(200);
+      const { id } = await response.json();
+      const saved = await (await send(studioUrl + '/' + id, 'GET')).json();
+      expect(saved).toMatchObject({
+        title: input.title, startsOn: input.startsOn, endsOn: input.endsOn, lat: null, lng: null, publishedAt: null,
+      });
+      expect(saved.venues.map(v => [v.number, v.streamId])).toEqual([[1, null], [2, null], [3, null], [4, null]]);
+      expect((await fetch(base + publicUrl + '/' + id)).status).toBe(404);
+      expect((await send(studioUrl + '/' + id, 'GET', undefined, outsider)).status).toBe(404);
+      expect(saved.assistantMessages).toEqual([{ role: 'user', content: prompt }, { role: 'assistant', content: expect.any(String) }]);
+    });
+
+    it('уточняет, помнит ответы после перезагрузки и не передаёт модели участников и идентификаторы', async () => {
+      const ask = 'Сколько будет ковров?';
+      const model = jest.mocked(axios.post);
+      model.mockResolvedValueOnce({ data: { choices: [{ finish_reason: 'stop', message: { content: ask } }] } });
+      const first = await send(path, 'POST', { prompt: 'Готовим турнир' });
+      expect(first.status).toBe(200);
+      const { id } = await first.json();
+      const studio = studioUrl + '/' + id;
+      const read = async () => (await send(studio, 'GET')).json();
+      expect((await read()).assistantMessages.at(-1)).toEqual({ role: 'assistant', content: ask });
+      await send(studio, 'PATCH', { ...input, regionCode: 'RU-NSO' });
+      const venueId = await create(studio + '/venues', { number: 2, streamId: fullStreamId });
+      await create(studio + '/bouts', { venueId, red, blue });
+      model.mockResolvedValueOnce(reply({ venueCount: 2, city: 'Омск', plannedStartTime: '14:00', plannedEndTime: '18:00' }, 'update'));
+      expect((await send(path, 'POST', { prompt: 'Два, перенеси в Омск с 14 до 18', eventId: id })).status).toBe(200);
+      const sent = JSON.stringify(model.mock.calls[1][1]);
+      for (const known of [ask, 'Готовим турнир', input.title]) expect(sent).toContain(known);
+      for (const privateValue of [id, orgId, fullStreamId, red.athlete.lastName]) expect(sent).not.toContain(privateValue);
+      const changed = await read();
+      expect(changed.assistantMessages).toHaveLength(4);
+      expect(changed).toMatchObject({
+        title: input.title, timeZone: input.timeZone, city: 'Омск', lat: null, lng: null, regionCode: null,
+        plannedStartTime: '14:00', plannedEndTime: '18:00', publishedAt: null,
+        venues: [{ number: 1, streamId: null }, { id: venueId, number: 2, streamId: fullStreamId }],
+      });
+      expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+      expect((await send(path, 'POST', { prompt, eventId: id })).status).toBe(409);
+      expect(model).toHaveBeenCalledTimes(2);
+      expect(await (await fetch(base + publicUrl + '/' + id)).text()).not.toContain(ask);
+    });
+
+    it('уточняет пояс для часов, поддерживает один день и показывает фактические изменения в чате', async () => {
+      const fields = { startsOn: '2026-12-14', plannedStartTime: '14:00', plannedEndTime: '18:00' };
+      const model = jest.mocked(axios.post);
+      model.mockResolvedValueOnce(reply(fields));
+      const first = await send(path, 'POST', { prompt: '14 декабря с 14 до 18' });
+      expect(first.status).toBe(200);
+      const { id } = await first.json();
+      const read = async () => (await send(studioUrl + '/' + id, 'GET')).json();
+      const waiting = await read();
+      expect(waiting.assistantMessages.at(-1).content).toContain('часов');
+      expect(waiting.plannedEndTime).toBeFalsy();
+      model.mockResolvedValueOnce(reply({ ...fields, timeZone: input.timeZone }, 'update'));
+      expect((await send(path, 'POST', { eventId: id, prompt: 'По Новосибирску' })).status).toBe(200);
+      const saved = await read();
+      expect(saved).toMatchObject({ ...fields, timeZone: input.timeZone, publishedAt: null });
+      expect(saved.assistantMessages.at(-1).content).toContain('18:00');
+      expect(saved.assistantMessages.at(-1).content).toContain(input.timeZone);
+    });
+
+    it('отбрасывает запоздалый ответ при ручной правке, публикации или отзыве доступа', async () => {
+      const id = await create(studioUrl, input);
+      const studio = studioUrl + '/' + id;
+      const venueId = await create(studio + '/venues', { number: 1 });
+      await create(studio + '/bouts', { venueId, red, blue });
+      const model = jest.mocked(axios.post);
+      const delayed = async (during: () => Promise<unknown>) => {
+        model.mockImplementationOnce(async () => {
+          await during();
+          return reply({ title: 'Опоздавшая правка', venueCount: 2 }, 'update');
+        });
+        return (await send(path, 'POST', { prompt, eventId: id })).status;
+      };
+      expect(await delayed(() => send(studio, 'PATCH', { title: 'Вручную' }))).toBe(409);
+      const access = (studioAssistantEnabled: boolean) =>
+        prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled } });
+      expect(await delayed(() => access(false))).toBe(403);
+      await access(true);
+      expect(await delayed(() => send(studio + '/publish', 'POST'))).toBe(409);
+      const saved = await (await send(studio, 'GET')).json();
+      expect(saved.title).toBe('Вручную');
+      expect(saved.venues).toHaveLength(1);
+    });
+  });
+
+  it('сохраняет неполные данные, публикует без дат и показывает единственный день с местным временем', async () => {
+    const id = await create(studioUrl + '/drafts', {});
+    const path = studioUrl + '/' + id;
+    const venueId = await create(path + '/venues', { number: 1 });
+    await create(path + '/bouts', { venueId, red, blue });
+    expect((await send(path, 'PATCH', { title: 'Без дат' })).status).toBe(200);
+    expect((await send(path + '/publish', 'POST')).status).toBe(200);
+    const card = async () => (await fetch(base + publicUrl + '/' + id)).json();
+    expect(await card()).toMatchObject({ title: 'Без дат', datesPending: true });
+    expect((await feedPage({ mode: 'upcoming', q: 'Без дат' })).items).toMatchObject([{ id, datesPending: true }]);
+    expect((await send(path, 'PATCH', { title: null })).status).toBe(409);
+    expect((await send(path, 'PATCH', { endsOn: input.startsOn })).status).toBe(400);
+    expect((await send(path, 'PATCH', { lat: 54 })).status).toBe(400);
+    expect((await send(path, 'PATCH', { plannedStartTime: '14:00' })).status).toBe(400);
+    const times = { plannedStartTime: '14:00', plannedEndTime: '18:00', timeZone: input.timeZone };
+    expect((await send(path, 'PATCH', { startsOn: '2026-12-14', ...times })).status).toBe(200);
+    expect(await card()).toMatchObject({ title: 'Без дат', startsOn: '2026-12-14', endsOn: '2026-12-14', ...times });
+    expect((await send(path, 'PATCH', { plannedEndTime: '13:00' })).status).toBe(400);
   });
 
   it('публикует 4 ковра и 10 схваток разом, сохраняет очередь и разрешает правки после публикации', async () => {

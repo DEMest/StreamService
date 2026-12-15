@@ -8,6 +8,13 @@ export function calendarDate(value: string): Date {
   return date;
 }
 
+export function validateEventTimeZone(timeZone: string): void {
+  if (!/^(?:UTC|[A-Za-z_]+\/[A-Za-z_+\d/-]+)$/.test(timeZone)) {
+    throw new BadRequestException('Укажите часовой пояс места проведения в формате IANA');
+  }
+  eventTimeFormatter(timeZone);
+}
+
 export function eventTimeFormatter(timeZone: string): Intl.DateTimeFormat {
   try {
     return new Intl.DateTimeFormat('sv-SE', {

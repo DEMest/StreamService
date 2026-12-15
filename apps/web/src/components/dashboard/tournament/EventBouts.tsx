@@ -7,6 +7,7 @@ import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { secretaryUrl } from '@/lib/sections';
 import { basicDeskUrl, cornerLabel } from '../secretary/secretary';
 import { BoutHighlights } from './BoutHighlights';
+import { premiereHint } from './premiere';
 import { boutTemplate, parseBoutTable } from './bout-import';
 import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
 
@@ -236,9 +237,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   const [publishing, setPublishing] = useState(false);
   const path = `${studioEventsUrl}/${event.id}`;
   const selected = event.bouts.find(({ id }) => editing === id);
-  const canPublish = event.venues.length > 0 && (event.bouts.length > 0
-    ? event.bouts.every(({ red, blue }) => red && blue && red.id !== blue.id)
-    : !!event.secretaryEnabled && !event.endedAt);
+  const hint = premiereHint(event);
 
   async function remove(bout: Bout) {
     if (!window.confirm('Удалить схватку из расписания?')) return;
@@ -268,6 +267,13 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   }
 
   return <section className={`${panelClass} space-y-4`}>
+    {!event.publishedAt && <div className="space-y-2 border-b border-zinc-800 pb-4">
+      <p className="text-sm text-zinc-300">{hint || 'После публикации зрители увидят турнир. Запустить его можно будет отдельно.'}</p>
+      <button type="button" className={primaryClass} disabled={!!hint || publishing || !!editing || busy} onClick={() => void publish()}>
+        {publishing ? 'Публикуем…' : 'Опубликовать премьеру'}
+      </button>
+      <ErrorMessage error={publishError} />
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold text-zinc-100">Схватки</h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
@@ -304,12 +310,5 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
       </div>;
     })}
     <ErrorMessage error={error} />
-    {!event.publishedAt && <div className="space-y-2 border-t border-zinc-800 pt-4">
-      <button type="button" className={primaryClass} disabled={!canPublish || publishing || !!editing || busy} onClick={() => void publish()}>
-        {publishing ? 'Публикуем…' : 'Опубликовать турнир'}
-      </button>
-      {!canPublish && event.bouts.length > 0 && <p className="text-sm text-zinc-400">Для публикации укажите обоих спортсменов в каждой схватке.</p>}
-      <ErrorMessage error={publishError} />
-    </div>}
   </section>;
 }

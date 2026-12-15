@@ -14,13 +14,17 @@ const flush = () => act(async () => { await jest.advanceTimersByTimeAsync(10); }
 const toggle = (slug: string) => tree.root.findByProps({ 'aria-label': `Подписка на «Секретарь» для @${slug}` });
 const input = () => tree.root.findByProps({ 'aria-label': 'Последний день подписки' });
 const forever = () => tree.root.findByProps({ children: 'Навсегда' });
+const assistant = (slug: string) => tree.root.findByProps({ role: 'switch', 'aria-label': `Помощник турниров для @${slug}` });
+const assistantInfo = () => tree.root.findByProps({ id: assistant('club').props['aria-describedby'] });
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: Date.parse('2026-12-15T12:00:00Z') });
-  client = new QueryClient();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   jest.spyOn(api, 'get').mockResolvedValue([
-    { id: '1', name: 'Клуб', slug: 'club', isActive: true, secretaryUntil: null },
-    { id: '2', name: 'Школа', slug: 'school', isActive: true, secretaryUntil: '2027-01-01T00:00:00.000Z' },
+    { id: '1', name: 'Клуб', slug: 'club', isActive: true, secretaryUntil: null,
+      studioAssistantEnabled: false, studioAssistantConfigured: true },
+    { id: '2', name: 'Школа', slug: 'school', isActive: true, secretaryUntil: '2027-01-01T00:00:00.000Z',
+      studioAssistantEnabled: true, studioAssistantConfigured: true },
   ]);
   act(() => { tree = create(<QueryClientProvider client={client}><AdminPage /></QueryClientProvider>); });
   await flush();
@@ -33,6 +37,65 @@ afterEach(() => {
   jest.useRealTimers();
 });
 afterAll(() => jest.restoreAllMocks());
+
+it('после ошибки загрузки организаций позволяет повторно получить список с доступами', async () => {
+  jest.mocked(api.get).mockRejectedValueOnce(new Error('Ошибка сети'));
+  await act(async () => { await client.resetQueries(); });
+  await flush();
+  const alert = tree.root.findByProps({ role: 'alert' });
+  expect(alert.children.join('')).toContain('Не удалось загрузить организации');
+  await act(async () => { await alert.findByProps({ children: 'Повторить' }).props.onClick(); });
+  await flush();
+  expect(assistant('school').props['aria-checked']).toBe(true);
+});
+
+it('показывает условия DeepSeek и меняет только доступ выбранной организации к помощнику', async () => {
+  expect(assistantInfo().children.join('')).toMatch(/DeepSeek.*платные.*без лимита/i);
+  expect(assistant('club').props['aria-checked']).toBe(false);
+  patch.mockResolvedValueOnce({ studioAssistantEnabled: true, studioAssistantConfigured: true });
+  act(() => assistant('club').props.onClick());
+  await flush();
+  expect(patch).toHaveBeenCalledWith('/v1/admin/orgs/club', { studioAssistantEnabled: true });
+  expect(assistant('club').props['aria-checked']).toBe(true);
+
+  patch.mockResolvedValueOnce({ studioAssistantEnabled: false, studioAssistantConfigured: true });
+  act(() => assistant('school').props.onClick());
+  await flush();
+  expect(patch).toHaveBeenLastCalledWith('/v1/admin/orgs/school', { studioAssistantEnabled: false });
+  expect(assistant('school').props['aria-checked']).toBe(false);
+  expect(assistant('club').props['aria-checked']).toBe(true);
+  expect(toggle('school').children.join('')).toContain('31.12.2026 (UTC)');
+});
+
+it('блокирует переключатель на время запроса и показывает ошибку без изменения доступа', async () => {
+  let reject!: (error: Error) => void;
+  patch.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  act(() => assistant('club').props.onClick());
+  await flush();
+  expect(assistant('club').props.disabled).toBe(true);
+  expect(assistant('school').props.disabled).toBe(false);
+  expect(tree.root.findByProps({ role: 'status' }).children).toEqual(['Сохраняем…']);
+  reject(new Error('Не удалось подключить помощника'));
+  await flush();
+  expect(tree.root.findByProps({ role: 'alert' }).children).toEqual(['Не удалось подключить помощника']);
+  expect(assistant('club').props['aria-checked']).toBe(false);
+  expect(assistant('club').props.disabled).toBe(false);
+});
+
+it('без ключа DeepSeek позволяет только отключить доступ', async () => {
+  act(() => {
+    client.setQueryData<object[]>(['admin-orgs'], rows => rows?.map(row => ({ ...row, studioAssistantConfigured: false })));
+  });
+  await flush();
+  expect(assistantInfo().findByType('span').children.join('')).toContain('не задан ключ DeepSeek');
+  expect(assistant('club').props.disabled).toBe(true);
+  expect(assistant('school').props.disabled).toBe(false);
+  patch.mockResolvedValueOnce({ studioAssistantEnabled: false, studioAssistantConfigured: false });
+  act(() => assistant('school').props.onClick());
+  await flush();
+  expect(patch).toHaveBeenCalledWith('/v1/admin/orgs/school', { studioAssistantEnabled: false });
+  expect(assistant('school').props.disabled).toBe(true);
+});
 
 it('«Навсегда» подключает выбранную организацию по 31 декабря 2085 года без ввода даты', async () => {
   patch.mockResolvedValueOnce({ secretaryUntil: '2086-01-01T00:00:00.000Z' });

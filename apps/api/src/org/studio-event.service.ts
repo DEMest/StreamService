@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'crypto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { athleteIdentityKey } from '../event/athlete-identity';
+import { calendarSelect, eventCalendar } from '../event/event-calendar';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { toEventPartner } from '../event/event-partner';
@@ -16,13 +17,18 @@ import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
-  StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
+  StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
-import { calendarDate, eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
+import { eventTimeFormatter, fromLocalTime, toLocalTime, validateEventTimeZone } from './studio-event-time';
+import { studioAssistantConfigured } from './studio-assistant.config';
+import { runStudioAssistant } from './studio-assistant.mcp';
+import { assistantContext, assistantMessages, assistantReply, eventData, newVenues } from './studio-draft';
 
 const STUDIO_URL = '/api/v1/org/events';
-const eventSummarySelect = { id: true, title: true, startsOn: true, endsOn: true, publishedAt: true } as const;
+// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
+const CHAT_MESSAGES = 24;
+const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
@@ -39,26 +45,7 @@ function partnerLink(input: string): string {
 }
 
 function toSummary(event: Pick<Event, keyof typeof eventSummarySelect>): StudioEventSummaryDto {
-  return {
-    id: event.id, title: event.title, startsOn: event.startsOn.toISOString().slice(0, 10),
-    endsOn: event.endsOn.toISOString().slice(0, 10), publishedAt: event.publishedAt?.toISOString() ?? null,
-  };
-}
-
-function eventData(input: StudioEventInputDto) {
-  const startsOn = calendarDate(input.startsOn);
-  const endsOn = calendarDate(input.endsOn);
-  if (endsOn < startsOn) throw new BadRequestException('Дата окончания раньше даты начала');
-  const timeZone = input.timeZone.trim();
-  if (!/^(?:UTC|[A-Za-z_]+\/[A-Za-z_+\d/-]+)$/.test(timeZone)) {
-    throw new BadRequestException('Укажите часовой пояс места проведения в формате IANA');
-  }
-  eventTimeFormatter(timeZone);
-  return {
-    title: input.title.trim(), sport: input.sport.trim(), level: input.level, startsOn, endsOn, timeZone,
-    city: input.city.trim(), address: input.address.trim(), lat: input.lat, lng: input.lng,
-    regionCode: input.regionCode === undefined ? undefined : input.regionCode?.trim() || null,
-  };
+  return { id: event.id, title: event.title, ...eventCalendar(event), publishedAt: event.publishedAt?.toISOString() ?? null };
 }
 
 function athleteData(input: StudioAthleteInputDto) {
@@ -103,6 +90,7 @@ export class StudioEventService {
       where: { id: eventId, orgId, org: { isActive: true } },
       include: {
         org: secretarySelect.org,
+        draftChat: { select: { messages: true } },
         venues: { orderBy: { number: 'asc' }, include: { stream: { select: { orgId: true } } } },
         bouts: {
           where: { venue: { eventId } },
@@ -115,11 +103,12 @@ export class StudioEventService {
     const { sport, level, timeZone, city, address, lat, lng, regionCode, posterPath, startedAt, endedAt } = event;
     const formatter = eventTimeFormatter(timeZone ?? 'UTC');
     return {
-      ...toSummary(event), sport, level, timeZone, city, address, lat, lng, regionCode,
+      ...toSummary(event), sport, level, city, address, lat, lng, regionCode,
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
       partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
       startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null,
       ...(secretaryEnabled(event) && { secretaryEnabled: true }),
+      ...(!event.publishedAt && event.draftChat && { assistantMessages: assistantMessages(event.draftChat.messages) }),
       venues: event.venues.map(({ id, number, name, streamId, quad, stream }) => {
         const ownedStream = stream?.orgId === orgId;
         return { id, number, name, streamId: ownedStream ? streamId : null, quad: ownedStream ? quad : null };
@@ -141,18 +130,84 @@ export class StudioEventService {
     }));
   }
 
+  createDraft(orgId: string) {
+    return this.create(orgId, {});
+  }
+
   update(orgId: string, eventId: string, input: StudioEventInputDto) {
-    return this.inEvent(orgId, eventId, (tx) => tx.event.update({
-      where: { id: eventId, orgId }, data: eventData(input), select: { id: true },
+    return this.inEvent(orgId, eventId, (tx, event) => tx.event.update({
+      where: { id: eventId, orgId }, data: eventData(input, event), select: { id: true },
+    }));
+  }
+
+  async assistantStatus(orgId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+    });
+    if (!org) throw new NotFoundException('Организация не найдена');
+    return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
+  }
+
+  async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
+    const denied = () => new ForbiddenException('Помощник не подключён для этой организации');
+    if (!(await this.assistantStatus(orgId)).enabled) throw denied();
+    if (timeZone) validateEventTimeZone(timeZone);
+    const draft = eventId ? await assistantContext(this.prisma, orgId, eventId) : null;
+    const zone = draft?.event.timeZone || timeZone || 'UTC';
+    const today = toLocalTime(new Date(), eventTimeFormatter(zone)).slice(0, 10);
+    const history = draft?.history ?? [];
+
+    // Сеть и модель работают без открытой транзакции. Инструмент получает
+    // только замыкание с организацией из сессии и заранее проверенным турниром.
+    return runStudioAssistant({
+      key: process.env.DEEPSEEK_API_KEY.trim(), mode: eventId ? 'update' : 'create',
+      prompt: prompt.trim(), today, timeZone: zone, history, summary: draft?.summary,
+    }, (changes, question) => this.inOrg(orgId, async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+      });
+      if (!org?.studioAssistantEnabled) throw denied();
+      const current = eventId ? await assistantContext(tx, orgId, eventId) : null;
+      if (current?.revision !== draft?.revision) {
+        throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
+      }
+
+      const { venueCount, ...fields } = changes;
+      const event = current?.event;
+      if ((fields.plannedStartTime || fields.plannedEndTime) && !fields.timeZone && !event?.timeZone) {
+        if (timeZone) {
+          fields.timeZone = timeZone;
+        } else {
+          delete fields.plannedStartTime;
+          delete fields.plannedEndTime;
+          question = 'В каком часовом поясе указано время турнира?';
+        }
+      }
+      const data = eventData(fields, event);
+      const venues = newVenues(venueCount, event?.venues ?? []);
+      const messages = [
+        ...history,
+        { role: 'user', content: prompt.trim() },
+        { role: 'assistant', content: assistantReply({ ...fields, venueCount }, question, venues.length, data.timeZone) },
+      ].slice(-CHAT_MESSAGES);
+      const saved = event
+        ? await tx.event.update({
+          where: { id: event.id, orgId, publishedAt: null },
+          data: { ...data, draftChat: { upsert: { create: { messages }, update: { messages, version: { increment: 1 } } } } },
+          select: { id: true },
+        })
+        : await tx.event.create({
+          data: { ...data, orgId, draftChat: { create: { messages } } }, select: { id: true },
+        });
+      if (venues.length) await tx.venue.createMany({ data: venues.map(number => ({ eventId: saved.id, number })) });
+      return saved;
     }));
   }
 
   publish(orgId: string, eventId: string) {
     return this.inEvent(orgId, eventId, async (tx, event) => {
       if (event.publishedAt) return { id: eventId };
-      if (!event.timeZone || !event.city || !event.address || event.lat == null || event.lng == null) {
-        throw new ConflictException('Заполните место проведения и часовой пояс турнира');
-      }
+      if (!event.title.trim()) throw new ConflictException('Укажите название турнира');
       const venues = await tx.venue.findMany({ where: { eventId }, include: { stream: { select: { orgId: true } } } });
       if (!venues.length || venues.some(({ stream }) => stream && stream.orgId !== orgId)) {
         throw new ConflictException('Настройте ковры турнира перед публикацией');
