@@ -65,7 +65,9 @@ function useBoutDisplay() {
   return { expanded: mode === 'expanded', onReady: mode === 'awaitVideo' ? onReady : undefined, expand, collapse };
 }
 
-export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incomingQuery: string }) {
+export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
+  eventId: string; incomingQuery: string; initialTitle?: string;
+}) {
   const id = encodeURIComponent(eventId);
   const profileOpen = !!usePathname()?.includes('/athletes/');
   const boutId = new URLSearchParams(incomingQuery).get('boutId');
@@ -314,7 +316,9 @@ export function BoutFeed({ eventId, incomingQuery }: { eventId: string; incoming
             <CaretLeft size={16} aria-hidden />
             <span className="hidden sm:inline">{singleBout ? 'К ленте турнира' : 'К турнирам'}</span>
           </Link>
-          <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">{!missing && event.data?.title || 'Схватки турнира'}</h1>
+          <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">
+            {!missing && (event.data?.title || initialTitle) || 'Схватки турнира'}
+          </h1>
           {!missing && event.data && <>
             <TournamentSubscription eventId={eventId} subscribed={event.data.subscribed} compact />
             <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
