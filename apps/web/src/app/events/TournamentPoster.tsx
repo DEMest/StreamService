@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { BoutResult } from '@/components/BoutResult';
+import { BoutResult, boutLastNames } from '@/components/BoutResult';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
@@ -19,12 +19,13 @@ function birthYears({ birthYearFrom: from, birthYearTo: to }: EventCard): string
 
 function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   const { liveBout: bout } = venue;
+  const names = bout && boutLastNames(bout);
   return (
     <li className="flex items-baseline justify-between gap-3 border-t border-white/15 py-1.5 text-xs sm:text-sm">
       <span className="max-w-[50%] break-words font-medium">{venue.name || `Ковёр ${venue.number}`}</span>
       {bout ? (
         <span className="min-w-0 break-words text-right text-zinc-300">
-          {[bout.redAthlete?.lastName, bout.blueAthlete?.lastName].filter(Boolean).join(' — ')}
+          {names?.red ?? 'Красный'} — {names?.blue ?? 'Синий'}
           <span className="ml-2 whitespace-nowrap font-semibold tabular-nums text-white">
             {bout.redScore}:{bout.blueScore}
           </span>

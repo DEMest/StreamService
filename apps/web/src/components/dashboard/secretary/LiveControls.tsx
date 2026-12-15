@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { buttonClass, Field, inputClass, primaryClass } from '../tournament/StudioFields';
 import { confirmResult } from './BoutResultForm';
-import { athlete, cornerLabel, corners, type Bout, type Corner, type Decision, type Venue } from './secretary';
+import { cornerLabel, corners, namedCorner, type Bout, type Corner, type Decision, type Venue } from './secretary';
 
 type Props = {
   venue: Venue; bout: Bout; points: number[]; onAction: (decision: Decision) => void;
@@ -65,7 +65,7 @@ export function LiveControls({ venue, bout, points, onAction }: Props) {
       const value = String(new FormData(event.currentTarget).get('reason') ?? '').trim();
       if (value) onAction({ kind: 'score', corner: deduct, points: -1, reason: value });
     }}>
-      <Field label={`За что снимаем балл · ${cornerLabel[deduct]} · ${athlete(bout, deduct)}`}>
+      <Field label={`За что снимаем балл · ${namedCorner(bout, deduct)}`}>
         <input key={deduct} required name="reason" maxLength={500} pattern=".*\S.*" className={inputClass} />
       </Field>
       <div className="flex flex-wrap gap-2">

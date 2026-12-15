@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { buttonClass, Field, inputClass, primaryClass } from '../tournament/StudioFields';
-import { athlete, boutNumber, cornerLabel, corners, methods, pair, venueLabel,
+import { athlete, boutNumber, cornerLabel, corners, methods, namedCorner, pair, venueLabel,
   type Bout, type Corner, type Decision, type Method, type Venue } from './secretary';
 
 type Props = {
@@ -10,10 +10,11 @@ type Props = {
 export function confirmResult(venue: Venue, bout: Bout, corner: Corner, method: Method,
   red = bout.redScore, blue = bout.blueScore) {
   const result = method === 'walkover' ? '' : ` · ${red}:${blue}`;
+  const winner = bout[`${corner}LastName`] ? `${athlete(bout, corner)} (${cornerLabel[corner]})` : cornerLabel[corner];
   return window.confirm([
     `${venueLabel(venue)} · Схватка ${boutNumber(venue, bout)}`,
     `${pair(bout)}${result}`,
-    `${methods[method]} · Победитель — ${athlete(bout, corner)} (${cornerLabel[corner]})`,
+    `${methods[method]} · Победитель — ${winner}`,
     bout.status === 'finished' ? 'Подтвердить исправление итога?' : 'Подтвердить решение судей?',
   ].join('\n'));
 }
@@ -60,7 +61,7 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
   }}>
     <h3 className="font-semibold">{correcting ? 'Исправление итога' : walkover ? 'Неявка' : 'Решение судей'}</h3>
     {correcting && !walkover && <div className="grid grid-cols-2 gap-3">
-      {corners.map(corner => <Field key={corner} label={`${cornerLabel[corner]} · ${athlete(bout, corner)}`}>
+      {corners.map(corner => <Field key={corner} label={namedCorner(bout, corner)}>
         <input required inputMode="numeric" pattern="[0-9]+" maxLength={10} className={inputClass}
           value={corner === 'red' ? red : blue}
           onChange={event => (corner === 'red' ? setRed : setBlue)(event.target.value)} />
@@ -81,7 +82,7 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
       <select required disabled={!!fixed} className={inputClass} value={winner ?? ''}
         onChange={event => setChoice(event.target.value as Corner)}>
         <option value="">Выберите победителя</option>
-        {corners.map(corner => <option key={corner} value={corner}>{cornerLabel[corner]} · {athlete(bout, corner)}</option>)}
+        {corners.map(corner => <option key={corner} value={corner}>{namedCorner(bout, corner)}</option>)}
       </select>
     </Field>
     {correcting && <Field label="Причина исправления">

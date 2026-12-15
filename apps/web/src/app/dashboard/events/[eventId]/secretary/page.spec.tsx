@@ -18,7 +18,8 @@ const confirm = jest.fn();
 const stored = new Map<string, string>();
 const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const path = '/v1/secretary/events/cup';
-const actions = `${path}/venues/v3/bouts/b3/actions`;
+const bouts = `${path}/venues/v3/bouts`;
+const actions = `${bouts}/b3/actions`;
 
 function mat(number: number, patch: Partial<Bout> = {}): Venue {
   return {
@@ -30,6 +31,14 @@ function mat(number: number, patch: Partial<Bout> = {}): Venue {
       winner: null, victoryMethod: null, canUndo: true, undoLabel: 'Красный +1', ...patch,
     }],
   };
+}
+
+function quick(patch: Partial<Bout> = {}): Bout {
+  return mat(3, {
+    quickStart: true, redLastName: null, blueLastName: null, redAthleteId: null, blueAthleteId: null,
+    redScore: 0, blueScore: 0, canUndo: false, undoLabel: null, leader: null, weightClass: null, revision: 1,
+    ...patch,
+  }).bouts[0];
 }
 
 beforeEach(() => {
@@ -73,6 +82,9 @@ afterAll(() => jest.restoreAllMocks());
 
 const button = (text: string) => tree.root.findAllByType('button').find(node => node.children.join('') === text)!;
 const named = (label: string) => tree.root.findByProps({ 'aria-label': label });
+const change = (name: string, value: string) =>
+  act(() => tree.root.findByProps({ name }).props.onChange({ target: { value } }));
+const submit = () => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
 const advance = async (ms = 10) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 async function render() {
   await act(async () => {
@@ -81,6 +93,264 @@ async function render() {
   });
   await advance();
 }
+
+it('возвращает организатора из пульта черновика к публикации без расписания', async () => {
+  board = { ...board, isPublished: false, status: 'waiting', organizer: true };
+  board.venues[0].bouts = [];
+  await render();
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup?step=3' }).children.join('')).toBe('К публикации турнира');
+  expect(button('Начать без имён')).toBeUndefined();
+});
+
+it('на пустом ковре сразу начинает без имён, даёт вести счёт и предупреждения по цвету', async () => {
+  board.venues[0].bouts = [];
+  await render();
+  expect(button('Начать без имён')).toBeDefined();
+  post.mockResolvedValueOnce(quick())
+    .mockResolvedValueOnce(quick({ redScore: 2, revision: 2 }))
+    .mockResolvedValueOnce(quick({ redScore: 2, revision: 3, blueWarnings: 1 }));
+  act(() => { submit(); submit(); });
+  await advance();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith(bouts, { commandId: expect.any(String), assignmentVersion: 3 },
+    expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(button('Начать без имён')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Для старта нужны оба участника');
+  act(() => { named('Красный +2').props.onClick(); });
+  await advance();
+  act(() => named('Предупреждение · Синий').props.onClick());
+  await advance();
+  expect(post.mock.calls.slice(1)).toMatchObject([
+    [actions, { kind: 'score', revision: 1, corner: 'red', points: 2 }, {}],
+    [actions, { kind: 'warning', revision: 2, corner: 'blue' }, {}],
+  ]);
+  act(() => button('Завершить схватку').props.onClick());
+  confirm.mockReturnValueOnce(false);
+  act(submit);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Красный — Синий · 2:0'));
+  expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Победитель — Красный\n/));
+});
+
+it.each([
+  { blue: '  ', expected: {}, name: null },
+  { blue: ' Сидоров ', expected: { blueLabel: 'Сидоров' }, name: 'Сидоров' },
+])('начинает с номером и необязательной второй подписью «$blue»', async ({ blue, expected, name }) => {
+  board.venues[0].bouts = [];
+  await render();
+  for (const name of ['redLabel', 'blueLabel', 'weightClass']) {
+    expect(tree.root.findByProps({ name }).props.maxLength).toBe(100);
+  }
+  change('redLabel', ' 103 ');
+  change('blueLabel', blue);
+  change('weightClass', ' 60 кг ');
+  expect(button('Начать схватку')).toBeDefined();
+  post.mockResolvedValueOnce(quick({ redLastName: '103', blueLastName: name, weightClass: '60 кг' }));
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledWith(bouts, {
+    commandId: expect.any(String), assignmentVersion: 3, redLabel: '103', weightClass: '60 кг', ...expected,
+  }, expect.anything());
+  expect(JSON.stringify(tree.toJSON())).toContain('60 кг');
+});
+
+it('после быстрой схватки возвращает выбранную пару, не меняя очередь и не запуская её автоматически', async () => {
+  const first = mat(3, { id: 'one', status: 'waiting', sequence: 1 }).bouts[0];
+  const next = { ...first, id: 'two', sequence: 2 };
+  board.venues[0].bouts = [first, next];
+  await render();
+  expect(button('Начать без имён')).toBeUndefined();
+  act(() => button('Выбрать').props.onClick());
+  act(() => button('Быстрый старт вне очереди').props.onClick());
+  expect(button('Начать схватку')).toBeUndefined();
+  expect(button('Начать без имён')).toBeDefined();
+  post.mockResolvedValueOnce(quick({ redScore: 1 }))
+    .mockResolvedValueOnce(quick({ redScore: 1, revision: 2, status: 'finished', winner: 'red', victoryMethod: 'points' }));
+  act(submit);
+  await advance();
+  expect(button('Быстрый старт вне очереди')).toBeUndefined();
+  expect(client.getQueryData<Board>(['secretary-board', 'cup'])?.venues[0].bouts.slice(0, 2)).toEqual([first, next]);
+  act(() => button('Завершить схватку').props.onClick());
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenLastCalledWith(actions, expect.objectContaining({ kind: 'finish' }), expect.anything());
+  expect(button('Начать схватку')).toBeDefined();
+  expect(button('Выбрана').parent!.findByType('span').children[0]).toBe('№ 2');
+});
+
+it('меняет и стирает подписи только у быстрой схватки без перезаписи баллов', async () => {
+  const live = quick({ redLastName: '19', blueLastName: '41', redScore: 5, revision: 6 });
+  board.venues[0].bouts = [live];
+  await render();
+  act(() => button('Уточнить имена или номера').props.onClick());
+  expect(tree.root.findByProps({ name: 'redLabel' }).props.value).toBe('19');
+  expect(button('Сохранить подписи').props.disabled).toBe(true);
+  change('redLabel', '  ');
+  change('blueLabel', ' Петров ');
+  put.mockResolvedValueOnce({ ...live, revision: 7, redLastName: null, blueLastName: 'Петров' });
+  act(() => { submit(); submit(); });
+  await advance();
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(put).toHaveBeenCalledWith(`${bouts}/b3/participants`, {
+    commandId: expect.any(String), assignmentVersion: 3, revision: 6, redLabel: '', blueLabel: 'Петров',
+  }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(post).not.toHaveBeenCalled();
+  expect(button('Сохранить подписи')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).toContain('Петров');
+  expect(named('Красный +1')).toBeDefined();
+});
+
+it('позволяет секретарю уточнить подписи в истории, пока на ковре идёт другая схватка', async () => {
+  const old = quick({ id: 'old', status: 'finished', revision: 10, winner: 'red', victoryMethod: 'fall' });
+  board.venues[0].bouts.unshift(old);
+  await render();
+  expect(button('Уточнить имена или номера')).toBeUndefined();
+  act(() => tree.root.findByProps({ 'aria-expanded': false }).props.onClick());
+  act(() => button('Уточнить имена или номера').props.onClick());
+  expect(button('Исправить итог')).toBeUndefined();
+  change('redLabel', '17');
+  put.mockResolvedValueOnce({ ...old, redLastName: '17', revision: 11 });
+  act(submit);
+  await advance();
+  expect(put).toHaveBeenCalledWith(`${bouts}/old/participants`, {
+    commandId: expect.any(String), redLabel: '17', blueLabel: '', revision: 10, assignmentVersion: 3,
+  }, expect.anything());
+  expect(JSON.stringify(tree.toJSON())).toContain('17 — Синий');
+  expect(named('Красный +2')).toBeDefined();
+});
+
+it('после закрытия назначений организатор может уточнить подписи, но не итог или счёт', async () => {
+  board.organizer = true;
+  board.status = 'finished';
+  board.venues[0].canWrite = false;
+  board.venues[0].bouts = [quick({ status: 'finished', winner: 'red', victoryMethod: 'fall' })];
+  await render();
+  act(() => tree.root.findByProps({ 'aria-expanded': false }).props.onClick());
+  act(() => button('Уточнить имена или номера').props.onClick());
+  expect(button('Сохранить подписи')).toBeDefined();
+  expect(button('Исправить итог')).toBeUndefined();
+  expect(button('Начать без имён')).toBeUndefined();
+});
+
+it('после потери ответа на старт проверяет ID в истории созданной схватки без повторной отправки', async () => {
+  board.venues[0].bouts = [];
+  await render();
+  change('blueLabel', 'Петров');
+  post.mockRejectedValueOnce(new Error('timeout'));
+  act(submit);
+  const { commandId } = post.mock.calls[0][1] as { commandId: string };
+  expect(JSON.parse(stored.get('secretary-pending:cup')!)).toEqual({
+    venueId: 'v3', assignmentVersion: 3, commandId, boutId: null,
+  });
+  board = { ...board, venues: [{ ...mat(3), bouts: [quick({ blueLastName: 'Петров' })] }] };
+  get.mockImplementation(async url => {
+    if (url === path) return board;
+    return { items: [{ id: 'a', commandId, label: 'Начало схватки' }], nextCursor: null };
+  });
+  await advance();
+  await advance();
+  expect(get).toHaveBeenCalledWith(`${actions}?commandId=${commandId}`, expect.anything());
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(stored.size).toBe(0);
+  expect(JSON.stringify(tree.toJSON())).toContain('Сохранено');
+  expect(named('Синий +4')).toBeDefined();
+});
+
+it('при ручном повторе старта после таймаута сохраняет ID команды, пока поля не изменились', async () => {
+  board.venues[0].bouts = [];
+  await render();
+  post.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce(quick({ redLastName: '9' }));
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('Нет подтверждения');
+  act(submit);
+  await advance();
+  expect(post.mock.calls[1][1]).toEqual(post.mock.calls[0][1]);
+  change('redLabel', '9');
+  act(submit);
+  await advance();
+  const { commandId } = post.mock.calls[0][1] as { commandId: string };
+  expect(post.mock.calls[2][1]).toMatchObject({ redLabel: '9', commandId: expect.not.stringMatching(commandId) });
+});
+
+it('если во время обрыва пару уже завершили, следующее нажатие без имён начинает новую схватку', async () => {
+  board.venues[0].bouts = [];
+  await render();
+  post.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(quick({ id: 'next' }));
+  act(submit);
+  const { commandId } = post.mock.calls[0][1] as { commandId: string };
+  board = { ...board, venues: [{ ...mat(3), bouts: [quick({ status: 'finished' })] }] };
+  get.mockImplementation(async url => url === path ? board : { items: [{ id: 'a', commandId }], nextCursor: null });
+  await advance();
+  await advance();
+  expect(get).toHaveBeenCalledWith(`${actions}?commandId=${commandId}`, expect.anything());
+  act(submit);
+  await advance();
+  expect(post.mock.calls[1][1]).not.toEqual(post.mock.calls[0][1]);
+  expect(named('Красный +1')).toBeDefined();
+});
+
+it('запоздалый ответ на старт не дублирует схватку и не затирает более свежий счёт', async () => {
+  board.venues[0].bouts = [];
+  await render();
+  let release!: (bout: Bout) => void;
+  post.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  act(submit);
+  const newer = quick({ revision: 2, redScore: 4 });
+  board = { ...board, venues: [{ ...mat(3), bouts: [newer] }] };
+  await act(async () => { await client.invalidateQueries({ queryKey: ['secretary-board', 'cup'] }); });
+  await advance();
+  release(quick());
+  await advance();
+  expect(client.getQueryData<Board>(['secretary-board', 'cup'])?.venues[0].bouts).toEqual([newer]);
+});
+
+it('при потере связи блокирует быстрый старт, после передачи ковра скрывает ввод и прежние подписи', async () => {
+  board.organizer = true;
+  board.venues[0].bouts = [];
+  await render();
+  change('redLabel', 'Петров');
+  act(() => { window.dispatchEvent(new Event('offline')); });
+  expect(tree.root.findByType('fieldset').props.disabled).toBe(true);
+  act(submit);
+  expect(post).not.toHaveBeenCalled();
+  const venue = { ...mat(3), bouts: [quick({ status: 'finished' })], canWrite: false, assignmentVersion: 4 };
+  board = { ...board, venues: [venue] };
+  act(() => { window.dispatchEvent(new Event('online')); });
+  await advance();
+  act(() => tree.root.findByProps({ 'aria-expanded': false }).props.onClick());
+  expect(button('Начать без имён')).toBeUndefined();
+  expect(button('Уточнить имена или номера')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Петров');
+});
+
+it('после конфликта не повторяет правку подписей по новой версии и показывает свежие имена', async () => {
+  board.venues[0].bouts = [quick()];
+  await render();
+  act(() => button('Уточнить имена или номера').props.onClick());
+  change('redLabel', 'Устаревшая подпись');
+  put.mockRejectedValueOnce(new ApiRequestError(409, 'SCOREBOARD_CHANGED', 'Конфликт'));
+  board = { ...board, venues: [{ ...mat(3), bouts: [quick({ revision: 2, redLastName: 'Новая подпись' })] }] };
+  act(submit);
+  await advance();
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(button('Сохранить подписи')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).toContain('Новая подпись');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Устаревшая подпись');
+});
+
+it('не запускает неполную пару из очереди как быструю и не правит зарегистрированных участников', async () => {
+  const waiting = mat(3, { status: 'waiting', redAthleteId: 'athlete', blueLastName: null }).bouts[0];
+  const finished = mat(3, { id: 'old', status: 'finished', redAthleteId: 'athlete' }).bouts[0];
+  board.venues[0].bouts = [waiting, finished];
+  await render();
+  act(() => tree.root.findByProps({ 'aria-expanded': false }).props.onClick());
+  expect(button('Уточнить имена или номера')).toBeUndefined();
+  expect(button('Начать схватку')).toBeUndefined();
+  expect(button('Быстрый старт вне очереди')).toBeDefined();
+});
 
 it('требует выбрать один из нескольких ковров и начисляет только выбранной паре', async () => {
   board.venues = [mat(1, { status: 'waiting' }), mat(3)];
@@ -207,6 +477,8 @@ it('до старта у назначенного секретаря нет за
   board.venues = [mat(3, { status: 'waiting' })];
   await render();
   expect(button('Начать схватку')).toBeUndefined();
+  expect(button('Начать без имён')).toBeUndefined();
+  expect(button('Быстрый старт вне очереди')).toBeUndefined();
   expect(button('Неявка')).toBeUndefined();
   expect(tree.root.findAllByProps({ href: '/dashboard/scoreboard?eventId=cup' })).toHaveLength(0);
 });
@@ -294,7 +566,6 @@ it('исправляет только предыдущую пару, требу�
   act(() => button('Исправить итог').props.onClick());
   const data = new FormData();
   const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
-  const submit = () => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
   try {
     act(() => tree.root.findAllByProps({ inputMode: 'numeric' })[1].props.onChange({ target: { value: '4' } }));
     act(submit);

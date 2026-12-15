@@ -9,7 +9,7 @@ import { AthleteFace } from './AthleteFace';
 import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
 import { BoutLike } from './BoutLike';
-import { BoutResult } from './BoutResult';
+import { BoutResult, boutLastNames } from './BoutResult';
 import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
@@ -37,6 +37,7 @@ function Action({ label, children, onClick, pressed }: {
 }
 
 function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
+  const { red, blue } = boutLastNames(bout);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-xs font-semibold sm:gap-4 sm:text-base">
       <span className={`rounded-lg px-1.5 py-1 text-center text-[10px] leading-tight sm:px-3 sm:text-sm ${
@@ -44,11 +45,11 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
         {BOUT_STATUS_LABELS[bout.status]}<span className="hidden sm:inline"> · </span>
         <span className="block sm:inline">Ковёр {bout.venueNumber}</span>
       </span>
-      <span className="flex-1 truncate text-right text-rose-200">{bout.redAthlete?.lastName || 'Красный'}</span>
+      <span className="flex-1 truncate text-right text-rose-200">{red || 'Красный'}</span>
       <span className="text-lg font-bold tabular-nums sm:text-3xl" aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
         {bout.redScore} : {bout.blueScore}
       </span>
-      <span className="flex-1 truncate text-sky-200">{bout.blueAthlete?.lastName || 'Синий'}</span>
+      <span className="flex-1 truncate text-sky-200">{blue || 'Синий'}</span>
       <BoutElapsedTime {...bout} active={active} className="tabular-nums" />
     </div>
   );
@@ -65,7 +66,7 @@ export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bou
         </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-        <AthleteFace eventId={eventId} athlete={bout.redAthlete} red />
+        <AthleteFace eventId={eventId} athlete={bout.redAthlete} label={bout.redLabel} red />
         <div className="flex flex-col items-center">
           <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl landscape:max-lg:text-2xl"
             aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
@@ -73,7 +74,7 @@ export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bou
           </span>
           <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
         </div>
-        <AthleteFace eventId={eventId} athlete={bout.blueAthlete} />
+        <AthleteFace eventId={eventId} athlete={bout.blueAthlete} label={bout.blueLabel} />
       </div>
       <BoutResult bout={bout} className="mt-2" />
     </div>

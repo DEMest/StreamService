@@ -18,15 +18,15 @@ export function AthleteAvatar({ athlete, className, showPhoto = true }: {
   );
 }
 
-export function AthleteFace({ eventId, athlete, red, showPhoto }: {
-  eventId: string; athlete: Athlete | null; red?: boolean; showPhoto?: boolean;
+export function AthleteFace({ eventId, athlete, label, red, showPhoto }: {
+  eventId: string; athlete: Athlete | null; label?: string | null; red?: boolean; showPhoto?: boolean;
 }) {
   const face = (
     <>
       <AthleteAvatar athlete={athlete} showPhoto={showPhoto} className={`size-12 border-2 text-sm sm:size-16 landscape:max-lg:size-9 ${red
         ? 'border-rose-400 bg-rose-950 text-rose-100' : 'border-sky-400 bg-sky-950 text-sky-100'}`} />
       <span className="w-full break-words text-center text-sm font-semibold sm:text-base">
-        {athlete?.lastName || (red ? 'Красный угол' : 'Синий угол')}
+        {athlete?.lastName || label || (red ? 'Красный' : 'Синий')}
       </span>
     </>
   );

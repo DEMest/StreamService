@@ -42,7 +42,7 @@ export function EventPartnerForm({ event, refresh }: {
   }
 
   return <section className="space-y-3 border-t border-zinc-800 pt-4">
-    <h3 className="font-semibold text-zinc-100">Партнёр турнира</h3>
+    <h3 className="font-semibold text-zinc-100">Партнёр турнира · по желанию</h3>
     <p className="text-sm text-zinc-400">На каждой карточке появится логотип. На обороте зрители увидят текст и ссылку.</p>
     {partner && <img src={`${partner.logoUrl}?v=${stamp}`} alt="Логотип партнёра" className="size-16 rounded-lg bg-white object-contain" />}
     <form key={stamp} onSubmit={change} onChange={() => setStatus('')}>
