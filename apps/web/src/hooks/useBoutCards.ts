@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { usePublicScoreboard } from './usePublicScoreboard';
@@ -18,13 +19,25 @@ function currentAthlete(athlete: BoutCard['redAthlete'], id: string | null | und
   return id && lastName ? { id, lastName, firstName: '', school: null, birthYear: null, photoUrl: null } : null;
 }
 
-export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCard[] {
+export function useBoutCards(
+  eventId: string, rows: readonly BoutCard[], venueNumber?: string, refreshFeed?: () => void,
+): BoutCard[] {
   const { bouts: latest } = usePublicScoreboard(eventId);
   const cards = new Map<string, BoutCard>();
   for (const row of rows) {
     const card = cards.get(row.id);
     if (!card || row.revision >= card.revision) cards.set(row.id, row);
   }
+
+  // У схватки без расписания ещё нет карточки. Сервер применит фильтры и вернёт
+  // свежий курсор. Смена счёта или подписей на том же ковре не требует запроса.
+  const missingLive = Array.from(latest.values())
+    .filter(bout => bout.status === 'live' && !cards.has(bout.id)
+      && (!venueNumber || bout.venueNumber === Number(venueNumber)))
+    .map(bout => bout.id).sort().join(',');
+  useEffect(() => {
+    if (missingLive) refreshFeed?.();
+  }, [missingLive, refreshFeed]);
 
   const changed: BoutCard[] = [];
   cards.forEach((card, id) => {
@@ -39,6 +52,8 @@ export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCa
     const blueAthlete = currentAthlete(card.blueAthlete, update.blueAthleteId, update.blueLastName);
     const next = {
       ...card, redAthlete, blueAthlete, revision, status, startedAt, endedAt, redScore, blueScore, recentActions,
+      redLabel: redAthlete ? null : update.redLastName,
+      blueLabel: blueAthlete ? null : update.blueLastName,
       venueId: venueId ?? card.venueId, venueNumber, redWarnings, blueWarnings, leader, winner, victoryMethod,
       recording: sameWindow ? card.recording : null,
     };

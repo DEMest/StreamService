@@ -54,10 +54,14 @@ export class ScoreboardBoutDto extends BoutResultDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   blueAthleteId?: string | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String, nullable: true, description: 'Фамилия спортсмена или подпись красного угла быстрой схватки.',
+  })
   redLastName: string | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String, nullable: true, description: 'Фамилия спортсмена или подпись синего угла быстрой схватки.',
+  })
   blueLastName: string | null;
 
   @ApiProperty({

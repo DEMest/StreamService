@@ -109,6 +109,7 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
   }
 
   it('возвращает компактный снимок порциями и скрывает черновики и чужих спортсменов', async () => {
+    Object.assign(row, { quickStart: false, redLabel: 'Скрытый', blueLabel: 'Скрытый' });
     const response = await snapshot('event-a', '?limit=1');
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
@@ -128,6 +129,32 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     const draft = await snapshot('draft');
     expect(draft.status).toBe(404);
     expect(await draft.json()).toMatchObject({ code: 'EVENT_NOT_FOUND' });
+  });
+
+  it('передаёт начало быстрой схватки и уточнение подписи без ссылок на спортсменов', async () => {
+    const spectator = await connect();
+    await join(spectator, 'event-a');
+    Object.assign(row, {
+      quickStart: true, redAthlete: null, blueAthlete: null, redLabel: '№17', blueLabel: null,
+    });
+    const [start] = await Promise.all([
+      receive(spectator, 'bout_status'),
+      gateway.publishBoutUpdate('event-a', row.id, 'bout_status'),
+    ]);
+    expect(start).toMatchObject({
+      status: 'live', redAthleteId: null, blueAthleteId: null, redLastName: '№17', blueLastName: null,
+    });
+
+    Object.assign(row, { scoreboardRevision: 1, blueLabel: 'Петров' });
+    const [update] = await Promise.all([
+      receive(spectator, 'bout_score'),
+      gateway.publishBoutUpdate('event-a', row.id, 'bout_score'),
+    ]);
+    const [current] = (await (await snapshot('event-a')).json()).items;
+    expect(current).toMatchObject({
+      revision: 1, redAthleteId: null, blueAthleteId: null, redLastName: '№17', blueLastName: 'Петров',
+    });
+    expect(update).toEqual({ eventId: 'event-a', ...current });
   });
 
   it('передаёт в снимке и обоих событиях одинаковый результат без служебных данных пульта', async () => {
@@ -181,6 +208,11 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
       revision: 3, redScore: 2, blueScore: 1, winner: 'red', victoryMethod: 'points', recentActions: [],
     });
     expect(JSON.stringify(finished)).not.toContain('private');
+
+    Object.assign(row, { quickStart: true, redAthlete: null, redLabel: 'Орлов', scoreboardRevision: 4 });
+    row.scoreActions.unshift({ revision: 4, kind: 'participants', after: { redScore: 2, blueScore: 1 } });
+    const [renamed] = (await (await snapshot('event-a')).json()).items;
+    expect(renamed).toMatchObject({ revision: 4, redLastName: 'Орлов', recentActions: [] });
   });
 
   it('доставляет счёт и статус в комнату турнира и восстанавливает пропущенный счёт по HTTP', async () => {

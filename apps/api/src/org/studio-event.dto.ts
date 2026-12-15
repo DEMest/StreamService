@@ -185,6 +185,9 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
   @ApiProperty({ type: String, nullable: true }) weightClass: string | null;
   @ApiProperty({ type: StudioAthleteDto, nullable: true }) red: StudioAthleteDto | null;
   @ApiProperty({ type: StudioAthleteDto, nullable: true }) blue: StudioAthleteDto | null;
+  @ApiPropertyOptional({ description: 'Схватка запущена на ковре без расписания.' }) quickStart?: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true }) redLabel?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) blueLabel?: string | null;
   @ApiProperty({ enum: ['waiting', 'live', 'finished'] }) status: 'waiting' | 'live' | 'finished';
 }
 
@@ -201,6 +204,8 @@ export class StudioTournamentDto extends StudioEventSummaryDto {
   @ApiProperty({ type: EventPartnerDto, nullable: true }) partner: EventPartnerDto | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) endedAt: string | null;
+  @ApiPropertyOptional({ description: 'Активен «Секретарь». Можно опубликовать турнир без расписания.' })
+  secretaryEnabled?: boolean;
   @ApiProperty({ type: [StudioTournamentVenueDto] }) venues: StudioTournamentVenueDto[];
   @ApiProperty({ type: [StudioScheduledBoutDto] }) bouts: StudioScheduledBoutDto[];
 }

@@ -120,6 +120,15 @@ describe('адрес площадки', () => {
   );
 });
 
+it('показывает партнёра как необязательную отдельную форму', () => {
+  const html = renderToStaticMarkup(<EventDetailsForm event={event} save={jest.fn()} refresh={jest.fn()} />);
+  expect(html).toContain('Партнёр турнира · по желанию');
+  const [details, partner] = html.split('</form>');
+  expect(details).toContain('Сохранить событие и продолжить');
+  expect(details).not.toContain('Текст о партнёре');
+  expect(partner).toContain('Сохранить партнёра');
+});
+
 it('первичная разметка не зависит от списка часовых поясов сервера', () => {
   const zones = jest.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Asia/Novosibirsk']);
   try {

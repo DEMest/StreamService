@@ -9,7 +9,7 @@ export const studioBoutSelect = {
   sequence: true,
   weightClass: true,
   scoreActions: {
-    where: { kind: { not: 'undo' }, undoneBy: null },
+    where: { kind: { notIn: ['undo', 'participants'] }, undoneBy: null },
     orderBy: { revision: 'desc' },
     take: 1,
     select: { id: true, kind: true, label: true, before: true, after: true },
@@ -65,6 +65,7 @@ export function toSecretaryBout(bout: StudioBout, orgId: string): SecretaryBoutD
   const undo = wrestlingUndo(bout);
   return {
     ...toScoreboardBout(bout, orgId), sequence: bout.sequence, weightClass: bout.weightClass,
+    ...(bout.quickStart && { quickStart: true }),
     canUndo: !!undo, undoLabel: undo?.label ?? null,
   };
 }

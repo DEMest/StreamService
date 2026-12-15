@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { boutStatus } from '../event/bout-status';
-import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
+import { EVENT_ID_PATTERN, EventVenueParamsDto } from '../event/event-feed.dto';
 import { EventLifecycleService, eventStateSelect } from '../event/event-lifecycle.service';
 import { eventStatus } from '../event/event-status';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
@@ -14,7 +14,9 @@ import {
   StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
 import { SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
-import { SecretaryActionDto, SecretaryBoutDto, SecretaryBoutParamsDto } from './secretary.dto';
+import {
+  SecretaryActionDto, SecretaryBoutDto, SecretaryBoutParamsDto, SecretaryParticipantsDto, SecretaryQuickStartDto,
+} from './secretary.dto';
 import {
   RecordedScore, ScoreState, StudioBout, recordScore, recordWrestlingScore, restoreScore, restoreWrestlingScore,
   studioBoutSelect, toSecretaryBout, undoCandidate, wrestlingUndo,
@@ -32,7 +34,12 @@ const studioResultSelect = {
 } satisfies Prisma.BoutSelect;
 
 type StudioResult = Prisma.BoutGetPayload<{ select: typeof studioResultSelect }>;
-type SecretaryCommand = { actor: SecretaryActor; venueId: string; action: SecretaryActionDto };
+type SecretaryCommand = {
+  actor: SecretaryActor;
+  venueId: string;
+  action: SecretaryActionDto | (SecretaryParticipantsDto & { kind: 'participants' });
+  quick?: { redLabel: string | null; blueLabel: string | null; weightClass: string | null };
+};
 type Command = SecretaryCommand | { orgId: string; action: StudioScoreActionDto };
 type LockedVenue = { id: string; orgId: string; secretaryAccountId: string | null; assignmentVersion: number };
 
@@ -148,15 +155,25 @@ function readEventId(value: unknown): value is { id: string } {
 async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: string, command: Command) {
   const orgId = 'actor' in command ? command.actor.orgId : command.orgId;
   const accountId = 'actor' in command ? command.actor.accountId : null;
-  const [venue] = await tx.$queryRaw<LockedVenue[]>`
-    SELECT v.id, e."orgId", v."secretaryAccountId", v."assignmentVersion" FROM "Venue" v
-    JOIN "Bout" b ON b."venueId" = v.id AND b."eventId" = v."eventId"
-    JOIN "Event" e ON e.id = b."eventId"
+  const quick = 'actor' in command && command.quick;
+  const scope = Prisma.sql`
+    FROM "Venue" v
+    JOIN "Event" e ON e.id = v."eventId"
     JOIN "Organization" o ON o.id = e."orgId"
-    WHERE b.id = ${boutId} AND e.id = ${eventId} AND o."isActive"
+    WHERE e.id = ${eventId} AND o."isActive"
       ${'actor' in command ? Prisma.sql`AND v.id = ${command.venueId}` : Prisma.empty}
       AND (o.id = ${orgId ?? null} OR
         (v."secretaryAccountId" = ${accountId ?? null} AND e."endedAt" IS NULL AND e."publishedAt" IS NOT NULL))
+  `;
+  if (quick) {
+    // Как в StudioEventService.inOrg, выдаём номер в очереди последовательно с ручным вводом и импортом.
+    await tx.$queryRaw`SELECT o.id ${scope} FOR NO KEY UPDATE OF o`;
+  }
+  const [venue] = await tx.$queryRaw<LockedVenue[]>`
+    SELECT v.id, e."orgId", v."secretaryAccountId", v."assignmentVersion" ${scope}
+    ${quick ? Prisma.empty : Prisma.sql`AND EXISTS (
+      SELECT 1 FROM "Bout" b WHERE b.id = ${boutId} AND b."venueId" = v.id AND b."eventId" = e.id
+    )`}
     FOR NO KEY UPDATE OF v
   `;
   if (!venue) boutNotFound();
@@ -179,11 +196,12 @@ function checkSecretary(
   if (action.kind === 'correct' && !organizer) {
     throw new ApiException(HttpStatus.FORBIDDEN, 'ORGANIZER_REQUIRED', 'Исправить итог может только организатор.');
   }
+  const archiveEdit = organizer && event.endedAt && action.kind === 'participants';
   if (action.assignmentVersion !== venue.assignmentVersion ||
-      (action.kind !== 'correct' && venue.secretaryAccountId && !assigned)) {
+      (!archiveEdit && action.kind !== 'correct' && venue.secretaryAccountId && !assigned)) {
     throw new ApiException(HttpStatus.CONFLICT, 'ASSIGNMENT_CHANGED', 'Проверьте ответственного на ковре.');
   }
-  if (event.endedAt) throw new ApiException(HttpStatus.CONFLICT, 'EVENT_FINISHED', 'Турнир завершён.');
+  if (event.endedAt && !archiveEdit) throw new ApiException(HttpStatus.CONFLICT, 'EVENT_FINISHED', 'Турнир завершён.');
   if (!event.publishedAt || !event.startedAt) {
     throw new ApiException(HttpStatus.CONFLICT, 'EVENT_NOT_STARTED', 'Сначала организатор должен начать турнир.');
   }
@@ -196,7 +214,8 @@ async function prepareSecretaryAction(
   const { actorId } = actor;
   const source = actor.accountId ? 'secretary_account' : 'secretary_org';
   const commandId = action.commandId.toLowerCase();
-  const canonical = JSON.stringify({ ...action, commandId }, Object.keys(action).sort());
+  const payload = { ...action, ...command.quick, commandId };
+  const canonical = JSON.stringify(payload, Object.keys(payload).sort());
   const commandHash = createHash('sha256').update(canonical).digest('hex');
   const previous = await tx.boutScoreAction.findUnique({
     where: { boutId_commandId: { boutId: current.id, commandId } },
@@ -209,7 +228,23 @@ async function prepareSecretaryAction(
     return null;
   }
   if (current.scoreboardRevision !== action.revision) revisionConflict();
-  if (boutStatus(current) === 'waiting' &&
+  if (action.kind === 'participants') {
+    if (!current.quickStart) invalidAction('Уточнить подписи можно только у быстрой схватки.');
+    const labels = { redLabel: action.redLabel.trim() || null, blueLabel: action.blueLabel.trim() || null };
+    if (labels.redLabel === current.redLabel && labels.blueLabel === current.blueLabel) {
+      invalidAction('Подписи участников не изменились.');
+    }
+    const score = recordWrestlingScore(current);
+    return {
+      labels,
+      journal: {
+        kind: action.kind, actorId, source, commandId, commandHash, label: 'Уточнение участников',
+        before: { ...score, redLabel: current.redLabel, blueLabel: current.blueLabel },
+        after: { ...score, ...labels },
+      },
+    };
+  }
+  if (!command.quick && boutStatus(current) === 'waiting' &&
       (current.redAthlete?.orgId !== orgId || current.blueAthlete?.orgId !== orgId)) {
     invalidAction('Укажите обоих участников схватки.');
   }
@@ -306,30 +341,68 @@ export class StudioScoreboardService {
     return toSecretaryBout(bout, orgId);
   }
 
+  async quickStart(
+    actor: SecretaryActor, { eventId, venueId }: EventVenueParamsDto, input: SecretaryQuickStartDto,
+  ): Promise<SecretaryBoutDto> {
+    const { commandId, assignmentVersion } = input;
+    // При повторной доставке находим ту же схватку, не раскрывая UUID команды в публичном ID.
+    const boutId = createHash('sha256').update([eventId, venueId, commandId.toLowerCase()].join('/')).digest('hex');
+    const { bout, orgId } = await this.writeAction(eventId, boutId, {
+      actor, venueId, action: { kind: 'start', revision: 0, commandId, assignmentVersion },
+      quick: {
+        redLabel: input.redLabel?.trim() || null, blueLabel: input.blueLabel?.trim() || null,
+        weightClass: input.weightClass?.trim() || null,
+      },
+    });
+    return toSecretaryBout(bout, orgId);
+  }
+
+  async setParticipants(
+    actor: SecretaryActor, { eventId, venueId, boutId }: SecretaryBoutParamsDto, input: SecretaryParticipantsDto,
+  ): Promise<SecretaryBoutDto> {
+    const { bout, orgId } = await this.writeAction(eventId, boutId, {
+      actor, venueId, action: { ...input, kind: 'participants' },
+    });
+    return toSecretaryBout(bout, orgId);
+  }
+
   private async writeAction(eventId: string, boutId: string, command: Command) {
     const result = await this.prisma.$transaction(async (tx) => {
       const venue = await lockVenue(tx, eventId, boutId, command);
       const { orgId } = venue;
       const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, org: { isActive: true } } };
-      const current = await tx.bout.findFirst({
-        where,
-        select: { ...studioBoutSelect, event: { select: { ...eventStateSelect, ...secretarySelect } } },
+      const event = await tx.event.findFirst({
+        where: { id: eventId, ...where.event }, select: { ...eventStateSelect, ...secretarySelect },
       });
-      if (!current) boutNotFound();
+      if (!event) boutNotFound();
       if ('actor' in command) {
-        checkSecretary(command, venue, current.event);
-      } else if (current.event.secretaryProfile) {
+        checkSecretary(command, venue, event);
+      } else if (event.secretaryProfile) {
         // До первого старта организатор может явно выключить профиль и отозвать назначения.
         throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_REQUIRED', 'Откройте пульт «Секретарь».');
       }
+      let current = await tx.bout.findFirst({ where, select: studioBoutSelect });
+      if ('actor' in command && command.quick) {
+        if (current && !current.quickStart) boutNotFound();
+        if (!current) {
+          const scope = { eventId, venueId: venue.id };
+          const { _max } = await tx.bout.aggregate({ where: scope, _max: { sequence: true } });
+          current = await tx.bout.create({
+            data: { id: boutId, ...scope, ...command.quick, quickStart: true, sequence: (_max.sequence ?? 0) + 1 },
+            select: studioBoutSelect,
+          });
+        }
+      }
+      if (!current) boutNotFound();
       const change = 'actor' in command
         ? await prepareSecretaryAction(tx, command, current, orgId) : prepareStudioAction(current, command.action);
-      const canStart = Boolean(current.event.publishedAt && !current.event.endedAt);
+      const canStart = Boolean(event.publishedAt && !event.endedAt);
       if (!change) {
         const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
         return { bout, orgId, canStart, source: undefined, publish: false, statusChanged: false };
       }
-      const { next, journal } = change;
+      const { journal } = change;
+      const next = 'labels' in change ? current : change.next;
       const currentStatus = boutStatus(current);
       const nextStatus = boutStatus(next);
       const walkover = 'actor' in command && command.action.kind === 'finish' && !next.startedAt;
@@ -342,7 +415,7 @@ export class StudioScoreboardService {
           throw new ApiException(HttpStatus.CONFLICT, 'VENUE_BOUT_LIVE', 'На этом ковре уже идёт другая схватка.');
         }
         if ('actor' in command) {
-          if (!current.event.secretaryStartedAt) {
+          if (!event.secretaryStartedAt) {
             await tx.event.update({
               where: { id: eventId, orgId }, data: { secretaryStartedAt: next.startedAt ?? next.endedAt },
             });
@@ -352,11 +425,11 @@ export class StudioScoreboardService {
         }
       }
 
-      // Триггер повышает версию вместе со счётом. Из двух запросов с одной
-      // версией только один меняет строку и попадает в журнал.
+      // Триггер повышает версию при смене счёта. Для подписей меняем её явно,
+      // не переписывая баллы, победителя и границы записи.
       const [updated] = await tx.bout.updateManyAndReturn({
         where: { ...where, scoreboardRevision: command.action.revision },
-        data: next,
+        data: 'labels' in change ? { ...change.labels, scoreboardRevision: { increment: 1 } } : change.next,
         select: { scoreboardRevision: true },
       });
       if (!updated) revisionConflict();
