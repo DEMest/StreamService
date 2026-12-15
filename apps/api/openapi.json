@@ -1515,6 +1515,7 @@
     },
     "/v1/public/streams/live": {
       "get": {
+        "description": "Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.",
         "operationId": "publicStreamsGetLiveStreams",
         "parameters": [
           {
@@ -1570,6 +1571,15 @@
             }
           }
         },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "accessCookie": []
+          }
+        ],
         "summary": "Публичные трансляции, которые сейчас в эфире",
         "tags": [
           "public-streams"

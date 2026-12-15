@@ -27,6 +27,7 @@ it('после автоматического продления сессии о
           <Personalized name="public-event-feed" />
           <Personalized name="public-event" />
           <Personalized name="public-bouts" />
+          <Personalized name="public-live-streams" />
           <Personalized name="public-scoreboard" />
         </Providers>,
       );
@@ -37,7 +38,8 @@ it('после автоматического продления сессии о
       await jest.advanceTimersByTimeAsync(10);
     });
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/v1/auth/refresh', expect.objectContaining({ method: 'POST' }));
-    expect(tree!.root.findAllByType('p').map(node => node.children[0])).toEqual(['account', 'account', 'account', 'guest']);
+    expect(tree!.root.findAllByType('p').map(node => node.children[0]))
+      .toEqual(['account', 'account', 'account', 'account', 'guest']);
   } finally {
     act(() => tree?.unmount());
     fetchMock.mockRestore();

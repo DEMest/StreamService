@@ -4,7 +4,8 @@ import { api, type ApiSchemas } from '@/lib/api';
 import StreamsPage from './page';
 
 const mockHeaders = new Headers();
-jest.mock('next/headers', () => ({ headers: () => mockHeaders }));
+const mockCookies = new Map<string, { value: string }>();
+jest.mock('next/headers', () => ({ headers: () => mockHeaders, cookies: () => mockCookies }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({ Play: 'svg', Broadcast: 'svg' }));
@@ -23,6 +24,7 @@ let tree: ReactTestRenderer;
 beforeEach(() => {
   jest.useFakeTimers();
   mockHeaders.set('user-agent', 'iPhone');
+  mockCookies.clear();
   client = new QueryClient();
   fetchMock.mockReset();
   get.mockReset();
@@ -51,6 +53,15 @@ it.each(['Desktop', 'iPad Mobile'])('сохраняет каталог орга�
   expect(root.findByType('section').children).toContain('Каталог организаций');
   expect(fetchMock).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
+});
+
+it('передаёт только access cookie и сохраняет порядок подписок с первой отрисовки', async () => {
+  mockCookies.set('access_token', { value: 'viewer' });
+  mockCookies.set('refresh_token', { value: 'unused' });
+  const root = await render({ items: [{ ...mat, streamSlug: 'two' }, mat], nextCursor: null });
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/v1\/public\/streams\/live$/),
+    expect.objectContaining({ cache: 'no-store', headers: { Cookie: 'access_token=viewer' } }));
+  expect(root.findAllByType('a').map(link => link.props.href)).toEqual(['/watch/club/two', '/watch/club/one']);
 });
 
 it('сразу открывает каждый стрим по своей ссылке и сохраняет карточку при ошибке превью', async () => {

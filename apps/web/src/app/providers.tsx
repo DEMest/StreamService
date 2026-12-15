@@ -11,7 +11,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const refreshPersonalized = () => {
       // С истёкшим access cookie эти запросы успевают получить гостевой ответ 200 до refresh.
       // Отменяем и незавершённое чтение, чтобы оно не затёрло отметки текущего аккаунта.
-      for (const key of ['public-event', 'public-event-feed', 'public-bouts']) {
+      for (const key of ['public-event', 'public-event-feed', 'public-bouts', 'public-live-streams']) {
         const queryKey = [key];
         void client.cancelQueries({ queryKey }).then(() => client.invalidateQueries({ queryKey }));
       }
