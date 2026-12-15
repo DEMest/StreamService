@@ -70,7 +70,7 @@ if [[ -f "$ledger" ]]; then
       # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
       if git diff --quiet "${previous[0]}" "$sha" -- . \
         ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**' \
-        ':(exclude,glob)services/telegram-github-issues-bot/**' \
+        ':(exclude,glob)services/telegram-github-issues-bot/**' ':(exclude,glob)mobile/ios/**' \
         ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' \
         ':(exclude).github/CODEOWNERS' ':(exclude)LICENSE' ':(exclude)infra-diagram.html' \
         ':(exclude,glob)infra/delivery/**' ':(exclude,glob)**/*.md'; then
