@@ -58,6 +58,12 @@ patches:
       - op: replace
         path: /data/SITE_URL
         value: "https://liga-live.ru"
+      - op: replace
+        path: /data/LIVE_HLS_CDN_ORIGIN
+        value: "https://vff2txu865.cdn.twcstorage.ru"
+      - op: replace
+        path: /data/LIVE_HLS_CDN_STREAM
+        value: "*"
       # Presigned-ссылки архива идут на :9443 того же домена (entrypoint
       # `minio` в k8s/cluster/traefik-config.yaml), как сейчас на проде.
       - op: replace
