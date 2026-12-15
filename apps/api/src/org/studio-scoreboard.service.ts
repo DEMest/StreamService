@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
@@ -7,21 +8,18 @@ import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { EventLifecycleService, eventStateSelect } from '../event/event-lifecycle.service';
 import { eventStatus } from '../event/event-status';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
-import { scoreboardBoutSelect, toScoreboardBout, type ScoreboardBout } from '../event/scoreboard.service';
+import { toScoreboardBout } from '../event/scoreboard.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
-
-const studioBoutSelect = {
-  ...scoreboardBoutSelect,
-  scoreActions: {
-    where: { kind: { not: 'undo' }, undoneBy: null },
-    orderBy: { revision: 'desc' },
-    take: 1,
-    select: { id: true, before: true, after: true },
-  },
-} satisfies Prisma.BoutSelect;
+import { SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
+import { SecretaryActionDto, SecretaryBoutDto, SecretaryBoutParamsDto } from './secretary.dto';
+import {
+  RecordedScore, ScoreState, StudioBout, recordScore, recordWrestlingScore, restoreScore, restoreWrestlingScore,
+  studioBoutSelect, toSecretaryBout, undoCandidate, wrestlingUndo,
+} from './studio-score-state';
+import { nextWrestlingScore } from './wrestling-score';
 
 const studioResultSelect = {
   ...studioBoutSelect,
@@ -33,35 +31,10 @@ const studioResultSelect = {
   },
 } satisfies Prisma.BoutSelect;
 
-type StudioBout = Prisma.BoutGetPayload<{ select: typeof studioBoutSelect }>;
 type StudioResult = Prisma.BoutGetPayload<{ select: typeof studioResultSelect }>;
-type ScoreState = Pick<ScoreboardBout, 'redScore' | 'blueScore' | 'startedAt' | 'endedAt'>;
-
-function recordScore({ redScore, blueScore, startedAt, endedAt }: ScoreState) {
-  return { redScore, blueScore, startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null };
-}
-
-type RecordedScore = ReturnType<typeof recordScore>;
-
-function restoreScore(score: RecordedScore): ScoreState {
-  const { redScore, blueScore, startedAt, endedAt } = score;
-  return {
-    redScore, blueScore,
-    startedAt: startedAt ? new Date(startedAt) : null,
-    endedAt: endedAt ? new Date(endedAt) : null,
-  };
-}
-
-function sameScore(current: RecordedScore, previous: RecordedScore): boolean {
-  return current.redScore === previous.redScore && current.blueScore === previous.blueScore
-    && current.startedAt === previous.startedAt && current.endedAt === previous.endedAt;
-}
-
-function undoCandidate(bout: StudioBout) {
-  const action = bout.scoreActions[0];
-  // Запись извне могла изменить счёт с момента последнего действия в Студии.
-  return action && sameScore(recordScore(bout), action.after as RecordedScore) ? action : undefined;
-}
+type SecretaryCommand = { actor: SecretaryActor; venueId: string; action: SecretaryActionDto };
+type Command = SecretaryCommand | { orgId: string; action: StudioScoreActionDto };
+type LockedVenue = { id: string; orgId: string; secretaryAccountId: string | null; assignmentVersion: number };
 
 type ClipSource = {
   venueId: string;
@@ -170,6 +143,104 @@ function readEventId(value: unknown): value is { id: string } {
   return typeof value.id === 'string' && EVENT_ID_PATTERN.test(value.id);
 }
 
+// Для записи баллов и передачи прав порядок один и тот же — ковёр, затем турнир.
+// Доступ проверяется повторно после ожидания блокировок.
+async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: string, command: Command) {
+  const orgId = 'actor' in command ? command.actor.orgId : command.orgId;
+  const accountId = 'actor' in command ? command.actor.accountId : null;
+  const [venue] = await tx.$queryRaw<LockedVenue[]>`
+    SELECT v.id, e."orgId", v."secretaryAccountId", v."assignmentVersion" FROM "Venue" v
+    JOIN "Bout" b ON b."venueId" = v.id AND b."eventId" = v."eventId"
+    JOIN "Event" e ON e.id = b."eventId"
+    JOIN "Organization" o ON o.id = e."orgId"
+    WHERE b.id = ${boutId} AND e.id = ${eventId} AND o."isActive"
+      ${'actor' in command ? Prisma.sql`AND v.id = ${command.venueId}` : Prisma.empty}
+      AND (o.id = ${orgId ?? null} OR
+        (v."secretaryAccountId" = ${accountId ?? null} AND e."endedAt" IS NULL AND e."publishedAt" IS NOT NULL))
+    FOR NO KEY UPDATE OF v
+  `;
+  if (!venue) boutNotFound();
+  await tx.$queryRaw`
+    SELECT id FROM "Event" WHERE id = ${eventId} AND "orgId" = ${venue.orgId} FOR NO KEY UPDATE
+  `;
+  return venue;
+}
+
+function checkSecretary(
+  { actor, action }: SecretaryCommand, venue: LockedVenue,
+  event: Parameters<typeof secretaryEnabled>[0] & { publishedAt: Date | null; startedAt: Date | null; endedAt: Date | null },
+) {
+  const organizer = actor.orgId === venue.orgId;
+  const assigned = actor.accountId && actor.accountId === venue.secretaryAccountId;
+  if (!organizer && (!assigned || !event.publishedAt || event.endedAt || !secretaryEnabled(event))) boutNotFound();
+  if (!secretaryEnabled(event)) {
+    throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_DISABLED', 'Проверьте подписку и профиль турнира.');
+  }
+  if (action.kind === 'correct' && !organizer) {
+    throw new ApiException(HttpStatus.FORBIDDEN, 'ORGANIZER_REQUIRED', 'Исправить итог может только организатор.');
+  }
+  if (action.assignmentVersion !== venue.assignmentVersion ||
+      (action.kind !== 'correct' && venue.secretaryAccountId && !assigned)) {
+    throw new ApiException(HttpStatus.CONFLICT, 'ASSIGNMENT_CHANGED', 'Проверьте ответственного на ковре.');
+  }
+  if (event.endedAt) throw new ApiException(HttpStatus.CONFLICT, 'EVENT_FINISHED', 'Турнир завершён.');
+  if (!event.publishedAt || !event.startedAt) {
+    throw new ApiException(HttpStatus.CONFLICT, 'EVENT_NOT_STARTED', 'Сначала организатор должен начать турнир.');
+  }
+}
+
+async function prepareSecretaryAction(
+  tx: Prisma.TransactionClient, command: SecretaryCommand, current: StudioBout, orgId: string,
+) {
+  const { action, actor } = command;
+  const { actorId } = actor;
+  const source = actor.accountId ? 'secretary_account' : 'secretary_org';
+  const commandId = action.commandId.toLowerCase();
+  const canonical = JSON.stringify({ ...action, commandId }, Object.keys(action).sort());
+  const commandHash = createHash('sha256').update(canonical).digest('hex');
+  const previous = await tx.boutScoreAction.findUnique({
+    where: { boutId_commandId: { boutId: current.id, commandId } },
+    select: { commandHash: true, actorId: true, source: true },
+  });
+  if (previous) {
+    if (previous.commandHash !== commandHash || previous.actorId !== actorId || previous.source !== source) {
+      throw new ApiException(HttpStatus.CONFLICT, 'COMMAND_CONFLICT', 'Этот идентификатор команды уже использован.');
+    }
+    return null;
+  }
+  if (current.scoreboardRevision !== action.revision) revisionConflict();
+  if (boutStatus(current) === 'waiting' &&
+      (current.redAthlete?.orgId !== orgId || current.blueAthlete?.orgId !== orgId)) {
+    invalidAction('Укажите обоих участников схватки.');
+  }
+  const undo = action.kind === 'undo' ? wrestlingUndo(current) : undefined;
+  const { next, label } = nextWrestlingScore(current, action, undo && restoreWrestlingScore(undo.before));
+  // Подборка лучших моментов учитывает только реальные приёмы.
+  const reason = action.reason?.trim();
+  const kind = action.kind !== 'score' ? action.kind
+    : action.points === -1 ? 'adjustment' : reason === 'action' ? 'score' : 'penalty';
+  return {
+    next,
+    journal: {
+      kind, actorId, source, commandId, commandHash, label: undo ? `Отмена · ${undo.label}` : label,
+      before: recordWrestlingScore(current), undoesActionId: undo?.id,
+      after: { ...recordWrestlingScore(next), corner: action.corner, points: action.points, reason },
+    },
+  };
+}
+
+function prepareStudioAction(current: StudioBout, action: StudioScoreActionDto) {
+  if (current.scoreboardRevision !== action.revision) revisionConflict();
+  const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
+  const next = nextScore(current, action, undo);
+  return {
+    next,
+    journal: {
+      kind: action.kind, source: 'studio', before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
+    },
+  };
+}
+
 @Injectable()
 export class StudioScoreboardService {
   constructor(
@@ -193,7 +264,7 @@ export class StudioScoreboardService {
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, orgId, org: { isActive: true } },
       select: {
-        ...eventStateSelect,
+        ...eventStateSelect, secretaryProfile: true,
         venues: {
           select: {
             id: true, number: true, name: true,
@@ -212,6 +283,7 @@ export class StudioScoreboardService {
     const sources = new Map((await clipSources(this.prisma, orgId, eventId)).map((item) => [item.venueId, item]));
     return {
       ...toStudioEvent(event),
+      ...(event.secretaryProfile && { secretaryEnabled: true }),
       venues: event.venues.map(({ bouts, ...venue }) => ({
         ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId, canStart, sources.get(venue.id))),
       })),
@@ -223,29 +295,45 @@ export class StudioScoreboardService {
   }
 
   async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
-    const { bout, statusChanged, canStart, source } = await this.prisma.$transaction(async (tx) => {
-      // Ревизия защищает одну схватку. Блокировка ковра сериализует действия
-      // над всеми его схватками, включая отмену завершения.
-      const [venue] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT v.id FROM "Venue" v
-        JOIN "Bout" b ON b."venueId" = v.id AND b."eventId" = v."eventId"
-        JOIN "Event" e ON e.id = b."eventId"
-        JOIN "Organization" o ON o.id = e."orgId"
-        WHERE b.id = ${boutId} AND e.id = ${eventId} AND o.id = ${orgId} AND o."isActive"
-        FOR NO KEY UPDATE OF v
-      `;
-      if (!venue) boutNotFound();
+    const { bout, canStart, source } = await this.writeAction(eventId, boutId, { orgId, action });
+    return toStudioBout(bout, orgId, canStart, source);
+  }
+
+  async applySecretaryAction(
+    actor: SecretaryActor, { eventId, venueId, boutId }: SecretaryBoutParamsDto, action: SecretaryActionDto,
+  ): Promise<SecretaryBoutDto> {
+    const { bout, orgId } = await this.writeAction(eventId, boutId, { actor, venueId, action });
+    return toSecretaryBout(bout, orgId);
+  }
+
+  private async writeAction(eventId: string, boutId: string, command: Command) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const venue = await lockVenue(tx, eventId, boutId, command);
+      const { orgId } = venue;
       const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, org: { isActive: true } } };
       const current = await tx.bout.findFirst({
-        where, select: { ...studioBoutSelect, event: { select: { publishedAt: true, endedAt: true } } },
+        where,
+        select: { ...studioBoutSelect, event: { select: { ...eventStateSelect, ...secretarySelect } } },
       });
       if (!current) boutNotFound();
-      if (current.scoreboardRevision !== action.revision) revisionConflict();
-      const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
-      const next = nextScore(current, action, undo);
+      if ('actor' in command) {
+        checkSecretary(command, venue, current.event);
+      } else if (current.event.secretaryProfile) {
+        // До первого старта организатор может явно выключить профиль и отозвать назначения.
+        throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_REQUIRED', 'Откройте пульт «Секретарь».');
+      }
+      const change = 'actor' in command
+        ? await prepareSecretaryAction(tx, command, current, orgId) : prepareStudioAction(current, command.action);
+      const canStart = Boolean(current.event.publishedAt && !current.event.endedAt);
+      if (!change) {
+        const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
+        return { bout, orgId, canStart, source: undefined, publish: false, statusChanged: false };
+      }
+      const { next, journal } = change;
       const currentStatus = boutStatus(current);
       const nextStatus = boutStatus(next);
-      if (currentStatus !== 'live' && nextStatus === 'live' && next.startedAt) {
+      const walkover = 'actor' in command && command.action.kind === 'finish' && !next.startedAt;
+      if ((currentStatus !== 'live' && nextStatus === 'live') || walkover) {
         const occupied = await tx.bout.findFirst({
           where: { eventId, venueId: venue.id, id: { not: boutId }, startedAt: { not: null }, endedAt: null },
           select: { id: true },
@@ -253,13 +341,21 @@ export class StudioScoreboardService {
         if (occupied) {
           throw new ApiException(HttpStatus.CONFLICT, 'VENUE_BOUT_LIVE', 'На этом ковре уже идёт другая схватка.');
         }
-        await this.lifecycle.startWithBout(tx, { eventId, orgId, startedAt: next.startedAt });
+        if ('actor' in command) {
+          if (!current.event.secretaryStartedAt) {
+            await tx.event.update({
+              where: { id: eventId, orgId }, data: { secretaryStartedAt: next.startedAt ?? next.endedAt },
+            });
+          }
+        } else {
+          await this.lifecycle.startWithBout(tx, { eventId, orgId, startedAt: next.startedAt });
+        }
       }
 
       // Триггер повышает версию вместе со счётом. Из двух запросов с одной
       // версией только один меняет строку и попадает в журнал.
       const [updated] = await tx.bout.updateManyAndReturn({
-        where: { ...where, scoreboardRevision: action.revision },
+        where: { ...where, scoreboardRevision: command.action.revision },
         data: next,
         select: { scoreboardRevision: true },
       });
@@ -280,8 +376,7 @@ export class StudioScoreboardService {
       }
       await tx.boutScoreAction.create({
         data: {
-          boutId, kind: action.kind, source: 'studio', revision: updated.scoreboardRevision,
-          before: recordScore(current), after: { ...recordScore(next), clipSkipped }, undoesActionId: undo?.id,
+          ...journal, boutId, revision: updated.scoreboardRevision, after: { ...journal.after, clipSkipped },
         },
       });
       if (next.startedAt && current.endedAt?.getTime() !== next.endedAt?.getTime()) {
@@ -292,11 +387,12 @@ export class StudioScoreboardService {
       }
       const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
       return {
-        bout, source, statusChanged: currentStatus !== nextStatus,
-        canStart: Boolean(current.event.publishedAt && !current.event.endedAt),
+        bout, orgId, source, canStart, publish: true, statusChanged: currentStatus !== nextStatus,
       };
     }, { isolationLevel: 'ReadCommitted' });
-    await this.scoreboard.publishBoutUpdate(eventId, boutId, statusChanged ? 'bout_status' : 'bout_score');
-    return toStudioBout(bout, orgId, canStart, source);
+    if (result.publish) {
+      await this.scoreboard.publishBoutUpdate(eventId, boutId, result.statusChanged ? 'bout_status' : 'bout_score');
+    }
+    return result;
   }
 }

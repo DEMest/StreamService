@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { BoutResult } from '@/components/BoutResult';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
@@ -27,6 +28,7 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
           <span className="ml-2 whitespace-nowrap font-semibold tabular-nums text-white">
             {bout.redScore}:{bout.blueScore}
           </span>
+          <BoutResult bout={bout} className="mt-1" />
         </span>
       ) : <span className="text-right text-zinc-300">Нет текущей схватки</span>}
     </li>

@@ -6,6 +6,7 @@ import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import type { ApiSchemas } from '@/lib/api';
 import type { MatPlayerHandle } from './MatPlayer';
 import { AthleteFace } from './AthleteFace';
+import { BoutResult, boutScoreText } from './BoutResult';
 import { VenueVideo } from './VenueVideo';
 
 type BoutCard = ApiSchemas['BoutCardDto'];
@@ -62,6 +63,8 @@ function AthleteBackdrop({ athlete, red, showPhoto }: { athlete: Athlete; red: b
 function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'eventId' | 'bout' | 'playback'>) {
   // Все табло остаются в DOM для прокрутки, но фотографии нужны лишь в окне предзагрузки видео.
   const showPhoto = playback !== 'idle';
+  const walkover = bout.victoryMethod === 'walkover';
+  const points = 'break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl';
   return (
     <div className="relative isolate flex h-full min-h-64 w-full flex-col justify-center overflow-hidden bg-zinc-950 text-white landscape:max-lg:min-h-0">
       <div aria-hidden="true" className="absolute inset-0 -z-10 grid grid-cols-2 opacity-70">
@@ -78,15 +81,19 @@ function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'e
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2">
           <AthleteFace eventId={eventId} athlete={bout.redAthlete} showPhoto={showPhoto} red />
-          <span className="row-span-2 text-2xl text-zinc-200" aria-hidden="true">:</span>
+          <span className="row-span-2 text-2xl text-zinc-200" aria-hidden="true">{walkover ? '—' : ':'}</span>
           <AthleteFace eventId={eventId} athlete={bout.blueAthlete} showPhoto={showPhoto} />
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl">{bout.redScore}</span>
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl">{bout.blueScore}</span>
+          {!walkover && <>
+            <span className={points}>{bout.redScore}</span>
+            <span className={points}>{bout.blueScore}</span>
+          </>}
         </div>
         <div className="text-xl font-semibold tabular-nums">
-          <BoutElapsedTime {...bout} active={playback === 'active'} />
+          {walkover ? <span className="text-2xl">{boutScoreText(bout)}</span>
+            : <BoutElapsedTime {...bout} active={playback === 'active'} />}
+          <BoutResult bout={bout} className="mt-1" />
         </div>
-        {!!bout.recentActions?.length && (
+        {!walkover && !!bout.recentActions?.length && (
           <ul aria-label="Последние действия" className="space-y-1 text-xs tabular-nums text-zinc-200 sm:text-sm">
             {bout.recentActions.map(({ revision, kind, redScore, blueScore }) => (
               <li key={revision}>

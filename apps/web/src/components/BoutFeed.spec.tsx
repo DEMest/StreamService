@@ -99,7 +99,7 @@ async function mountPage(items: Bout[], nextCursor: string | null, eventPartner?
   await advance();
 }
 
-function update(bout: Bout) {
+function update(bout: Bout & Partial<ApiSchemas['PublicScoreboardBoutDto']>) {
   mockUpdates.set(bout.id, bout);
   act(() => tree.update(page()));
 }
@@ -173,6 +173,64 @@ const current = () => tree.root.findByProps({ 'aria-current': true });
 function click(label: string) {
   act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());
 }
+
+it('показывает преимущество при равенстве на видео и итог по туше на табло с фактическим счётом', async () => {
+  await mount({ ...live, redAthlete: athlete });
+  update({ ...live, revision: 2, redScore: 3, blueScore: 3, redWarnings: 2, blueWarnings: 1, leader: 'red' });
+  expect(current().findByProps({ children: 'Лидер · Иванов' })).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).toContain('Предупреждения');
+  click('На весь экран');
+  expect(current().findByProps({ 'aria-label': 'Счёт 3 : 3' })).toBeDefined();
+  expect(current().findByProps({ children: 'Лидер · Иванов' })).toBeDefined();
+  click(exitLabel);
+  update({ ...finished, revision: 3, winner: 'blue', victoryMethod: 'fall', leader: 'red' });
+  expect(current().findByProps({ children: 'Победитель · Синий угол' })).toBeDefined();
+  expect(current().findByProps({ children: 'Туше' })).toBeDefined();
+  expect(current().findAllByProps({ children: 'Лидер · Иванов' })).toHaveLength(0);
+  const values = current().findAllByType('span').map(node => node.children.join(''));
+  expect(values).toEqual(expect.arrayContaining(['7', '2']));
+});
+
+it('показывает неявку и победителя вместо 0:0, не ожидает клип и не запрашивает его', async () => {
+  await mount({ ...live, status: 'waiting', startedAt: null, redAthlete: athlete, likeCount: 1 });
+  update({
+    ...finished, startedAt: null, redScore: 0, blueScore: 0, winner: 'red', victoryMethod: 'walkover',
+    recentActions: [{ kind: 'finish', revision: 2, redScore: 0, blueScore: 0 }],
+  });
+  expect(current().findByProps({ children: 'Неявка' })).toBeDefined();
+  expect(current().findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
+  expect(current().findAllByType('time')).toHaveLength(0);
+  expect(current().findAllByProps({ 'aria-label': 'Последние действия' })).toHaveLength(0);
+  expect(current().findAllByType('span').map(node => node.children.join(''))).not.toContain('0');
+  click('О схватке');
+  expect(current().findAllByProps({ children: 'Записи схватки пока нет.' })).toHaveLength(0);
+  await advance(10_100);
+  expect(loadCard).not.toHaveBeenCalled();
+  expect(videos).toHaveLength(0);
+});
+
+it('при замене однофамильцем сразу убирает прежнее фото и обновляет только эту пару', async () => {
+  const old = { ...athlete, photoUrl: '/old.jpg' };
+  const replacement = { ...athlete, id: 'new', firstName: 'Никита', photoUrl: '/new.jpg' };
+  const waiting: Bout = { ...live, status: 'waiting', startedAt: null, redAthlete: old };
+  loadCard.mockResolvedValue({ items: [{ ...waiting, revision: 3, redAthlete: replacement }] });
+  await mount(waiting, { ...waiting, id: 'two' });
+  const score = { ...waiting, redAthleteId: old.id, redLastName: old.lastName, revision: 2 };
+  update(score);
+  await advance();
+  expect(loadCard).not.toHaveBeenCalled();
+  update({ ...score, revision: 3, redAthleteId: replacement.id });
+  expect(current().findAllByProps({ src: '/old.jpg' })).toHaveLength(0);
+  expect(current().findByType('a').props.href).toBe('/events/cup/athletes/new');
+  await advance();
+  expect(current().findAllByProps({ src: '/new.jpg' })).not.toHaveLength(0);
+  expect(tree.root.findByProps({ href: '/events/cup/athletes/red' })).toBeDefined();
+  update({ ...score, revision: 4, redAthleteId: replacement.id, status: 'live', startedAt: live.startedAt });
+  await advance();
+  expect(current().findByProps({ 'aria-label': 'Схватки спортсмена Никита Иванов' })).toBeDefined();
+  expect(loadCard).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path === url + '/bouts')).toHaveLength(1);
+});
 
 it('загружает фотографии на табло только для текущей и следующей карточки, сохраняя ссылки', async () => {
   const person = (id: string) => ({ ...athlete, id, photoUrl: '/' + id + '.jpg' });

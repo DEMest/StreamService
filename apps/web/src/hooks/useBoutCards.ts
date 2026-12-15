@@ -1,10 +1,22 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { usePublicScoreboard } from './usePublicScoreboard';
 
 type BoutCard = ApiSchemas['BoutCardDto'];
+
+async function loadCard(eventId: string, id: string, signal: AbortSignal) {
+  const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(id)}&limit=1`;
+  const { items: [card] } = await api.get<ApiSchemas['BoutFeedPageDto']>(url, { signal });
+  return card?.id === id ? card : null;
+}
+
+function currentAthlete(athlete: BoutCard['redAthlete'], id: string | null | undefined, lastName: string | null) {
+  if (id === undefined || id === athlete?.id) return athlete;
+  // Пока грузится карточка замены, табло уже знает её фамилию и ссылку на профиль.
+  return id && lastName ? { id, lastName, firstName: '', school: null, birthYear: null, photoUrl: null } : null;
+}
 
 export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCard[] {
   const { bouts: latest } = usePublicScoreboard(eventId);
@@ -14,15 +26,40 @@ export function useBoutCards(eventId: string, rows: readonly BoutCard[]): BoutCa
     if (!card || row.revision >= card.revision) cards.set(row.id, row);
   }
 
+  const changed: BoutCard[] = [];
   cards.forEach((card, id) => {
     const update = latest.get(id);
     if (!update || update.revision <= card.revision) return;
-    const { revision, status, startedAt, endedAt, redScore, blueScore, recentActions } = update;
+    const {
+      revision, status, startedAt, endedAt, redScore, blueScore, recentActions,
+      venueId, venueNumber, redWarnings, blueWarnings, leader, winner, victoryMethod,
+    } = update;
     const sameWindow = card.startedAt === startedAt && card.endedAt === endedAt;
-    cards.set(id, {
-      ...card, revision, status, startedAt, endedAt, redScore, blueScore, recentActions,
+    const redAthlete = currentAthlete(card.redAthlete, update.redAthleteId, update.redLastName);
+    const blueAthlete = currentAthlete(card.blueAthlete, update.blueAthleteId, update.blueLastName);
+    const next = {
+      ...card, redAthlete, blueAthlete, revision, status, startedAt, endedAt, redScore, blueScore, recentActions,
+      venueId: venueId ?? card.venueId, venueNumber, redWarnings, blueWarnings, leader, winner, victoryMethod,
       recording: sameWindow ? card.recording : null,
-    });
+    };
+    cards.set(id, next);
+    if ((redAthlete && redAthlete !== card.redAthlete) || (blueAthlete && blueAthlete !== card.blueAthlete)) {
+      changed.push(next);
+    }
+  });
+
+  // Счёт меняется чаще состава. Дозагружаем фотографии только для сменившихся пар.
+  const replacements = useQueries({
+    queries: changed.map(({ id, redAthlete, blueAthlete }) => ({
+      queryKey: ['bout-athletes', eventId, id, redAthlete?.id, blueAthlete?.id],
+      queryFn: ({ signal }: { signal: AbortSignal }) => loadCard(eventId, id, signal),
+      staleTime: Infinity, gcTime: 0, retry: 1,
+    })),
+  });
+  changed.forEach((card, index) => {
+    const fresh = replacements[index].data;
+    if (!fresh || fresh.redAthlete?.id !== card.redAthlete?.id || fresh.blueAthlete?.id !== card.blueAthlete?.id) return;
+    cards.set(card.id, { ...card, redAthlete: fresh.redAthlete, blueAthlete: fresh.blueAthlete });
   });
 
   const media = useQuery({
@@ -67,9 +104,8 @@ export function useBoutRecording(eventId: string, bout: BoutCard | undefined, ch
     initialDataUpdatedAt: checkedAt ?? 0,
     queryFn: async ({ signal }) => {
       if (!pending) return null;
-      const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(pending.id)}&limit=1`;
-      const { items: [card] } = await api.get<ApiSchemas['BoutFeedPageDto']>(url, { signal });
-      return card?.id === pending.id && card.status === 'finished'
+      const card = await loadCard(eventId, pending.id, signal);
+      return card?.status === 'finished'
         && card.startedAt === pending.startedAt && card.endedAt === pending.endedAt
         ? card.recording : null;
     },

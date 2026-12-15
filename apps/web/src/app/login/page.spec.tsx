@@ -66,3 +66,14 @@ it.each([
     login: 'test-login', password: 'test-input', ...(role !== 'org_admin' && { staffOnly: true }),
   });
 });
+
+it.each([
+  ['/dashboard/events/cup-12/secretary', '/dashboard/events/cup-12/secretary'],
+  ['/dashboard/events/cup-12', '/'],
+  ['/dashboard/events/cup-12/secretary/settings', '/'],
+  ['//other.test/dashboard/events/cup-12/secretary', '/'],
+])('ограничивает возврат по next=%s страницей пульта', async (next, expected) => {
+  window.location.search = `?next=${encodeURIComponent(next)}`;
+  await login('example.test', 'account');
+  expect(replace).toHaveBeenCalledWith(expected);
+});

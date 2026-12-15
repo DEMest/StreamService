@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { homeForRole, isAdminPath, sectionFor, type Section } from '@/lib/sections';
+import { homeForRole, isAdminPath, secretarySection, sectionFor, type Section } from '@/lib/sections';
 
 /**
  * Ответ с учётом роли: чужой раздел — редирект, свой — проход дальше.
@@ -138,11 +138,14 @@ export async function middleware(req: NextRequest) {
   }
 
   // 3) Ни валидного access, ни рабочего refresh — на логин.
-  return NextResponse.redirect(new URL('/login', req.url));
+  const login = new URL('/login', req.url);
+  if (section === secretarySection) login.searchParams.set('next', req.nextUrl.pathname);
+  return NextResponse.redirect(login);
 }
 
 // Второй список тех же разделов, и обойтись одним нельзя: Next.js читает
 // matcher статически на сборке, вычислить его из SECTION_ROLE не выйдет.
 // Добавляя раздел туда, добавь и сюда — иначе middleware для него просто не
 // запустится, молча и без ошибки сборки.
+// /dashboard/:path* включает и пульт секретаря.
 export const config = { matcher: ['/dashboard/:path*', '/admin/:path*'] };

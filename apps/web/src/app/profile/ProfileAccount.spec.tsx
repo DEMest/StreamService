@@ -5,7 +5,8 @@ import { LEGAL } from '@/lib/legal';
 import { ProfileAccount } from './ProfileAccount';
 
 jest.mock('next/link', () => 'next-link');
-jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn(), push: mockPush }) }));
 
 const guest = new ApiRequestError(401, undefined, 'Войдите');
 const account = {
@@ -26,6 +27,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   client = new QueryClient();
   get.mockReset();
+  mockPush.mockReset();
   post.mockReset().mockResolvedValue({});
   Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: { pathname: '/profile', hash: '', search: '' }, history: { replaceState: jest.fn() } }) });
 });
@@ -33,7 +35,55 @@ afterEach(() => {
   act(() => tree.unmount());
   client.clear();
   Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'sessionStorage');
   jest.useRealTimers();
+});
+
+it('сохраняет приглашение при входе и отправляет токен только по подтверждению', async () => {
+  const token = 'D'.repeat(43);
+  window.location.hash = '#secretaryInvitation=' + token;
+  const stored = new Map<string, string>();
+  Object.assign(globalThis, {
+    sessionStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored), removeItem: stored.delete.bind(stored) },
+  });
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  await render();
+  expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
+  expect(post).not.toHaveBeenCalled();
+  expect(byText('Принять приглашение')).toBeUndefined();
+  expect(byText('Создать аккаунт')).toBeDefined();
+  expect(stored.get('secretaryInvitation')).toBe(token);
+  await sendForm({ login: 'viewer@example.test', password: 'test-password' });
+  expect(post).toHaveBeenCalledTimes(1);
+  post.mockResolvedValueOnce({ eventId: 'cup' });
+  get.mockResolvedValueOnce({ items: [{ eventId: 'cup', isPublished: true }] });
+  await act(async () => { byText('Принять приглашение').props.onClick(); });
+  expect(post).toHaveBeenLastCalledWith('/v1/me/secretary-invitations/accept', { token });
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/events/cup/secretary');
+  expect(stored.size).toBe(0);
+});
+
+it('после принятия назначения в черновик остаётся в профиле до публикации', async () => {
+  window.location.hash = '#secretaryInvitation=' + 'C'.repeat(43);
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ items: [{ eventId: 'draft', isPublished: false }] });
+  post.mockResolvedValueOnce({ eventId: 'draft' });
+  await render();
+  await act(async () => { byText('Принять приглашение').props.onClick(); });
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('после публикации');
+});
+
+it.each([personal, organization])('открывает только опубликованные назначения в контексте $role', async user => {
+  const event = { eventId: 'cup', title: 'Кубок', orgName: 'Клуб', isPublished: true, venues: [{ number: 2 }] };
+  get.mockResolvedValueOnce(user).mockResolvedValueOnce(identity).mockResolvedValueOnce({
+    items: [event, { ...event, eventId: 'draft', isPublished: false, venues: [] }],
+  });
+  await render();
+  await act(async () => { byText('Мои назначения').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(get).toHaveBeenLastCalledWith('/v1/me/secretary-events', expect.anything());
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' }).children).toContain('Открыть пульт');
+  expect(tree.root.findAllByProps({ href: '/dashboard/events/draft/secretary' })).toHaveLength(0);
 });
 afterAll(() => jest.restoreAllMocks());
 

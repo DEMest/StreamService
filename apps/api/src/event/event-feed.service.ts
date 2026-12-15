@@ -11,7 +11,6 @@ import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
-import { boutStatus } from './bout-status';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
   BoutFeedQueryDto, EVENT_ID_PATTERN,
@@ -22,7 +21,7 @@ import { EventFeedPosition, eventFeedPage } from './event-feed-page';
 import { eventPartnerSelect, toEventPartner } from './event-partner';
 import { eventStatus } from './event-status';
 import { publicEventWhere } from './event-visibility';
-import { recentScoreActions, toRecentScoreActions } from './scoreboard.service';
+import { boutResultSelect, recentScoreActions, toBoutResult, toRecentScoreActions } from './scoreboard.service';
 
 const FEED_URL = '/api/v1/public/events';
 
@@ -31,7 +30,7 @@ const athleteSelect = {
 } satisfies Prisma.AthleteSelect;
 
 const scoreSelect = {
-  id: true, startedAt: true, endedAt: true, redScore: true, blueScore: true,
+  ...boutResultSelect,
   redAthlete: { select: athleteSelect },
   blueAthlete: { select: athleteSelect },
 } satisfies Prisma.BoutSelect;
@@ -68,7 +67,7 @@ const eventCardSelect = {
 const liveBouts = {
   where: { startedAt: { not: null }, endedAt: null },
   orderBy: [{ startedAt: 'desc' }, { id: 'asc' }],
-  select: { ...scoreSelect, venueId: true },
+  select: scoreSelect,
 } satisfies Prisma.Event$boutsArgs;
 
 type EventRow = Prisma.EventGetPayload<{ select: typeof eventCardSelect }>;
@@ -134,11 +133,9 @@ function toAthlete(athlete: AthleteRow | null, event: EventIdentity): EventAthle
   };
 }
 
-function toScore(bout: ScoreRow, event: EventIdentity): BoutScoreDto {
-  const { id, startedAt, endedAt, redScore, blueScore } = bout;
+function toScore(bout: ScoreRow, event: EventIdentity) {
   return {
-    id, startedAt, endedAt, redScore, blueScore,
-    status: boutStatus(bout),
+    ...toBoutResult(bout),
     redAthlete: toAthlete(bout.redAthlete, event),
     blueAthlete: toAthlete(bout.blueAthlete, event),
   };
@@ -146,7 +143,7 @@ function toScore(bout: ScoreRow, event: EventIdentity): BoutScoreDto {
 
 function liveScores(
   event: EventIdentity,
-  bouts: Array<ScoreRow & { venueId: string }>,
+  bouts: ScoreRow[],
 ): Map<string, BoutScoreDto> {
   const scores = new Map<string, BoutScoreDto>();
   for (const bout of bouts) {
@@ -268,7 +265,7 @@ export class EventFeedService {
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
           ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
-          scoreboardRevision: true, scoreActions: recentScoreActions, recordings: readyBoutRecordings,
+          scoreActions: recentScoreActions, recordings: readyBoutRecordings,
           venue: { select: venueSelect },
           _count: { select: { likes: true } },
           likes: accountId ? { where: { accountId }, select: { accountId: true } } : false,
@@ -278,12 +275,10 @@ export class EventFeedService {
         ...toScore(bout, event),
         liked: Boolean(bout.likes?.length),
         likeCount: bout._count.likes,
-        revision: bout.scoreboardRevision,
         recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
         scheduledAt: bout.scheduledAt,
         sequence: bout.sequence,
         weightClass: bout.weightClass,
-        venueId: bout.venue.id,
         venueNumber: bout.venue.number,
         recording: recordingMedia(bout, event),
         ...venueMedia(bout.venue, event),

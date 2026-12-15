@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import * as cookieParser from 'cookie-parser';
 import { io, Socket } from 'socket.io-client';
 import { configureApi } from '../common/api/configure-api';
+import { athleteIdentityKey } from '../event/athlete-identity';
 import { EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
@@ -16,6 +17,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { StreamService } from '../stream/stream.service';
 import { S3Service } from '../storage/s3.service';
+import { SecretaryController } from './secretary.controller';
+import { SecretaryService } from './secretary.service';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -50,8 +53,8 @@ describePostgres('ручной ввод счёта через HTTP и доста
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-scoreboard-test' }), ScoreboardModule],
-      providers: [StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
-      controllers: [StudioScoreboardController, EventFeedController],
+      providers: [SecretaryService, StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
+      controllers: [SecretaryController, StudioScoreboardController, EventFeedController],
     }).useMocker((token) => {
       if (token === PrismaService) return prisma;
       if (token === S3Service) return s3;
@@ -288,6 +291,66 @@ describePostgres('ручной ввод счёта через HTTP и доста
     await expect(restored.json()).resolves.toMatchObject({ status: 'live', revision: 3, redScore: 2 });
     expect((await apply('finish', 3, { id: first.id })).status).toBe(200);
     expect((await apply('start', 0)).status).toBe(200);
+  });
+
+  it('доставляет решения секретаря зрителям и не перезаписывает границы клипа при исправлении', async () => {
+    const [red, blue] = await Promise.all(['Орлов', 'Соколов'].map(lastName => {
+      const athlete = { lastName, firstName: 'Иван' };
+      return prisma.athlete.create({ data: { orgId, ...athlete, identityKey: athleteIdentityKey(athlete) } });
+    }));
+    await prisma.bout.update({ where: { id: boutId }, data: { redAthleteId: red.id, blueAthleteId: blue.id } });
+    await prisma.organization.update({
+      where: { id: orgId }, data: { secretaryUntil: new Date(Date.now() + 60_000) },
+    });
+    await prisma.event.update({ where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1' } });
+    const stream = await attachStream('wrestling', true);
+    const broadcast = await prisma.broadcast.create({
+      data: { streamId: stream.id, title: 'Ковёр', startedAt: new Date() },
+    });
+    await prisma.stream.update({
+      where: { id: stream.id }, data: { recordingEnabled: true, currentBroadcastId: broadcast.id },
+    });
+    const desk = `${baseUrl}/v1/secretary/events/${eventId}/venues/${venueId}/bouts/${boutId}/actions`;
+    const send = (revision: number, decision: object) => fetch(desk, {
+      method: 'POST', headers: { Authorization: `Bearer ${organizer}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commandId: randomUUID(), assignmentVersion: 0, revision, ...decision }),
+    });
+    expect((await apply('start', 0)).status).toBe(409);
+    expect((await changeEvent('start')).status).toBe(200);
+    expect((await send(0, { kind: 'start' })).status).toBe(200);
+    expect((await apply('score', 1, { redScore: 90, blueScore: 0 })).status).toBe(409);
+    expect((await apply('undo', 1)).status).toBe(409);
+    expect((await changeEvent('finish')).status).toBe(409);
+    expect((await send(1, { kind: 'score', corner: 'red', points: 4, reason: 'action' })).status).toBe(200);
+    expect((await send(2, { kind: 'undo' })).status).toBe(200);
+    expect((await send(3, { kind: 'score', corner: 'red', points: 1, reason: 'sanction' })).status).toBe(200);
+    expect(await prisma.boutScoreAction.count({ where: { boutId, kind: 'score', undoneBy: null } })).toBe(0);
+    socket = io(`${baseUrl}/scoreboard`, { transports: ['websocket'] });
+    await receive(socket, 'connect');
+    await expect(socket.timeout(2000).emitWithAck('join', { eventId })).resolves.toEqual({ ok: true });
+    const warning = { kind: 'warning', corner: 'red' };
+    const [notice, warned] = await Promise.all([receive(socket, 'bout_score'), send(4, warning)]);
+    expect(warned.status).toBe(200);
+    expect(notice).toMatchObject({ venueId, revision: 5, redWarnings: 1, redScore: 1, leader: 'red' });
+    expect((await send(5, warning)).status).toBe(200);
+    expect((await send(6, warning)).status).toBe(400);
+    const [result, finished] = await Promise.all([
+      receive(socket, 'bout_status'), send(6, { ...warning, confirmThird: true }),
+    ]);
+    expect(finished.status).toBe(200);
+    expect(result).toMatchObject({ revision: 7, redWarnings: 3, winner: 'blue', victoryMethod: 'warnings' });
+    const recording = await prisma.boutRecording.findFirstOrThrow({ where: { boutId } });
+    expect(recording).toMatchObject({ broadcastId: broadcast.id, endedAt: expect.any(Date) });
+    const [corrected, response] = await Promise.all([receive(socket, 'bout_score'), send(7, {
+      kind: 'correct', method: 'fall', corner: 'red', redScore: 1, blueScore: 0, reason: 'Закрытый протокол',
+    })]);
+    expect(response.status).toBe(200);
+    expect(corrected).toMatchObject({ revision: 8, winner: 'red', victoryMethod: 'fall', recentActions: [] });
+    expect(JSON.stringify(corrected)).not.toContain('Закрытый протокол');
+    expect(corrected).toEqual({ eventId, ...(await snapshot()).items[0] });
+    expect(await prisma.boutRecording.findFirst({ where: { boutId } })).toEqual(recording);
+    expect((await changeEvent('finish')).status).toBe(200);
+    expect((await send(8, { kind: 'undo' })).status).toBe(409);
   });
 
   it('записывает начало, счёт и итог и доставляет их зрителю за две секунды', async () => {

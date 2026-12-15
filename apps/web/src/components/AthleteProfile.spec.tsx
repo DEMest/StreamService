@@ -54,6 +54,15 @@ it('показывает профиль без года рождения и от
   expect(tree.root.findAllByType('button')).toHaveLength(0);
 });
 
+it('показывает победителя при неявке без фиктивного счёта', async () => {
+  const result = { ...bout, status: 'finished', redScore: 0, blueScore: 0, winner: 'red', victoryMethod: 'walkover' };
+  jest.spyOn(api, 'get').mockResolvedValueOnce({ athlete, bouts: { items: [result], nextCursor: null } });
+  await renderProfile();
+  expect(tree.root.findByProps({ children: 'Неявка' })).toBeDefined();
+  expect(tree.root.findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
+  expect(tree.root.findAllByProps({ children: '0 : 0' })).toHaveLength(0);
+});
+
 it('при отзыве публикации скрывает и уже загруженный профиль', async () => {
   jest.spyOn(api, 'get')
     .mockResolvedValueOnce({ athlete, bouts: { items: [bout], nextCursor: 'next' } })

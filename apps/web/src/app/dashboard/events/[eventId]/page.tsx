@@ -10,6 +10,7 @@ import { EventVenues } from '@/components/dashboard/tournament/EventVenues';
 import { EventBouts } from '@/components/dashboard/tournament/EventBouts';
 import { buttonClass, ErrorMessage, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
+import { secretaryUrl } from '@/lib/sections';
 
 type StudioEvent = ApiSchemas['StudioTournamentDto'];
 const steps = ['Событие', 'Ковры', 'Схватки'] as const;
@@ -67,7 +68,10 @@ function TournamentWizard({ event, refresh, requestedStep }: {
           {event.publishedAt ? 'Опубликован' : 'Черновик'}
         </p>
       </div>
-      {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass}>Открыть для зрителей</Link>}
+      <div className="flex flex-wrap gap-2">
+        <Link href={secretaryUrl(event.id)} className={buttonClass}>Секретарь</Link>
+        {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass}>Открыть для зрителей</Link>}
+      </div>
     </header>
     <Steps step={step} available={available} select={setStep} />
     {step === 0 && <EventDetailsForm event={event} refresh={refresh} save={async (input) => {

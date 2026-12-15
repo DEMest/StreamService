@@ -216,8 +216,8 @@ async function request<T>(
 
 export const api = {
   get: <T>(path: string, options?: Pick<RequestInit, 'signal'>) => request<T>(path, options),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+  post: <T>(path: string, body?: unknown, options?: Pick<RequestInit, 'signal'>) =>
+    request<T>(path, { ...options, method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   postForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'POST', headers: {}, body }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
   putForm: <T>(path: string, body: FormData) => request<T>(path, { method: 'PUT', headers: {}, body }),

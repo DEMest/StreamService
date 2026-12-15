@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowSquareOut } from '@phosphor-icons/react';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS, scoreboardUrl } from '@/lib/scoreboard';
+import { secretaryUrl } from '@/lib/sections';
 
 type StudioBout = ApiSchemas['StudioBoutDto'];
 type StudioEvent = ApiSchemas['StudioScoreboardDto'];
@@ -162,43 +163,50 @@ function EventDesk({ event }: { event: StudioEvent }) {
             Завершить турнир
           </button>
         )}
+        <Link href={secretaryUrl(event.id)} className={event.secretaryEnabled ? primaryButton : buttonClass}>
+          {event.secretaryEnabled ? 'Открыть пульт «Секретарь»' : 'Секретарь'}
+        </Link>
       </div>
       {eventAction.isError && <p role="alert" className="text-sm text-rose-300">{eventAction.error.message}</p>}
-      {event.venues.length === 0 && <p className="text-sm text-zinc-400">У турнира пока нет ковров.</p>}
-      <div className="flex flex-wrap gap-2" aria-label="Ковры">
-        {event.venues.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
-          className={`${buttonClass} aria-pressed:border-brand aria-pressed:bg-brand/10`} onClick={() => {
-            setVenueId(item.id);
-            setBoutId(undefined);
-          }}>
-          {item.name || `Ковёр ${item.number}`}
-        </button>)}
-      </div>
-      {venue && !bout && <p className="text-sm text-zinc-400">На этом ковре пока нет схваток.</p>}
-      {bout && venue && <>
-        <label className="block space-y-1.5 text-sm text-zinc-300">
-          <span>Схватка</span>
-          <select className={selectClass} value={bout.id} onChange={(event) => setBoutId(event.target.value)}>
-            {venue.bouts.map((item) => <option key={item.id} value={item.id}>
-              {boutLabel(item)} · {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
-            </option>)}
-          </select>
-        </label>
-        <ScoreEditor key={`${bout.id}:${bout.revision}`} bout={bout}
-          canStart={event.isPublished && event.status !== 'finished'} busy={action.isPending || eventAction.isPending}
-          error={action.variables?.id === bout.id ? action.error?.message : undefined}
-          onAction={(data) => {
-            setVenueId(venue.id);
-            setBoutId(bout.id);
-            action.mutate({ id: bout.id, data });
-          }} />
+      {event.secretaryEnabled ? <p className="text-sm text-zinc-300">
+        В этом турнире счёт ведут на пульте «Секретарь».
+      </p> : <>
+        {event.venues.length === 0 && <p className="text-sm text-zinc-400">У турнира пока нет ковров.</p>}
+        <div className="flex flex-wrap gap-2" aria-label="Ковры">
+          {event.venues.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
+            className={`${buttonClass} aria-pressed:border-brand aria-pressed:bg-brand/10`} onClick={() => {
+              setVenueId(item.id);
+              setBoutId(undefined);
+            }}>
+            {item.name || `Ковёр ${item.number}`}
+          </button>)}
+        </div>
+        {venue && !bout && <p className="text-sm text-zinc-400">На этом ковре пока нет схваток.</p>}
+        {bout && venue && <>
+          <label className="block space-y-1.5 text-sm text-zinc-300">
+            <span>Схватка</span>
+            <select className={selectClass} value={bout.id} onChange={(event) => setBoutId(event.target.value)}>
+              {venue.bouts.map((item) => <option key={item.id} value={item.id}>
+                {boutLabel(item)} · {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
+              </option>)}
+            </select>
+          </label>
+          <ScoreEditor key={`${bout.id}:${bout.revision}`} bout={bout}
+            canStart={event.isPublished && event.status !== 'finished'} busy={action.isPending || eventAction.isPending}
+            error={action.variables?.id === bout.id ? action.error?.message : undefined}
+            onAction={(data) => {
+              setVenueId(venue.id);
+              setBoutId(bout.id);
+              action.mutate({ id: bout.id, data });
+            }} />
+        </>}
       </>}
     </section>
   );
 }
 
-export default function StudioScoreboardPage() {
-  const [selectedId, setSelectedId] = useState<string>();
+export default function StudioScoreboardPage({ searchParams }: { searchParams?: { eventId?: string } }) {
+  const [selectedId, setSelectedId] = useState(searchParams?.eventId);
   const events = useInfiniteQuery({
     queryKey: ['studio-scoreboard-events'],
     queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventsDto']>(pageParam ? `${eventsUrl}?cursor=${encodeURIComponent(pageParam)}` : eventsUrl),
@@ -206,7 +214,7 @@ export default function StudioScoreboardPage() {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const choices = events.data?.pages.flatMap(({ items }) => items) ?? [];
-  const eventId = choices.find(({ id }) => id === selectedId)?.id ?? choices[0]?.id;
+  const eventId = selectedId || choices[0]?.id;
   const event = useQuery({
     queryKey: ['studio-scoreboard', eventId],
     queryFn: () => api.get<StudioEvent>(`${eventsUrl}/${encodeURIComponent(eventId!)}`),
@@ -227,6 +235,9 @@ export default function StudioScoreboardPage() {
         {choices.length > 0 && <label className="block space-y-1.5 text-sm text-zinc-300">
           <span>Турнир</span>
           <select className={selectClass} value={eventId} onChange={(event) => setSelectedId(event.target.value)}>
+            {eventId && !choices.some(({ id }) => id === eventId) && (
+              <option value={eventId}>{event.data?.title ?? 'Выбранный турнир'}</option>
+            )}
             {choices.map(({ id, title, isPublished }) => <option key={id} value={id}>{title}{isPublished ? '' : ' · Черновик'}</option>)}
           </select>
         </label>}

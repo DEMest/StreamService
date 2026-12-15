@@ -2,7 +2,7 @@ import {
   BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
-import { Athlete, Event, Prisma } from '@prisma/client';
+import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
@@ -217,10 +217,15 @@ export class StudioEventService {
   saveBout(orgId: string, eventId: string, input: StudioBoutInputDto, boutId?: string) {
     return this.inEvent(orgId, eventId, async (tx, event) => {
       const bout = boutId ? await this.boutForUpdate(tx, orgId, eventId, boutId) : null;
-      if (bout && boutStatus(bout) !== 'waiting' && bout.venueId !== input.venueId) {
+      const started = bout && boutStatus(bout) !== 'waiting';
+      if (started && bout.venueId !== input.venueId) {
         throw new ConflictException('Ковёр начавшейся схватки изменить нельзя');
       }
       const data = await this.boutData(tx, event, input);
+      if (started && bout.secretaryProfile !== null &&
+        (bout.redAthleteId !== data.redAthleteId || bout.blueAthleteId !== data.blueAthleteId)) {
+        throw new ConflictException('После старта или записи результата менять участников схватки нельзя');
+      }
       const next = bout?.venueId === data.venueId ? bout.sequence : await this.nextSequence(tx, eventId, data.venueId);
       return boutId
         ? tx.bout.update({ where: { id: boutId, eventId }, data: { ...data, sequence: next }, select: { id: true } })
@@ -423,10 +428,18 @@ export class StudioEventService {
   }
 
   private async boutForUpdate(tx: Prisma.TransactionClient, orgId: string, eventId: string, boutId: string) {
-    const [bout] = await tx.$queryRaw<{ venueId: string; sequence: number | null; startedAt: Date | null; endedAt: Date | null }[]>`
-      SELECT b."venueId", b.sequence, b."startedAt", b."endedAt"
-      FROM "Bout" b JOIN "Event" e ON e.id = b."eventId"
-      WHERE b.id = ${boutId} AND b."eventId" = ${eventId} AND e."orgId" = ${orgId}
+    type Pair = Pick<Bout, 'venueId' | 'sequence' | 'startedAt' | 'endedAt' | 'redAthleteId' | 'blueAthleteId'>;
+    // После чтения турнира в inEvent могли включить профиль и запустить схватку.
+    // Блокируем турнир перед схваткой в том же порядке, что при записи счёта.
+    const [bout] = await tx.$queryRaw<(Pair & Pick<Event, 'secretaryProfile'>)[]>`
+      WITH tournament AS (
+        SELECT id, "secretaryProfile" FROM "Event"
+        WHERE id = ${eventId} AND "orgId" = ${orgId} FOR SHARE
+      )
+      SELECT e."secretaryProfile", b."venueId", b.sequence, b."startedAt", b."endedAt",
+             b."redAthleteId", b."blueAthleteId"
+      FROM tournament e JOIN "Bout" b ON b."eventId" = e.id
+      WHERE b.id = ${boutId}
       FOR UPDATE OF b
     `;
     if (!bout) throw new NotFoundException('Схватка не найдена');

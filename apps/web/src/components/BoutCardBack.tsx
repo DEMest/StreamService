@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowSquareOut, Play } from '@phosphor-icons/react';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { BoutResult, boutScoreText } from './BoutResult';
 
 type Partner = ApiSchemas['EventPartnerDto'];
 type Bout = ApiSchemas['BoutCardDto'];
@@ -82,7 +83,8 @@ function RecordingOptions({ eventId, bout, play }: { eventId: string; bout: Bout
 export function BoutCardBack({ eventId, bout, partner, play }: {
   eventId: string; bout: Bout; partner?: Partner | null; play: PlayRecording;
 }) {
-  const split = partner && bout.status === 'finished';
+  const showRecording = bout.status === 'finished' && bout.victoryMethod !== 'walkover';
+  const split = partner && showRecording;
   return (
     <div className={`mx-auto w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-zinc-900 p-4
       [overflow-wrap:anywhere] ${split ? `landscape:max-lg:grid landscape:max-lg:max-w-2xl landscape:max-lg:grid-cols-2
@@ -92,10 +94,16 @@ export function BoutCardBack({ eventId, bout, partner, play }: {
         <p className="mt-1 text-sm text-zinc-400">
           {[`Ковёр ${bout.venueNumber}`, bout.sequence && `Схватка № ${bout.sequence}`, bout.weightClass].filter(Boolean).join(' · ')}
         </p>
+        {bout.status !== 'waiting' && (
+          <p className="mt-2 text-center font-semibold tabular-nums">{boutScoreText(bout)}</p>
+        )}
+        <BoutResult bout={bout} />
       </div>
-      {bout.status === 'finished' && (bout.recording && bout.startedAt && bout.endedAt
-        ? <RecordingOptions eventId={eventId} bout={bout} play={play} />
-        : <p className="text-sm text-zinc-400">Записи схватки пока нет.</p>)}
+      {showRecording && (
+        bout.recording && bout.startedAt && bout.endedAt
+          ? <RecordingOptions eventId={eventId} bout={bout} play={play} />
+          : <p className="text-sm text-zinc-400">Записи схватки пока нет.</p>
+      )}
       {partner && <PartnerBlock partner={partner} />}
     </div>
   );

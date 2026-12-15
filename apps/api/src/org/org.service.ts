@@ -162,7 +162,7 @@ export class OrgService {
     if (!broadcast) throw new NotFoundException('Broadcast not found');
     return this.prisma.broadcast.update({
       where: { id: broadcastId },
-      data,
+      data: { title: data.title, description: data.description },
       select: { id: true, title: true, description: true },
     });
   }

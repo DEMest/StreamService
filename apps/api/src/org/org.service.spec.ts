@@ -142,6 +142,12 @@ describe('OrgService', () => {
   });
 
   describe('updateSettings', () => {
+    it('не меняет подписку из настроек организации', async () => {
+      const input = { name: 'Клуб', secretaryUntil: '2028-12-31' };
+      await service.updateSettings('o1', input);
+      expect(mockPrisma.organization.update.mock.calls[0][0].data).toEqual({ name: 'Клуб' });
+    });
+
     it('patches chatTtlMinutes and chatEnabled on Organization', async () => {
       mockPrisma.organization.update.mockResolvedValue({
         slug: 'org', name: 'Org', chatTtlMinutes: 60, chatEnabled: false,
@@ -200,7 +206,8 @@ describe('OrgService', () => {
         id: 'b1', title: 'New title', description: 'New desc',
       });
 
-      const r = await service.updateBroadcast('o1', 'b1', { title: 'New title', description: 'New desc' });
+      const input = { title: 'New title', description: 'New desc', stream: {}, secretaryUntil: '2028-12-31' };
+      const r = await service.updateBroadcast('o1', 'b1', input);
 
       expect(mockPrisma.broadcast.findFirst).toHaveBeenCalledWith({
         where: { id: 'b1', stream: { orgId: 'o1' } },

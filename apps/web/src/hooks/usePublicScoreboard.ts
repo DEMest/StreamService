@@ -32,7 +32,15 @@ export function usePublicScoreboard(eventId: string, enabled = true) {
   const snapshot = useQuery({
     queryKey: ['public-scoreboard', eventId],
     enabled,
-    queryFn: () => loadSnapshot(eventId),
+    queryFn: async ({ queryKey }) => {
+      const next = await loadSnapshot(eventId);
+      // Запоздалый снимок после переподключения не должен отменять подтверждённый итог.
+      const previous = new Map(client.getQueryData<Bout[]>(queryKey)?.map(bout => [bout.id, bout]));
+      return next.map(bout => {
+        const known = previous.get(bout.id);
+        return known && known.revision > bout.revision ? known : bout;
+      });
+    },
     refetchInterval: connected ? 30_000 : 2_000,
     retry: retryRateLimitedRead,
   });
