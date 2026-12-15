@@ -19,6 +19,7 @@ configMapGenerator:
   - name: edge-config
     files:
       - edge.conf
+      - edge-events.inc
       - hls.inc
 
 # render-release.sh подставляет четыре проверенных digest.
