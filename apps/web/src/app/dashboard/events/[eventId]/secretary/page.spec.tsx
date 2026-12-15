@@ -16,6 +16,7 @@ const post = jest.spyOn(api, 'post');
 const put = jest.spyOn(api, 'put');
 const confirm = jest.fn();
 const stored = new Map<string, string>();
+const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const path = '/v1/secretary/events/cup';
 const actions = `${path}/venues/v3/bouts/b3/actions`;
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   client = new QueryClient();
   stored.clear();
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
   Object.assign(globalThis, {
     window: Object.assign(new EventTarget(), { confirm }),
     sessionStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored), removeItem: stored.delete.bind(stored) },
@@ -63,6 +65,8 @@ afterEach(() => {
   client.clear();
   Reflect.deleteProperty(globalThis, 'window');
   Reflect.deleteProperty(globalThis, 'sessionStorage');
+  if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+  else Reflect.deleteProperty(globalThis, 'navigator');
   jest.useRealTimers();
 });
 afterAll(() => jest.restoreAllMocks());
