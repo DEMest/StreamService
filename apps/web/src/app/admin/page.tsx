@@ -13,6 +13,8 @@ interface Org {
   isActive: boolean;
   createdAt: string;
   secretaryUntil: string | null;
+  studioAssistantEnabled: boolean;
+  studioAssistantConfigured: boolean;
 }
 
 const FOREVER_DAY = '2085-12-31';
@@ -76,12 +78,44 @@ function SecretarySubscription({ org }: { org: Org }) {
   );
 }
 
+function StudioAssistantSwitch({ org }: { org: Org }) {
+  const qc = useQueryClient();
+  const enabled = org.studioAssistantEnabled;
+  const save = useMutation({
+    mutationFn: () => api.patch<Org>(`/v1/admin/orgs/${encodeURIComponent(org.slug)}`, {
+      studioAssistantEnabled: !enabled,
+    }),
+    onSuccess: updated => {
+      qc.setQueryData<Org[]>(['admin-orgs'], rows => rows?.map(row =>
+        row.id === org.id ? { ...row, studioAssistantEnabled: updated.studioAssistantEnabled } : row));
+    },
+  });
+
+  return (
+    <div className="text-xs text-zinc-300">
+      <button type="button" role="switch" aria-checked={enabled}
+        aria-label={`Помощник турниров для @${org.slug}`} aria-describedby="studio-assistant-info"
+        disabled={save.isPending || (!enabled && !org.studioAssistantConfigured)}
+        onClick={() => save.mutate()}
+        className="flex items-center gap-2 rounded py-1 text-left enabled:hover:text-white disabled:opacity-60">
+        <span aria-hidden className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5
+          ${enabled ? 'bg-emerald-600' : 'bg-zinc-600'}`}>
+          <span className={`h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-4' : ''}`} />
+        </span>
+        Помощник турниров
+      </button>
+      {save.isPending && <p role="status">Сохраняем…</p>}
+      {save.isError && <p role="alert" className="text-rose-300">{save.error.message}</p>}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const qc = useQueryClient();
   const [form, setForm] = useState({ slug: '', password: '' });
   const [showCreate, setShowCreate] = useState(false);
 
-  const { data: orgs } = useQuery({
+  const { data: orgs, isPending, error, refetch } = useQuery({
     queryKey: ['admin-orgs'],
     queryFn: () => api.get<Org[]>('/v1/admin/orgs'),
   });
@@ -188,6 +222,21 @@ export default function AdminPage() {
           </form>
         )}
 
+        {isPending && <p role="status" className="text-sm text-zinc-400">Загружаем организации…</p>}
+        {error && <p role="alert" className="mb-3 text-sm text-rose-300">
+          Не удалось загрузить организации.{' '}
+          <button type="button" className="underline" onClick={() => refetch()}>Повторить</button>
+        </p>}
+        {orgs?.length ? (
+          <p id="studio-assistant-info" className="mb-3 text-sm text-zinc-300">
+            Помощник турниров заполняет черновики в Студии. Запросы к DeepSeek платные, без лимита для организации.
+            {!orgs[0].studioAssistantConfigured && (
+              <span className="block text-amber-200">
+                На сервере не задан ключ DeepSeek. Помощник недоступен. Выданный доступ можно отозвать.
+              </span>
+            )}
+          </p>
+        ) : null}
         <div className="bg-surface-elevated border border-zinc-800/50 rounded-xl divide-y divide-zinc-800/60">
           {orgs?.map((org) => (
             <div key={org.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4">
@@ -203,6 +252,7 @@ export default function AdminPage() {
                   )}
                 </div>
                 <SecretarySubscription org={org} />
+                <StudioAssistantSwitch org={org} />
               </div>
               <div className="flex gap-2 shrink-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center">
                 <button

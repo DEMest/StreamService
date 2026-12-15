@@ -253,6 +253,15 @@ export class EventCardDto {
   @ApiProperty({ format: 'date' })
   endsOn: string;
 
+  @ApiPropertyOptional({ description: 'Если true, даты уточняются. У старых клиентов остаётся день создания карточки.' })
+  datesPending?: boolean;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Плановое начало по местному времени, ЧЧ:ММ.' })
+  plannedStartTime?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Плановое окончание по местному времени, ЧЧ:ММ.' })
+  plannedEndTime?: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   timeZone: string | null;
 

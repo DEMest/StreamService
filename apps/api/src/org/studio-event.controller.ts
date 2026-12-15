@@ -5,7 +5,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiConflictResponse, ApiConsumes, ApiCookieAuth,
-  ApiCreatedResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiTags,
+  ApiCreatedResponse, ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse,
+  ApiServiceUnavailableResponse, ApiTags, ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { JwtPayload } from '../auth/auth.service';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -19,7 +20,7 @@ import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
-  StudioSavedDto, StudioVenueInputDto,
+  StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventService } from './studio-event.service';
 
@@ -59,6 +60,29 @@ export class StudioEventController {
   @ApiCreatedResponse({ type: StudioSavedDto })
   create(@CurrentUser() user: JwtPayload, @Body() input: StudioEventInputDto): Promise<StudioSavedDto> {
     return this.studio.create(organization(user), input);
+  }
+
+  @Post('drafts')
+  @ApiCreatedResponse({ type: StudioSavedDto })
+  draft(@CurrentUser() user: JwtPayload): Promise<StudioSavedDto> {
+    return this.studio.createDraft(organization(user));
+  }
+
+  @Get('assistant/status')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: StudioAssistantStatusDto })
+  assistantStatus(@CurrentUser() user: JwtPayload): Promise<StudioAssistantStatusDto> {
+    return this.studio.assistantStatus(organization(user));
+  }
+
+  @Post('assistant')
+  @HttpCode(200)
+  @ApiOkResponse({ type: StudioSavedDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiUnprocessableEntityResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  assist(@CurrentUser() user: JwtPayload, @Body() input: StudioAssistantInputDto): Promise<StudioSavedDto> {
+    return this.studio.assist(organization(user), input);
   }
 
   @Get(':eventId')

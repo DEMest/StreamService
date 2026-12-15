@@ -831,6 +831,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioEventDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioEventAssistantStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioEventAssist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/events/{eventId}": {
         parameters: {
             query?: never;
@@ -1613,6 +1661,12 @@ export interface components {
             startsOn: string;
             /** Format: date */
             endsOn: string;
+            /** @description Если true, даты уточняются. У старых клиентов остаётся день создания карточки. */
+            datesPending?: boolean;
+            /** @description Плановое начало по местному времени, ЧЧ:ММ. */
+            plannedStartTime?: string | null;
+            /** @description Плановое окончание по местному времени, ЧЧ:ММ. */
+            plannedEndTime?: string | null;
             timeZone: string | null;
             city: string | null;
             address: string | null;
@@ -1662,6 +1716,12 @@ export interface components {
             startsOn: string;
             /** Format: date */
             endsOn: string;
+            /** @description Если true, даты уточняются. У старых клиентов остаётся день создания карточки. */
+            datesPending?: boolean;
+            /** @description Плановое начало по местному времени, ЧЧ:ММ. */
+            plannedStartTime?: string | null;
+            /** @description Плановое окончание по местному времени, ЧЧ:ММ. */
+            plannedEndTime?: string | null;
             timeZone: string | null;
             city: string | null;
             address: string | null;
@@ -1882,6 +1942,11 @@ export interface components {
         StudioEventSummaryDto: {
             id: string;
             title: string;
+            /** @description Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания. */
+            datesPending?: boolean;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
+            timeZone: string | null;
             /** Format: date */
             startsOn: string;
             /** Format: date */
@@ -1895,24 +1960,40 @@ export interface components {
             nextCursor: string | null;
         };
         StudioEventInputDto: {
-            title: string;
-            sport: string;
-            /** @enum {string} */
-            level: "local" | "regional" | "international";
+            title?: string | null;
+            sport?: string | null;
+            /** @enum {string|null} */
+            level?: "local" | "regional" | "international" | null;
             /** Format: date */
-            startsOn: string;
+            startsOn?: string | null;
             /** Format: date */
-            endsOn: string;
+            endsOn?: string | null;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
             /** @example Asia/Novosibirsk */
-            timeZone: string;
-            city: string;
-            address: string;
-            lat: number;
-            lng: number;
+            timeZone?: string | null;
+            city?: string | null;
+            address?: string | null;
+            lat?: number | null;
+            lng?: number | null;
             regionCode?: string | null;
         };
         StudioSavedDto: {
             id: string;
+        };
+        StudioAssistantStatusDto: {
+            enabled: boolean;
+        };
+        StudioAssistantInputDto: {
+            prompt: string;
+            eventId?: string;
+            /** @description Пояс устройства для слов «сегодня» и «завтра». */
+            timeZone?: string;
+        };
+        StudioAssistantMessageDto: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            content: string;
         };
         StudioTournamentVenueDto: {
             id: string;
@@ -1947,6 +2028,11 @@ export interface components {
         StudioTournamentDto: {
             id: string;
             title: string;
+            /** @description Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания. */
+            datesPending?: boolean;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
+            timeZone: string | null;
             /** Format: date */
             startsOn: string;
             /** Format: date */
@@ -1955,7 +2041,7 @@ export interface components {
             publishedAt: string | null;
             sport: string;
             level: string;
-            timeZone: string | null;
+            assistantMessages?: components["schemas"]["StudioAssistantMessageDto"][];
             city: string | null;
             address: string | null;
             lat: number | null;
@@ -4928,6 +5014,172 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventAssistantStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioAssistantStatusDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventAssist: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioAssistantInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 
-describe('Подписка на «Секретарь» в админке', () => {
+describe('Управление организациями в админке', () => {
   const jwt = new JwtService({ secret: 'admin-test' });
   const organization = { findMany: jest.fn(), update: jest.fn() };
   let app: INestApplication;
@@ -29,6 +29,7 @@ describe('Подписка на «Секретарь» в админке', () =>
   });
 
   beforeEach(() => {
+    organization.findMany.mockReset();
     organization.update.mockReset().mockImplementation(({ data }) => ({ slug: 'club', ...data }));
   });
   afterAll(() => app?.close());
@@ -38,6 +39,51 @@ describe('Подписка на «Секретарь» в админке', () =>
   });
   const patch = (body: object, role = 'superadmin') => fetch(url + '/club', {
     method: 'PATCH', headers: headers(role), body: JSON.stringify(body),
+  });
+
+  describe('Помощник турниров', () => {
+    beforeEach(() => {
+      jest.replaceProperty(process, 'env', { ...process.env, DEEPSEEK_API_KEY: 'test-only' });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each(['org_admin', 'ad_manager'])('не разрешает %s читать и выдавать доступ', async role => {
+      expect((await fetch(url, { headers: headers(role) })).status).toBe(403);
+      expect((await patch({ studioAssistantEnabled: true }, role)).status).toBe(403);
+      expect(organization.findMany).not.toHaveBeenCalled();
+      expect(organization.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['false', 'true', 1, null, {}])('отклоняет значение %j вместе с остальными изменениями',
+      async studioAssistantEnabled => {
+        expect((await patch({ studioAssistantEnabled, isActive: false })).status).toBe(400);
+        expect(organization.update).not.toHaveBeenCalled();
+      });
+
+    it('показывает доступ без ключа в ответе и включает только помощника выбранной организации', async () => {
+      organization.findMany.mockResolvedValue([{ slug: 'club', studioAssistantEnabled: false }]);
+      const list = await fetch(url, { headers: headers('superadmin') });
+      expect(await list.json()).toEqual([{ slug: 'club', studioAssistantEnabled: false, studioAssistantConfigured: true }]);
+      expect(organization.findMany.mock.calls[0][0].select.studioAssistantEnabled).toBe(true);
+
+      const response = await patch({ studioAssistantEnabled: true, studioAssistantConfigured: false });
+      expect(await response.json()).toEqual({ slug: 'club', studioAssistantEnabled: true, studioAssistantConfigured: true });
+      expect(organization.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { slug: 'club' }, data: { studioAssistantEnabled: true },
+      }));
+    });
+
+    it('без ключа показывает сохранённый доступ и разрешает его только отключить', async () => {
+      delete process.env.DEEPSEEK_API_KEY;
+      organization.findMany.mockResolvedValue([{ slug: 'club', studioAssistantEnabled: true }]);
+      const list = await fetch(url, { headers: headers('superadmin') });
+      expect(await list.json()).toEqual([{ slug: 'club', studioAssistantEnabled: true, studioAssistantConfigured: false }]);
+      expect((await patch({ studioAssistantEnabled: true, studioAssistantConfigured: true })).status).toBe(409);
+      expect(organization.update).not.toHaveBeenCalled();
+      const response = await patch({ studioAssistantEnabled: false });
+      expect(await response.json()).toMatchObject({ studioAssistantEnabled: false, studioAssistantConfigured: false });
+      expect(organization.update.mock.calls[0][0].data).toEqual({ studioAssistantEnabled: false });
+    });
   });
 
   it.each(['org_admin', 'ad_manager'])('не разрешает %s менять срок', async role => {

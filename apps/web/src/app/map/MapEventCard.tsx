@@ -33,7 +33,7 @@ export function MapEventCard({ eventId, onClose }: { eventId: string; onClose: (
         ) : event && <>
           <div className="pr-8">
             <p className="text-xs font-medium text-[#f7d155]">
-              {levels[event.level] ?? levels.local} · {event.sport}
+              {[levels[event.level], event.sport].filter(Boolean).join(' · ')}
             </p>
             <h2 className="text-lg font-bold text-white">{event.title}</h2>
           </div>

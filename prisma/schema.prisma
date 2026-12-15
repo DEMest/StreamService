@@ -69,6 +69,7 @@ model Organization {
   imagePath      String?
   ownerAccountId String?
   secretaryUntil DateTime?
+  studioAssistantEnabled Boolean @default(false)
   ownerAccount   Account?      @relation(fields: [ownerAccountId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   // Relations
@@ -350,9 +351,13 @@ model Event {
   /// Даты по афише — календарные дни в месте проведения, а не моменты
   /// времени: «14–15 декабря» одинаково для зрителя из любого пояса.
   /// Наружу отдаются как 'YYYY-MM-DD'. Когда турнир начался и закончился на
-  /// самом деле — `startedAt` / `endedAt`.
-  startsOn      DateTime     @db.Date
-  endsOn        DateTime     @db.Date
+  /// самом деле — `startedAt` / `endedAt`. Можно объявить только один день
+  /// или уточнить даты позже.
+  startsOn      DateTime?    @db.Date
+  endsOn        DateTime?    @db.Date
+  /// Ориентировочное местное время на афише. Не управляет эфиром и табло.
+  plannedStartTime String?
+  plannedEndTime   String?
   /// Пояс места проведения в формате IANA ('Asia/Novosibirsk'). Нужен, чтобы
   /// знать, когда день `endsOn` кончился там, а не в UTC. NULL — не указан.
   timeZone      String?
@@ -388,8 +393,17 @@ model Event {
   secretaryStartedAt DateTime?
   secretaryInvitations SecretaryInvitation[]
   secretaryAudit     SecretaryAudit[]
+  draftChat          StudioDraftChat?
 
   @@index([orgId])
+}
+
+/// Только переписка организатора с помощником. Не загружается в публичных запросах.
+model StudioDraftChat {
+  eventId  String @id
+  event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  messages Json
+  version  Int    @default(1)
 }
 
 /// Площадка (ковёр) турнира и её источник видео. Вариантов три:

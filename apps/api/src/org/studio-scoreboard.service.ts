@@ -99,7 +99,7 @@ function toStudioBout(bout: StudioResult, orgId: string, canStart: boolean, sour
 }
 
 function toStudioEvent(event: Prisma.EventGetPayload<{ select: typeof eventStateSelect }>): StudioEventDto {
-  return { id: event.id, title: event.title, isPublished: event.publishedAt !== null, status: eventStatus(event) };
+  return { id: event.id, title: event.title || 'Турнир без названия', isPublished: event.publishedAt !== null, status: eventStatus(event) };
 }
 
 function invalidAction(message: string): never {

@@ -48,7 +48,7 @@ export function TournamentPoster({ event, href, onOpen, phone }: TournamentPoste
   const titleId = `tournament-${event.id}`;
   const dates = tournamentDates(event).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
-  const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
+  const details = [event.sport, birthYears(event), levels[event.level]].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
   const cover = phone ? '' : event.level === 'international' ? 'lg:bg-[#151930] lg:from-indigo-500/30'
     : event.level === 'regional' ? 'lg:bg-[#102429] lg:from-teal-500/25' : '';
@@ -86,7 +86,7 @@ export function TournamentPoster({ event, href, onOpen, phone }: TournamentPoste
                 className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full
                   border border-orange-200/20 shadow-[0_0_0_2.75rem_#ffccaa0b,0_0_0_5.5rem_#ffccaa09]"
               />
-              {!phone && (
+              {!phone && !event.datesPending && (
                 <div className="absolute bottom-5 left-5 hidden text-4xl font-bold tracking-tight lg:block">
                   {tournamentStart(event.startsOn)}
                 </div>
@@ -114,7 +114,7 @@ export function TournamentPoster({ event, href, onOpen, phone }: TournamentPoste
           className={`mt-auto flex shrink-0 flex-col gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]
             sm:gap-4 sm:px-8 sm:pb-8 ${phone ? '' : 'lg:mt-0 lg:grow lg:gap-3 lg:p-5'}`}
         >
-          <p className="break-words text-sm font-medium text-orange-100">{details}</p>
+          {details && <p className="break-words text-sm font-medium text-orange-100">{details}</p>}
           <h2 id={titleId} className={`break-words text-3xl font-bold leading-tight tracking-tight sm:text-5xl
             ${phone ? '' : 'lg:text-2xl'}`}>
             {event.title}
