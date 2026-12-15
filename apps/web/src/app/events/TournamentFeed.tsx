@@ -9,7 +9,13 @@ import { initialSettings, saveFeed, selectedEventKey, settingsKey, type FeedSett
 import { TournamentControls } from './TournamentControls';
 import { TournamentPoster } from './TournamentPoster';
 
-export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
+// У афиш в одном ряду общий offsetTop. Высота ряда зависит от текста и числа ковров.
+function posterTop(root: HTMLDivElement, index: number, phone: boolean) {
+  return phone ? index * root.clientHeight : (root.children[index] as HTMLElement | undefined)?.offsetTop ?? 0;
+}
+
+export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt }: {
+  phone: boolean;
   initialLive?: EventPage;
   initialUpcoming?: EventPage;
   fetchedAt: number;
@@ -90,7 +96,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
       const feedElement = scroller.current;
       // Якорь #contact скрывает ленту. Сохраняем номер даже при нулевой высоте.
       posterIndex.current = restoreIndex;
-      if (feedElement) feedElement.scrollTop = restoreIndex * feedElement.clientHeight;
+      if (feedElement) feedElement.scrollTop = posterTop(feedElement, restoreIndex, phone);
       if (settings.mode !== activeMode) {
         next = { ...settings, mode: activeMode };
         setSettings(next);
@@ -101,7 +107,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     // Вкладку можно сменить снова, не пролистнув ни одной афиши.
     saveFeed(next, restoreIndex > 0 ? restoreId : null);
     setRestoreId(null);
-  }, [activeMode, canLoad, data, hasNextPage, isFetching, restoreId, restoreIndex, settings]);
+  }, [activeMode, canLoad, data, hasNextPage, isFetching, phone, restoreId, restoreIndex, settings]);
 
   useEffect(() => {
     if (!canLoad || !hasNextPage || isFetching || isFetchNextPageError) return;
@@ -114,10 +120,10 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     if (!root || !lastCard) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) void fetchNextPage();
-    }, { root, threshold: 0.5 });
+    }, { root, threshold: phone ? 0.5 : 0 });
     observer.observe(lastCard);
     return () => observer.disconnect();
-  }, [canLoad, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard]);
+  }, [canLoad, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, lastId, lookingForCard, phone]);
 
   const busy = checkingStatus || waitingForSearch || feed.isPending ||
     (Boolean(restoreId) && isFetching) || (hasNextPage && lookingForCard && !feed.isError);
@@ -130,18 +136,29 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
     const root = scroller.current;
     if (!root || !showCards) return;
     let height = root.clientHeight;
+    let width = root.clientWidth;
     const rememberCard = () => {
-      if (!height || root.clientHeight !== height) return;
-      const index = Math.round(root.scrollTop / height);
+      if (!height || root.clientHeight !== height || root.clientWidth !== width) return;
+      let index = Math.round(root.scrollTop / height);
+      if (!phone) {
+        const selected = root.children[posterIndex.current] as HTMLElement | undefined;
+        // При возврате к последнему ряду браузер может ограничить scrollTop.
+        if (selected && selected.offsetTop >= root.scrollTop - 1 && selected.offsetTop < root.scrollTop + height) return;
+        index = cards.findIndex((_, i) => {
+          const card = root.children[i] as HTMLElement;
+          return card.offsetTop + card.offsetHeight > root.scrollTop + 1;
+        });
+      }
       if (index === posterIndex.current || index < 0 || !cards[index]) return;
       posterIndex.current = index;
       saveFeed(settings, index ? cards[index].id : null);
     };
     rememberCard();
     const observer = new ResizeObserver(() => {
-      if (root.clientHeight === height) return;
+      if (root.clientHeight === height && root.clientWidth === width) return;
       height = root.clientHeight;
-      if (height) root.scrollTop = posterIndex.current * height;
+      width = root.clientWidth;
+      if (height) root.scrollTop = posterTop(root, posterIndex.current, phone);
     });
     observer.observe(root);
     root.addEventListener('scroll', rememberCard);
@@ -149,7 +166,7 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
       observer.disconnect();
       root.removeEventListener('scroll', rememberCard);
     };
-  }, [showCards, settings, data]);
+  }, [showCards, settings, data, phone]);
 
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
@@ -187,7 +204,8 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
         </button>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden md:rounded-2xl md:border md:border-white/10 md:bg-surface-elevated">
+      <div className={`relative min-h-0 flex-1 overflow-hidden md:rounded-2xl md:border md:border-white/10 md:bg-surface-elevated
+        ${phone ? '' : 'lg:rounded-none lg:border-0 lg:bg-transparent'}`}>
         <div
           ref={scroller}
           tabIndex={showCards ? 0 : undefined}
@@ -195,11 +213,14 @@ export function TournamentFeed({ initialLive, initialUpcoming, fetchedAt }: {
           aria-label="Лента турниров"
           aria-busy={feed.isFetchingNextPage}
           className={`relative h-full snap-y snap-mandatory overflow-y-auto overscroll-y-contain
+            ${phone ? '' : `lg:grid lg:snap-none lg:grid-cols-2 lg:auto-rows-max lg:content-start
+              lg:gap-5 lg:scrollbar-thin xl:grid-cols-3`}
             max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden ${showCards ? '' : 'invisible'}`}
         >
           {cards.map((event) => (
             <TournamentPoster
               key={event.id}
+              phone={phone}
               event={event}
               href={`/events/${encodeURIComponent(event.id)}${boutQuery}`}
               onOpen={() => saveFeed(settings, event.id)}

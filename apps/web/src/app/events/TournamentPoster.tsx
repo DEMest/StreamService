@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
-import { levels, tournamentDates } from '@/lib/tournament';
+import { levels, tournamentDates, tournamentStart } from '@/lib/tournament';
 
 type EventCard = ApiSchemas['EventFeedCardDto'];
 
@@ -33,29 +33,40 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   );
 }
 
-export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
+interface TournamentPosterProps {
+  event: EventCard;
+  href: string;
+  onOpen: () => void;
+  phone: boolean;
+}
+
+export function TournamentPoster({ event, href, onOpen, phone }: TournamentPosterProps) {
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
   const titleId = `tournament-${event.id}`;
   const dates = tournamentDates(event).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
   const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
+  const cover = phone ? '' : event.level === 'international' ? 'lg:bg-[#151930] lg:from-indigo-500/30'
+    : event.level === 'regional' ? 'lg:bg-[#102429] lg:from-teal-500/25' : '';
 
   return (
-    <article className="relative h-full snap-start snap-always">
+    <article className={`relative snap-start snap-always ${phone ? 'h-full' :
+      'max-lg:h-full lg:flex lg:min-w-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-white/10 lg:hover:border-white/30'}`}>
       <Link
         href={href}
         prefetch={false}
         onClick={onOpen}
         aria-labelledby={titleId}
-        className="group relative isolate flex size-full flex-col overflow-y-auto bg-[#24171a] text-white
-          lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:bg-surface-elevated
-          no-underline outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+        className={`group relative isolate flex w-full flex-col overflow-y-auto bg-[#24171a] text-white
+          no-underline outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white
+          ${phone ? 'h-full' : 'max-lg:h-full lg:overflow-visible lg:bg-surface-elevated'}`}
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden lg:right-1/2
-            bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]"
+          className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[#24171a]
+            bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]
+            ${phone ? '' : 'lg:h-44'} ${cover ? `lg:bg-gradient-to-bl ${cover}` : ''}`}
         >
           {poster ? (
             <img
@@ -64,18 +75,30 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
               draggable={false}
               loading="lazy"
               onError={() => setFailedPoster(poster)}
-              className="size-full object-cover object-top lg:object-contain lg:object-center"
+              className={`size-full object-cover object-top ${phone ? '' : 'lg:object-contain lg:object-center'}`}
             />
           ) : (
-            <div
-              className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full
-                border border-orange-200/20 shadow-[0_0_0_2.75rem_#ffccaa0b,0_0_0_5.5rem_#ffccaa09]"
-            />
+            <>
+              <div
+                className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full
+                  border border-orange-200/20 shadow-[0_0_0_2.75rem_#ffccaa0b,0_0_0_5.5rem_#ffccaa09]"
+              />
+              {!phone && (
+                <div className="absolute bottom-5 left-5 hidden text-4xl font-bold tracking-tight lg:block">
+                  {tournamentStart(event.startsOn)}
+                </div>
+              )}
+            </>
           )}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-[#100b0e]/75 to-[#100b0e] lg:hidden" />
+          <div className={`absolute inset-0 bg-gradient-to-b from-black/25 via-[#100b0e]/75 to-[#100b0e] ${phone ? '' : 'lg:hidden'}`} />
         </div>
 
-        <div className="flex shrink-0 items-start p-5 sm:p-8">
+        <div className={`flex shrink-0 items-start p-5 sm:p-8 ${phone ? '' : 'lg:h-44 lg:p-5'}`}>
+          {!phone && !event.isLive && (
+            <span className="hidden rounded-full bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold lg:block">
+              {event.status === 'finished' ? 'Архив' : 'Скоро'}
+            </span>
+          )}
           {event.isLive && (
             <span className="flex items-center gap-2 rounded-full bg-[#b62d21] px-3 py-1.5 text-xs font-bold tracking-wider">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
@@ -85,11 +108,12 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
         </div>
 
         <div
-          className="mt-auto flex shrink-0 flex-col gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]
-            sm:gap-4 sm:px-8 sm:pb-8 lg:my-auto lg:px-[clamp(2rem,4vw,5rem)] lg:py-8"
+          className={`mt-auto flex shrink-0 flex-col gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]
+            sm:gap-4 sm:px-8 sm:pb-8 ${phone ? '' : 'lg:mt-0 lg:grow lg:gap-3 lg:p-5'}`}
         >
           <p className="break-words text-sm font-medium text-orange-100">{details}</p>
-          <h2 id={titleId} className="break-words text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
+          <h2 id={titleId} className={`break-words text-3xl font-bold leading-tight tracking-tight sm:text-5xl
+            ${phone ? '' : 'lg:text-2xl'}`}>
             {event.title}
           </h2>
           <div className="space-y-1 text-sm text-zinc-200">
@@ -112,8 +136,8 @@ export function TournamentPoster({ event, href, onOpen }: { event: EventCard; hr
             ) : <p className="text-sm text-zinc-300">Нет данных о коврах</p>
           )}
           <span
-            className="flex w-fit items-center gap-2 rounded-xl bg-white px-4 py-2.5
-              text-sm font-bold text-zinc-950 group-hover:bg-orange-100"
+            className={`flex w-fit items-center gap-2 rounded-xl bg-white px-4 py-2.5
+              text-sm font-bold text-zinc-950 group-hover:bg-orange-100 ${phone ? '' : 'lg:mt-auto'}`}
           >
             Смотреть турнир <ArrowUpRight size={17} weight="bold" aria-hidden="true" />
           </span>
