@@ -120,6 +120,34 @@ it('восстанавливает выбранную афишу после за
   }
 });
 
+it('возвращает к выбранному турниру в сетке и удерживает его при смене числа колонок', async () => {
+  const items = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map(id => ({ ...cup, id }));
+  const resize = mockResize();
+  const children = items.map((_, i) => ({ offsetTop: Math.floor(i / 3) * 420 }));
+  const scroller = Object.assign(new EventTarget(), { clientWidth: 1300, clientHeight: 680, scrollTop: 0, children });
+  jest.useFakeTimers();
+  Object.assign(globalThis, {
+    sessionStorage: {
+      getItem: (key: string) => key === 'tournament-feed:selected-event' ? 'five' : null,
+      setItem: jest.fn(), removeItem: jest.fn(),
+    },
+  });
+  try {
+    fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }))
+      .mockResolvedValueOnce(Response.json({ ...items[4], status: 'live' }));
+    await renderPage(EventsPage, scroller);
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(scroller.scrollTop).toBe(420);
+    scroller.clientWidth = 1050;
+    children.forEach((card, i) => { card.offsetTop = Math.floor(i / 2) * 430; });
+    resize();
+    expect(scroller.scrollTop).toBe(860);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+    jest.useRealTimers();
+  }
+});
+
 it('сохраняет вторую афишу, когда при повороте scroll приходит раньше ResizeObserver', async () => {
   mockHeaders.set('user-agent', 'iPhone');
   const items = ['one', 'two', 'three'].map(id => ({ ...cup, id }));
