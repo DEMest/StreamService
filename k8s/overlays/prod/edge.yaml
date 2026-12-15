@@ -28,10 +28,11 @@ spec:
                 - sh
                 - -ec
                 - |
-                  f=/logs/capacity.log
-                  if [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 134217728 ]; then
-                    : > "$f"
-                  fi
+                  for f in /logs/capacity.log /logs/edge-events.log; do
+                    if [ -f "$f" ] && [ "$(stat -c %s "$f")" -ge 134217728 ]; then
+                      : > "$f"
+                    fi
+                  done
               volumeMounts:
                 - name: logs
                   mountPath: /logs
