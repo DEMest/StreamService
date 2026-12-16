@@ -236,6 +236,16 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect((await fetch(base + publicPath)).status).toBe(200);
   });
 
+  it('показывает справку организации даже с выключенным помощником', async () => {
+    const path = studioUrl + '/assistant/help';
+    expect((await send(path, 'GET', undefined, viewer)).status).toBe(403);
+    const response = await send(path, 'GET', undefined, outsider);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toContainEqual(expect.objectContaining({
+      id: 'multiview', body: expect.stringContaining('Смотреть все вместе'),
+    }));
+  });
+
   describe('помощник организатора', () => {
     const path = studioUrl + '/assistant';
     const prompt = 'Кубок Студии в Новосибирске, четыре ковра';

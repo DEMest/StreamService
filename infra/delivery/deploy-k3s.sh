@@ -67,14 +67,14 @@ if [[ -f "$ledger" ]]; then
   if [[ "${previous[*]:1}" == "${old[*]}" ]]; then
     if git diff --quiet "${previous[0]}" "$sha" -- infra/mediamtx; then
       component=apps
-      # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
+      # С прошлого выпуска могли накопиться коммиты, исключённые фильтром paths в ci.yml.
       if git diff --quiet "${previous[0]}" "$sha" -- . \
         ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**' \
         ':(exclude,glob)services/telegram-github-issues-bot/**' \
         ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' \
         ':(exclude).github/CODEOWNERS' ':(exclude)LICENSE' ':(exclude)infra-diagram.html' \
         ':(exclude,glob)infra/delivery/**' ':(exclude,glob)**/*.md'; then
-        if git diff --quiet "${previous[0]}" "$sha" -- apps/web/package.json; then
+        if git diff --quiet "${previous[0]}" "$sha" -- apps/web/package.json docs/knowledge-base; then
           component=web
         fi
       fi

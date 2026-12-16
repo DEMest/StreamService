@@ -85,6 +85,12 @@ export class StudioAssistantMessageDto {
   @ApiProperty() content: string;
 }
 
+export class StudioArticleDto {
+  @ApiProperty() id: string;
+  @ApiProperty() title: string;
+  @ApiProperty() body: string;
+}
+
 export class StudioVenueInputDto {
   @ApiProperty({ type: 'integer', minimum: 1, maximum: 2147483647 })
   @IsInt() @Min(1) @Max(2147483647)
