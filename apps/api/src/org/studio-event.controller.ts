@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApiErrorDto } from '../common/api/api-error';
+import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorQueryDto } from '../common/api/cursor';
 import { EventBoutParamsDto, EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
@@ -112,6 +113,15 @@ export class StudioEventController {
   @ApiNoContentResponse()
   deleteEvent(@CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto): Promise<void> {
     return this.studio.deleteEvent(organization(user), eventId);
+  }
+
+  @Put(':eventId/multiview-layout')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  saveLayout(
+    @CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto, @Body() input: MultiviewLayoutDto,
+  ) {
+    return this.studio.saveLayout(organization(user), eventId, input);
   }
 
   @Post(':eventId/venues')

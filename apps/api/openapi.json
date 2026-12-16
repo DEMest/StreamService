@@ -1035,6 +1035,68 @@
         ]
       }
     },
+    "/v1/org/overview-layout": {
+      "put": {
+        "operationId": "orgSaveOverviewLayout",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverviewLayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/v1/org/scoreboard/events": {
       "get": {
         "operationId": "studioScoreboardList",
@@ -5491,6 +5553,87 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/multiview-layout": {
+      "put": {
+        "operationId": "studioEventSaveLayout",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultiviewLayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}/venues": {
       "post": {
         "operationId": "studioEventCreateVenue",
@@ -8396,6 +8539,32 @@
           "file"
         ]
       },
+      "OverviewLayoutDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "lead",
+              "row",
+              "stack"
+            ]
+          },
+          "order": {
+            "maxItems": 500,
+            "description": "Порядок публичных потоков по ID.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "preset",
+          "order"
+        ]
+      },
       "EventStatus": {
         "type": "string",
         "enum": [
@@ -9973,6 +10142,64 @@
           "nextCursor"
         ]
       },
+      "VenueLayoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "score": {
+            "type": "string",
+            "enum": [
+              "below",
+              "above",
+              "overlayTop",
+              "overlayBottom",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "score"
+        ]
+      },
+      "MultiviewLayoutDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "lead",
+              "row",
+              "stack"
+            ]
+          },
+          "panel": {
+            "type": "string",
+            "enum": [
+              "right",
+              "left",
+              "above",
+              "below"
+            ]
+          },
+          "tiles": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VenueLayoutDto"
+            }
+          }
+        },
+        "required": [
+          "preset",
+          "panel",
+          "tiles"
+        ]
+      },
       "EventPartnerDto": {
         "type": "object",
         "properties": {
@@ -10129,6 +10356,9 @@
           "subscribed": {
             "type": "boolean",
             "description": "Подписан ли текущий аккаунт. Для гостя false."
+          },
+          "multiviewLayout": {
+            "$ref": "#/components/schemas/MultiviewLayoutDto"
           },
           "partner": {
             "nullable": true,
@@ -11297,6 +11527,9 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "multiviewLayout": {
+            "$ref": "#/components/schemas/MultiviewLayoutDto"
           },
           "sport": {
             "type": "string"

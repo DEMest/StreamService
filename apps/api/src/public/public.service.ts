@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { OverviewLayoutDto } from '../common/viewer-layout.dto';
 import { eventStatusWhereSql } from '../event/event-status';
 import { publicEventWhereSql } from '../event/event-visibility';
 import { PrismaService } from '../prisma/prisma.service';
@@ -59,6 +60,7 @@ export interface CatalogOrgCard {
  * Обзор орги (`GET /v1/public/orgs/:orgSlug`) — список её публичных Stream'ов.
  */
 export interface OrgOverviewDto {
+  overviewLayout?: { preset: OverviewLayoutDto['preset']; slugs: string[] };
   orgSlug: string;
   orgName: string;
   orgDescription: string | null;
@@ -215,10 +217,12 @@ export class PublicService {
         name: true,
         description: true,
         imagePath: true,
+        overviewLayout: true,
         streams: {
           where: { isPublic: true },
           orderBy: [{ isLive: 'desc' }, { createdAt: 'asc' }],
           select: {
+            id: true,
             slug: true,
             name: true,
             isLive: true,
@@ -230,7 +234,13 @@ export class PublicService {
     });
     if (!org) throw new NotFoundException('Organization not found');
 
+    // Не выдаём ID и адреса каналов, которые после сохранения стали приватными.
+    const layout = org.overviewLayout as unknown as OverviewLayoutDto | null;
+    const slugs = new Map(org.streams.map(s => [s.id, s.slug]));
     return {
+      ...(layout && { overviewLayout: {
+        preset: layout.preset, slugs: layout.order.flatMap(id => slugs.get(id) ?? []),
+      } }),
       orgSlug: org.slug,
       orgName: org.name,
       orgDescription: org.description,

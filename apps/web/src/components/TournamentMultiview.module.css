@@ -272,3 +272,128 @@
     padding-top: 40px;
   }
 }
+
+/* Сетка перемещает весь ковёр вместе с видео, звуком и счётом. */
+.grid[data-preset="stack"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+.grid[data-preset="grid"][data-count="3"] > :last-child {
+  grid-column: 1 / -1;
+  width: calc(50% - clamp(3px, 0.6vw, 8px));
+  justify-self: center;
+}
+
+@media (min-width: 720px) {
+  .grid[data-preset="row"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+
+  .grid[data-preset="row"][data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .grid[data-preset="lead"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .grid[data-preset="lead"]:not([data-count="2"]) > :first-child {
+    grid-row: span 2;
+  }
+
+  .grid[data-preset="lead"][data-count="4"] > :first-child {
+    grid-row: span 3;
+  }
+}
+
+@media (min-width: 1024px) {
+  .content[data-split][data-panel="left"] {
+    grid-template-columns: clamp(18rem, 24vw, 24rem) minmax(0, 1fr);
+  }
+
+  .content[data-split][data-panel="left"] .grid {
+    order: 1;
+  }
+
+  .content[data-split]:is([data-panel="above"], [data-panel="below"]) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .content[data-split]:is([data-panel="above"], [data-panel="below"]) .details {
+    position: static;
+    max-width: none;
+    max-height: 32dvh;
+  }
+
+  .content[data-split]:is([data-panel="above"], [data-panel="below"]) .picker {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+
+  .content[data-split] .grid:is([data-preset="lead"], [data-preset="row"], [data-preset="stack"]) {
+    max-width: 100%;
+  }
+}
+
+.content[data-panel="above"]:not([data-split]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.content[data-panel="above"]:not([data-split]) > * {
+  flex-shrink: 0;
+}
+
+.content[data-panel="above"] .grid {
+  order: 1;
+}
+
+.content[data-panel="above"]:not([data-split]) .details {
+  margin: 0 auto 12px;
+  width: 100%;
+}
+
+.tile[data-score="above"] .bar {
+  order: -2;
+}
+
+.tile[data-score="above"] .score {
+  order: -1;
+}
+
+.tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+
+.tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) :is(.video, .score) {
+  grid-area: 2 / 1;
+}
+
+.tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) .score {
+  z-index: 1;
+  align-self: end;
+  pointer-events: none;
+  background: #08090bd9;
+  overflow: hidden;
+  max-height: 100%;
+}
+
+.tile[data-score="overlayTop"] .score {
+  align-self: start;
+}
+
+@media (orientation: landscape) {
+  .phone .tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) {
+    display: flex;
+  }
+
+  .phone .tile:is([data-score="above"], [data-score="overlayTop"]) .score {
+    inset: 36px 0 auto;
+    background: #08090bd9;
+  }
+}

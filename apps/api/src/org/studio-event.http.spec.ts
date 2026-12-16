@@ -21,6 +21,10 @@ import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { StudioChatController } from '../studio-assistant/studio-chat.controller';
 import { StudioChatService } from '../studio-assistant/studio-chat.service';
+import { OrgController } from './org.controller';
+import { OrgService } from './org.service';
+import { RecordingService } from '../recording/recording.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { StudioEventController } from './studio-event.controller';
 import { StudioEventService } from './studio-event.service';
 
@@ -64,8 +68,9 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-event-test' })],
-      controllers: [StudioChatController, StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
+      controllers: [OrgController, StudioChatController, StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
       providers: [
+        OrgService, { provide: RecordingService, useValue: {} }, { provide: ChatGateway, useValue: {} },
         StudioEventService, StudioChatService, AccountSessionsService, EventFeedService, ImageService, BoutHighlightsService,
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
@@ -1185,5 +1190,42 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: true } });
     await prisma.bout.update({ where: { id: boutId }, data: { endedAt: time(59) } });
     expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
+  });
+
+  it('сохраняет только свои публичные потоки в общем виде', async () => {
+    const path = '/v1/org/overview-layout';
+    const layout = { preset: 'lead', order: [compositeStreamId, fullStreamId] };
+    expect((await send(path, 'PUT', layout, viewer)).status).toBe(403);
+    expect((await send(path, 'PUT', layout, outsider)).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, order: [fullStreamId, fullStreamId] })).status).toBe(400);
+    expect((await send(path, 'PUT', { ...layout, preset: 'other' })).status).toBe(400);
+    expect((await send(path, 'PUT', layout)).status).toBe(204);
+    expect((await (await send('/v1/org/me', 'GET')).json()).overviewLayout).toEqual(layout);
+  });
+
+  it('раскладка турнира сохраняет номера ковров и исключает чужие и удалённые ковры', async () => {
+    const id = await create(studioUrl, input);
+    const studio = studioUrl + '/' + id;
+    const one = await create(studio + '/venues', { number: 1, streamId: fullStreamId });
+    const two = await create(studio + '/venues', { number: 2 });
+    const otherEvent = await create(studioUrl, input);
+    const other = await create(studioUrl + '/' + otherEvent + '/venues', { number: 3 });
+    await create(studio + '/bouts', { venueId: one, red, blue });
+    expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+    const path = studio + '/multiview-layout';
+    const tiles = [{ id: two, score: 'hidden' }, { id: one, score: 'overlayTop' }];
+    const layout = { preset: 'row', panel: 'left', tiles };
+    expect((await send(path, 'PUT', layout, outsider)).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, tiles: [{ id: other, score: 'above' }] })).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, tiles: [tiles[0], tiles[0]] })).status).toBe(400);
+    expect((await send(path, 'PUT', { ...layout, tiles: [{ id: one, score: 'oops' }] })).status).toBe(400);
+    expect((await send(path, 'PUT', layout)).status).toBe(204);
+    const event = await (await send(studio, 'GET')).json();
+    expect(event.multiviewLayout).toEqual(layout);
+    expect(event.venues).toMatchObject([{ id: one, number: 1, streamId: fullStreamId }, { id: two, number: 2 }]);
+    const read = async () => (await (await fetch(base + publicUrl + '/' + id)).json()).multiviewLayout;
+    expect(await read()).toEqual(layout);
+    expect((await send(studio + '/venues/' + two, 'DELETE')).status).toBe(204);
+    expect(await read()).toEqual({ ...layout, tiles: [tiles[1]] });
   });
 });
