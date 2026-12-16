@@ -8,7 +8,10 @@ const draftSelect = {
   id: true, publishedAt: true, startedAt: true, endedAt: true, title: true, sport: true, level: true,
   city: true, address: true, lat: true, lng: true, regionCode: true, timeZone: true,
   startsOn: true, endsOn: true, plannedStartTime: true, plannedEndTime: true,
-  venues: { select: { number: true }, orderBy: { number: 'asc' } },
+  venues: {
+    select: { id: true, number: true, _count: { select: { bouts: true } } },
+    orderBy: { number: 'asc' },
+  },
   draftChat: { select: { messages: true, version: true } },
 } as const satisfies Prisma.EventSelect;
 
@@ -76,14 +79,15 @@ export async function assistantContext(db: Prisma.TransactionClient, orgId: stri
   if (event.publishedAt || event.startedAt || event.endedAt) {
     throw new ConflictException('Помощник работает только с черновиками до публикации');
   }
-  // Передаём только поля афиши. Список участников, каналы, секреты и идентификаторы остаются в API.
+  // Передаём афишу, номера ковров и длину очередей. Состав из базы и идентификаторы остаются в API.
   const { title, sport, level, city, address, startsOn, endsOn, plannedStartTime, plannedEndTime, timeZone } = event;
   const summary = JSON.stringify({
     title, sport, level, city, address, plannedStartTime, plannedEndTime, timeZone,
     startsOn: startsOn?.toISOString().slice(0, 10), endsOn: endsOn?.toISOString().slice(0, 10),
     venueCount: event.venues.length,
+    venues: event.venues.map(({ number, _count }) => ({ number, bouts: _count.bouts })),
   });
-  const revision = JSON.stringify([summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]);
+  const revision = JSON.stringify([event.id, summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]);
   if (expectedRevision !== undefined && revision !== expectedRevision) {
     throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
   }

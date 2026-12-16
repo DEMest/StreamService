@@ -11608,6 +11608,10 @@
               "$ref": "#/components/schemas/StudioAssistantMessageDto"
             }
           },
+          "canConfirmBouts": {
+            "type": "boolean",
+            "description": "В последней реплике есть расписание для подтверждения."
+          },
           "topic": {
             "type": "string",
             "enum": [

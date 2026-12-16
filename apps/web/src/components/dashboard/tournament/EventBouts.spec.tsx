@@ -83,6 +83,17 @@ it('показывает недостающие данные черновика 
   expect(JSON.stringify(tree.toJSON())).toContain('укажите название турнира');
 });
 
+it('различает временные углы, подставляет фамилию и оставляет номер вне полей имени', async () => {
+  showTournament({ ...event, bouts: [{ ...event.bouts[0], redLabel: '№ 2', blueLabel: 'Смолин' }] });
+  expect(JSON.stringify(tree.toJSON())).toContain('Смолин');
+  expect(JSON.stringify(tree.toJSON())).toContain('№ 2');
+  expect(button('Опубликовать премьеру').props.disabled).toBe(true);
+  await click('Изменить');
+  expect(tree.root.findByProps({ name: 'blueLast' }).props.defaultValue).toBe('Смолин');
+  expect(tree.root.findByProps({ name: 'redLast' }).props.defaultValue).toBeFalsy();
+  expect(button('Сохранить схватку')).toBeDefined();
+});
+
 it('для быстрой схватки показывает подписи и ссылку на пульт вместо замены пары', () => {
   showTournament({
     ...event, secretaryEnabled: true, publishedAt: '2026-12-15T10:00:00Z',

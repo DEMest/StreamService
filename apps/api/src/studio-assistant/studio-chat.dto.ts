@@ -71,6 +71,8 @@ export class StudioChatDto extends StudioChatContextDto {
   @ApiPropertyOptional() sessionId?: string;
   @ApiProperty({ type: 'integer', minimum: 0 }) version: number;
   @ApiProperty({ type: [StudioAssistantMessageDto] }) messages: StudioAssistantMessageDto[];
+  @ApiPropertyOptional({ description: 'В последней реплике есть расписание для подтверждения.' })
+  canConfirmBouts?: boolean;
   @ApiPropertyOptional({ enum: STUDIO_GUIDE_TOPICS }) topic?: StudioGuideTopic;
   @ApiPropertyOptional({ enum: ['create', 'update', 'reply'] }) action?: 'create' | 'update' | 'reply';
 }

@@ -2173,6 +2173,8 @@ export interface components {
             sessionId?: string;
             version: number;
             messages: components["schemas"]["StudioAssistantMessageDto"][];
+            /** @description В последней реплике есть расписание для подтверждения. */
+            canConfirmBouts?: boolean;
             /** @enum {string} */
             topic?: "channels" | "broadcast" | "recording" | "access" | "organization" | "chat" | "events" | "venues" | "bouts" | "premiere" | "scoreboard" | "secretary";
             /** @enum {string} */
