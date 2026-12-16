@@ -33,7 +33,7 @@ export class AuthController {
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionDto> {
-    const result = await this.auth.login(body.login, body.password);
+    const result = await this.auth.login(body.login, body.password, body.staffOnly);
     return sessionBody(res, result, wantsBodyTokens(req));
   }
 
@@ -97,7 +97,15 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiCookieAuth('accessCookie')
   @ApiOkResponse({ type: CurrentUserDto })
-  @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiUnauthorizedResponse({
+    type: ApiErrorDto,
+    headers: {
+      'X-Session-Refresh': {
+        description: 'При отсутствии cookie сессии сайт может пропустить продление для этого ответа.',
+        schema: { type: 'string', enum: ['skip'] },
+      },
+    },
+  })
   me(@Req() req: AccountRequest): CurrentUserDto {
     const { sessionId, jti, ...user } = req.user!;
     return {

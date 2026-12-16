@@ -1,11 +1,12 @@
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, IntersectionType, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
 import { EventPartnerDto } from './event-partner.dto';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
-import { BoutRecentActionDto } from './scoreboard.dto';
+import { BoutRecentActionDto, BoutResultDto } from './scoreboard.dto';
 
 export const EVENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -85,7 +86,12 @@ export class BoutFilterQueryDto {
 
 export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
 
-export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {}
+export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обновить одну карточку по ID схватки.' })
+  @IsOptional()
+  @Matches(EVENT_ID_PATTERN)
+  boutId?: string;
+}
 
 export class BoutFilterOptionsDto {
   @ApiProperty({ type: [String] })
@@ -170,10 +176,7 @@ const nullableObject = (model: typeof EventAthleteDto | typeof BoutScoreDto) => 
 });
 
 @ApiExtraModels(EventAthleteDto)
-export class BoutScoreDto {
-  @ApiProperty()
-  id: string;
-
+export class BoutScoreDto extends BoutResultDto {
   @ApiProperty({ enum: ['waiting', 'live', 'finished'], description: 'Неизвестное значение показывается как waiting.' })
   status: BoutStatus;
 
@@ -189,11 +192,15 @@ export class BoutScoreDto {
   @ApiProperty(nullableObject(EventAthleteDto))
   blueAthlete: EventAthleteDto | null;
 
-  @ApiProperty({ type: 'integer' })
-  redScore: number;
+  @ApiPropertyOptional({
+    type: String, nullable: true, description: 'Подпись красного угла быстрой схватки без профиля спортсмена.',
+  })
+  redLabel?: string | null;
 
-  @ApiProperty({ type: 'integer' })
-  blueScore: number;
+  @ApiPropertyOptional({
+    type: String, nullable: true, description: 'Подпись синего угла быстрой схватки без профиля спортсмена.',
+  })
+  blueLabel?: string | null;
 }
 
 @ApiExtraModels(BoutScoreDto)
@@ -247,6 +254,15 @@ export class EventCardDto {
   @ApiProperty({ format: 'date' })
   endsOn: string;
 
+  @ApiPropertyOptional({ description: 'Если true, даты уточняются. У старых клиентов остаётся день создания карточки.' })
+  datesPending?: boolean;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Плановое начало по местному времени, ЧЧ:ММ.' })
+  plannedStartTime?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Плановое окончание по местному времени, ЧЧ:ММ.' })
+  plannedEndTime?: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   timeZone: string | null;
 
@@ -278,6 +294,7 @@ export class EventFeedCardDto extends EventCardDto {
 }
 
 export class EventDetailDto extends EventCardDto {
+  @ApiPropertyOptional({ type: MultiviewLayoutDto }) multiviewLayout?: MultiviewLayoutDto;
   @ApiProperty({ type: EventPartnerDto, nullable: true })
   partner: EventPartnerDto | null;
 
@@ -303,7 +320,7 @@ export class BoutCardDto extends BoutScoreDto {
   @ApiProperty({ type: BoutRecordingDto, nullable: true, description: 'Готовая запись с открытого потока.' })
   recording: BoutRecordingDto | null;
 
-  @ApiProperty({ type: 'integer', minimum: 0, description: 'Версия счёта и статуса этой схватки.' })
+  @ApiProperty({ required: true })
   revision: number;
 
   @ApiProperty({ type: [BoutRecentActionDto], description: 'До трёх действий, от последнего к первому.' })
@@ -318,7 +335,7 @@ export class BoutCardDto extends BoutScoreDto {
   @ApiProperty({ type: String, nullable: true })
   weightClass: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ required: true })
   venueId: string;
 
   @ApiProperty({ type: 'integer' })

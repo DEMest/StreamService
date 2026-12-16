@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { publicEventWhere } from '../event/event-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { Activity, ChangeFrequency, PageRank, rankByActivity, rankStream } from './popularity';
 
@@ -57,6 +58,8 @@ export interface SeoPageMeta {
  */
 const STATIC_URLS: Array<Omit<SitemapUrl, 'lastModified'>> = [
   { path: '/', changeFrequency: 'daily', priority: 1.0 },
+  { path: '/events', changeFrequency: 'hourly', priority: 0.9 },
+  { path: '/map', changeFrequency: 'daily', priority: 0.7 },
   { path: '/streams', changeFrequency: 'hourly', priority: 0.9 },
   { path: '/organizations', changeFrequency: 'daily', priority: 0.7 },
   { path: '/archive', changeFrequency: 'daily', priority: 0.7 },
@@ -85,17 +88,35 @@ export class SeoService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Список URL для sitemap.xml: статические страницы + страницы организаций и
-   * стримов, прошедших фильтр активности (см. `popularity.ts`).
+   * Статические страницы, опубликованные турниры и прошедшие фильтр
+   * активности организации и стримы (см. `popularity.ts`).
    *
    * Организации без единого эфира не попадают сюда вообще и получают `noindex`
    * в `getPageMeta` — это одно и то же решение, принятое в одном месте.
    */
   async getSitemapUrls(now: Date = new Date()): Promise<SitemapUrl[]> {
-    const activities = await this.collectActivity();
+    const [activities, events] = await Promise.all([
+      this.collectActivity(),
+      this.prisma.event.findMany({
+        where: publicEventWhere,
+        select: { id: true, publishedAt: true, startedAt: true, endedAt: true },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
     const nowIso = now.toISOString();
 
     const urls: SitemapUrl[] = STATIC_URLS.map((u) => ({ ...u, lastModified: nowIso }));
+
+    for (const event of events) {
+      const lastModified = latest([event.publishedAt, event.startedAt, event.endedAt]);
+      if (!lastModified) continue;
+      urls.push({
+        path: `/events/${encodeURIComponent(event.id)}`,
+        lastModified: lastModified.toISOString(),
+        changeFrequency: event.endedAt ? 'weekly' : 'hourly',
+        priority: event.endedAt ? 0.5 : 0.8,
+      });
+    }
 
     // Активность стримов сворачиваем до организации: организация «живая», если
     // живёт хоть один её стрим, и её lastmod — самый свежий эфир из всех.

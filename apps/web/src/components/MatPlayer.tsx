@@ -1,14 +1,16 @@
 'use client';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
 
 interface PropsBase {
   viewMode: PlayerViewMode;
+  cover?: boolean;
   volume?: number;
   isArchive?: boolean;
   paused?: boolean;
   onFirstFrame?: () => void;
+  onEnded?: () => void;
   onPlaybackError?: () => void;
   onMutedFallback?: () => void;
   onTimeUpdate?: (current: number, duration: number, isLive: boolean, seekableStart: number) => void;
@@ -57,20 +59,27 @@ const QUAD: Record<string, [number, number]> = {
   cam1: [0, 0], cam2: [1, 0], cam3: [0, 1], cam4: [1, 1],
 };
 
-function drawContain(
+function drawFrame(
   ctx: CanvasRenderingContext2D,
   video: HTMLVideoElement,
   sx: number, sy: number, sw: number, sh: number,
-  dxBase: number, dyBase: number, dwBase: number, dhBase: number,
+  dwBase: number, dhBase: number, cover: boolean,
 ) {
   const ar = sw / sh;
   const car = dwBase / dhBase;
-  let dx = dxBase, dy = dyBase, dw = dwBase, dh = dhBase;
+  // Обрезаем внутри уже выбранной четверти, чтобы не захватить соседний ковёр.
+  if (cover) {
+    const width = Math.min(sw, sh * car);
+    const height = Math.min(sh, sw / car);
+    ctx.drawImage(video, sx + (sw - width) / 2, sy + (sh - height) / 2, width, height, 0, 0, dwBase, dhBase);
+    return;
+  }
+  let dx = 0, dy = 0, dw = dwBase, dh = dhBase;
   if (Math.abs(car - ar) > 0.01) {
     ctx.fillStyle = '#000';
-    ctx.fillRect(dxBase, dyBase, dwBase, dhBase);
-    if (car > ar) { dw = Math.round(dhBase * ar); dx = dxBase + Math.round((dwBase - dw) / 2); }
-    else           { dh = Math.round(dwBase / ar); dy = dyBase + Math.round((dhBase - dh) / 2); }
+    ctx.fillRect(0, 0, dwBase, dhBase);
+    if (car > ar) { dw = Math.round(dhBase * ar); dx = Math.round((dwBase - dw) / 2); }
+    else           { dh = Math.round(dwBase / ar); dy = Math.round((dhBase - dh) / 2); }
   }
   ctx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
 }
@@ -172,25 +181,24 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const streamUrlsSig = arrSig(rawUrls);
   const streamUrls = useMemo<string[]>(() => rawUrls, [streamUrlsSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canvasRef       = useRef<HTMLCanvasElement>(null);
   const primaryVideoRef = useRef<HTMLVideoElement>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
-  const modeRef         = useRef(viewMode);
+  const canvasRef = useMatCanvas({
+    getVideo: getActiveVideo, viewMode, cover: props.cover, paused, onFirstFrame, source: streamUrls[0],
+  });
 
   const pausedRef = useRef(paused);
-  const onFirstFrameRef = useRef(onFirstFrame);
   const onMutedFallbackRef = useRef(onMutedFallback);
 
-  modeRef.current = viewMode;
   pausedRef.current = paused;
-  onFirstFrameRef.current = onFirstFrame;
   onMutedFallbackRef.current = onMutedFallback;
 
   const playWhenActive = useCallback(() => {
     const video = primaryVideoRef.current;
     if (!video || pausedRef.current) return;
     video.play().catch((error: DOMException) => {
-      if (pausedRef.current || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
+      if (video !== primaryVideoRef.current || pausedRef.current
+        || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
       video.muted = true;
       onMutedFallbackRef.current?.();
       video.play().catch(() => {});
@@ -300,13 +308,18 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     let hls: Hls | null = null;
     let nativeCleanup: (() => void) | null = null;
 
+    const cardBuffer = pausedRef.current !== undefined
+      ? { maxBufferLength: 4, maxMaxBufferLength: 8, backBufferLength: 4 } : {};
     if (isArchive) {
       if (Hls.isSupported()) {
-        hls = new Hls();
+        hls = new Hls(cardBuffer);
         primaryHlsRef.current = hls;
         hls.loadSource(compositeUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) onPlaybackError?.();
+        });
         hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
           onQualityChange?.(data.level);
         });
@@ -330,11 +343,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         maxBufferHole: 1,
         backBufferLength: 600,
         startLevel: -1,
-        ...(pausedRef.current !== undefined && {
-          maxBufferLength: 4,
-          maxMaxBufferLength: 8,
-          backBufferLength: 4,
-        }),
+        ...cardBuffer,
       });
       primaryHlsRef.current = hls;
       hls.loadSource(compositeUrl);
@@ -487,6 +496,36 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onBuffering, streamUrls.length]);
 
+  return (
+    <div className="relative w-full h-full bg-black">
+      <video
+        ref={primaryVideoRef}
+        crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
+        autoPlay={paused === undefined}
+        preload={paused === undefined ? undefined : 'auto'}
+        onError={onPlaybackError}
+        onEnded={props.onEnded}
+        playsInline
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
+      />
+      <canvas
+        ref={canvasRef}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
+      />
+    </div>
+  );
+});
+
+function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' | 'onFirstFrame'> & {
+  getVideo: () => HTMLVideoElement | null;
+  source?: string;
+  onDetached?: () => void;
+}) {
+  const { paused, source, cover } = options;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(options);
+  latest.current = options;
+
   // ─── Canvas DPR sync ─────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -503,61 +542,67 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   // ─── Draw loop ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || paused) return;
     let animId: number;
     let hasDrawnFrame = false;
 
     const draw = () => {
       animId = requestAnimationFrame(draw);
+      const video = latest.current.getVideo();
+      if (!video) {
+        if (hasDrawnFrame) latest.current.onDetached?.();
+        hasDrawnFrame = false;
+        return;
+      }
+      if (video.readyState < 2 || !video.videoWidth) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const cw = canvas.width;
       const ch = canvas.height;
       if (cw === 0 || ch === 0) return;
-      const mv = modeRef.current;
-
-      const video = primaryVideoRef.current;
-      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      const mv = latest.current.viewMode;
       const vw = video.videoWidth;
       const vh = video.videoHeight;
 
-      if (mv === 'multicam') {
-        drawContain(ctx, video, 0, 0, vw, vh, 0, 0, cw, ch);
-      } else if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
+      if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
-        drawContain(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, 0, 0, cw, ch);
+        drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!cover);
       } else {
-        // unknown view — full frame
-        drawContain(ctx, video, 0, 0, vw, vh, 0, 0, cw, ch);
+        drawFrame(ctx, video, 0, 0, vw, vh, cw, ch, !!cover);
       }
       if (!hasDrawnFrame) {
         hasDrawnFrame = true;
-        onFirstFrameRef.current?.();
+        latest.current.onFirstFrame?.();
       }
     };
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [streamUrls[0]]);
+  }, [source, paused, cover]);
 
+  return canvasRef;
+}
+
+/** Ещё один ракурс того же видео. Подключение HLS, звук и повторы остаются у исходного плеера. */
+export function MatMirror({ player, viewMode, fallback }: {
+  player: RefObject<MatPlayerHandle>;
+  viewMode: PlayerViewMode;
+  fallback: ReactNode;
+}) {
+  const [ready, setReady] = useState(false);
+  const canvasRef = useMatCanvas({
+    getVideo: () => player.current?.getVideoElement() ?? null,
+    viewMode,
+    onFirstFrame: () => setReady(true),
+    onDetached: () => setReady(false),
+  });
   return (
-    <div className="relative w-full h-full bg-black">
-      <video
-        ref={primaryVideoRef}
-        crossOrigin={!isArchive && streamUrls[0]?.startsWith('https://') ? 'anonymous' : undefined}
-        autoPlay={paused === undefined}
-        preload={paused === undefined ? undefined : 'auto'}
-        onError={onPlaybackError}
-        playsInline
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
-      />
-      <canvas
-        ref={canvasRef}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
-      />
-    </div>
+    <>
+      {!ready && fallback}
+      <canvas ref={canvasRef} aria-hidden={!ready} className={`absolute inset-0 h-full w-full ${ready ? '' : 'opacity-0'}`} />
+    </>
   );
-});
+}
 
 MatPlayer.displayName = 'MatPlayer';
 export default MatPlayer;

@@ -1,0 +1,277 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api, ApiRequestError } from '@/lib/api';
+import { LEGAL } from '@/lib/legal';
+import { ProfileAccount } from './ProfileAccount';
+
+jest.mock('next/link', () => 'next-link');
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn(), push: mockPush }) }));
+
+const guest = new ApiRequestError(401, undefined, 'Войдите');
+const account = {
+  id: 'a', organizations: [{ id: 'org', name: 'Школа' }], needsConsent: false,
+  needsContextSelection: false, consentVersion: LEGAL.version,
+};
+const identity = { displayName: 'Ольга', email: 'test@example.invalid', avatarUrl: '/api/v1/me/avatar' };
+const personal = { role: 'account', sub: 'a', account };
+const organization = { ...personal, role: 'org_admin', orgId: 'org', orgSlug: 'school' };
+
+let tree: ReactTestRenderer;
+let client: QueryClient;
+const get = jest.spyOn(api, 'get');
+const post = jest.spyOn(api, 'post');
+const byText = (text: string) => tree.root.findAllByType('button').find(node => node.children.includes(text))!;
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  client = new QueryClient();
+  get.mockReset();
+  mockPush.mockReset();
+  post.mockReset().mockResolvedValue({});
+  Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: { pathname: '/profile', hash: '', search: '' }, history: { replaceState: jest.fn() } }) });
+});
+afterEach(() => {
+  act(() => tree.unmount());
+  client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'sessionStorage');
+  jest.useRealTimers();
+});
+
+it('сохраняет приглашение при входе и отправляет токен только по подтверждению', async () => {
+  const token = 'D'.repeat(43);
+  window.location.hash = '#secretaryInvitation=' + token;
+  const stored = new Map<string, string>();
+  Object.assign(globalThis, {
+    sessionStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored), removeItem: stored.delete.bind(stored) },
+  });
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  await render();
+  expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
+  expect(post).not.toHaveBeenCalled();
+  expect(byText('Принять приглашение')).toBeUndefined();
+  expect(byText('Создать аккаунт')).toBeDefined();
+  expect(stored.get('secretaryInvitation')).toBe(token);
+  await sendForm({ login: 'viewer@example.test', password: 'test-password' });
+  expect(post).toHaveBeenCalledTimes(1);
+  post.mockResolvedValueOnce({ eventId: 'cup' });
+  get.mockResolvedValueOnce({ items: [{ eventId: 'cup', isPublished: true }] });
+  await act(async () => { byText('Принять приглашение').props.onClick(); });
+  expect(post).toHaveBeenLastCalledWith('/v1/me/secretary-invitations/accept', { token });
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/events/cup/secretary');
+  expect(stored.size).toBe(0);
+});
+
+it('после принятия назначения в черновик остаётся в профиле до публикации', async () => {
+  window.location.hash = '#secretaryInvitation=' + 'C'.repeat(43);
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ items: [{ eventId: 'draft', isPublished: false }] });
+  post.mockResolvedValueOnce({ eventId: 'draft' });
+  await render();
+  await act(async () => { byText('Принять приглашение').props.onClick(); });
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('после публикации');
+});
+
+it.each([personal, organization])('открывает только опубликованные назначения в контексте $role', async user => {
+  const event = { eventId: 'cup', title: 'Кубок', orgName: 'Клуб', isPublished: true, venues: [{ number: 2 }] };
+  get.mockResolvedValueOnce(user).mockResolvedValueOnce(identity).mockResolvedValueOnce({
+    items: [event, { ...event, eventId: 'draft', isPublished: false, venues: [] }],
+  });
+  await render();
+  await act(async () => { byText('Мои назначения').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(get).toHaveBeenLastCalledWith('/v1/me/secretary-events', expect.anything());
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' }).children).toContain('Открыть пульт');
+  expect(tree.root.findAllByProps({ href: '/dashboard/events/draft/secretary' })).toHaveLength(0);
+});
+afterAll(() => jest.restoreAllMocks());
+
+async function render() {
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><ProfileAccount /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(1);
+  });
+  await act(async () => { await jest.advanceTimersByTimeAsync(5); });
+}
+
+it('предлагает войти гостю, при сбое проверки сессии предлагает повторить', async () => {
+  get.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(guest);
+  await render();
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  await act(async () => { byText('Повторить').props.onClick(); await jest.advanceTimersByTimeAsync(5); });
+  expect(byText('Войти')).toBeDefined();
+  expect(tree.root.findByProps({ name: 'password' }).props.type).toBe('password');
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['superadmin', '/admin', 'Управление организациями'],
+  ['ad_manager', '/admin/ads', 'Управление рекламой'],
+])('открывает кабинет для %s обычной ссылкой с переходом между доменами', async (role, href, label) => {
+  get.mockResolvedValue({ sub: 'user', role });
+  await render();
+  const link = tree.root.findByProps({ href });
+  expect(link.type).toBe('a');
+  expect(link.children).toContain(label);
+  expect(tree.root.findByProps({ href: '/login' }).children).toContain('Войти как организация');
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+});
+
+it('показывает Студию организации с обычным логином без повторного входа', async () => {
+  get.mockResolvedValue({ role: 'org_admin', sub: 'org', orgId: 'org', orgSlug: 'school' });
+  await render();
+  expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
+  expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/admin' })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ href: '/admin/ads' })).toHaveLength(0);
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('получает явное согласие до запроса профиля и предлагает выбрать контекст', async () => {
+  const needsContext = { ...account, needsContextSelection: true };
+  get.mockResolvedValueOnce({ ...personal, account: { ...needsContext, needsConsent: true } })
+    .mockResolvedValueOnce({ ...personal, account: needsContext });
+  await render();
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(tree.root.findByProps({ type: 'checkbox' }).props.required).toBe(true);
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => {
+    tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(post).toHaveBeenCalledWith('/v1/auth/consent', { consent: true, consentVersion: LEGAL.version });
+  expect(byText('Личный профиль').props.disabled).toBe(false);
+  expect(byText('Школа').props.disabled).toBe(false);
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it('показывает имя и фото, обновляет роль после выбора организации и очищает данные при выходе', async () => {
+  let user: typeof personal | null = personal;
+  get.mockImplementation(async path => {
+    if (path === '/v1/me') return identity;
+    if (!user) throw guest;
+    return user;
+  });
+  await render();
+  expect(tree.root.findByType('img').props.src).toBe(identity.avatarUrl);
+  expect(tree.root.findAllByType('p').some(node => node.children.includes(identity.displayName))).toBe(true);
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  user = organization;
+  await act(async () => { byText('Школа').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/context', { orgId: 'org' });
+  expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
+  expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
+  user = null;
+  await act(async () => { byText('Выйти').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/logout', {});
+  expect(byText('Войти')).toBeDefined();
+  expect(tree.root.findAllByType('img')).toHaveLength(0);
+  expect(client.getQueryData(['account-profile', 'a'])).toBeUndefined();
+});
+
+async function sendForm(values: Record<string, string>) {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+  try {
+    await act(async () => {
+      tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+      await jest.advanceTimersByTimeAsync(10);
+    });
+  } finally {
+    formData.mockRestore();
+  }
+}
+
+it('регистрирует только с явным согласием, не открывает сессию до подтверждения', async () => {
+  get.mockRejectedValue(guest);
+  await render();
+  act(() => byText('Создать аккаунт').props.onClick());
+  const form = { email: ' new@example.test ', password: 'test-password', displayName: '  Анна ' };
+  expect(tree.root.findByProps({ type: 'checkbox' }).props.required).toBe(true);
+  await sendForm(form);
+  expect(post).not.toHaveBeenCalled();
+  await sendForm({ ...form, consent: 'on' });
+  expect(post).toHaveBeenCalledWith('/v1/auth/register', {
+    email: 'new@example.test', password: form.password, displayName: 'Анна', consent: true, consentVersion: LEGAL.version,
+  });
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('24 часа');
+  expect(byText('Войти')).toBeDefined();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('убирает токен из адреса, при ошибке даёт повторить подтверждение, затем открывает профиль', async () => {
+  const token = 'A'.repeat(43);
+  window.location.hash = '#verifyEmail=' + token;
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  post.mockRejectedValueOnce(new ApiRequestError(400, 'INVALID_ACCOUNT_LINK', 'Проверьте пароль'));
+  await render();
+  expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
+  expect(post).not.toHaveBeenCalled();
+  await sendForm({ password: 'bad-password' });
+  expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Проверьте пароль');
+  await sendForm({ password: 'test-password' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/verify-email', { token, password: 'test-password' });
+  expect(byText('Изменить профиль')).toBeDefined();
+});
+
+it('запрашивает восстановление без раскрытия аккаунта, после сброса пароля предлагает вход', async () => {
+  get.mockRejectedValue(guest);
+  await render();
+  act(() => byText('Забыли пароль?').props.onClick());
+  await sendForm({ email: ' viewer@example.test ' });
+  expect(post).toHaveBeenCalledWith('/v1/auth/forgot-password', { email: 'viewer@example.test' });
+  expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('Если почта подтверждена');
+  const token = 'B'.repeat(43);
+  window.location.hash = '#resetPassword=' + token;
+  act(() => { window.dispatchEvent(new Event('hashchange')); });
+  expect(tree.root.findByProps({ name: 'password' }).props.autoComplete).toBe('new-password');
+  await sendForm({ password: 'changed-password' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/reset-password', { token, password: 'changed-password' });
+  expect(byText('Войти')).toBeDefined();
+});
+
+it('отклоняет повреждённую ссылку, сохраняет обычный вход', async () => {
+  window.location.hash = '#verifyEmail=short';
+  get.mockRejectedValue(guest);
+  await render();
+  expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('Ссылка повреждена');
+  expect(byText('Войти')).toBeDefined();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('проверяет размер фото до отправки и обновляет имя через профиль текущего аккаунта', async () => {
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity).mockResolvedValueOnce({ ...identity, displayName: 'Анна' });
+  const put = jest.spyOn(api, 'putForm').mockResolvedValue({});
+  const patch = jest.spyOn(api, 'patch').mockResolvedValue({});
+  try {
+    await render();
+    act(() => byText('Изменить профиль').props.onClick());
+    const files = [{ type: 'image/png', size: 2 * 1024 * 1024 + 1 }];
+    act(() => tree.root.findByProps({ type: 'file' }).props.onChange({ currentTarget: { files } }));
+    expect(put).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('2 МБ');
+    await sendForm({ displayName: ' Анна ' });
+    expect(patch).toHaveBeenCalledWith('/v1/me', { displayName: 'Анна' });
+    expect(tree.root.findAllByType('p').some(node => node.children.includes('Анна'))).toBe(true);
+  } finally {
+    put.mockRestore();
+    patch.mockRestore();
+  }
+});
+
+it('загружает подписки по запросу и открывает следующие турниры по курсору', async () => {
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ items: [{ id: 'cup', title: 'Кубок', subscribed: true }], nextCursor: 'a/b' })
+    .mockResolvedValueOnce({ items: [{ id: 'cup2', title: 'Кубок 2', subscribed: true }], nextCursor: null });
+  await render();
+  expect(get).toHaveBeenCalledTimes(2);
+  await act(async () => { byText('Подписки на турниры').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(tree.root.findByProps({ href: '/events/cup' }).children).toContain('Кубок');
+  await act(async () => { byText('Ещё турниры').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(get).toHaveBeenLastCalledWith('/v1/me/event-subscriptions?cursor=a%2Fb', expect.anything());
+  expect(tree.root.findByProps({ href: '/events/cup2' }).children).toContain('Кубок 2');
+  expect(byText('Ещё турниры')).toBeUndefined();
+});

@@ -11,8 +11,9 @@ fi
 component=${RELEASE_COMPONENT:-all}
 case "$component" in
   all) components=(api web mediamtx) ;;
+  apps|studio) components=(api web) ;;
   web) components=(web) ;;
-  *) printf 'RELEASE_COMPONENT должен быть all или web.\n' >&2; exit 2 ;;
+  *) printf 'RELEASE_COMPONENT должен быть all, apps, studio или web.\n' >&2; exit 2 ;;
 esac
 if [ -n "${RELEASE_IMAGES_FILE:-}" ]; then
   : "${REGISTRY_PREFIX:?Укажите префикс реестра для публикации образов}"
@@ -29,13 +30,14 @@ web="streamservice-web:$sha"
 media="streamservice-mediamtx:$sha"
 revision="org.opencontainers.image.revision=$sha"
 
-if [[ "$component" = all ]]; then
+if [[ "$component" != web ]]; then
   docker build --label "$revision" -t "$api" -f apps/api/Dockerfile .
   docker run --rm --network none --entrypoint pnpm "$api" --filter api test --runInBand
 fi
 
 docker build --label "$revision" -t "$web" -f apps/web/Dockerfile \
   --build-arg "SITE_URL=$SITE_URL" \
+  --build-arg "STUDIO_ASSISTANT_UPSTREAM=${STUDIO_ASSISTANT_UPSTREAM:-}" \
   --build-arg "NEXT_PUBLIC_SOCKET_URL=$SITE_URL" \
   --build-arg "NEXT_PUBLIC_DEMO_VIDEO_URL=${NEXT_PUBLIC_DEMO_VIDEO_URL:-}" \
   --build-arg "GOOGLE_SITE_VERIFICATION=${GOOGLE_SITE_VERIFICATION:-}" \
@@ -44,10 +46,9 @@ docker run --rm --network none --entrypoint pnpm "$web" --filter web exec tsc --
 
 if [[ "$component" = all ]]; then
   docker build --label "$revision" -t "$media" infra/mediamtx
-  printf 'Проверенные локальные образы:\n%s\n%s\n%s\n' "$api" "$web" "$media"
-else
-  printf 'Проверенный локальный образ Web: %s\n' "$web"
 fi
+printf 'Проверенные локальные образы:\n'
+for name in "${components[@]}"; do printf 'streamservice-%s:%s\n' "$name" "$sha"; done
 
 if [ -n "${release_file:-}" ]; then
   output=$(mktemp "${release_file}.XXXXXX")

@@ -1,0 +1,113 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api, type ApiSchemas } from '@/lib/api';
+import StudioScoreboardPage from './page';
+
+jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
+jest.mock('next/link', () => 'a');
+jest.mock('@phosphor-icons/react', () => ({ ArrowLeft: 'svg', ArrowSquareOut: 'svg' }));
+
+const get = jest.spyOn(api, 'get');
+const post = jest.spyOn(api, 'post');
+let tree: ReactTestRenderer;
+let client: QueryClient;
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+
+afterEach(() => {
+  act(() => tree.unmount());
+  client.clear();
+  jest.useRealTimers();
+  get.mockReset();
+  post.mockReset();
+});
+
+afterAll(() => jest.restoreAllMocks());
+
+it('при включённом профиле оставляет управление турниром, а ввод счёта ведёт в пульт', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'waiting', secretaryEnabled: true };
+  get.mockImplementation(async (path) => path.endsWith('/cup')
+    ? { ...event, venues: [{ id: 'mat', number: 1, bouts: [{ id: 'one', status: 'waiting' }] }] }
+    : { items: [{ ...event, id: 'other' }], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
+  expect(tree.root.findAllByType('button').some(node => node.children.includes('Начать турнир'))).toBe(true);
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Схватки ковра' })).toHaveLength(0);
+});
+
+it('показывает очередь только выбранного ковра и отправляет действие для выбранной пары', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live' };
+  const bout = { id: 'one', status: 'waiting', clipStatus: 'no_stream', redScore: 0, blueScore: 0, revision: 3 };
+  get.mockImplementation(async path => path.endsWith('/cup') ? {
+    ...event, venues: [
+      { id: 'first', number: 1, bouts: [
+        { ...bout, id: 'live', status: 'live' }, bout,
+        { ...bout, id: 'past', status: 'finished', victoryMethod: 'walkover', winner: 'red' },
+      ] },
+      { id: 'second', number: 2, bouts: [{ ...bout, id: 'other' }] },
+    ],
+  } : { items: [event], nextCursor: null });
+  post.mockResolvedValue({ ...bout, status: 'live' });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup' })).toBeDefined();
+  const rows = () => tree.root.findByProps({ 'aria-label': 'Схватки ковра' }).findAllByType('button');
+  expect(rows().map(row => row.props['aria-pressed'])).toEqual([true, false, false]);
+  expect(rows()[2].findAllByType('span').some(span => span.children.includes(' · Неявка'))).toBe(true);
+  act(() => rows()[1].props.onClick());
+  expect(rows().map(row => row.props['aria-pressed'])).toEqual([false, true, false]);
+  expect(tree.root.findAllByType('select').some(select => select.props.value === 'one')).toBe(true);
+  await act(async () => {
+    tree.root.findAllByType('button').find(button => button.children.includes('Записать итог'))!.props.onClick();
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(post).toHaveBeenCalledWith('/v1/org/scoreboard/events/cup/bouts/one/actions', expect.objectContaining({ revision: 3 }));
+  act(() => tree.root.findAllByType('button').find(button => button.children.includes('Ковёр 2'))!.props.onClick());
+  expect(rows()).toHaveLength(1);
+});
+
+it.each([
+  ['no_stream', 'привяжите трансляцию', 'no_stream', 'не была привязана'],
+  ['offline', 'запустите эфир', 'offline', 'эфир ковра не шёл'],
+  ['recording_off', 'запись выключена', 'recording_off', 'запись трансляции была выключена'],
+  ['ready_to_start', 'запись включена', 'linked', 'Запись эфира привязана'],
+  ['ready_to_start', 'запись включена', 'offline', 'эфир ковра не шёл'],
+] as const)('показывает условия нарезки до старта (%s) и результат действия', async (before, hint, after, result) => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live' } as const;
+  const bout: ApiSchemas['StudioBoutDto'] = {
+    id: 'one', revision: 0, venueNumber: 1, redScore: 0, blueScore: 0, redLastName: null, blueLastName: null,
+    status: 'waiting', startedAt: null, endedAt: null, canUndo: false, clipStatus: before,
+  };
+  const started = { ...bout, status: 'live', revision: 1, clipStatus: after };
+  const url = '/v1/org/scoreboard/events';
+  get.mockImplementation(async (path) => path === url ? { items: [event], nextCursor: null } : {
+    ...event, venues: [{ id: 'mat', number: 1, bouts: [post.mock.calls.length ? started : bout] }],
+  });
+  post.mockResolvedValue(started);
+
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage /></QueryClientProvider>);
+  });
+  // Два последовательных запроса — список турниров и табло выбранного турнира.
+  await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+  const messages = () => tree.root.findAllByProps({ role: 'status' }).map((node) => node.children.join('')).join(' ');
+  expect(messages()).toContain(hint);
+  const start = tree.root.findAllByType('button').find((button) => button.children[0] === 'Начать схватку')!;
+  expect(tree.root.findByType('fieldset').props.disabled).toBe(false);
+  await act(async () => {
+    start.props.onClick();
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(post).toHaveBeenCalledWith(`${url}/cup/bouts/one/actions`, { kind: 'start', revision: 0 });
+  expect(messages()).toContain(result);
+});

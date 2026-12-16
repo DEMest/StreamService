@@ -83,7 +83,10 @@ interface BroadcastItem {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const inputClasses =
-  'w-full px-3 py-2 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors';
+  'w-full min-w-0 px-3 py-2 bg-surface-primary border border-zinc-700 rounded-lg max-sm:min-h-11 sm:text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors';
+
+const ingestRow = 'grid grid-cols-[1fr_auto] items-center gap-1 py-3 border-b border-zinc-800/40 sm:flex sm:gap-3';
+const ingestValue = 'col-span-2 row-start-2 flex-1 font-mono text-sm text-zinc-300 break-all';
 
 function copyText(text: string) {
   if (navigator.clipboard) {
@@ -307,7 +310,7 @@ export default function StreamDetailPage() {
 
   if (streamLoading || profileLoading) {
     return (
-      <DashboardLayout>
+      <DashboardLayout section="streams">
         <div className="max-w-[920px] mx-auto px-6 py-8 text-zinc-500 text-sm">Загрузка...</div>
       </DashboardLayout>
     );
@@ -315,11 +318,11 @@ export default function StreamDetailPage() {
 
   if (!stream) {
     return (
-      <DashboardLayout>
+      <DashboardLayout section="streams">
         <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
           <p className="text-zinc-400 text-sm">Стрим не найден.</p>
-          <Link href="/dashboard" className="text-brand text-sm hover:underline">
-            ← Вернуться на панель
+          <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-brand text-sm hover:underline">
+            ← Студия
           </Link>
         </div>
       </DashboardLayout>
@@ -327,20 +330,21 @@ export default function StreamDetailPage() {
   }
 
   return (
-    <DashboardLayout>
-      <div className="max-w-[920px] mx-auto px-6 py-8 space-y-5">
+    <DashboardLayout section="streams">
+      <div className="max-w-[920px] mx-auto px-4 py-4 sm:px-6 sm:py-8 space-y-5 [overflow-wrap:anywhere]
+        max-sm:[&>section]:p-4 max-sm:[&_button:not([role=switch])]:min-h-11">
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex flex-col gap-1">
+        <div className="grid grid-cols-[1fr_auto] gap-y-1 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:flex-wrap">
+          <div className="contents sm:flex min-w-0 flex-col gap-1">
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-300 transition-colors no-underline mb-1"
+              className="inline-flex items-center gap-1 max-sm:min-h-11 text-sm text-zinc-400 sm:text-xs sm:text-zinc-500 hover:text-zinc-300 transition-colors no-underline mb-1"
             >
               <CaretLeft size={12} weight="bold" />
-              К панели
+              Студия
             </Link>
-            <h1 className="text-xl font-semibold text-zinc-50 tracking-tight flex items-center gap-2.5">
+            <h1 className="col-span-2 text-xl font-semibold text-zinc-50 tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
               {stream.name?.trim() || stream.slug}
               {stream.isLive && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-medium">
@@ -349,12 +353,12 @@ export default function StreamDetailPage() {
                 </span>
               )}
             </h1>
-            <span className="text-xs text-zinc-500 font-mono">/{stream.slug}</span>
+            <span className="col-span-2 text-xs text-zinc-500 font-mono">/{stream.slug}</span>
           </div>
           {orgSlug && streamSlug && (
             <Link
               href={watchHref}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-md transition-all active:scale-[0.98] no-underline"
+              className="col-start-2 row-start-1 inline-flex items-center gap-1.5 max-sm:min-h-11 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm sm:text-xs font-medium rounded-md transition-all active:scale-[0.98] no-underline"
             >
               Смотреть
               <ArrowRight size={12} weight="bold" />
@@ -366,8 +370,8 @@ export default function StreamDetailPage() {
         {/* Живые метрики эфира: битрейт, транскодер, пропуск кадров, графики */}
         <StreamStats streamId={id} />
 
-        <section className="bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
-          <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
+        <section id="broadcast" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-4 gap-3 flex-wrap max-sm:[&>div]:ml-auto">
             <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300">
               <Broadcast size={18} className="text-brand" weight="fill" />
               Параметры трансляции
@@ -409,9 +413,9 @@ export default function StreamDetailPage() {
           <div className="flex flex-col">
             {protocol === 'srt' ? (
               <>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Сервер</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300">
+                  <span className={ingestValue}>
                     {ingestReady ? serverHost : <span className="text-zinc-600">Загрузка...</span>}
                   </span>
                   {ingestReady && (
@@ -423,9 +427,9 @@ export default function StreamDetailPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Порт</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300">
+                  <span className={ingestValue}>
                     {srtPort || <span className="text-zinc-600">Загрузка...</span>}
                   </span>
                   {srtPort && (
@@ -437,9 +441,9 @@ export default function StreamDetailPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Stream ID</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300 break-all">{srtStreamId}</span>
+                  <span className={ingestValue}>{srtStreamId}</span>
                   <button
                     onClick={() => copyText(srtStreamId)}
                     className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
@@ -450,9 +454,9 @@ export default function StreamDetailPage() {
               </>
             ) : (
               <>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Сервер</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300">
+                  <span className={ingestValue}>
                     {rtmpServer || <span className="text-zinc-600">Загрузка...</span>}
                   </span>
                   {rtmpServer && (
@@ -464,9 +468,9 @@ export default function StreamDetailPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Порт</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300">
+                  <span className={ingestValue}>
                     {rtmpPort || <span className="text-zinc-600">Загрузка...</span>}
                   </span>
                   {rtmpPort && (
@@ -478,9 +482,9 @@ export default function StreamDetailPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center py-3 border-b border-zinc-800/40 gap-3">
+                <div className={ingestRow}>
                   <span className="w-28 shrink-0 text-xs text-zinc-500">Ключ потока</span>
-                  <span className="flex-1 font-mono text-sm text-zinc-300 break-all">
+                  <span className={ingestValue}>
                     {keyVisible
                       ? rtmpStreamKey
                       : `${orgSlug}/${streamSlug}?key=••••••••`}
@@ -498,16 +502,16 @@ export default function StreamDetailPage() {
             )}
 
             {/* Passphrase row */}
-            <div className="flex items-center py-3 gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center py-3 gap-3">
               <span className="w-28 shrink-0 text-xs text-zinc-500">
                 {protocol === 'srt' ? 'Passphrase' : 'Пароль'}
               </span>
-              <span className="flex-1 font-mono text-sm text-zinc-300">
+              <span className={ingestValue}>
                 {keyVisible
                   ? stream.ingestKey
                   : '••••••••••••••••••'}
               </span>
-              <div className="shrink-0 flex gap-1.5 flex-wrap justify-end">
+              <div className="sm:shrink-0 flex gap-1.5 flex-wrap sm:justify-end">
                 {keyVisible && stream.ingestKey && (
                   <button
                     onClick={() => copyText(stream.ingestKey!)}
@@ -638,7 +642,7 @@ export default function StreamDetailPage() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div id="access" className="scroll-mt-4 flex flex-col gap-1.5">
               <label className="text-xs text-zinc-500">Доступ</label>
               <StreamAccessControl
                 isPublic={stream.isPublic}
@@ -722,7 +726,7 @@ export default function StreamDetailPage() {
           </h2>
           <div className="flex flex-col gap-4">
             {stream.previewImagePath ? (
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <img
                   src={`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/public/orgs/${orgSlug}/streams/${streamSlug}/thumbnail?${keyPart}t=${previewBump}`}
                   alt="Текущее превью"
@@ -771,7 +775,7 @@ export default function StreamDetailPage() {
           )}
 
           {visibleBroadcasts.length > 0 && (
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between mb-3">
               <label className="flex items-center gap-2 text-xs text-zinc-500 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -806,7 +810,7 @@ export default function StreamDetailPage() {
           <div className="flex flex-col gap-2">
             {visibleBroadcasts.map((b) => (
               <div key={b.id} className="bg-surface-primary rounded-lg p-3.5">
-                <div className="flex items-center gap-3">
+                <div className="flex max-sm:flex-wrap items-center gap-3">
                   <input
                     type="checkbox"
                     className="accent-brand shrink-0"
@@ -845,7 +849,7 @@ export default function StreamDetailPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1.5 shrink-0 flex-wrap justify-end">
+                  <div className="flex gap-1.5 max-sm:w-full sm:shrink-0 flex-wrap sm:justify-end max-sm:[&>*]:min-h-11">
                     {b.recording?.status === 'ready' && (
                       <a
                         href={`/api/v1/org/broadcasts/${b.id}/recording/download`}

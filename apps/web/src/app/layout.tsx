@@ -1,3 +1,4 @@
+import { MultiviewStage } from './events/MultiviewStage';
 import type { Metadata, Viewport } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
@@ -89,7 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ru" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-[100dvh] font-sans antialiased">
         {site && <JsonLd data={websiteJsonLd(site)} />}
-        <Providers>{children}</Providers>
+        <Providers><MultiviewStage>{children}</MultiviewStage></Providers>
       </body>
     </html>
   );

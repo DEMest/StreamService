@@ -82,6 +82,13 @@ describePostgres('порядок ленты схваток в PostgreSQL', () =>
       const firstPage = toCursorPage(first, limit, (row) => ({ ...row, eventId, asOf, revision }));
       expect(firstPage.items.map(({ id }) => id)).toEqual(['active', 'recent1', 'recent2']);
 
+      for (const boutId of ['dated', 'wrongMat', 'wrongEvent']) {
+        const [card] = await db.$queryRaw<BoutFeedPage[]>(boutFeedPageSql(
+          eventId, asOf, 1, undefined, boutFeedFiltersSql({ boutId }, 'org1'),
+        ));
+        expect(card.rows.map(({ id }) => id)).toEqual(boutId === 'dated' ? ['dated'] : []);
+      }
+
       // К моменту следующей порции отданная схватка успела закончиться, а
       // будущая вышла в эфир. Позиции остаются привязаны к началу листания.
       await db.$executeRaw`UPDATE "Bout" SET "endedAt" = '2026-11-26 12:01' WHERE id = 'active'`;

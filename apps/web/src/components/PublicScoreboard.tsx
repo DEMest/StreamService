@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { BoutResult, boutScoreText } from './BoutResult';
 
 type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 
@@ -20,7 +21,7 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   });
 
   const unavailable = snapshot.error instanceof ApiRequestError && snapshot.error.status === 404;
-  const bouts = (snapshot.data ?? []).map((bout) => latest.get(bout.id) ?? bout);
+  const bouts = Array.from(latest.values());
   const venues = new Map<number, Bout[]>();
   for (const bout of bouts) {
     const group = venues.get(bout.venueNumber);
@@ -54,13 +55,17 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
           <section key={number} className="space-y-3 rounded-xl border border-zinc-800 bg-surface-elevated p-4">
             <h2 className="font-medium text-zinc-200">Ковёр {number}</h2>
             <ul className="divide-y divide-zinc-800">
-              {rows.map((bout) => <li key={bout.id} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-3 text-center">
+              {rows.map((bout) => <li key={bout.id} aria-live="polite" aria-atomic="true"
+                className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-3 text-center">
                 <span className={bout.status === 'live' ? 'col-span-3 text-xs font-semibold text-emerald-400' : 'col-span-3 text-xs text-zinc-400'}>
                   {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
                 </span>
                 <span className="break-words text-sm text-rose-300">{bout.redLastName ?? 'Красный'}</span>
-                <span className="whitespace-nowrap text-xl font-semibold tabular-nums" aria-live="polite">{bout.redScore} : {bout.blueScore}</span>
+                <span className="whitespace-nowrap text-xl font-semibold tabular-nums">
+                  {boutScoreText(bout)}
+                </span>
                 <span className="break-words text-sm text-sky-300">{bout.blueLastName ?? 'Синий'}</span>
+                <BoutResult bout={bout} className="col-span-3" />
               </li>)}
             </ul>
           </section>

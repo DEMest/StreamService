@@ -1,7 +1,7 @@
-import { applyDecorators, Controller, Get, Header, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiNotFoundResponse,
-  ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiSecurity, ApiTags,
+  ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse,
+  ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags,
 } from '@nestjs/swagger';
 import type { AccountRequest } from '../auth/account-identity';
 import type { Response } from 'express';
@@ -14,12 +14,9 @@ import {
   EventFeedQueryDto, EventParamsDto, EventVenueParamsDto,
 } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
-import { OptionalEventSessionGuard } from './optional-event-session.guard';
+import { OptionalEventSession } from './optional-event-session.guard';
 
 const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
-const OptionalEventSession = () => applyDecorators(
-  UseGuards(OptionalEventSessionGuard), ApiSecurity({}), ApiBearerAuth(), ApiCookieAuth('accessCookie'),
-);
 
 @ApiTags('event-feed')
 @ApiBadRequestResponse({ type: ApiErrorDto })

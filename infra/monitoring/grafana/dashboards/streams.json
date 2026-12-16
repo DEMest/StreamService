@@ -1,7 +1,7 @@
 {
   "uid": "streamservice-streams",
   "title": "Эфир",
-  "description": "Скорость кодирования и приём. Пишет StatsService рядом с дашбордом стримера.",
+  "description": "Приём и кодирование эфира, ответы и ограничения nginx.",
   "schemaVersion": 39,
   "timezone": "browser",
   "refresh": "15s",
@@ -74,6 +74,60 @@
       "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
       "targets": [
         { "refId": "A", "expr": "stream_srt_rtt_milliseconds", "legendFormat": "{{path}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "nginx · ответы 429 и 502 по источникам",
+      "description": "limit_req и limit_conn — отказы этого nginx. upstream — обращение к upstream, включая ошибку соединения. local — другой ответ без обращения к upstream.",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 32, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (status, source) (rate(edge_nginx_responses_total[$__rate_interval]) and on (job, instance) (edge_nginx_log_readable == 1))", "legendFormat": "{{status}} · {{source}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "nginx · ответы 429 и 502 по маршрутам",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 32, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (status, route) (rate(edge_nginx_responses_total[$__rate_interval]) and on (job, instance) (edge_nginx_log_readable == 1))", "legendFormat": "{{status}} · {{route}}" }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "nginx · срабатывания limit_req и limit_conn",
+      "description": "rejected — отказы с любым HTTP-статусом. delayed — запросы, задержанные limit_req. Один отказ с кодом 429 виден и здесь, и в ответах.",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 41, "w": 18, "h": 10 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (limiter, action, route) (rate(edge_nginx_limits_total[$__rate_interval]) and on (job, instance) (edge_nginx_log_readable == 1))", "legendFormat": "{{limiter}} · {{action}} · {{route}}" }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "nginx · журнал событий",
+      "description": "API видит и читает edge-events.log. Доступность файла не подтверждает запись новых событий.",
+      "type": "stat",
+      "gridPos": { "x": 18, "y": 41, "w": 6, "h": 10 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-default" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "Недоступен", "color": "red" }, "1": { "text": "Доступен", "color": "green" } } }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "edge_nginx_log_readable", "instant": true }
       ]
     }
   ]

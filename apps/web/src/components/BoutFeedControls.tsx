@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { api, type ApiSchemas } from '@/lib/api';
@@ -44,6 +44,7 @@ export function BoutFeedControls({
   onShowResults: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(filters.q ?? '');
   const [editing, setEditing] = useState(false);
   const [debounced, setDebounced] = useState('');
@@ -77,6 +78,7 @@ export function BoutFeedControls({
     setDraft(surname);
     const athleteId = athlete?.id ?? (surname === filters.q ? filters.athleteId : undefined);
     onChange({ ...filters, q: surname, athleteId }, Boolean(surname));
+    if (athlete) searchInput.current?.blur();
   }
 
   function clearSearch() {
@@ -97,6 +99,7 @@ export function BoutFeedControls({
         >
           <div className="flex items-center rounded-lg border border-white/15 bg-zinc-900 focus-within:ring-1 focus-within:ring-zinc-500">
             <input
+              ref={searchInput}
               type="search"
               aria-label="Фамилия спортсмена"
               placeholder="Поиск по фамилии"
@@ -127,6 +130,8 @@ export function BoutFeedControls({
                   <li key={athlete.id}>
                     <button
                       type="button"
+                      // В Safari потеря фокуса поля скрывает подсказку до click.
+                      onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
                       onClick={() => applySearch(athlete)}
                       className="w-full px-3 py-2 text-left text-sm hover:bg-zinc-800 focus-visible:bg-zinc-800"
                     >

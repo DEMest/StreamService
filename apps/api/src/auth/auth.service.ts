@@ -57,7 +57,7 @@ export class AuthService {
     return this.jwt.signAsync({ ...base, type: 'refresh' }, { expiresIn: REFRESH_TTL });
   }
 
-  async login(login: string, password: string) {
+  async login(login: string, password: string, staffOnly = false) {
     // Try superadmin first
     const user = await this.prisma.user.findUnique({ where: { login } });
     if (user) {
@@ -74,6 +74,10 @@ export class AuthService {
         login: user.login,
       };
     }
+
+    // У служебного кабинета своя сессия. Не заменяем её сессией организации
+    // и не создаём личную сессию на домене, где она не сможет работать.
+    if (staffOnly) throw new UnauthorizedException('Invalid credentials');
 
     // Try org_admin
     const org = await this.prisma.organization.findUnique({ where: { slug: login } });

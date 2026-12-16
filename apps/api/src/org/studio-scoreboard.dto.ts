@@ -55,9 +55,21 @@ export class StudioEventDto {
 
 export class StudioEventsDto extends CursorPage(StudioEventDto) {}
 
+const CLIP_STATUSES = [
+  'no_stream', 'offline', 'recording_off', 'ready_to_start',
+  'linked', 'processing', 'ready', 'no_start', 'unavailable',
+] as const;
+
 export class StudioBoutDto extends ScoreboardBoutDto {
   @ApiProperty()
   canUndo: boolean;
+
+  @ApiProperty({
+    enum: CLIP_STATUSES,
+    description: 'До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. '
+      + 'Неизвестное значение показывается как неизвестное состояние без блокировки табло.',
+  })
+  clipStatus: (typeof CLIP_STATUSES)[number];
 }
 
 export class StudioVenueDto {
@@ -75,6 +87,9 @@ export class StudioVenueDto {
 }
 
 export class StudioScoreboardDto extends StudioEventDto {
+  @ApiPropertyOptional()
+  secretaryEnabled?: boolean;
+
   @ApiProperty({ type: [StudioVenueDto] })
   venues: StudioVenueDto[];
 }

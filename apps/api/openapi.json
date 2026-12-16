@@ -218,6 +218,17 @@
             }
           },
           "401": {
+            "headers": {
+              "X-Session-Refresh": {
+                "description": "При отсутствии cookie сессии сайт может пропустить продление для этого ответа.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "skip"
+                  ]
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1024,6 +1035,68 @@
         ]
       }
     },
+    "/v1/org/overview-layout": {
+      "put": {
+        "operationId": "orgSaveOverviewLayout",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverviewLayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/v1/org/scoreboard/events": {
       "get": {
         "operationId": "studioScoreboardList",
@@ -1420,6 +1493,1435 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/secretaries": {
+      "get": {
+        "operationId": "secretaryAccessList",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryAccessDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/secretary-profile": {
+      "put": {
+        "operationId": "secretaryAccessProfile",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryProfileInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/secretary-invitations": {
+      "post": {
+        "operationId": "secretaryAccessInvite",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryInvitationInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Ответ одинаков для нового и существующего адреса."
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/secretary-invitations/{id}": {
+      "delete": {
+        "operationId": "secretaryAccessCancel",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/venues/{venueId}/secretary": {
+      "put": {
+        "operationId": "secretaryAccessTransfer",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryTransferInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/secretaries/{accountId}": {
+      "delete": {
+        "operationId": "secretaryAccessRevoke",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-events": {
+      "get": {
+        "operationId": "secretaryAccessAssignments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryAssignmentsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations/accept": {
+      "post": {
+        "operationId": "secretaryAccessAccept",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryAcceptInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/secretary/events/{eventId}": {
+      "get": {
+        "operationId": "secretaryBoard",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoardDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts": {
+      "post": {
+        "operationId": "secretaryQuickStart",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryQuickStartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/participants": {
+      "put": {
+        "operationId": "secretaryParticipants",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryParticipantsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/actions": {
+      "get": {
+        "operationId": "secretaryHistory",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "commandId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryHistoryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      },
+      "post": {
+        "operationId": "secretaryApply",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryBoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/scoreboard": {
       "get": {
         "operationId": "scoreboardSnapshot",
@@ -1499,6 +3001,79 @@
         "summary": "Снимок табло публичного турнира",
         "tags": [
           "scoreboard"
+        ]
+      }
+    },
+    "/v1/public/streams/live": {
+      "get": {
+        "description": "Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.",
+        "operationId": "publicStreamsGetLiveStreams",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStreamPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "accessCookie": []
+          }
+        ],
+        "summary": "Публичные трансляции, которые сейчас в эфире",
+        "tags": [
+          "public-streams"
         ]
       }
     },
@@ -1812,6 +3387,16 @@
             "required": false,
             "in": "query",
             "description": "ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": false,
+            "in": "query",
+            "description": "Обновить одну карточку по ID схватки.",
             "schema": {
               "pattern": "^[A-Za-z0-9_-]{1,128}$",
               "type": "string"
@@ -3410,6 +4995,253 @@
         ]
       }
     },
+    "/v1/org/events/drafts": {
+      "post": {
+        "operationId": "studioEventDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSavedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant/status": {
+      "get": {
+        "operationId": "studioEventAssistantStatus",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAssistantStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant": {
+      "post": {
+        "operationId": "studioEventAssist",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAssistantInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSavedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}": {
       "get": {
         "operationId": "studioEventGet",
@@ -3676,6 +5508,87 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/multiview-layout": {
+      "put": {
+        "operationId": "studioEventSaveLayout",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultiviewLayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
           },
           "400": {
             "description": "",
@@ -5323,6 +7236,661 @@
         ]
       }
     },
+    "/v1/org/events/assistant/chat": {
+      "get": {
+        "operationId": "studioChatRead",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "post": {
+        "operationId": "studioChatSend",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioChatInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant/chat/sessions": {
+      "get": {
+        "operationId": "studioChatListSessions",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioChatSessionDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "post": {
+        "operationId": "studioChatCreateSession",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStudioChatSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant/chat/sessions/{id}": {
+      "get": {
+        "operationId": "studioChatReadSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "post": {
+        "operationId": "studioChatSendMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioChatInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "delete": {
+        "operationId": "studioChatDeleteSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedOrgId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/bouts/{boutId}/highlights": {
       "get": {
         "operationId": "publicBoutHighlightsGet",
@@ -5598,6 +8166,10 @@
             "type": "string",
             "format": "password",
             "writeOnly": true
+          },
+          "staffOnly": {
+            "type": "boolean",
+            "description": "При true вход только для сотрудников платформы и менеджеров рекламы."
           }
         },
         "required": [
@@ -5967,6 +8539,32 @@
           "file"
         ]
       },
+      "OverviewLayoutDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "lead",
+              "row",
+              "stack"
+            ]
+          },
+          "order": {
+            "maxItems": 500,
+            "description": "Порядок публичных потоков по ID.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "preset",
+          "order"
+        ]
+      },
       "EventStatus": {
         "type": "string",
         "enum": [
@@ -6036,27 +8634,77 @@
           "id": {
             "type": "string"
           },
+          "venueId": {
+            "type": "string"
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
             "description": "Версия счёта и статуса этой схватки."
-          },
-          "venueNumber": {
-            "type": "integer"
-          },
-          "redLastName": {
-            "type": "string",
-            "nullable": true
-          },
-          "blueLastName": {
-            "type": "string",
-            "nullable": true
           },
           "redScore": {
             "type": "integer"
           },
           "blueScore": {
             "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "redAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "redLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
+          },
+          "blueLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
           },
           "status": {
             "description": "Неизвестное значение показывается как waiting.",
@@ -6078,20 +8726,36 @@
           },
           "canUndo": {
             "type": "boolean"
+          },
+          "clipStatus": {
+            "type": "string",
+            "enum": [
+              "no_stream",
+              "offline",
+              "recording_off",
+              "ready_to_start",
+              "linked",
+              "processing",
+              "ready",
+              "no_start",
+              "unavailable"
+            ],
+            "description": "До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. Неизвестное значение показывается как неизвестное состояние без блокировки табло."
           }
         },
         "required": [
           "id",
           "revision",
+          "redScore",
+          "blueScore",
           "venueNumber",
           "redLastName",
           "blueLastName",
-          "redScore",
-          "blueScore",
           "status",
           "startedAt",
           "endedAt",
-          "canUndo"
+          "canUndo",
+          "clipStatus"
         ]
       },
       "StudioVenueDto": {
@@ -6139,6 +8803,9 @@
                 "$ref": "#/components/schemas/EventStatus"
               }
             ]
+          },
+          "secretaryEnabled": {
+            "type": "boolean"
           },
           "venues": {
             "type": "array",
@@ -6189,6 +8856,751 @@
           "revision"
         ]
       },
+      "SecretaryAccessVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignmentVersion": {
+            "type": "integer"
+          },
+          "secretaryAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "secretaryName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "assignmentVersion",
+          "secretaryAccountId",
+          "secretaryName"
+        ]
+      },
+      "SecretaryInvitationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "venueIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "conflict"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "venueIds",
+          "expiresAt",
+          "status"
+        ]
+      },
+      "SecretaryContactDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "displayName",
+          "email"
+        ]
+      },
+      "SecretaryAccessDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "secretaryProfile": {
+            "type": "string",
+            "nullable": true
+          },
+          "secretaryUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "canActivate": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryAccessVenueDto"
+            }
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryInvitationDto"
+            }
+          },
+          "secretaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryContactDto"
+            }
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "secretaryProfile",
+          "secretaryUntil",
+          "enabled",
+          "canActivate",
+          "locked",
+          "ended",
+          "venues",
+          "invitations",
+          "secretaries"
+        ]
+      },
+      "SecretaryProfileInputDto": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "nullable": true,
+            "description": "greco-roman-v1 или null для возврата к базовому вводу."
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "SecretaryInvitationInputDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "venueIds": {
+            "minItems": 1,
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          },
+          "createAccount": {
+            "type": "boolean",
+            "description": "Добавить в письмо инструкцию по регистрации получателя."
+          }
+        },
+        "required": [
+          "email",
+          "venueIds",
+          "password"
+        ]
+      },
+      "SecretaryTransferInputDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подтверждённый секретарь турнира или null для возврата организатору."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "Обязателен при передаче другому аккаунту."
+          }
+        },
+        "required": [
+          "accountId",
+          "assignmentVersion"
+        ]
+      },
+      "SecretaryAssignedVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name"
+        ]
+      },
+      "SecretaryAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "venues": {
+            "description": "До публикации турнира список пуст.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryAssignedVenueDto"
+            }
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "orgName",
+          "isPublished",
+          "venues"
+        ]
+      },
+      "SecretaryAssignmentsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryAssignmentDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SecretaryAcceptInputDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "SecretaryAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId"
+        ]
+      },
+      "SecretaryBoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "venueId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "redAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "redLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
+          },
+          "blueLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
+          },
+          "status": {
+            "description": "Неизвестное значение показывается как waiting.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoutStatus"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "quickStart": {
+            "type": "boolean",
+            "description": "Подписи углов можно уточнить без изменения счёта."
+          },
+          "sequence": {
+            "type": "integer",
+            "nullable": true
+          },
+          "weightClass": {
+            "type": "string",
+            "nullable": true
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "undoLabel": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "redScore",
+          "blueScore",
+          "venueNumber",
+          "redLastName",
+          "blueLastName",
+          "status",
+          "startedAt",
+          "endedAt",
+          "sequence",
+          "weightClass",
+          "canUndo",
+          "undoLabel"
+        ]
+      },
+      "SecretaryVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "canWrite": {
+            "type": "boolean"
+          },
+          "assignmentVersion": {
+            "type": "integer"
+          },
+          "video": {
+            "type": "string",
+            "enum": [
+              "live",
+              "offline",
+              "none"
+            ]
+          },
+          "bouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryBoutDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "canWrite",
+          "assignmentVersion",
+          "video",
+          "bouts"
+        ]
+      },
+      "SecretaryBoardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "isPublished": {
+            "type": "boolean"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "organizer": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "technicalDifference": {
+            "type": "integer"
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryVenueDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "isPublished",
+          "status",
+          "organizer",
+          "enabled",
+          "points",
+          "technicalDifference",
+          "venues"
+        ]
+      },
+      "SecretaryQuickStartDto": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "При повторной доставке команды ID остаётся прежним."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "redLabel": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "blueLabel": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "weightClass": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "commandId",
+          "assignmentVersion"
+        ]
+      },
+      "SecretaryParticipantsDto": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "При повторной доставке команды ID остаётся прежним."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "redLabel": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Пустая строка убирает подпись красного угла."
+          },
+          "blueLabel": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Пустая строка убирает подпись синего угла."
+          }
+        },
+        "required": [
+          "commandId",
+          "assignmentVersion",
+          "revision",
+          "redLabel",
+          "blueLabel"
+        ]
+      },
+      "SecretaryHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "label": {
+            "type": "string"
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "commandId",
+          "createdAt",
+          "label",
+          "redScore",
+          "blueScore"
+        ]
+      },
+      "SecretaryHistoryDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryHistoryItemDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "SecretaryActionDto": {
+        "type": "object",
+        "properties": {
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "При повторной доставке команды ID остаётся прежним."
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "score",
+              "warning",
+              "leader",
+              "undo",
+              "finish",
+              "correct"
+            ]
+          },
+          "corner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "points": {
+            "type": "integer",
+            "minimum": -1,
+            "maximum": 5
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Для начисления — action, passivity, sanction или challenge. Для исправления или лидера — основание решения."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ]
+          },
+          "confirmThird": {
+            "type": "boolean"
+          },
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "commandId",
+          "assignmentVersion",
+          "revision",
+          "kind"
+        ]
+      },
       "BoutRecentActionDto": {
         "type": "object",
         "properties": {
@@ -6225,27 +9637,77 @@
           "id": {
             "type": "string"
           },
+          "venueId": {
+            "type": "string"
+          },
           "revision": {
             "type": "integer",
             "minimum": 0,
             "description": "Версия счёта и статуса этой схватки."
-          },
-          "venueNumber": {
-            "type": "integer"
-          },
-          "redLastName": {
-            "type": "string",
-            "nullable": true
-          },
-          "blueLastName": {
-            "type": "string",
-            "nullable": true
           },
           "redScore": {
             "type": "integer"
           },
           "blueScore": {
             "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "redAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueAthleteId": {
+            "type": "string",
+            "nullable": true
+          },
+          "redLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись красного угла быстрой схватки."
+          },
+          "blueLastName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Фамилия спортсмена или подпись синего угла быстрой схватки."
           },
           "status": {
             "description": "Неизвестное значение показывается как waiting.",
@@ -6276,11 +9738,11 @@
         "required": [
           "id",
           "revision",
+          "redScore",
+          "blueScore",
           "venueNumber",
           "redLastName",
           "blueLastName",
-          "redScore",
-          "blueScore",
           "status",
           "startedAt",
           "endedAt",
@@ -6294,6 +9756,56 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicScoreboardBoutDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "LiveStreamDto": {
+        "type": "object",
+        "properties": {
+          "orgSlug": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "streamSlug": {
+            "type": "string",
+            "description": "У старых трансляций может быть пустой строкой."
+          },
+          "streamName": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Адрес кадра эфира. Без slug кадр недоступен."
+          }
+        },
+        "required": [
+          "orgSlug",
+          "orgName",
+          "streamSlug",
+          "streamName",
+          "thumbnailUrl"
+        ]
+      },
+      "LiveStreamPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveStreamDto"
             }
           },
           "nextCursor": {
@@ -6347,6 +9859,57 @@
           "id": {
             "type": "string"
           },
+          "venueId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -6394,22 +9957,26 @@
               }
             ]
           },
-          "redScore": {
-            "type": "integer"
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
           },
-          "blueScore": {
-            "type": "integer"
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           }
         },
         "required": [
           "id",
+          "redScore",
+          "blueScore",
           "status",
           "startedAt",
           "endedAt",
           "redAthlete",
-          "blueAthlete",
-          "redScore",
-          "blueScore"
+          "blueAthlete"
         ]
       },
       "EventVenueSummaryDto": {
@@ -6478,6 +10045,20 @@
           "endsOn": {
             "type": "string",
             "format": "date"
+          },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты уточняются. У старых клиентов остаётся день создания карточки."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое начало по местному времени, ЧЧ:ММ."
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое окончание по местному времени, ЧЧ:ММ."
           },
           "timeZone": {
             "type": "string",
@@ -6559,6 +10140,64 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "VenueLayoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "score": {
+            "type": "string",
+            "enum": [
+              "below",
+              "above",
+              "overlayTop",
+              "overlayBottom",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "score"
+        ]
+      },
+      "MultiviewLayoutDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "lead",
+              "row",
+              "stack"
+            ]
+          },
+          "panel": {
+            "type": "string",
+            "enum": [
+              "right",
+              "left",
+              "above",
+              "below"
+            ]
+          },
+          "tiles": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VenueLayoutDto"
+            }
+          }
+        },
+        "required": [
+          "preset",
+          "panel",
+          "tiles"
         ]
       },
       "EventPartnerDto": {
@@ -6670,6 +10309,20 @@
             "type": "string",
             "format": "date"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты уточняются. У старых клиентов остаётся день создания карточки."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое начало по местному времени, ЧЧ:ММ."
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Плановое окончание по местному времени, ЧЧ:ММ."
+          },
           "timeZone": {
             "type": "string",
             "nullable": true
@@ -6703,6 +10356,9 @@
           "subscribed": {
             "type": "boolean",
             "description": "Подписан ли текущий аккаунт. Для гостя false."
+          },
+          "multiviewLayout": {
+            "$ref": "#/components/schemas/MultiviewLayoutDto"
           },
           "partner": {
             "nullable": true,
@@ -6765,6 +10421,57 @@
           "id": {
             "type": "string"
           },
+          "venueId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -6812,11 +10519,15 @@
               }
             ]
           },
-          "redScore": {
-            "type": "integer"
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
           },
-          "blueScore": {
-            "type": "integer"
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
           "liked": {
             "type": "boolean",
@@ -6834,11 +10545,6 @@
                 "$ref": "#/components/schemas/BoutRecordingDto"
               }
             ]
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Версия счёта и статуса этой схватки."
           },
           "recentActions": {
             "description": "До трёх действий, от последнего к первому.",
@@ -6859,9 +10565,6 @@
           "weightClass": {
             "type": "string",
             "nullable": true
-          },
-          "venueId": {
-            "type": "string"
           },
           "venueNumber": {
             "type": "integer"
@@ -6884,22 +10587,22 @@
         },
         "required": [
           "id",
+          "venueId",
+          "revision",
+          "redScore",
+          "blueScore",
           "status",
           "startedAt",
           "endedAt",
           "redAthlete",
           "blueAthlete",
-          "redScore",
-          "blueScore",
           "liked",
           "likeCount",
           "recording",
-          "revision",
           "recentActions",
           "scheduledAt",
           "sequence",
           "weightClass",
-          "venueId",
           "venueNumber",
           "hlsUrl",
           "thumbnailUrl",
@@ -6982,6 +10685,57 @@
           "id": {
             "type": "string"
           },
+          "venueId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -7029,11 +10783,15 @@
               }
             ]
           },
-          "redScore": {
-            "type": "integer"
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
           },
-          "blueScore": {
-            "type": "integer"
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
           "eventId": {
             "type": "string"
@@ -7052,13 +10810,13 @@
         },
         "required": [
           "id",
+          "redScore",
+          "blueScore",
           "status",
           "startedAt",
           "endedAt",
           "redAthlete",
           "blueAthlete",
-          "redScore",
-          "blueScore",
           "eventId",
           "eventTitle",
           "venueNumber",
@@ -7398,6 +11156,24 @@
           "title": {
             "type": "string"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
           "startsOn": {
             "type": "string",
             "format": "date"
@@ -7415,6 +11191,7 @@
         "required": [
           "id",
           "title",
+          "timeZone",
           "startsOn",
           "endsOn",
           "publishedAt"
@@ -7445,11 +11222,13 @@
         "properties": {
           "title": {
             "type": "string",
-            "maxLength": 160
+            "maxLength": 160,
+            "nullable": true
           },
           "sport": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "nullable": true
           },
           "level": {
             "type": "string",
@@ -7457,56 +11236,62 @@
               "local",
               "regional",
               "international"
-            ]
+            ],
+            "nullable": true
           },
           "startsOn": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
           },
           "endsOn": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
           },
           "timeZone": {
             "type": "string",
-            "example": "Asia/Novosibirsk"
+            "example": "Asia/Novosibirsk",
+            "nullable": true
           },
           "city": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "nullable": true
           },
           "address": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "lat": {
             "type": "number",
             "minimum": -90,
-            "maximum": 90
+            "maximum": 90,
+            "nullable": true
           },
           "lng": {
             "type": "number",
             "minimum": -180,
-            "maximum": 180
+            "maximum": 180,
+            "nullable": true
           },
           "regionCode": {
             "type": "string",
             "maxLength": 32,
             "nullable": true
           }
-        },
-        "required": [
-          "title",
-          "sport",
-          "level",
-          "startsOn",
-          "endsOn",
-          "timeZone",
-          "city",
-          "address",
-          "lat",
-          "lng"
-        ]
+        }
       },
       "StudioSavedDto": {
         "type": "object",
@@ -7517,6 +11302,56 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "StudioAssistantStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "StudioAssistantInputDto": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Пояс устройства для слов «сегодня» и «завтра»."
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "StudioAssistantMessageDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
         ]
       },
       "StudioTournamentVenueDto": {
@@ -7621,6 +11456,18 @@
               }
             ]
           },
+          "quickStart": {
+            "type": "boolean",
+            "description": "Схватка запущена на ковре без расписания."
+          },
+          "redLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -7650,6 +11497,24 @@
           "title": {
             "type": "string"
           },
+          "datesPending": {
+            "type": "boolean",
+            "description": "Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания."
+          },
+          "plannedStartTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "plannedEndTime": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
           "startsOn": {
             "type": "string",
             "format": "date"
@@ -7663,15 +11528,20 @@
             "format": "date-time",
             "nullable": true
           },
+          "multiviewLayout": {
+            "$ref": "#/components/schemas/MultiviewLayoutDto"
+          },
           "sport": {
             "type": "string"
           },
           "level": {
             "type": "string"
           },
-          "timeZone": {
-            "type": "string",
-            "nullable": true
+          "assistantMessages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioAssistantMessageDto"
+            }
           },
           "city": {
             "type": "string",
@@ -7715,6 +11585,10 @@
             "format": "date-time",
             "nullable": true
           },
+          "secretaryEnabled": {
+            "type": "boolean",
+            "description": "Активен «Секретарь». Можно опубликовать турнир без расписания."
+          },
           "venues": {
             "type": "array",
             "items": {
@@ -7731,12 +11605,12 @@
         "required": [
           "id",
           "title",
+          "timeZone",
           "startsOn",
           "endsOn",
           "publishedAt",
           "sport",
           "level",
-          "timeZone",
           "city",
           "address",
           "lat",
@@ -7933,6 +11807,169 @@
           "label",
           "lat",
           "lng"
+        ]
+      },
+      "StudioChatDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "description": "Выбранный черновик, пока он доступен для редактирования."
+          },
+          "title": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          },
+          "streamName": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioAssistantMessageDto"
+            }
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "channels",
+              "broadcast",
+              "recording",
+              "access",
+              "organization",
+              "chat",
+              "events",
+              "venues",
+              "bouts",
+              "premiere",
+              "scoreboard",
+              "secretary"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "reply"
+            ]
+          }
+        },
+        "required": [
+          "orgId",
+          "version",
+          "messages"
+        ]
+      },
+      "StudioChatInputDto": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Пояс устройства для слов «сегодня» и «завтра»."
+          },
+          "expectedOrgId": {
+            "type": "string",
+            "description": "Организация открытого чата для проверки при смене сессии."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "events",
+              "event",
+              "stream",
+              "scoreboard",
+              "secretary"
+            ]
+          }
+        },
+        "required": [
+          "prompt",
+          "expectedOrgId",
+          "version",
+          "section"
+        ]
+      },
+      "StudioChatSessionDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "description": "Выбранный черновик, пока он доступен для редактирования."
+          },
+          "title": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          },
+          "streamName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "updatedAt"
+        ]
+      },
+      "CreateStudioChatSessionDto": {
+        "type": "object",
+        "properties": {
+          "expectedOrgId": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "streamId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          }
+        },
+        "required": [
+          "expectedOrgId"
         ]
       },
       "BoutHighlightDto": {

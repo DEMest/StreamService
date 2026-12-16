@@ -151,13 +151,13 @@ export function TournamentControls({ ready, mode, search, filters, onMode, onSea
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button type="submit" className="rounded-lg bg-zinc-100 px-4 py-2 text-sm font-bold text-zinc-950">
-                Применить
+              <button type="submit" className="min-h-11 rounded-lg bg-zinc-100 px-4 py-2 text-sm font-bold text-zinc-950">
+                Показать
               </button>
               <button
                 type="button"
                 onClick={() => { onFilters({}); setDraft({}); }}
-                className="py-2 text-sm text-zinc-300 underline"
+                className="min-h-11 py-2 text-sm text-zinc-300 underline"
               >
                 Сбросить фильтры
               </button>

@@ -2,10 +2,12 @@
 
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
-import { circleMarker, map, tileLayer, type CircleMarker, type LatLngTuple, type Map as LeafletMap } from 'leaflet';
+import { circleMarker, map, type CircleMarker, type LatLngTuple, type Map as LeafletMap } from 'leaflet';
+import { addTournamentTiles } from '@/lib/tournament-map';
 
-export default function StudioMap({ point, onPick }: {
+export default function StudioMap({ point, focus, onPick }: {
   point: LatLngTuple | null;
+  focus?: LatLngTuple;
   onPick: (point: LatLngTuple) => void;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -19,9 +21,7 @@ export default function StudioMap({ point, onPick }: {
     const initial = initialPoint.current;
     const instance = map(element.current, { scrollWheelZoom: false })
       .setView(initial ?? [58, 89], initial ? 13 : 3);
-    tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).on('tileerror', () => setTileError(true)).on('tileload', () => setTileError(false)).addTo(instance);
+    addTournamentTiles(instance, setTileError);
     const resize = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     resize.observe(element.current);
     currentMap.current = instance;
@@ -43,6 +43,10 @@ export default function StudioMap({ point, onPick }: {
     instance.on('click', pick);
     return () => { instance.off('click', pick); };
   }, [onPick]);
+
+  useEffect(() => {
+    if (focus) currentMap.current?.setView(focus, 16, { animate: false });
+  }, [focus]);
 
   const lat = point?.[0];
   const lng = point?.[1];

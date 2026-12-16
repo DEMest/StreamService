@@ -1,8 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { secretaryUrl } from '@/lib/sections';
+import { basicDeskUrl, cornerLabel } from '../secretary/secretary';
+import { BoutHighlights } from './BoutHighlights';
+import { premiereHint } from './premiere';
 import { boutTemplate, parseBoutTable } from './bout-import';
 import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
 
@@ -207,6 +212,23 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
 
 const athleteName = (athlete: Athlete | null) => athlete ? `${athlete.lastName} ${athlete.firstName}` : 'Участник не указан';
 
+function EmptySchedule({ event }: { event: StudioEvent }) {
+  if (event.endedAt) return <p className="text-sm text-zinc-400">Схваток нет.</p>;
+  if (!event.secretaryEnabled) return <p className="text-sm text-zinc-300">
+    Добавьте схватки вручную или из таблицы. Чтобы вести турнир по борьбе без расписания,{' '}
+    <Link href={secretaryUrl(event.id)} className="underline">включите профиль борьбы в разделе «Секретарь»</Link>.
+  </p>;
+  return <div className="space-y-3 rounded-lg border border-zinc-700 p-4 text-sm text-zinc-300">
+    <h3 className="font-semibold text-white">Турнир без расписания</h3>
+    <p>{!event.publishedAt && 'Можно опубликовать турнир без списка схваток. '}
+      Секретарь сможет начать схватку на ковре и вписать имена или номера участников позже.
+    </p>
+    {event.publishedAt && (event.startedAt
+      ? <Link className={primaryClass} href={secretaryUrl(event.id)}>Открыть пульт «Секретарь»</Link>
+      : <Link className={primaryClass} href={basicDeskUrl(event.id)}>К запуску турнира</Link>)}
+  </div>;
+}
+
 export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: () => Promise<unknown> }) {
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -215,7 +237,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   const [publishing, setPublishing] = useState(false);
   const path = `${studioEventsUrl}/${event.id}`;
   const selected = event.bouts.find(({ id }) => editing === id);
-  const canPublish = event.bouts.length > 0 && event.bouts.every(({ red, blue }) => red && blue && red.id !== blue.id);
+  const hint = premiereHint(event);
 
   async function remove(bout: Bout) {
     if (!window.confirm('Удалить схватку из расписания?')) return;
@@ -245,14 +267,21 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   }
 
   return <section className={`${panelClass} space-y-4`}>
+    {!event.publishedAt && <div className="space-y-2 border-b border-zinc-800 pb-4">
+      <p className="text-sm text-zinc-300">{hint || 'После публикации зрители увидят турнир. Запустить его можно будет отдельно.'}</p>
+      <button type="button" className={primaryClass} disabled={!!hint || publishing || !!editing || busy} onClick={() => void publish()}>
+        {publishing ? 'Публикуем…' : 'Опубликовать премьеру'}
+      </button>
+      <ErrorMessage error={publishError} />
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-xl font-semibold text-zinc-100">Схватки</h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
     </div>
     {editing && <BoutForm key={editing} event={event} bout={selected} refresh={refresh} cancel={() => setEditing(undefined)}
       saved={async (id) => { await refresh(); setEditing(id); }} />}
+    {!event.bouts.length && !editing && <EmptySchedule event={event} />}
     {!editing && <ImportForm event={event} refresh={refresh} />}
-    {!event.bouts.length && !editing && <p className="text-sm text-zinc-400">В расписании пока нет схваток.</p>}
     {event.venues.map((venue) => {
       const bouts = event.bouts.filter(({ venueId }) => venueId === venue.id);
       if (!bouts.length) return null;
@@ -261,27 +290,25 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
         <ul className="divide-y divide-zinc-800">
           {bouts.map((bout) => <li key={bout.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
             <div className="min-w-0 break-words">
-              <p className="text-zinc-100">{athleteName(bout.red)} — {athleteName(bout.blue)}</p>
+              <p className="text-zinc-100">{bout.quickStart
+                ? `${bout.redLabel || cornerLabel.red} — ${bout.blueLabel || cornerLabel.blue}`
+                : `${athleteName(bout.red)} — ${athleteName(bout.blue)}`}</p>
               <p className="text-sm text-zinc-400">
                 {[bout.sequence && `№ ${bout.sequence}`, bout.localTime?.replace('T', ' '), bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={buttonClass} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>
-              {bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
+              {bout.quickStart
+                ? <Link className={buttonClass} href={secretaryUrl(event.id)}>На пульт «Секретарь»</Link>
+                : <button type="button" className={buttonClass} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
+              {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
                 onClick={() => void remove(bout)}>Удалить</button>}
             </div>
+            {bout.status === 'finished' && <BoutHighlights eventId={event.id} boutId={bout.id} timeZone={event.timeZone} />}
           </li>)}
         </ul>
       </div>;
     })}
     <ErrorMessage error={error} />
-    {!event.publishedAt && <div className="space-y-2 border-t border-zinc-800 pt-4">
-      <button type="button" className={primaryClass} disabled={!canPublish || publishing || !!editing || busy} onClick={() => void publish()}>
-        {publishing ? 'Публикуем…' : 'Опубликовать турнир'}
-      </button>
-      {!canPublish && <p className="text-sm text-zinc-400">Для публикации укажите обоих спортсменов в каждой схватке.</p>}
-      <ErrorMessage error={publishError} />
-    </div>}
   </section>;
 }

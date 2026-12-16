@@ -1,9 +1,9 @@
 # Kubernetes (k3s)
 
 Манифесты для запуска StreamService в Kubernetes вместо `docker-compose.yml`.
-Целевая платформа — одноузловой k3s со встроенным Traefik. Production остаётся
-на Compose до отдельного переключения. Скрипт deploy.sh проверяет серверный
-маркер среды. Изменения в Kubernetes не запускают миграцию кластера.
+На HostKey production работает в одноузловом k3s со встроенным Traefik.
+Автодеплой обновляет образы приложений. Изменения ресурсов кластера
+применяются отдельно.
 
 ## Что внутри
 
@@ -14,8 +14,12 @@ k8s/
     local/          локальный стенд в k3d: http://localhost:8080, игрушечные секреты
     prod/           ЧЕРНОВИК боевого оверлея: домены, TLS, Traefik middleware
   monitoring/       Prometheus, экспортёры, Grafana и Alertmanager
+  photon/           отдельный поиск адресов Студии на HostKey
   cluster/          ставится один раз на кластер: настройка Traefik и ClusterIssuer
 ```
+
+Для поиска площадок в Студии отдельно подготовьте [Photon и индекс России](../infra/photon/README.md#k3s-на-hostkey).
+В локальной конфигурации доступен ручной ввод координат.
 
 Имена сервисов (`postgres`, `minio`, `mediamtx`, `api`, `web`) намеренно те же,
 что в compose: на них завязаны `mediamtx.yml` (`http://api:3001`), `on-ready.sh`
@@ -141,6 +145,8 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 В Grafana на localhost:3002 открой папку StreamService. Источник Prometheus
 и дашборды Node.js, эфира, зрителей и «Kubernetes — поды и узел» подключаются автоматически.
 В Prometheus на localhost:9090 проверь Targets и реальные ряды после двух опросов.
+Для графиков ответов 429, 502 и срабатываний лимитов в «Эфире» проверь
+[подключение журнала публичного nginx](../docs/edge-metrics.md).
 
 - Kubelet отдаёт cAdvisor по HTTPS с проверкой CA и токена. Prometheus обнаруживает
   узлы и сохраняет CPU, рабочую память и сеть подов из namespace `streamservice`.
@@ -172,12 +178,69 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 его пода, а для проверки Ingress нужен новый шаблон Deployment Web.
 Одна замена образов не применяет настройки этих Deployment.
 
+## Автодеплой на HostKey
+
+После зелёных проверок API и Web в `main` GitHub Actions передаёт точный SHA
+через SSH-ключ окружения `production`. Ключ выполняет только
+`deploy-k3s <SHA>`. На HostKey оператор устанавливает
+`infra/delivery/hostkey-ci-entrypoint.sh` как forced command, например
+`restrict,command="/home/rootuser/ops/streamservice-k3s-prod/ci-entrypoint"`.
+Production-окружение GitHub ограничивается веткой `main`.
+
+Точка входа работает под серверной блокировкой, проверяет SHA в истории
+`origin/main` и запускает `deploy-k3s.sh` из этого коммита. Скрипт использует
+маркер `~/ops/streamservice-runtime` со значением `kubernetes`, клиент
+`~/ops/streamservice-k3s-prod/ops-bin/kubectl` с kubeconfig production и
+локальный реестр `127.0.0.1:25000/prod`. Публичные параметры сборки Web
+можно экспортировать в серверном `build.env` рядом с клиентом.
+
+В `deployed-k3s` сохраняются SHA последнего успешного выпуска и четыре
+фактически выложенных digest в порядке API, Web, MediaMTX, studio-assistant.
+Если журнал расходится с кластером, выкладка остановится до сверки версий.
+Выкладка сверяет BUILD_ID через Ingress и публичный nginx, проверяет
+страницу событий, статику и документ OpenAPI мобильного API.
+Изменение только Web сохраняет процессы API и MediaMTX. При активном эфире
+или обработке записи обновление API и MediaMTX останавливается с ошибкой.
+После завершения эфира повторно запусти CI для `main`.
+
+### Чаты Студии
+
+При первом переходе с четырёхстрочного журнала на пятистрочный скрипт
+сверяет изменения общих файлов с [проверенным списком Git](../infra/delivery/studio-bootstrap.lock).
+Список фиксирует обе версии каждого общего файла, включая схему и миграцию
+`20261216020000_studio_assistant_chat`. Её применяют отдельно после резервной
+копии. Для сохранённых чатов перед обычным выпуском API применяют
+`20261216040000_studio_assistant_sessions` после проверки резервной копии.
+Миграция добавляет таблицу. Прежняя переписка читается из старой таблицы,
+права организаций сохраняются. Каждая следующая смена схемы снова требует
+обычного выпуска API.
+
+В режиме `studio` новый серверный образ запускается только в
+[`studio-assistant`](overlays/prod/studio-assistant.yaml). У этого процесса
+своя точка входа, проверки готовности и доступ к БД. Он не запускает seed,
+планировщик и обработку видео. Скрипт проверяет миграции, создаёт внутренний
+Service и Deployment, дожидается готовности и проверяет отказ гостю. Затем
+обновляет Web по одной реплике. При ошибке сначала возвращает предыдущий Web.
+Образы API и MediaMTX сохраняются, приём новых подключений остаётся открытым.
+
+Последующие изменения в `apps/api/src/studio-assistant/` вместе с Web
+и генерируемым контрактом можно выпускать тем же способом. Для обновления
+только Web сохраняется текущий образ помощника. При обычном выпуске API
+оба серверных процесса получают новый образ после проверки простоя. Изменения
+самого манифеста после создания ресурсов применяют отдельно.
+
+О результате выкатки сообщает прежний серверный `~/ops/notify.py`.
+Настройки почты остаются в `~/ops/notify.env`. Сбой почты не меняет результат CI.
+При откате скрипт проверяет возвращённые версии внутри кластера. Если эти
+проверки прошли, приём открывается даже при сбое публичного nginx. CI остаётся
+красным и приходит письмо об откате. Если восстановление или снятие блокировок
+не подтверждено, в письме будет указано, что требуется вмешательство.
+
 ## Сборка и выпуск из любого CI
 
 `infra/delivery/verify-release.sh` принимает полный SHA и строит образы из
-этого коммита. Сборщик запускается на изолированном Linux-узле с Docker.
-GitHub Actions, Jenkins и ручной оператор могут вызывать один и тот же скрипт.
-Сборочный исполнитель не получает доступ к Kubernetes или production SSH.
+этого коммита. Автодеплой запускает сборку на HostKey. Для отдельной
+проверки подойдёт любой Linux-узел с Docker без доступа к Kubernetes и production SSH.
 
 ```bash
 SITE_URL=http://localhost:8080 bash infra/delivery/verify-release.sh "$sha"
@@ -213,6 +276,12 @@ bash infra/delivery/render-release.sh activate "${images[@]}" "$minio_image" > a
 export RELEASE_CONNECT=127.0.0.1:28443
 bash infra/delivery/rollout-apps.sh "$context" "$site_url" "${images[@]}"
 ```
+
+Если в кластере уже работает отдельный чат, перед сборкой Web укажи
+`export STUDIO_ASSISTANT_UPSTREAM=http://studio-assistant:3001`.
+Автодеплой на HostKey делает это сам. На этот адрес идут
+`/api/v1/org/events/assistant/chat` и вложенные маршруты `/chat/sessions`
+для списка и отдельных чатов.
 
 Для коммита, меняющего только Web и совместимого с уже установленным API,
 собери один образ. В вызове выкладки два аргумента `-` сохраняют текущие
@@ -250,6 +319,7 @@ HLS и проверяет статус и плейлист новой запис
 
 ```bash
 bash infra/delivery/test-release.sh
+bash infra/delivery/test-deploy-k3s.sh
 python3 infra/delivery/test-edge.py
 promtool check config --syntax-only k8s/monitoring/prometheus.yml
 promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml infra/monitoring/tests/qoe.yml

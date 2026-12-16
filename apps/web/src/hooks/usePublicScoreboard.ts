@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { createScoreboardSocket } from '@/lib/socket';
 
 type Bout = ApiSchemas['PublicScoreboardBoutDto'];
@@ -24,19 +24,29 @@ async function loadSnapshot(eventId: string): Promise<Bout[]> {
   return bouts;
 }
 
-export function usePublicScoreboard(eventId: string) {
+export function usePublicScoreboard(eventId: string, enabled = true) {
   const client = useQueryClient();
   const [connectedEvent, setConnectedEvent] = useState<string>();
   const [updates, setUpdates] = useState<Map<string, BoutUpdate>>(() => new Map());
-  const connected = connectedEvent === eventId;
+  const connected = enabled && connectedEvent === eventId;
   const snapshot = useQuery({
     queryKey: ['public-scoreboard', eventId],
-    queryFn: () => loadSnapshot(eventId),
+    enabled,
+    queryFn: async ({ queryKey }) => {
+      const next = await loadSnapshot(eventId);
+      // Запоздалый снимок после переподключения не должен отменять подтверждённый итог.
+      const previous = new Map(client.getQueryData<Bout[]>(queryKey)?.map(bout => [bout.id, bout]));
+      return next.map(bout => {
+        const known = previous.get(bout.id);
+        return known && known.revision > bout.revision ? known : bout;
+      });
+    },
     refetchInterval: connected ? 30_000 : 2_000,
-    retry: false,
+    retry: retryRateLimitedRead,
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const socket = createScoreboardSocket();
     const queryKey = ['public-scoreboard', eventId];
     let joinTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,7 +101,7 @@ export function usePublicScoreboard(eventId: string) {
       stopJoining();
       socket.removeAllListeners().disconnect();
     };
-  }, [eventId, client]);
+  }, [eventId, client, enabled]);
 
   const bouts = useMemo(() => {
     const latest = new Map((snapshot.data ?? []).map((bout) => [bout.id, bout]));

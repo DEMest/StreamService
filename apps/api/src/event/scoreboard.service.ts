@@ -7,40 +7,74 @@ import { boutStatus } from './bout-status';
 import { EVENT_ID_PATTERN } from './event-feed.dto';
 import { publicEventWhere } from './event-visibility';
 import {
-  BoutRecentActionDto, PublicScoreboardBoutDto, SCORE_ACTION_KINDS, ScoreboardBoutDto, ScoreboardPageDto,
+  BOUT_CORNERS, BoutRecentActionDto, PublicScoreboardBoutDto, SCORE_ACTION_KINDS, ScoreboardBoutDto,
+  ScoreboardPageDto, VICTORY_METHODS,
 } from './scoreboard.dto';
 
-const athleteSelect = { orgId: true, lastName: true } satisfies Prisma.AthleteSelect;
-export const scoreboardBoutSelect = {
+export const boutResultSelect = {
   id: true,
+  venueId: true,
+  quickStart: true,
+  redLabel: true,
+  blueLabel: true,
   scoreboardRevision: true,
+  redScore: true,
+  blueScore: true,
+  redWarnings: true,
+  blueWarnings: true,
+  leader: true,
+  winner: true,
+  victoryMethod: true,
+  startedAt: true,
+  endedAt: true,
+} satisfies Prisma.BoutSelect;
+
+// Табло, лента и карточка спортсмена получают только публичные поля, без оснований и авторов.
+export function toBoutResult(row: Prisma.BoutGetPayload<{ select: typeof boutResultSelect }>) {
+  return {
+    id: row.id,
+    venueId: row.venueId,
+    revision: row.scoreboardRevision,
+    redScore: row.redScore,
+    blueScore: row.blueScore,
+    redWarnings: row.redWarnings,
+    blueWarnings: row.blueWarnings,
+    leader: BOUT_CORNERS.find(corner => corner === row.leader) ?? null,
+    winner: BOUT_CORNERS.find(corner => corner === row.winner) ?? null,
+    victoryMethod: VICTORY_METHODS.find(method => method === row.victoryMethod) ?? null,
+    status: boutStatus(row),
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+  };
+}
+
+const athleteSelect = { id: true, orgId: true, lastName: true } satisfies Prisma.AthleteSelect;
+export const scoreboardBoutSelect = {
+  ...boutResultSelect,
   venue: { select: { number: true } },
   redAthlete: { select: athleteSelect },
   blueAthlete: { select: athleteSelect },
-  redScore: true,
-  blueScore: true,
-  startedAt: true,
-  endedAt: true,
 } satisfies Prisma.BoutSelect;
 
 export type ScoreboardBout = Prisma.BoutGetPayload<{ select: typeof scoreboardBoutSelect }>;
 
 export function toScoreboardBout(row: ScoreboardBout, orgId: string): ScoreboardBoutDto {
+  const red = row.redAthlete?.orgId === orgId ? row.redAthlete : null;
+  const blue = row.blueAthlete?.orgId === orgId ? row.blueAthlete : null;
   return {
-    id: row.id,
-    revision: row.scoreboardRevision,
+    ...toBoutResult(row),
     venueNumber: row.venue.number,
-    redLastName: row.redAthlete?.orgId === orgId ? row.redAthlete.lastName : null,
-    blueLastName: row.blueAthlete?.orgId === orgId ? row.blueAthlete.lastName : null,
-    redScore: row.redScore,
-    blueScore: row.blueScore,
-    status: boutStatus(row),
+    redAthleteId: red?.id ?? null,
+    blueAthleteId: blue?.id ?? null,
+    redLastName: red?.lastName ?? (row.quickStart ? row.redLabel : null),
+    blueLastName: blue?.lastName ?? (row.quickStart ? row.blueLabel : null),
     startedAt: row.startedAt?.toISOString() ?? null,
     endedAt: row.endedAt?.toISOString() ?? null,
   };
 }
 
 export const recentScoreActions = {
+  where: { kind: { not: 'participants' } },
   orderBy: { revision: 'desc' },
   take: 3,
   select: { revision: true, kind: true, after: true },
@@ -49,10 +83,13 @@ export const recentScoreActions = {
 type ScoreActionRow = Prisma.BoutScoreActionGetPayload<{ select: typeof recentScoreActions.select }>;
 
 export function toRecentScoreActions(rows: ScoreActionRow[], revision: number): BoutRecentActionDto[] {
+  // Уточнение подписей повышает версию, но не должно возвращать на табло исправленный «Итог».
+  const correction = rows.find(row => row.revision <= revision && row.kind === 'correct');
   return rows.flatMap((row) => {
+    if (row.revision > revision || (correction && row.revision <= correction.revision)) return [];
     const kind = SCORE_ACTION_KINDS.find((value) => value === row.kind);
     const score = row.after;
-    if (!kind || row.revision > revision || !score || typeof score !== 'object' || Array.isArray(score)) return [];
+    if (!kind || !score || typeof score !== 'object' || Array.isArray(score)) return [];
     const { redScore, blueScore } = score;
     if (typeof redScore !== 'number' || typeof blueScore !== 'number') return [];
     return [{ revision: row.revision, kind, redScore, blueScore }];

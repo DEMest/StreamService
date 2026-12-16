@@ -6,13 +6,16 @@ import { FOOTER_NAV_LINKS, LEGAL, LEGAL_LINKS } from '@/lib/legal';
  * там раскладка ровно в высоту экрана (h-screen / 100dvh), и любая строка внизу
  * отъедала бы высоту у видео, а в полноэкранном режиме была бы просто лишней.
  */
-export function Footer({ variant = 'full' }: { variant?: 'full' | 'compact' }) {
+export function Footer({ variant = 'full', containerClassName = 'max-w-[1400px] px-6' }: {
+  variant?: 'full' | 'compact';
+  containerClassName?: string;
+}) {
   const year = new Date().getFullYear();
 
   if (variant === 'compact') {
     return (
-      <footer className="border-t border-zinc-800/40 py-4 shrink-0">
-        <div className="max-w-[1400px] mx-auto px-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <footer className="border-t border-zinc-800/40 py-4 shrink-0 text-center">
+        <div className={`mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2 ${containerClassName}`}>
           <span className="text-[11px] text-zinc-600">
             © {year} {LEGAL.siteName}
           </span>
