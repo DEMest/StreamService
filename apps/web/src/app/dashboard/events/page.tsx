@@ -23,8 +23,8 @@ export default function StudioEventsPage() {
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
 
-  return <DashboardLayout section="events">
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-4 sm:px-6 sm:py-8 lg:max-w-6xl">
+  return <DashboardLayout section="events" containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
+    <div className="space-y-5 py-4 sm:py-8">
       <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-zinc-400 hover:text-white lg:hidden">← Студия</Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-zinc-100">Турниры</h1>

@@ -133,8 +133,8 @@ export default function StudioEventPage({ params, searchParams }: {
     enabled: !isNew, retry: false,
   });
 
-  return <DashboardLayout section="events" eventId={query.data?.id}>
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
+  return <DashboardLayout section="events" eventId={query.data?.id} containerClassName="max-w-4xl px-4 sm:px-6">
+    <div className="space-y-5 py-8">
       <Link href="/dashboard/events" className="text-sm text-zinc-400 hover:text-white">← Турниры</Link>
       {isNew ? <>
         <h1 className="text-2xl font-semibold text-zinc-100">Новый турнир</h1>
