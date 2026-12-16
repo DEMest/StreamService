@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ArrowUp, Broadcast, Sparkle, Trophy, X } from '@phosphor-icons/react';
 import { ErrorMessage } from '../tournament/StudioFields';
@@ -14,26 +14,18 @@ const starters = [
   { icon: ArrowRight, text: 'Настроить табло', prompt: 'Как настроить табло турнира?' },
 ];
 
-export function StudioAssistant({ orgId }: { orgId: string }) {
-  const key = 'studio-assistant-open:' + orgId;
-  const [open, setOpen] = useState(false);
+export function StudioAssistant({ orgId, open, onOpenChange }: {
+  orgId: string; open: boolean; onOpenChange: (open: boolean) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const { chat, prompt, setPrompt, send, sending, blocked, target, link, canLeave, editor, error, failed, retry } = useStudioChat(orgId, open);
 
-  useEffect(() => {
-    try { setOpen(sessionStorage.getItem(key) === '1'); } catch { /* Хранилище вкладки недоступно. */ }
-  }, [key]);
-
   function changeOpen(next: boolean) {
-    setOpen(next);
-    try {
-      if (next) sessionStorage.setItem(key, '1');
-      else sessionStorage.removeItem(key);
-    } catch { /* Переходы внутри Студии работают и без хранилища. */ }
-    if (!next) requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
+    onOpenChange(next);
+    if (!next) window.requestAnimationFrame?.(() => toggle.current?.focus({ preventScroll: true }));
   }
 
   useEffect(() => {
@@ -41,14 +33,20 @@ export function StudioAssistant({ orgId }: { orgId: string }) {
     if (!open || !panel) return;
     // На узком экране браузер сам ограничит фокус диалогом. На десктопе доступны обе колонки.
     const wide = window.matchMedia('(min-width: 1280px)');
+    const previousOverflow = document.body.style.overflow;
     const display = () => {
       panel.close();
+      document.body.style.overflow = wide.matches ? previousOverflow : 'hidden';
       if (wide.matches) panel.show();
       else panel.showModal();
     };
     display();
     wide.addEventListener('change', display);
-    return () => { wide.removeEventListener('change', display); panel.close(); };
+    return () => {
+      wide.removeEventListener('change', display);
+      panel.close();
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
 
   useEffect(() => {

@@ -26,29 +26,23 @@
 
 @layer components {
   @media (min-width: 1280px) {
-    .studio-workspace:has(> dialog[data-studio-chat][open]) {
+    .studio-workspace[data-assistant-open] {
       padding-right: 24rem;
     }
   }
 
   /* С выдвинутой панелью ширина шапки меньше ширины окна. Оставляем кнопки с иконками. */
   @media (min-width: 1280px) and (max-width: 1559px) {
-    .studio-workspace:has(> dialog[data-studio-chat][open]) [data-site-label] {
+    .studio-workspace[data-assistant-open] [data-site-label] {
       @apply sr-only;
     }
 
-    .studio-workspace:has(> dialog[data-studio-chat][open]) [data-site-links] {
+    .studio-workspace[data-assistant-open] [data-site-links] {
       gap: 0;
     }
 
-    .studio-workspace:has(> dialog[data-studio-chat][open]) [data-site-links] > * {
+    .studio-workspace[data-assistant-open] [data-site-links] > * {
       padding-inline: 0.375rem;
-    }
-  }
-
-  @media (max-width: 1279px) {
-    body:has(dialog[data-studio-chat][open]) {
-      overflow: hidden;
     }
   }
 

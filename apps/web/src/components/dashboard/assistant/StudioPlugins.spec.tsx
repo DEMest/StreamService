@@ -70,6 +70,18 @@ async function render(open = true) {
   }
 }
 
+it('после перехода закрытие панели возвращает странице всю ширину', async () => {
+  await render();
+  const workspace = () => tree.root.findByProps({ className: 'studio-workspace' });
+  expect(workspace().props['data-assistant-open']).toBe(true);
+  mockPath = '/dashboard/events';
+  act(() => tree.update(layout()));
+  act(() => tree.root.findByProps({ 'aria-label': 'Свернуть ИИ-помощника' }).props.onClick());
+  expect(workspace().props['data-assistant-open']).toBeUndefined();
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-expanded']).toBe(false);
+});
+
 it('прячет плагин и не читает историю при выключенном доступе', async () => {
   get.mockResolvedValueOnce({ enabled: false });
   await render(false);
