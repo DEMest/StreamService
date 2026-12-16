@@ -56,6 +56,7 @@ model AccountSession {
 }
 
 model Organization {
+  overviewLayout Json?
   id             String        @id @default(cuid())
   slug           String        @unique
   name           String        @unique
@@ -337,6 +338,7 @@ model AdEvent {
 /// поединок двух сторон, то есть единоборства; командному виду понадобится
 /// своя сущность встречи, а турнир, площадки и спортсмены останутся этими.
 model Event {
+  multiviewLayout Json?
   id            String       @id @default(cuid())
   orgId         String
   org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)

@@ -2,13 +2,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { LayoutEditor } from '@/components/dashboard/LayoutEditor';
+import { api, type ApiSchemas } from '@/lib/api';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { StorageCard } from '@/components/dashboard/StorageCard';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { Gear, Trash, VideoCamera, ArrowRight, Stack, Plus, DotsThreeVertical, PencilSimple, X, Warning, LockSimple } from '@phosphor-icons/react';
 
 interface OrgStreamSummary {
+  createdAt: string;
   id: string;
   slug: string;
   name: string;
@@ -19,6 +21,7 @@ interface OrgStreamSummary {
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 interface OrgProfile {
+  overviewLayout?: ApiSchemas['OverviewLayoutDto'] | null;
   id: string;
   slug: string;
   name: string;
@@ -193,6 +196,12 @@ export default function DashboardPage() {
             </button>
           </div>
 
+          {profile && streamsList && <LayoutEditor layout={profile.overviewLayout}
+            refresh={() => qc.invalidateQueries({ queryKey: ['org-profile'] })}
+            items={streamsList.filter(s => s.isPublic).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(s => ({
+              id: s.id, name: s.name || s.slug || 'Основной поток', live: s.isLive,
+              thumbnail: s.isLive && s.slug ? `/api/v1/public/orgs/${profile.slug}/streams/${s.slug}/thumbnail` : undefined,
+            }))} />}
           {streamsError && <p role="alert" className="mb-3 text-sm text-rose-300">
             Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
           </p>}

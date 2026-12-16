@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { SpeakerHigh, X, CornersOut, CornersIn, ArrowsOut } from '@phosphor-icons/react';
+import type { Preset } from '@/lib/viewer-layout';
 import { computeCanvasLayout, type TileRect } from '@/lib/canvas-layout-presets';
 
 export interface CanvasTile {
@@ -12,6 +13,7 @@ export interface CanvasTile {
 
 interface OrgCanvasPlayerProps {
   tiles: CanvasTile[];
+  preset?: Preset;
 }
 
 const MOBILE_BREAKPOINT = 640;
@@ -58,7 +60,7 @@ function enterVideoFullscreen(video: HTMLVideoElement) {
  * Звук — микшер: у каждой камеры свой ползунок громкости (не эксклюзивный
  * выбор одного источника), можно свести несколько сразу.
  */
-export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
+export function OrgCanvasPlayer({ tiles, preset }: OrgCanvasPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -78,8 +80,8 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
   const visibleTiles = focusedTile ? [focusedTile] : cappedTiles;
 
   const layout = useMemo(
-    () => (focusedTile ? computeCanvasLayout(1, { isMobile: false }) : computeCanvasLayout(tileCount, { isMobile })),
-    [tileCount, isMobile, focusedTile],
+    () => (focusedTile ? computeCanvasLayout(1, { isMobile: false }) : computeCanvasLayout(tileCount, { isMobile, preset })),
+    [tileCount, isMobile, focusedTile, preset],
   );
 
   // Первая когда-либо появившаяся камера получает звук по умолчанию (100%),

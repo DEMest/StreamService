@@ -5,6 +5,7 @@ jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
   ChatCircle: 'svg', X: 'svg', ArrowsOut: 'svg', CaretLeft: 'svg', SpeakerHigh: 'svg', SpeakerSlash: 'svg', SquaresFour: 'svg',
 }));
+let mockLayout: unknown;
 let mockFirstUrl: string | null;
 let mockFirstQuad: number | null;
 let mockSecondUrl: string;
@@ -14,6 +15,7 @@ jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: {
+      multiviewLayout: mockLayout,
       venues: [
         { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: mockFirstQuad },
         { id: 'b', number: 2, hlsUrl: mockSecondUrl, quad: 2 }, ...mockExtra,
@@ -62,6 +64,7 @@ beforeEach(() => {
     requestAnimationFrame: (draw: () => void) => setTimeout(draw, 16),
     cancelAnimationFrame: clearTimeout,
   });
+  mockLayout = undefined;
   mockFirstUrl = '/a.m3u8';
   mockFirstQuad = null;
   mockSecondUrl = '/b.m3u8';
@@ -379,4 +382,17 @@ it.each([null, '/new.m3u8'])('не меняет источник мини-пле
   act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" onClose={close} />));
   expect(close).toHaveBeenCalledTimes(1);
   expect(tree.root.findAllByType('video')).toHaveLength(0);
+});
+
+it('применяет порядок и табло на лету без потери звука и повторной загрузки камер', () => {
+  click('Включить звук · Ковёр 1');
+  const players = videos.slice();
+  mockLayout = { preset: 'lead', panel: 'left', tiles: [{ id: 'b', score: 'hidden' }, { id: 'a', score: 'above' }] };
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  const grid = tree.root.findByProps({ 'data-preset': 'lead' });
+  expect(grid.findAllByType('section').map(tile => [tile.props['aria-label'], tile.props['data-score']]))
+    .toEqual([['Ковёр 2', 'hidden'], ['Ковёр 1', 'above']]);
+  expect(tree.root.findByProps({ 'data-panel': 'left' })).toBeDefined();
+  expect(tree.root.findByProps({ 'aria-label': 'Выключить звук · Ковёр 1' })).toBeDefined();
+  expect(videos).toEqual(players);
 });

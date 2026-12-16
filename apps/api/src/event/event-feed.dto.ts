@@ -1,6 +1,7 @@
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, IntersectionType, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
 import { EventPartnerDto } from './event-partner.dto';
@@ -293,6 +294,7 @@ export class EventFeedCardDto extends EventCardDto {
 }
 
 export class EventDetailDto extends EventCardDto {
+  @ApiPropertyOptional({ type: MultiviewLayoutDto }) multiviewLayout?: MultiviewLayoutDto;
   @ApiProperty({ type: EventPartnerDto, nullable: true })
   partner: EventPartnerDto | null;
 

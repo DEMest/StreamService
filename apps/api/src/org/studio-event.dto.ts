@@ -4,6 +4,7 @@ import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
+import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage } from '../common/api/cursor';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
@@ -234,6 +235,7 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
 }
 
 export class StudioTournamentDto extends StudioEventSummaryDto {
+  @ApiPropertyOptional({ type: MultiviewLayoutDto }) multiviewLayout?: MultiviewLayoutDto;
   @ApiProperty() sport: string;
   @ApiProperty() level: string;
   @ApiPropertyOptional({ type: [StudioAssistantMessageDto] }) assistantMessages?: StudioAssistantMessageDto[];

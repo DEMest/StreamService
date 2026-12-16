@@ -1,5 +1,11 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put,
+  UnauthorizedException, UploadedFile, UseGuards, UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiNoContentResponse, ApiNotFoundResponse, ApiTags } from '@nestjs/swagger';
+import { ApiErrorDto } from '../common/api/api-error';
+import { OverviewLayoutDto } from '../common/viewer-layout.dto';
 import { OrgService } from './org.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -7,7 +13,6 @@ import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtPayload } from '../auth/auth.service';
 import { ALLOWED_CHAT_TTL_MINUTES } from '../chat/chat.service';
-import { BadRequestException } from '@nestjs/common';
 
 /**
  * Org-уровневые операции: профиль (для orgSlug/orgName), настройки чата
@@ -31,6 +36,19 @@ export class OrgController {
   @Get('me')
   getProfile(@CurrentUser() user: JwtPayload) {
     return this.org.getProfile(user.orgId!);
+  }
+
+  @Put('overview-layout')
+  @HttpCode(204)
+  @ApiTags('studio')
+  @ApiBearerAuth()
+  @ApiCookieAuth('accessCookie')
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  saveOverviewLayout(@CurrentUser() user: JwtPayload, @Body() input: OverviewLayoutDto) {
+    if (!user.orgId) throw new UnauthorizedException('Сессия организации не найдена');
+    return this.org.saveOverviewLayout(user.orgId, input);
   }
 
   /**
