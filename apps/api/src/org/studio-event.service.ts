@@ -18,10 +18,11 @@ import { S3Service } from '../storage/s3.service';
 import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
   StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
+  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioQuestionDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { eventTimeFormatter, fromLocalTime, toLocalTime, validateEventTimeZone } from './studio-event-time';
 import { studioAssistantConfigured } from './studio-assistant.config';
+import { consultStudio, studioArticles } from './studio-knowledge';
 import { runStudioAssistant } from './studio-assistant.mcp';
 import { assistantContext, assistantMessages, assistantReply, eventData, newVenues } from './studio-draft';
 
@@ -146,6 +147,18 @@ export class StudioEventService {
     });
     if (!org) throw new NotFoundException('Организация не найдена');
     return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
+  }
+
+  async help(orgId: string) {
+    const status = await this.assistantStatus(orgId);
+    return { ...status, articles: await studioArticles() };
+  }
+
+  async consult(orgId: string, input: StudioQuestionDto) {
+    if (!(await this.assistantStatus(orgId)).enabled) {
+      throw new ForbiddenException('Помощник не подключён для этой организации');
+    }
+    return consultStudio(process.env.DEEPSEEK_API_KEY.trim(), input);
   }
 
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {

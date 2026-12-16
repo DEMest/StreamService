@@ -7,7 +7,7 @@ interface DashboardProps {
   children: React.ReactNode;
   containerClassName?: string;
   // Общий пульт секретаря доступен и личным аккаунтам, у них нет разделов Студии.
-  section?: 'streams' | 'events' | 'scoreboard';
+  section?: 'streams' | 'events' | 'scoreboard' | 'help';
   eventId?: string;
 }
 
@@ -16,6 +16,7 @@ export function DashboardLayout({ children, section, eventId, containerClassName
     { id: 'streams', href: '/dashboard', title: 'Каналы' },
     { id: 'events', href: '/dashboard/events', title: 'Турниры' },
     { id: 'scoreboard', href: eventId ? basicDeskUrl(eventId) : '/dashboard/scoreboard', title: 'Табло турниров' },
+    { id: 'help', href: '/dashboard/help', title: 'Справка' },
   ];
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">

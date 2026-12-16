@@ -171,6 +171,9 @@ export default function DashboardPage() {
             <Link href="/dashboard/scoreboard" className={studioLink}>
               Табло турниров <ArrowRight size={14} />
             </Link>
+            <Link href="/dashboard/help" className={studioLink}>
+              Справка <ArrowRight size={14} />
+            </Link>
           </div>
         </div>
 

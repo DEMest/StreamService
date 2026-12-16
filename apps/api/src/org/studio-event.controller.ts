@@ -20,6 +20,7 @@ import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
+  StudioAnswerDto, StudioHelpDto, StudioQuestionDto,
   StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventService } from './studio-event.service';
@@ -73,6 +74,23 @@ export class StudioEventController {
   @ApiOkResponse({ type: StudioAssistantStatusDto })
   assistantStatus(@CurrentUser() user: JwtPayload): Promise<StudioAssistantStatusDto> {
     return this.studio.assistantStatus(organization(user));
+  }
+
+  @Get('assistant/help')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: StudioHelpDto })
+  help(@CurrentUser() user: JwtPayload): Promise<StudioHelpDto> {
+    return this.studio.help(organization(user));
+  }
+
+  @Post('assistant/consult')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: StudioAnswerDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  consult(@CurrentUser() user: JwtPayload, @Body() input: StudioQuestionDto): Promise<StudioAnswerDto> {
+    return this.studio.consult(organization(user), input);
   }
 
   @Post('assistant')

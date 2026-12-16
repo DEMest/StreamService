@@ -8,6 +8,8 @@
 
 Продакшн: **[liga-live.ru](https://liga-live.ru)**
 
+[Справка для организаций](docs/knowledge-base/) · [Первый эфир](docs/knowledge-base/getting-started.md) · [Мультивью](docs/knowledge-base/multiview.md) · [Помощник Студии](docs/studio-assistant.md)
+
 ## Содержание
 
 - [Стек](#стек)
