@@ -229,7 +229,7 @@ export default function AdminPage() {
         </p>}
         {orgs?.length ? (
           <p id="studio-assistant-info" className="mb-3 text-sm text-zinc-300">
-            Помощник турниров заполняет черновики и отвечает на вопросы в «Справке» Студии. Запросы к DeepSeek платные, без лимита для организации.
+            Помощник турниров заполняет черновики в Студии. Запросы к DeepSeek платные, без лимита для организации.
             {!orgs[0].studioAssistantConfigured && (
               <span className="block text-amber-200">
                 На сервере не задан ключ DeepSeek. Помощник недоступен. Выданный доступ можно отозвать.

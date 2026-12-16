@@ -236,6 +236,16 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect((await fetch(base + publicPath)).status).toBe(200);
   });
 
+  it('показывает справку организации даже с выключенным помощником', async () => {
+    const path = studioUrl + '/assistant/help';
+    expect((await send(path, 'GET', undefined, viewer)).status).toBe(403);
+    const response = await send(path, 'GET', undefined, outsider);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toContainEqual(expect.objectContaining({
+      id: 'multiview', body: expect.stringContaining('Смотреть все вместе'),
+    }));
+  });
+
   describe('помощник организатора', () => {
     const path = studioUrl + '/assistant';
     const prompt = 'Кубок Студии в Новосибирске, четыре ковра';
@@ -274,28 +284,6 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       expect((await status()).enabled).toBe(false);
       expect((await send(path, 'POST', { prompt })).status).toBe(403);
       expect(axios.post).not.toHaveBeenCalled();
-    });
-
-    it('отдаёт статьи при отключённом помощнике, консультация не создаёт турнир', async () => {
-      const consult = path + '/consult';
-      const help = path + '/help';
-      const question = { prompt: 'Как запустить мультивью?' };
-      expect((await send(help, 'GET', undefined, viewer)).status).toBe(403);
-      expect(await (await send(help, 'GET', undefined, outsider)).json()).toMatchObject({
-        enabled: false, articles: expect.arrayContaining([expect.objectContaining({ id: 'multiview' })]),
-      });
-      expect((await send(consult, 'POST', { ...question, orgId }, outsider)).status).toBe(403);
-      expect((await send(consult, 'POST', { prompt: ' ' })).status).toBe(400);
-      expect((await send(consult, 'POST', { ...question, previous: ['a', 'b', 'c'] })).status).toBe(400);
-      expect(axios.post).not.toHaveBeenCalled();
-      const before = await prisma.event.count({ where: { orgId } });
-      jest.mocked(axios.post).mockResolvedValueOnce({ data: {
-        choices: [{ finish_reason: 'stop', message: { content: 'Откройте турнир.' } }],
-      } });
-      const response = await send(consult, 'POST', question);
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ answer: 'Откройте турнир.', sources: expect.arrayContaining(['multiview']) });
-      expect(await prisma.event.count({ where: { orgId } })).toBe(before);
     });
 
     it('по одному запросу сохраняет только черновик и ковры своей организации', async () => {

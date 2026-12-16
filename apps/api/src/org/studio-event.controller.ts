@@ -20,9 +20,10 @@ import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
-  StudioAnswerDto, StudioHelpDto, StudioQuestionDto,
   StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
+import { StudioArticleDto } from './studio-event.dto';
+import { studioArticles } from './studio-knowledge';
 import { StudioEventService } from './studio-event.service';
 
 const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
@@ -76,23 +77,6 @@ export class StudioEventController {
     return this.studio.assistantStatus(organization(user));
   }
 
-  @Get('assistant/help')
-  @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ type: StudioHelpDto })
-  help(@CurrentUser() user: JwtPayload): Promise<StudioHelpDto> {
-    return this.studio.help(organization(user));
-  }
-
-  @Post('assistant/consult')
-  @HttpCode(200)
-  @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ type: StudioAnswerDto })
-  @ApiForbiddenResponse({ type: ApiErrorDto })
-  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
-  consult(@CurrentUser() user: JwtPayload, @Body() input: StudioQuestionDto): Promise<StudioAnswerDto> {
-    return this.studio.consult(organization(user), input);
-  }
-
   @Post('assistant')
   @HttpCode(200)
   @ApiOkResponse({ type: StudioSavedDto })
@@ -101,6 +85,15 @@ export class StudioEventController {
   @ApiServiceUnavailableResponse({ type: ApiErrorDto })
   assist(@CurrentUser() user: JwtPayload, @Body() input: StudioAssistantInputDto): Promise<StudioSavedDto> {
     return this.studio.assist(organization(user), input);
+  }
+
+  @Get('assistant/help')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [StudioArticleDto] })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  async help(@CurrentUser() user: JwtPayload): Promise<StudioArticleDto[]> {
+    await this.studio.assistantStatus(organization(user));
+    return studioArticles();
   }
 
   @Get(':eventId')

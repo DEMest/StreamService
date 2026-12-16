@@ -4,82 +4,10 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/DashboardLayout';
-import {
-  buttonClass, ErrorMessage, Field, inputClass, panelClass, primaryClass, studioEventsUrl,
-} from '@/components/dashboard/tournament/StudioFields';
+import { inputClass, panelClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
 
 type Article = ApiSchemas['StudioArticleDto'];
-type Turn = ApiSchemas['StudioAnswerDto'] & { prompt: string };
-const assistant = `${studioEventsUrl}/assistant`;
-
-function Consultation({ articles, open }: { articles: Article[]; open: (article: Article) => void }) {
-  const [prompt, setPrompt] = useState('');
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const last = turns.at(-1);
-
-  async function ask() {
-    if (busy || !prompt.trim()) return;
-    setBusy(true);
-    setError(null);
-    const input: ApiSchemas['StudioQuestionDto'] = {
-      prompt: prompt.trim(), previous: turns.slice(-2).map(turn => turn.prompt),
-    };
-    try {
-      const result = await api.post<ApiSchemas['StudioAnswerDto']>(assistant + '/consult', input);
-      setTurns([...turns, { ...result, prompt: input.prompt }]);
-      setPrompt('');
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <section className={panelClass}>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold text-white">Спросить помощника</h2>
-      {!!turns.length && <button className={buttonClass} disabled={busy}
-        onClick={() => { setTurns([]); setPrompt(''); setError(null); }}>Новый разговор</button>}
-    </div>
-    {turns.length > 1 && <details className="mt-3 text-sm text-zinc-400">
-      <summary className="cursor-pointer">Предыдущие ответы</summary>
-      {turns.slice(0, -1).map((turn, i) => <div key={i} className="mt-3 whitespace-pre-wrap">
-        <p className="font-semibold">{turn.prompt}</p>{turn.answer}
-      </div>)}
-    </details>}
-    <div aria-live="polite">
-      {last && <div className="mt-4 space-y-3 rounded-lg bg-surface-primary p-4 text-sm leading-6">
-        <p className="font-semibold text-white">{last.prompt}</p>
-        <p className="whitespace-pre-wrap">{last.answer}</p>
-        {last.sources.length > 0 && <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-zinc-400">Статьи для проверки</span>
-          {last.sources.map(id => {
-            const article = articles.find(item => item.id === id);
-            return article && <button key={id} onClick={() => open(article)}
-              className="min-h-10 text-left text-[#f7d155] hover:underline">{article.title}</button>;
-          })}
-        </div>}
-      </div>}
-    </div>
-    <form className="mt-3 space-y-3" onSubmit={event => { event.preventDefault(); void ask(); }}>
-      <Field label={last ? 'Уточните ответ или задайте новый вопрос' : 'Что вы хотите сделать в Студии?'}>
-        <textarea rows={2} className={inputClass} value={prompt} maxLength={2000} required disabled={busy}
-          onChange={event => setPrompt(event.target.value)} placeholder="Как показать четыре ковра, если у меня два ноутбука?" />
-      </Field>
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 basis-72 text-sm text-zinc-400">DeepSeek получит ваш вопрос, до двух предыдущих вопросов и статьи справки.
-          Не указывайте личные данные, пароли и ключи. Консультация не меняет настройки и черновики.</p>
-        <button type="submit" className={primaryClass} disabled={busy || !prompt.trim()}>
-          {busy ? 'Ищем ответ…' : 'Задать вопрос'}
-        </button>
-      </div>
-      <ErrorMessage error={error} />
-    </form>
-  </section>;
-}
 
 function ArticleBody({ body }: { body: string }) {
   return <div className="mt-4 space-y-3 text-base leading-7 text-zinc-300">
@@ -91,9 +19,13 @@ function ArticleBody({ body }: { body: string }) {
 
 const normalize = (text: string) => text.toLowerCase().replace(/ё/g, 'е');
 
-export default function StudioHelpPage() {
+export default function StudioHelpPage({ searchParams }: { searchParams: { article?: string } }) {
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState('getting-started');
+  const [selected, setSelected] = useState(searchParams.article ?? 'getting-started');
+  useEffect(() => {
+    setSelected(searchParams.article ?? 'getting-started');
+    setSearch('');
+  }, [searchParams.article]);
   const reader = useRef<HTMLElement>(null);
   const [reading, setReading] = useState(false);
   useEffect(() => {
@@ -104,10 +36,10 @@ export default function StudioHelpPage() {
   }, [reading]);
   const help = useQuery({
     queryKey: ['studio-help'],
-    queryFn: () => api.get<ApiSchemas['StudioHelpDto']>(assistant + '/help'),
+    queryFn: () => api.get<Article[]>(studioEventsUrl + '/assistant/help'),
     retry: false,
   });
-  const articles = help.data?.articles ?? [];
+  const articles = help.data ?? [];
   const visible = articles.filter(article => normalize(article.title + ' ' + article.body).includes(normalize(search.trim())));
   const active = visible.find(article => article.id === selected) ?? visible[0];
 
@@ -124,7 +56,6 @@ export default function StudioHelpPage() {
       {help.isPending && <p role="status">Загружаем статьи…</p>}
       {help.isError && <p role="alert">Не удалось обновить справку. <button className="underline"
         onClick={() => void help.refetch()}>Повторить</button></p>}
-      {help.data?.enabled && <Consultation articles={articles} open={open} />}
       {help.data && <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <div className="min-w-0 space-y-3">
           <input type="search" aria-label="Поиск по статьям" placeholder="Поиск по статьям" className={inputClass}

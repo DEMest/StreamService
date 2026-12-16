@@ -80,34 +80,15 @@ export class StudioAssistantStatusDto {
   @ApiProperty() enabled: boolean;
 }
 
+export class StudioAssistantMessageDto {
+  @ApiProperty({ enum: ['user', 'assistant'] }) role: 'user' | 'assistant';
+  @ApiProperty() content: string;
+}
+
 export class StudioArticleDto {
   @ApiProperty() id: string;
   @ApiProperty() title: string;
   @ApiProperty() body: string;
-}
-
-export class StudioHelpDto extends StudioAssistantStatusDto {
-  @ApiProperty({ type: [StudioArticleDto] }) articles: StudioArticleDto[];
-}
-
-export class StudioQuestionDto {
-  @ApiProperty({ maxLength: 2000 }) @IsString() @Matches(/\S/) @MaxLength(2000)
-  prompt: string;
-
-  @ApiPropertyOptional({ type: [String], maxItems: 2, description: 'Два последних вопроса этой консультации.' })
-  @ValidateIf((_, value) => value !== undefined)
-  @IsArray() @ArrayMaxSize(2) @IsString({ each: true }) @Matches(/\S/, { each: true }) @MaxLength(2000, { each: true })
-  previous?: string[];
-}
-
-export class StudioAnswerDto {
-  @ApiProperty() answer: string;
-  @ApiProperty({ type: [String] }) sources: string[];
-}
-
-export class StudioAssistantMessageDto {
-  @ApiProperty({ enum: ['user', 'assistant'] }) role: 'user' | 'assistant';
-  @ApiProperty() content: string;
 }
 
 export class StudioVenueInputDto {
