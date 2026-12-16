@@ -365,6 +365,8 @@
 }
 
 .tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) {
+  /* Сосед с отдельной строкой счёта не должен растягивать область наложения. */
+  align-self: center;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
@@ -389,6 +391,7 @@
 
 @media (orientation: landscape) {
   .phone .tile:is([data-score="overlayTop"], [data-score="overlayBottom"]) {
+    align-self: stretch;
     display: flex;
   }
 
