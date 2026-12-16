@@ -13,9 +13,12 @@ jest.mock('next/navigation', () => ({ usePathname: () => mockPath, useRouter: ()
 
 const get = jest.spyOn(api, 'get');
 const post = jest.spyOn(api, 'post');
+const remove = jest.spyOn(api, 'delete');
 const confirm = jest.fn();
 const apiUrl = '/v1/org/events/assistant';
-const empty = { orgId: 'club', version: 0, messages: [] };
+const sessions = apiUrl + '/chat/sessions';
+const empty = { orgId: 'club', sessionId: 'one', version: 0, messages: [] };
+let items: ApiSchemas['StudioChatSessionDto'][];
 let client: QueryClient;
 let tree: ReactTestRenderer;
 let history: ApiSchemas['StudioChatDto'];
@@ -38,12 +41,18 @@ beforeEach(() => {
   mockUser = { role: 'org_admin', orgId: 'club' };
   mockPath = '/dashboard';
   history = empty;
+  items = [{ id: 'one', version: 0, name: 'Открытый чат', updatedAt: '2026-12-16T04:30:00Z' }];
   get.mockReset().mockImplementation(async path => {
     if (path === apiUrl + '/status') return { enabled: true };
-    if (path === apiUrl + '/chat') return history;
+    if (path === sessions) return items;
+    if (path === sessions + '/one') return history;
+    if (path === sessions + '/two') return { ...empty, sessionId: 'two', streamId: 'north',
+      streamName: 'Север', version: 2, topic: 'recording', messages: [{ role: 'user', content: 'Второй вопрос' }] };
+    if (path === '/v1/org/streams') return [{ id: 'north', name: 'Север', slug: 'north' }];
     throw new Error(path);
   });
   post.mockReset();
+  remove.mockReset();
 });
 
 afterEach(() => {
@@ -66,6 +75,7 @@ async function render(open = true) {
   await advance();
   if (open) {
     act(() => tree.root.findByProps({ 'aria-label': toggle }).props.onClick());
+    await advance();
     await advance();
   }
 }
@@ -108,7 +118,7 @@ it('отвечает до создания турнира и сохраняет 
   act(() => { submit(); submit(); });
   await advance();
   expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith(apiUrl + '/chat', {
+  expect(post).toHaveBeenCalledWith(sessions + '/one', {
     expectedOrgId: 'club', section: 'studio', version: 0, prompt, timeZone: expect.any(String),
   });
   expect(mockPush).not.toHaveBeenCalled();
@@ -118,7 +128,7 @@ it('отвечает до создания турнира и сохраняет 
   act(() => tree.update(layout()));
   expect(text()).toContain('Откройте канал');
   expect(field().props.value).toBe('ещё вопрос');
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenCalledTimes(3);
 });
 
 it('открывает новый черновик, не закрывая диалог, и не теряет текст после ошибки', async () => {
@@ -141,8 +151,8 @@ it('открывает новый черновик, не закрывая диа
   expect(field().props.value).toBe('');
 });
 
-it('защищает ручные правки и отправляет выбранный черновик вместо предыдущего', async () => {
-  history = { ...empty, eventId: 'old', version: 3 };
+it('защищает ручные правки связанного черновика', async () => {
+  history = { ...empty, eventId: 'cup', version: 3 };
   mockPath = '/dashboard/events/cup';
   await render();
   act(() => tree.update(layout(true)));
@@ -154,7 +164,7 @@ it('защищает ручные правки и отправляет выбр�
   post.mockResolvedValueOnce({ ...history, action: 'update', eventId: 'cup', version: 4 });
   act(submit);
   await advance();
-  expect(post).toHaveBeenCalledWith(apiUrl + '/chat', expect.objectContaining({ eventId: 'cup', version: 3 }));
+  expect(post).toHaveBeenCalledWith(sessions + '/one', expect.objectContaining({ eventId: 'cup', version: 3 }));
   expect(mockPush).not.toHaveBeenCalled();
 });
 
@@ -195,4 +205,147 @@ it('не открывает другой турнир поверх страни�
   await advance();
   expect(mockPush).not.toHaveBeenCalled();
   expect(text()).toContain('/dashboard/events/cup?step=1');
+});
+
+const click = (name: string) => act(() => {
+  const button = tree.root.findAllByType('button').find(b => b.props['aria-label'] === name
+    || (!b.props['aria-label'] && b.findAll(n => n.children.includes(name)).length));
+  if (!button) throw new Error('Нет кнопки ' + name);
+  button.props.onClick();
+});
+
+it('открывает пустую беседу без платного запроса и передаёт только новый контекст при отправке', async () => {
+  history = { ...empty, eventId: 'cup', messages: [{ role: 'user', content: 'Первый вопрос' }] };
+  await render();
+  expect(text()).toContain('Первый вопрос');
+  click('Новый чат');
+  await advance();
+  expect(text()).not.toContain('Первый вопрос');
+  expect(post).not.toHaveBeenCalled();
+  type('Новый вопрос');
+  const next = { ...empty, sessionId: 'new-id' };
+  post.mockResolvedValueOnce(next).mockResolvedValueOnce({ ...next, action: 'reply', version: 1 });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(1, sessions, { expectedOrgId: 'club' });
+  expect(post).toHaveBeenNthCalledWith(2, sessions + '/new-id', {
+    expectedOrgId: 'club', version: 0, section: 'studio', prompt: 'Новый вопрос', timeZone: expect.any(String),
+  });
+});
+
+it('возвращает текст своего чата, держит ссылку на его канал и удаляет только после подтверждения', async () => {
+  items.push({ id: 'two', name: 'Северный чат', streamId: 'north', version: 2, updatedAt: '2026-12-16T02:00:00Z' });
+  history = { ...empty, messages: [{ role: 'user', content: 'Первый вопрос' }] };
+  mockPath = '/dashboard/streams/south';
+  await render();
+  type('Мой черновик');
+  click('Чаты');
+  await advance();
+  click('Северный чат');
+  await advance();
+  expect(text()).not.toContain('Первый вопрос');
+  expect(text()).toContain('Второй вопрос');
+  expect(field().props.value).toBe('');
+  expect(text()).toContain('/dashboard/streams/north#broadcast');
+  click('Чаты');
+  await advance();
+  click('Удалить чат Северный чат');
+  click('Отмена');
+  expect(remove).not.toHaveBeenCalled();
+  click('Удалить чат Северный чат');
+  items = items.slice(0, 1);
+  remove.mockResolvedValueOnce(undefined);
+  click('Удалить');
+  await advance();
+  expect(remove).toHaveBeenCalledWith(sessions + '/two?version=2&expectedOrgId=club');
+  expect(text()).not.toContain('Северный чат');
+  click('Открытый чат');
+  await advance();
+  expect(field().props.value).toBe('Мой черновик');
+  expect(text()).toContain('Первый вопрос');
+});
+
+it('после ошибки первой отправки использует тот же чат выбранного канала', async () => {
+  items = [];
+  await render();
+  type('Как подключить OBS?');
+  click('Выбрать канал');
+  await advance();
+  click('Север');
+  expect(post).not.toHaveBeenCalled();
+  expect(field().props.value).toBe('Как подключить OBS?');
+  expect(field().props.placeholder).toContain('канал');
+  expect(text()).not.toContain('Создать турнир');
+  const created = { ...empty, streamId: 'north', streamName: 'Север' };
+  post.mockResolvedValueOnce(created).mockRejectedValueOnce(new Error('Ошибка отправки'));
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(1, sessions, { expectedOrgId: 'club', streamId: 'north' });
+  expect(field().props.value).toBe('Как подключить OBS?');
+  expect(text()).toContain('Ошибка отправки');
+  post.mockResolvedValueOnce({ ...created, version: 1, action: 'reply', topic: 'broadcast' });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledTimes(3);
+  expect(post.mock.calls[2]).toEqual(post.mock.calls[1]);
+  expect(text()).toContain('/dashboard/streams/north#broadcast');
+});
+
+it('открытие другого черновика не переадресует изменения ни одному из них', async () => {
+  history = { ...empty, eventId: 'old', title: 'Прежний кубок' };
+  mockPath = '/dashboard/events/cup';
+  await render();
+  type('Добавь два ковра');
+  post.mockResolvedValueOnce({ ...history, action: 'reply', version: 1 });
+  act(submit);
+  await advance();
+  expect(post.mock.calls[0][1]).not.toHaveProperty('eventId');
+  expect(text()).toContain('/dashboard/events/old?step=1');
+  click('Новый чат');
+  click('Выбрать канал или турнир');
+  await advance();
+  click('Кубок');
+  type('Поменяй город на Томск');
+  const second = { ...empty, sessionId: 'two', eventId: 'cup' };
+  post.mockResolvedValueOnce(second).mockResolvedValueOnce({ ...second, action: 'update', version: 1 });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(2, sessions, { expectedOrgId: 'club', eventId: 'cup' });
+  expect(post).toHaveBeenNthCalledWith(3, sessions + '/two', expect.objectContaining({ eventId: 'cup' }));
+});
+
+it('при конфликте удаления перечитывает список и повторно просит подтверждение для новой версии', async () => {
+  await render();
+  click('Чаты');
+  await advance();
+  click('Удалить чат Открытый чат');
+  items = [{ ...items[0], version: 3 }];
+  remove.mockRejectedValueOnce(new ApiRequestError(409, undefined, 'Чат изменился'));
+  click('Удалить');
+  await advance();
+  expect(text()).toContain('Чат изменился');
+  expect(text()).not.toContain('Отмена');
+  expect(remove).toHaveBeenCalledTimes(1);
+  click('Удалить чат Открытый чат');
+  items = [];
+  remove.mockResolvedValueOnce(undefined);
+  click('Удалить');
+  await advance();
+  expect(remove).toHaveBeenLastCalledWith(sessions + '/one?version=3&expectedOrgId=club');
+  click('Назад к диалогу');
+  expect(field().props.value).toBe('');
+  expect(text()).not.toContain('Открытый чат');
+});
+
+it('можно повторить загрузку списка, не обращаясь к модели', async () => {
+  await render();
+  get.mockRejectedValueOnce(new Error('Ошибка чтения'));
+  click('Чаты');
+  await advance();
+  expect(text()).toContain('Ошибка чтения');
+  click('Обновить список');
+  await advance();
+  expect(text()).not.toContain('Ошибка чтения');
+  expect(text()).toContain('Открытый чат');
+  expect(post).not.toHaveBeenCalled();
 });

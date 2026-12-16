@@ -76,6 +76,7 @@ model Organization {
   streams        Stream[]
   messages       ChatMessage[]
   assistantChat  StudioAssistantChat?
+  assistantSessions StudioAssistantSession[]
   events         Event[]
   athletes       Athlete[]
 
@@ -408,6 +409,23 @@ model StudioAssistantChat {
   eventId   String?
   topic     String?
   updatedAt DateTime     @updatedAt
+}
+
+/// История живёт до удаления диалога, даже если канал или черновик уже удалён.
+/// Доступность привязки проверяется в организации при каждом обращении.
+model StudioAssistantSession {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String?
+  messages  Json         @default("[]")
+  version   Int          @default(0)
+  eventId   String?
+  streamId  String?
+  topic     String?
+  updatedAt DateTime     @updatedAt
+
+  @@index([orgId, updatedAt, id])
 }
 
 /// Переписка старых клиентов по конкретному черновику. Не загружается в публичных запросах.
