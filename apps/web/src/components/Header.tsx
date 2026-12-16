@@ -118,7 +118,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
         </Link>
 
         {/* Desktop nav — centered */}
-        <nav aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
+        <nav data-site-links aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
           {NAV_LINKS.map((link) => (
             <Link
               prefetch={false}
@@ -165,7 +165,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                     transition-colors px-2 py-2 rounded-lg hover:bg-zinc-800/50"
                 >
                   <Monitor size={16} />
-                  <span className="sr-only xl:not-sr-only">Моя страница</span>
+                  <span data-site-label className="sr-only xl:not-sr-only">Моя страница</span>
                 </Link>
               )}
               {home && HomeIcon && (
@@ -186,7 +186,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                   rounded-lg text-sm transition-colors hover:border-zinc-700 hover:bg-zinc-800/50"
               >
                 <SignOut size={16} />
-                <span className="sr-only xl:not-sr-only">Выйти</span>
+                <span data-site-label className="sr-only xl:not-sr-only">Выйти</span>
               </button>
             </>
           ) : (

@@ -370,7 +370,7 @@ export default function StreamDetailPage() {
         {/* Живые метрики эфира: битрейт, транскодер, пропуск кадров, графики */}
         <StreamStats streamId={id} />
 
-        <section className="bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
+        <section id="broadcast" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
           <div className="flex items-center justify-between mb-4 gap-3 flex-wrap max-sm:[&>div]:ml-auto">
             <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300">
               <Broadcast size={18} className="text-brand" weight="fill" />
@@ -642,7 +642,7 @@ export default function StreamDetailPage() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div id="access" className="scroll-mt-4 flex flex-col gap-1.5">
               <label className="text-xs text-zinc-500">Доступ</label>
               <StreamAccessControl
                 isPublic={stream.isPublic}

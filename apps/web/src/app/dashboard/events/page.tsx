@@ -1,17 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useRef } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/DashboardLayout';
-import { DraftAssistant, useDraft } from '@/components/dashboard/tournament/DraftAssistant';
+import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
-import { buttonClass, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
+import { buttonClass, ErrorMessage, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
 import { secretaryUrl } from '@/lib/sections';
 import { tournamentDates } from '@/lib/tournament';
 
 export default function StudioEventsPage() {
-  const draft = useDraft();
+  const router = useRouter();
+  const client = useQueryClient();
+  const assistantBusy = useAssistantBusy();
+  const creating = useRef(false);
+  const draft = useMutation({
+    mutationKey: ['studio-create-draft'],
+    mutationFn: () => api.post<ApiSchemas['StudioSavedDto']>(`${studioEventsUrl}/drafts`),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['studio-events'] }); },
+    onError: () => { creating.current = false; },
+  });
+
+  function createDraft() {
+    if (creating.current || assistantBusy) return;
+    creating.current = true;
+    // После ухода со страницы обновляем список без принудительного возврата в мастер.
+    draft.mutate(undefined, { onSuccess: ({ id }) => router.push(`${organizerUrl(id)}?step=1`) });
+  }
+
   const events = useInfiniteQuery({
     queryKey: ['studio-events'],
     queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventPageDto']>(
@@ -28,12 +47,12 @@ export default function StudioEventsPage() {
       <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-zinc-400 hover:text-white lg:hidden">← Студия</Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-zinc-100">Турниры</h1>
-        <button type="button" className={primaryClass} disabled={!!draft.busy} onClick={() => void draft.save()}>
-          {draft.busy === 'blank' ? 'Создаём черновик…' : 'Создать турнир'}
+        <button type="button" className={primaryClass} disabled={assistantBusy || draft.isPending || draft.isSuccess} onClick={createDraft}>
+          {draft.isPending || draft.isSuccess ? 'Создаём черновик…' : 'Создать турнир'}
         </button>
       </header>
       <p className="text-sm text-zinc-400">Новый турнир сохранится как черновик. Зрители увидят его только после публикации премьеры.</p>
-      <DraftAssistant draft={draft} />
+      <ErrorMessage error={draft.error} />
       <section className={panelClass}>
         {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
         {events.isError && <p role="alert" className="text-sm text-rose-300">

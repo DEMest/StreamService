@@ -4,6 +4,8 @@ import {
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { AccountSessionsService } from '../auth/account-sessions.service';
+import type { JwtPayload } from '../auth/auth.service';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { athleteIdentityKey } from '../event/athlete-identity';
@@ -17,18 +19,24 @@ import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
-  StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
+  STUDIO_GUIDE_TOPICS, StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioChatDto, StudioChatInputDto,
+  StudioCornerInputDto,
+  StudioEventInputDto, StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto,
+  StudioTournamentDto, StudioVenueInputDto,
 } from './studio-event.dto';
-import { eventTimeFormatter, fromLocalTime, toLocalTime, validateEventTimeZone } from './studio-event-time';
+import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
 import { studioAssistantConfigured } from './studio-assistant.config';
-import { runStudioAssistant } from './studio-assistant.mcp';
-import { assistantContext, assistantMessages, assistantReply, eventData, newVenues } from './studio-draft';
+import { AssistantMessage, runStudioAssistant, runStudioChat } from './studio-assistant.mcp';
+import { assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
 
 const STUDIO_URL = '/api/v1/org/events';
+const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
 // Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
 const CHAT_MESSAGES = 24;
-const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
+
+function appendTurn(history: AssistantMessage[], prompt: string, content: string): AssistantMessage[] {
+  return history.concat({ role: 'user', content: prompt }, { role: 'assistant', content }).slice(-CHAT_MESSAGES);
+}
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
@@ -72,6 +80,7 @@ export class StudioEventService {
     private readonly prisma: PrismaService,
     private readonly images: ImageService,
     private readonly s3: S3Service,
+    private readonly sessions: AccountSessionsService,
   ) {}
 
   async list(orgId: string, query: CursorQueryDto): Promise<StudioEventPageDto> {
@@ -140,68 +149,108 @@ export class StudioEventService {
     }));
   }
 
-  async assistantStatus(orgId: string) {
-    const org = await this.prisma.organization.findUnique({
+  async assistantStatus(orgId: string, db: Prisma.TransactionClient = this.prisma) {
+    const org = await db.organization.findUnique({
       where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
     });
     if (!org) throw new NotFoundException('Организация не найдена');
     return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
   }
 
+  private async requireAssistant(db: Prisma.TransactionClient, orgId: string) {
+    if (!(await this.assistantStatus(orgId, db)).enabled) {
+      throw new ForbiddenException('Помощник не подключён для этой организации');
+    }
+  }
+
+  private async currentDraft(db: Prisma.TransactionClient, orgId: string, eventId?: string, revision?: string) {
+    const draft = eventId ? await assistantContext(db, orgId, eventId) : null;
+    if (revision !== undefined && draft?.revision !== revision) {
+      throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
+    }
+    return draft;
+  }
+
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
-    const denied = () => new ForbiddenException('Помощник не подключён для этой организации');
-    if (!(await this.assistantStatus(orgId)).enabled) throw denied();
-    if (timeZone) validateEventTimeZone(timeZone);
-    const draft = eventId ? await assistantContext(this.prisma, orgId, eventId) : null;
-    const zone = draft?.event.timeZone || timeZone || 'UTC';
-    const today = toLocalTime(new Date(), eventTimeFormatter(zone)).slice(0, 10);
-    const history = draft?.history ?? [];
-
-    // Сеть и модель работают без открытой транзакции. Инструмент получает
-    // только замыкание с организацией из сессии и заранее проверенным турниром.
-    return runStudioAssistant({
-      key: process.env.DEEPSEEK_API_KEY.trim(), mode: eventId ? 'update' : 'create',
-      prompt: prompt.trim(), today, timeZone: zone, history, summary: draft?.summary,
-    }, (changes, question) => this.inOrg(orgId, async (tx) => {
-      const org = await tx.organization.findUnique({
-        where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+    await this.requireAssistant(this.prisma, orgId);
+    const draft = await this.currentDraft(this.prisma, orgId, eventId);
+    const input = assistantInput(prompt, timeZone, draft?.history ?? [], draft);
+    return runStudioAssistant(input, (changes, question) => this.inOrg(orgId, async (tx) => {
+      await this.requireAssistant(tx, orgId);
+      const current = await this.currentDraft(tx, orgId, eventId, draft?.revision);
+      const plan = draftChanges(changes, question, timeZone, current?.event);
+      const { id } = await saveDraft(tx, orgId, eventId, plan);
+      const messages = appendTurn(input.history, input.prompt, plan.content);
+      await tx.studioDraftChat.upsert({
+        where: { eventId: id }, create: { eventId: id, messages }, update: { messages, version: { increment: 1 } },
       });
-      if (!org?.studioAssistantEnabled) throw denied();
-      const current = eventId ? await assistantContext(tx, orgId, eventId) : null;
-      if (current?.revision !== draft?.revision) {
-        throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
-      }
-
-      const { venueCount, ...fields } = changes;
-      const event = current?.event;
-      if ((fields.plannedStartTime || fields.plannedEndTime) && !fields.timeZone && !event?.timeZone) {
-        if (timeZone) {
-          fields.timeZone = timeZone;
-        } else {
-          delete fields.plannedStartTime;
-          delete fields.plannedEndTime;
-          question = 'В каком часовом поясе указано время турнира?';
-        }
-      }
-      const data = eventData(fields, event);
-      const venues = newVenues(venueCount, event?.venues ?? []);
-      const messages = [
-        ...history,
-        { role: 'user', content: prompt.trim() },
-        { role: 'assistant', content: assistantReply({ ...fields, venueCount }, question, venues.length, data.timeZone) },
-      ].slice(-CHAT_MESSAGES);
-      const saved = event
-        ? await tx.event.update({
-          where: { id: event.id, orgId, publishedAt: null },
-          data: { ...data, draftChat: { upsert: { create: { messages }, update: { messages, version: { increment: 1 } } } } },
-          select: { id: true },
-        })
-        : await tx.event.create({
-          data: { ...data, orgId, draftChat: { create: { messages } } }, select: { id: true },
-        });
-      if (venues.length) await tx.venue.createMany({ data: venues.map(number => ({ eventId: saved.id, number })) });
-      return saved;
+      return { id };
     }));
+  }
+
+  private async readChat(db: Prisma.TransactionClient, orgId: string, expectedVersion?: number) {
+    await this.requireAssistant(db, orgId);
+    const chat = await db.studioAssistantChat.findUnique({ where: { orgId } });
+    const version = chat?.version ?? 0;
+    if (expectedVersion !== undefined && expectedVersion !== version) {
+      throw new ConflictException('Чат изменился. Обновите диалог и повторите запрос.');
+    }
+    const topic = STUDIO_GUIDE_TOPICS.find(value => value === chat?.topic);
+    return { version, eventId: chat?.eventId, messages: assistantMessages(chat?.messages), topic };
+  }
+
+  async chat(orgId: string): Promise<StudioChatDto> {
+    const { version, eventId, messages, topic } = await this.readChat(this.prisma, orgId);
+    const event = eventId && await this.prisma.event.findUnique({
+      where: { id: eventId, orgId, publishedAt: null, startedAt: null, endedAt: null },
+      select: { id: true, title: true },
+    });
+    return { orgId, version, messages, topic, ...(event && { eventId: event.id, title: event.title }) };
+  }
+
+  async sendChat(orgId: string, input: StudioChatInputDto, user: JwtPayload): Promise<StudioChatDto> {
+    const { expectedOrgId, version, eventId, section, prompt, timeZone } = input;
+    if (expectedOrgId !== orgId) throw new ConflictException('Организация изменилась. Откройте чат заново.');
+    const { messages: history } = await this.readChat(this.prisma, orgId, version);
+    // Только явный выбор клиента разрешает править турнир. Сохранённая привязка нужна для открытия панели.
+    const draft = await this.currentDraft(this.prisma, orgId, eventId);
+    const request = assistantInput(prompt, timeZone, history, draft);
+
+    // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
+    return runStudioChat({ ...request, section }, async (action) => {
+      if (user.sessionId) await this.sessions.access(user);
+      return this.inOrg(orgId, async (tx) => {
+        await this.readChat(tx, orgId, version);
+        const current = await this.currentDraft(tx, orgId, eventId, draft?.revision);
+        let selected: Pick<Event, 'id' | 'title'> | undefined = current?.event;
+        let content: string;
+        let result: StudioChatDto['action'] = 'reply';
+        if (action.kind === 'reply') {
+          content = action.content;
+        } else {
+          const target = action.kind === 'update' ? current?.event : undefined;
+          if (action.kind === 'update' && !target) throw new ConflictException('Выберите черновик турнира');
+          const plan = draftChanges(action.changes, action.question, timeZone, target);
+          // Явная просьба о пустом турнире приходит как create({}). Один вопрос не создаёт турнир.
+          content = plan.content || 'Создан пустой черновик турнира.';
+          if (!plan.questionOnly) {
+            selected = await saveDraft(tx, orgId, target?.id, plan);
+            result = action.kind;
+          }
+        }
+        const messages = appendTurn(history, request.prompt, content);
+        const topic = action.kind === 'reply' ? action.topic : undefined;
+        const data = { messages, eventId: selected?.id ?? null, topic: topic ?? null };
+        const saved = await tx.studioAssistantChat.upsert({
+          where: { orgId }, create: { orgId, ...data }, update: { ...data, version: { increment: 1 } },
+          select: { version: true },
+        });
+        return {
+          orgId, version: saved.version, messages, action: result, topic,
+          ...(selected && { eventId: selected.id, title: selected.title }),
+        };
+      });
+    });
   }
 
   publish(orgId: string, eventId: string) {

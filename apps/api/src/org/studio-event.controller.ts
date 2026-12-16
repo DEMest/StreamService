@@ -20,7 +20,7 @@ import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
-  StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
+  StudioAssistantInputDto, StudioAssistantStatusDto, StudioChatDto, StudioChatInputDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventService } from './studio-event.service';
 
@@ -83,6 +83,25 @@ export class StudioEventController {
   @ApiServiceUnavailableResponse({ type: ApiErrorDto })
   assist(@CurrentUser() user: JwtPayload, @Body() input: StudioAssistantInputDto): Promise<StudioSavedDto> {
     return this.studio.assist(organization(user), input);
+  }
+
+  @Get('assistant/chat')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: StudioChatDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  chat(@CurrentUser() user: JwtPayload): Promise<StudioChatDto> {
+    return this.studio.chat(organization(user));
+  }
+
+  @Post('assistant/chat')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: StudioChatDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiUnprocessableEntityResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  sendChat(@CurrentUser() user: JwtPayload, @Body() input: StudioChatInputDto): Promise<StudioChatDto> {
+    return this.studio.sendChat(organization(user), input, user);
   }
 
   @Get(':eventId')

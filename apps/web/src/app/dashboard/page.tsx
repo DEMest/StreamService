@@ -175,7 +175,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Streams list */}
-        <section className="bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
+        <section id="channels" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300">
               <Stack size={18} weight="fill" className="text-[#f7d155] sm:text-brand" />
@@ -299,7 +299,7 @@ export default function DashboardPage() {
         <StorageCard />
 
         {/* Org-level settings (chat policy) */}
-        <section className="bg-surface-elevated border border-zinc-800/50 rounded-xl p-5 max-sm:[&_label]:text-zinc-300">
+        <section id="organization" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5 max-sm:[&_label]:text-zinc-300">
           <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300 mb-4">
             <Gear size={18} className="text-zinc-400" />
             Настройки организации
@@ -365,7 +365,7 @@ export default function DashboardPage() {
               <p className="text-xs text-zinc-400 sm:text-zinc-600">Показывается на карточке организации в каталоге и архиве. JPEG/PNG/WebP — перед загрузкой выбираете область 16:9.</p>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div id="chat" className="scroll-mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-col">
                 <span className="text-sm text-zinc-200 font-medium">Чат на трансляциях</span>
                 <span className="text-xs text-zinc-500">
