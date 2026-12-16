@@ -464,6 +464,15 @@ describe('PublicService', () => {
       expect(callArgs.select.streams.where).toEqual({ isPublic: true });
     });
 
+    it('не показывает в раскладке канал, который после настройки стал закрытым', async () => {
+      mockPrisma.organization.findFirst.mockResolvedValueOnce({
+        slug: 'arena', streams: [{ id: 'public', slug: 'mat' }],
+        overviewLayout: { preset: 'row', order: ['private', 'public'] },
+      });
+      const overview = await service.getOrgOverview('arena');
+      expect(overview.overviewLayout).toEqual({ preset: 'row', slugs: ['mat'] });
+    });
+
     it('org with no public Streams → streams: [] (not 404)', async () => {
       mockPrisma.organization.findFirst.mockResolvedValueOnce({
         slug: 'club-empty',

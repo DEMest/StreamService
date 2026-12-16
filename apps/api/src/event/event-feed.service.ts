@@ -2,6 +2,7 @@ import { calendarSelect, eventCalendar } from './event-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
+import { multiviewLayout } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
@@ -224,6 +225,7 @@ export class EventFeedService {
       select: {
         ...eventCardSelect,
         ...eventPartnerSelect,
+        multiviewLayout: true,
         venues: { orderBy: { number: 'asc' }, select: venueSelect },
         bouts: liveBouts,
         subscriptions: accountId ? { where: { accountId }, select: { accountId: true } } : false,
@@ -234,6 +236,7 @@ export class EventFeedService {
     const scores = liveScores(event, event.bouts);
     return {
       ...card,
+      multiviewLayout: multiviewLayout(event.multiviewLayout, event.venues),
       partner: toEventPartner(event, `${FEED_URL}/${eventId}`),
       venues: event.venues.map((venue) => ({
         id: venue.id, number: venue.number, name: venue.name,

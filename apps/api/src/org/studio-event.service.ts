@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { multiviewLayout, MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { calendarSelect, eventCalendar } from '../event/event-calendar';
@@ -90,6 +91,7 @@ export class StudioEventService {
     const { sport, level, timeZone, city, address, lat, lng, regionCode, posterPath, startedAt, endedAt } = event;
     const formatter = eventTimeFormatter(timeZone ?? 'UTC');
     return {
+      multiviewLayout: multiviewLayout(event.multiviewLayout, event.venues),
       ...toSummary(event), sport, level, city, address, lat, lng, regionCode,
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
       partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
@@ -193,6 +195,18 @@ export class StudioEventService {
       return event.partnerLogoPath;
     });
     if (logoPath) await this.images.delete(logoPath);
+  }
+
+  saveLayout(orgId: string, eventId: string, { preset, panel, tiles }: MultiviewLayoutDto) {
+    return this.inEvent(orgId, eventId, async (tx) => {
+      const ids = tiles.map(tile => tile.id);
+      const count = await tx.venue.count({ where: { eventId, event: { orgId }, id: { in: ids } } });
+      if (count !== ids.length) throw new NotFoundException('Ковёр не найден');
+      await tx.event.update({
+        where: { id: eventId, orgId },
+        data: { multiviewLayout: { preset, panel, tiles: tiles.map(({ id, score }) => ({ id, score })) } },
+      });
+    });
   }
 
   saveVenue(orgId: string, eventId: string, input: StudioVenueInputDto, venueId?: string) {

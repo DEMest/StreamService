@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { ordered, type Preset } from '@/lib/viewer-layout';
 import { Header } from '@/components/Header';
 import { OrgCanvasPlayer, type CanvasTile } from '@/components/OrgCanvasPlayer';
 import { OrgAvatar } from '@/components/OrgAvatar';
@@ -22,6 +23,7 @@ interface OrgOverviewDto {
   orgDescription: string | null;
   hasImage: boolean;
   streams: OrgOverviewStream[];
+  overviewLayout?: { preset: Preset; slugs: string[] };
 }
 
 interface StreamUrlDto {
@@ -37,7 +39,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
   const { data: org, isLoading } = useQuery({
     queryKey: ['org-overview', orgSlug],
     queryFn: () => api.get<OrgOverviewDto>(`/v1/public/orgs/${orgSlug}`),
-    refetchInterval: 15_000,
+    refetchInterval: canvasMode ? 5_000 : 15_000,
   });
 
   const liveStreams = (org?.streams ?? []).filter((s) => s.isLive);
@@ -47,7 +49,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
   // Своего таймера у батча нет намеренно: адреса плейлистов детерминированы, и
   // пока состав живых стримов не изменился, повтор вернул бы ровно то же самое.
   // Обновляется он от данных — список слагов входит в queryKey, поэтому
-  // 15-секундный опрос `org-overview` выше, заметив новый или погасший стрим,
+  // опрос `org-overview` выше, заметив новый или погасший стрим,
   // сам меняет ключ и react-query тянет плитки заново.
   //
   // Promise.allSettled (не Promise.all) — намеренно: если ОДИН стрим успел
@@ -114,7 +116,8 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
 
         {!archiveMode && canvasMode && canvasTiles && canvasTiles.length >= 2 && (
           <div className="mb-8">
-            <OrgCanvasPlayer tiles={canvasTiles} />
+            <OrgCanvasPlayer preset={org?.overviewLayout?.preset}
+              tiles={ordered(canvasTiles, org?.overviewLayout?.slugs, tile => tile.streamSlug)} />
           </div>
         )}
 

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
+import { LayoutEditor } from '../LayoutEditor';
 import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
 type StudioEvent = ApiSchemas['StudioTournamentDto'];
@@ -103,6 +104,12 @@ export function EventVenues({ event, refresh, next }: {
       <h2 className="text-xl font-semibold text-zinc-100">Ковры</h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || streams.isPending}>Добавить ковёр</button>
     </div>
+    <LayoutEditor eventId={event.id} layout={event.multiviewLayout} refresh={refresh}
+      items={event.venues.map(v => ({
+        id: v.id, name: v.name || `Ковёр ${v.number}`, quad: v.quad,
+        thumbnail: event.publishedAt && v.streamId && streams.data?.some(s => s.id === v.streamId && s.isPublic)
+          ? `/api/v1/public/events/${event.id}/venues/${v.id}/thumbnail` : undefined,
+      }))} />
     {streams.isError && <p className="text-sm text-rose-300" role="alert">Не удалось загрузить потоки. <button className="underline" onClick={() => void streams.refetch()}>Повторить</button></p>}
     {!event.venues.length && !editing && <p className="text-sm text-zinc-400">Добавьте хотя бы один ковёр, чтобы составить расписание.</p>}
     {event.venues.length > 0 && <ul className="divide-y divide-zinc-800">

@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/overview-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["orgSaveOverviewLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/scoreboard/events": {
         parameters: {
             query?: never;
@@ -911,6 +927,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/{eventId}/multiview-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["studioEventSaveLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/events/{eventId}/venues": {
         parameters: {
             query?: never;
@@ -1298,6 +1330,12 @@ export interface components {
         AccountAvatarUploadDto: {
             /** Format: binary */
             file: string;
+        };
+        OverviewLayoutDto: {
+            /** @enum {string} */
+            preset: "grid" | "lead" | "row" | "stack";
+            /** @description Порядок публичных потоков по ID. */
+            order: string[];
         };
         /** @enum {string} */
         EventStatus: "waiting" | "live" | "finished";
@@ -1732,6 +1770,18 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        VenueLayoutDto: {
+            id: string;
+            /** @enum {string} */
+            score: "below" | "above" | "overlayTop" | "overlayBottom" | "hidden";
+        };
+        MultiviewLayoutDto: {
+            /** @enum {string} */
+            preset: "grid" | "lead" | "row" | "stack";
+            /** @enum {string} */
+            panel: "right" | "left" | "above" | "below";
+            tiles: components["schemas"]["VenueLayoutDto"][];
+        };
         EventPartnerDto: {
             /** @description Строка текста о партнёре турнира. */
             text: string;
@@ -1779,6 +1829,7 @@ export interface components {
             status: components["schemas"]["EventStatus"];
             /** @description Подписан ли текущий аккаунт. Для гостя false. */
             subscribed: boolean;
+            multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             partner: components["schemas"]["EventPartnerDto"] | null;
             venues: components["schemas"]["EventVenueDto"][];
         };
@@ -2087,6 +2138,7 @@ export interface components {
             endsOn: string;
             /** Format: date-time */
             publishedAt: string | null;
+            multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             sport: string;
             level: string;
             assistantMessages?: components["schemas"]["StudioAssistantMessageDto"][];
@@ -2914,6 +2966,46 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    orgSaveOverviewLayout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverviewLayoutDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5449,6 +5541,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StudioSavedDto"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventSaveLayout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MultiviewLayoutDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: {
                 headers: {
