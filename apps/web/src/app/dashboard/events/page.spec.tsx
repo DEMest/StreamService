@@ -1,12 +1,16 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
+import { useAssistantBusy, useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
 import StudioEventsPage from './page';
 import StudioEventPage from './[eventId]/page';
 
 jest.mock('next/link', () => 'a');
 jest.mock('next/dynamic', () => () => 'studio-map');
 jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
+jest.mock('@/components/dashboard/assistant/StudioAssistantContext', () => ({
+  useAssistantBusy: jest.fn(), useAssistantRevision: jest.fn(), useStudioDraft: jest.fn(),
+}));
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 
@@ -23,7 +27,6 @@ const confirm = jest.fn();
 let tree: ReactTestRenderer;
 let client: QueryClient;
 let event: ApiSchemas['StudioTournamentDto'];
-let enabled: boolean;
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -31,11 +34,12 @@ beforeEach(() => {
   Object.assign(globalThis, { window: { confirm } });
   client = new QueryClient();
   event = draft;
-  enabled = false;
+  jest.mocked(useAssistantBusy).mockReturnValue(false);
+  jest.mocked(useStudioDraft).mockReturnValue(false);
+  jest.mocked(useAssistantRevision).mockReturnValue(0);
   get.mockImplementation(async url => {
     if (url === path) return { items: [event], nextCursor: null };
     if (url === path + '/cup') return event;
-    if (url === path + '/assistant/status') return { enabled };
     if (url === '/v1/org/streams') return [];
     throw new Error(url);
   });
@@ -54,24 +58,13 @@ const button = (label: string) => tree.root.findAllByType('button').find(b => b.
 const field = (name: string) => tree.root.findByProps({ name });
 const advance = async () => act(async () => { await jest.advanceTimersByTimeAsync(20); });
 const text = () => JSON.stringify(tree.toJSON());
-async function render(eventId?: string) {
-  act(() => {
-    tree = create(<QueryClientProvider client={client}>
-      {eventId ? <StudioEventPage params={{ eventId }} searchParams={{}} /> : <StudioEventsPage />}
-    </QueryClientProvider>);
-  });
+const page = (eventId?: string, step?: string) => <QueryClientProvider client={client}>
+  {eventId ? <StudioEventPage params={{ eventId }} searchParams={{ step }} /> : <StudioEventsPage />}
+</QueryClientProvider>;
+async function render(eventId?: string, step?: string) {
+  act(() => { tree = create(page(eventId, step)); });
   await advance();
   await advance();
-}
-
-const prompt = 'Кубок Омска по борьбе, 2 ковра';
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-function describeTournament() {
-  act(() => tree.root.findByType('details').props.onToggle({ currentTarget: { open: true } }));
-  act(() => field('prompt').props.onChange({ target: { value: ' ' + prompt + ' ' } }));
-}
-function submit() {
-  tree.root.findByProps({ 'aria-label': 'Помощник DeepSeek' }).props.onSubmit({ preventDefault: jest.fn() });
 }
 
 it('создаёт пустой черновик только по нажатию и сразу открывает событие', async () => {
@@ -79,7 +72,7 @@ it('создаёт пустой черновик только по нажати�
   expect(post).not.toHaveBeenCalled();
   expect(text()).toContain('Турнир без названия');
   expect(text()).not.toContain('1970');
-  expect(text()).not.toContain('DeepSeek');
+  expect(get).not.toHaveBeenCalledWith(path + '/assistant/status');
   const createDraft = button('Создать турнир').props.onClick;
   act(() => { createDraft(); createDraft(); });
   await advance();
@@ -91,6 +84,8 @@ it('создаёт пустой черновик только по нажати�
 it('по старой ссылке открывает ручное создание без запросов на запись', async () => {
   await render('new');
   expect(button('Сохранить черновик')).toBeDefined();
+  act(() => tree.root.findByProps({ 'aria-label': 'Данные турнира' }).props.onChange());
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'new', editable: false, dirty: true }));
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -107,6 +102,8 @@ it('сохраняет вручную только название и ведё�
     expect(patch).toHaveBeenCalledWith(path + '/cup', expect.objectContaining({
       title: 'Кубок', startsOn: null, endsOn: null, sport: null, level: null, lat: null, lng: null,
     }));
+    expect(useStudioDraft).toHaveBeenCalledWith(expect.objectContaining({ busy: true }));
+    expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ busy: false, dirty: false }));
     expect(button('Добавить ковёр')).toBeDefined();
     expect(confirm).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
@@ -115,72 +112,81 @@ it('сохраняет вручную только название и ведё�
   }
 });
 
-it('создаёт по описанию, показывает ошибку без потери текста и исключает повторную отправку', async () => {
-  enabled = true;
+it('после ошибки ручного создания позволяет повторить запрос', async () => {
   await render();
-  expect(text()).toContain('персональные данные');
-  expect(field('prompt').props.maxLength).toBe(2000);
-  post.mockRejectedValueOnce(new Error('Помощник недоступен'));
-  describeTournament();
-  act(() => { submit(); submit(); });
-  expect(button('Создать турнир').props.disabled).toBe(true);
+  post.mockRejectedValueOnce(new Error('Ошибка сохранения'));
+  act(() => button('Создать турнир').props.onClick());
   await advance();
-  expect(text()).toContain('Помощник недоступен');
-  expect(field('prompt').props.value.trim()).toBe(prompt);
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith(path + '/assistant', { prompt, timeZone });
+  expect(text()).toContain('Ошибка сохранения');
   expect(mockRouter.push).not.toHaveBeenCalled();
-  act(submit);
+  act(() => button('Создать турнир').props.onClick());
   await advance();
   expect(mockRouter.push).toHaveBeenCalledWith('/dashboard/events/cup?step=1');
 });
 
-it('открывает пустую форму, защищает правки и перечитывает текущий черновик после помощника', async () => {
-  enabled = true;
-  await render('cup');
+it('сообщает панели о ручном создании и после ухода со страницы не перехватывает навигацию', async () => {
+  let finish!: (value: { id: string }) => void;
+  post.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await render();
+  act(() => button('Создать турнир').props.onClick());
+  await advance();
+  expect(client.isMutating({ mutationKey: ['studio-create-draft'] })).toBe(1);
+  act(() => tree.update(page('new')));
+  finish({ id: 'cup' });
+  await advance();
+  expect(client.isMutating({ mutationKey: ['studio-create-draft'] })).toBe(0);
+  expect(client.getQueryState(['studio-events'])?.isInvalidated).toBe(true);
+  expect(mockRouter.push).not.toHaveBeenCalled();
+});
+
+it('блокирует ручное создание и сохранение, пока помощник готовит ответ', async () => {
+  jest.mocked(useAssistantBusy).mockReturnValue(true);
+  await render();
+  expect(button('Создать турнир').props.disabled).toBe(true);
+  act(() => button('Создать турнир').props.onClick());
+  expect(post).not.toHaveBeenCalled();
+
+  jest.mocked(useStudioDraft).mockReturnValue(true);
+  act(() => tree.update(page('cup')));
+  await advance();
+  expect(button('2. Ковры').props.disabled).toBe(true);
+  expect(button('Удалить турнир').props.disabled).toBe(true);
+  expect(tree.root.findAllByType('fieldset')[0].props.disabled).toBe(true);
+  const form = tree.root.findByProps({ 'aria-label': 'Данные турнира' });
+  await act(async () => { await form.props.onSubmit({ preventDefault: jest.fn() }); });
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it('передаёт состояние формы панели и перечитывает черновик после изменений помощника', async () => {
+  await render('cup', '1');
   expect(field('startsOn').props.defaultValue).toBe('');
   expect(tree.root.findAllByProps({ name: 'endsOn' })).toHaveLength(0);
   expect(field('level').props.defaultValue).toBe('');
   expect(text()).toContain('Турнир без названия');
-  describeTournament();
+  expect(useStudioDraft).toHaveBeenLastCalledWith({ id: 'cup', title: '', editable: true, dirty: false, busy: false });
+  act(() => field('city').props.onChange({ target: { value: 'Сочи' } }));
   act(() => tree.root.findByProps({ 'aria-label': 'Данные турнира' }).props.onChange());
-  confirm.mockReturnValueOnce(false);
-  act(submit);
-  expect(confirm).toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
-  confirm.mockReturnValueOnce(true);
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));
   event = { ...draft, title: 'Кубок Омска', city: 'Омск', timeZone: 'Asia/Omsk', sport: 'Борьба',
     datesPending: false, startsOn: '2027-01-05', endsOn: '2027-01-05', plannedStartTime: '14:00',
-    assistantMessages: [{ role: 'user', content: prompt }, { role: 'assistant', content: 'Какой адрес площадки?' }],
     venues: [{ id: 'mat', number: 1, name: null, streamId: null, quad: null }] };
-  act(submit);
+  await act(async () => { await client.resetQueries({ queryKey: ['studio-event', 'cup'] }); });
+  jest.mocked(useAssistantRevision).mockReturnValue(1);
+  act(() => tree.update(page('cup', '1')));
   await advance();
-  await advance();
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith(path + '/assistant', { prompt, timeZone, eventId: 'cup' });
   expect(field('title').props.defaultValue).toBe('Кубок Омска');
   expect(field('city').props.value).toBe('Омск');
   expect(field('timeZone').props.value).toBe('Asia/Omsk');
   expect(field('startsOn').props.defaultValue).toBe('2027-01-05');
   expect(field('plannedStartTime').props.defaultValue).toBe('14:00');
-  expect(tree.root.findByType('details').props.open).toBe(true);
-  expect(text()).toContain('Какой адрес площадки?');
-  expect(text()).toContain('Ваш ответ или уточнение');
-  act(() => field('prompt').props.onChange({ target: { value: 'Стадион' } }));
-  post.mockRejectedValueOnce(new Error('Ошибка отправки'));
-  act(submit);
-  await advance();
-  expect(post).toHaveBeenLastCalledWith(path + '/assistant', { prompt: 'Стадион', timeZone, eventId: 'cup' });
-  expect(field('prompt').props.value).toBe('Стадион');
-  expect(text()).toContain('Какой адрес площадки?');
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Кубок Омска', dirty: false }));
+  expect(get).not.toHaveBeenCalledWith(path + '/assistant/status');
 });
 
 it('после сбоя чтения обновлённого черновика повторяет только загрузку', async () => {
-  enabled = true;
   await render('cup');
-  describeTournament();
   get.mockRejectedValueOnce(new Error('Ошибка загрузки'));
-  act(submit);
+  await act(async () => { await client.resetQueries({ queryKey: ['studio-event', 'cup'] }); });
   await advance();
   expect(text()).toContain('Не удалось загрузить турнир');
   expect(tree.root.findAllByProps({ name: 'title' })).toHaveLength(0);
@@ -188,27 +194,49 @@ it('после сбоя чтения обновлённого черновика
   act(() => button('Повторить').props.onClick());
   await advance();
   expect(field('title').props.defaultValue).toBe('Кубок Омска');
-  expect(post).toHaveBeenCalledTimes(1);
-});
-
-it('защищает правки партнёра от замены формы', async () => {
-  enabled = true;
-  await render('cup');
-  describeTournament();
-  act(() => tree.root.findByProps({ 'aria-label': 'Партнёр турнира' }).props.onChange());
-  confirm.mockReturnValueOnce(false);
-  act(submit);
-  expect(confirm).toHaveBeenCalled();
   expect(post).not.toHaveBeenCalled();
 });
 
-it('скрывает помощника у опубликованного турнира', async () => {
-  enabled = true;
+it('защищает правки партнёра при переходе из панели и открывает шаги по ссылкам текущего турнира', async () => {
+  event = { ...draft, venues: [{ id: 'mat', number: 1, name: null, streamId: null, quad: null }] };
+  await render('cup', '1');
+  act(() => tree.root.findByProps({ 'aria-label': 'Партнёр турнира' }).props.onChange());
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));
+  confirm.mockReturnValueOnce(false);
+  act(() => tree.update(page('cup', '2')));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(mockRouter.replace).toHaveBeenCalledWith('/dashboard/events/cup?step=1', { scroll: false });
+  expect(button('1. Событие').props['aria-current']).toBe('step');
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));
+
+  act(() => tree.update(page('cup', '1')));
+  confirm.mockReturnValueOnce(true);
+  act(() => tree.update(page('cup', '2')));
+  expect(button('Добавить ковёр')).toBeDefined();
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: false }));
+  act(() => tree.update(page('cup', '3')));
+  expect(button('Добавить вручную')).toBeDefined();
+  act(() => tree.update(page('cup', '1')));
+  expect(field('title')).toBeDefined();
+  expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+it('для опубликованного турнира запрещает помощнику изменения', async () => {
   event = { ...draft, publishedAt: '2026-12-15T10:00:00Z' };
   await render('cup');
   act(() => button('1. Событие').props.onClick());
-  expect(text()).not.toContain('DeepSeek');
-  expect(get).not.toHaveBeenCalledWith(path + '/assistant/status');
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'cup', editable: false }));
+});
+
+it.each(['2', '3'])('предупреждает о несохранённых изменениях на шаге %s', async step => {
+  event = { ...draft, venues: [{ id: 'mat', number: 1, name: null, streamId: null, quad: null }] };
+  await render('cup', step);
+  act(() => tree.root.findAllByType('fieldset')[0].props.onChange());
+  expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));
+  confirm.mockReturnValueOnce(false);
+  act(() => button('1. Событие').props.onClick());
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(mockRouter.replace).not.toHaveBeenCalled();
 });
 
 it('из готового черновика ведёт к отдельному действию публикации', async () => {

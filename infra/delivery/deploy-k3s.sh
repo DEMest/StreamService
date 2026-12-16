@@ -50,13 +50,17 @@ for name in api web mediamtx; do
   old+=("$image")
 done
 
+assistant=$(kubectl --context "$context" -n streamservice get deploy/studio-assistant --ignore-not-found \
+  -o 'jsonpath={.spec.template.spec.containers[?(@.name=="studio-assistant")].image}')
 component=all
+release_dir=$(mktemp -d "$ops/release.XXXXXX")
 if [[ -f "$ledger" ]]; then
-  mapfile -t previous < "$ledger"
-  [[ ${#previous[@]} == 4 && "${previous[0]}" =~ ^[a-f0-9]{40}$ ]]
+  while IFS= read -r line; do previous+=("$line"); done < "$ledger"
+  [[ ( ${#previous[@]} == 4 || ${#previous[@]} == 5 ) && "${previous[0]}" =~ ^[a-f0-9]{40}$ ]]
   if ! git merge-base --is-ancestor "${previous[0]}" "$sha"; then
     if git merge-base --is-ancestor "$sha" "${previous[0]}"; then
       echo "В проде уже более свежий коммит ${previous[0]}."
+      rmdir "$release_dir"
       trap - EXIT
       exit 0
     fi
@@ -64,25 +68,45 @@ if [[ -f "$ledger" ]]; then
     exit 1
   fi
 
-  if [[ "${previous[*]:1}" == "${old[*]}" ]]; then
-    if git diff --quiet "${previous[0]}" "$sha" -- infra/mediamtx; then
-      component=apps
-      # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
-      if git diff --quiet "${previous[0]}" "$sha" -- . \
-        ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**' \
-        ':(exclude,glob)services/telegram-github-issues-bot/**' \
-        ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' \
-        ':(exclude).github/CODEOWNERS' ':(exclude)LICENSE' ':(exclude)infra-diagram.html' \
-        ':(exclude,glob)infra/delivery/**' ':(exclude,glob)**/*.md'; then
-        if git diff --quiet "${previous[0]}" "$sha" -- apps/web/package.json; then
-          component=web
-        fi
+  # При расхождении с журналом нельзя решать, что можно оставить на месте.
+  [[ "${previous[*]:1:3}" == "${old[*]}" && "${previous[4]:-}" == "$assistant" ]] || {
+    echo 'Образы кластера расходятся с deployed-k3s.' >&2
+    exit 1
+  }
+  base=${previous[0]}
+  # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
+  other=(. ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**'
+    ':(exclude,glob)services/telegram-github-issues-bot/**' ':(exclude).env.example'
+    ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' ':(exclude).github/CODEOWNERS'
+    ':(exclude)LICENSE' ':(exclude)infra-diagram.html' ':(exclude,glob)infra/delivery/**'
+    ':(exclude,glob)**/*.md')
+  studio=(':(exclude,glob)apps/api/src/studio-assistant/**' ':(exclude)apps/api/openapi.json')
+  if [[ ${#previous[@]} == 4 ]]; then
+    # Только при первом подключении разрешены проверенные совместимые изменения
+    # общих файлов. Сверяем обе версии каждого файла, включая миграцию и схему.
+    git diff --quiet "$base" "$sha" -- apps/web/package.json infra/mediamtx docker-compose.yml || {
+      echo 'Первое подключение помощника нужно выпускать отдельно от изменений медиасервисов и зависимостей.' >&2
+      exit 1
+    }
+    git diff --raw --no-abbrev --no-renames "$base" "$sha" -- "${other[@]}" "${studio[@]}" \
+      ':(exclude)k8s/overlays/prod/studio-assistant.yaml' > "$release_dir/shared"
+    git show "$sha:infra/delivery/studio-bootstrap.lock" | cmp - "$release_dir/shared" || {
+      echo 'Первый выпуск помощника содержит несогласованные изменения сервисов.' >&2
+      exit 1
+    }
+    component=studio
+  elif git diff --quiet "$base" "$sha" -- infra/mediamtx; then
+    component=apps
+    if git diff --quiet "$base" "$sha" -- apps/web/package.json; then
+      if git diff --quiet "$base" "$sha" -- "${other[@]}"; then
+        component=web
+      elif git diff --quiet "$base" "$sha" -- "${other[@]}" "${studio[@]}"; then
+        component=studio
       fi
     fi
   fi
 fi
 
-release_dir=$(mktemp -d "$ops/release.XXXXXX")
 for script in verify-release rollout-apps; do
   git show "$sha:infra/delivery/$script.sh" > "$release_dir/$script.sh"
 done
@@ -92,22 +116,28 @@ if [[ -f "$ops/build.env" ]]; then
   source "$ops/build.env"
 fi
 
+export STUDIO_ASSISTANT_UPSTREAM=http://studio-assistant:3001
+export STUDIO_ASSISTANT_MANIFEST="$release_dir/studio-assistant.yaml"
+git show "$sha:k8s/overlays/prod/studio-assistant.yaml" > "$STUDIO_ASSISTANT_MANIFEST"
 images=("${old[@]}")
-if [[ ${previous[0]:-} != "$sha" || "${previous[*]:1}" != "${old[*]}" ]]; then
+if [[ ${previous[0]:-} != "$sha" ]]; then
   details='Сборка, проверка или публикация образов не прошла. Приложения не обновлялись.'
   RELEASE_COMPONENT="$component" RELEASE_IMAGES_FILE="$release_dir/images" \
     bash "$release_dir/verify-release.sh" "$sha"
-  mapfile -t built < "$release_dir/images"
+  built=()
+  while IFS= read -r line; do built+=("$line"); done < "$release_dir/images"
   case "$component" in
     web) [[ ${#built[@]} == 1 ]]; images[1]=${built[0]} ;;
-    apps) [[ ${#built[@]} == 2 ]]; images=("${built[@]}" "${old[2]}") ;;
-    all) [[ ${#built[@]} == 3 ]]; images=("${built[@]}") ;;
+    studio) [[ ${#built[@]} == 2 ]]; assistant=${built[0]}; images[1]=${built[1]} ;;
+    apps) [[ ${#built[@]} == 2 ]]; assistant=${built[0]}; images=("${built[@]}" "${old[2]}") ;;
+    all) [[ ${#built[@]} == 3 ]]; assistant=${built[0]}; images=("${built[@]}") ;;
   esac
 fi
 
+export STUDIO_ASSISTANT_IMAGE=${assistant:?Нет проверенного образа помощника}
 printf 'Выпуск %s, режим %s\n' "$sha" "$component"
 rollout=("${images[@]}")
-if [[ "${images[0]}" == "${old[0]}" && "${images[2]}" == "${old[2]}" && "${images[1]}" != "${old[1]}" ]]; then
+if [[ "$component" == web || "$component" == studio ]]; then
   rollout=(- "${images[1]}" -)
 fi
 details='Выкатка остановлена. Причину смотрите в журнале CI.'
@@ -124,6 +154,6 @@ bash "$release_dir/rollout-apps.sh" "$context" "$SITE_URL" "${rollout[@]}" || {
   exit "$result"
 }
 details='Приложения прошли проверки, но не удалось сохранить версию в deployed-k3s.'
-printf '%s\n' "$sha" "${images[@]}" > "$release_dir/deployed"
+printf '%s\n' "$sha" "${images[@]}" "$assistant" > "$release_dir/deployed"
 mv "$release_dir/deployed" "$ledger"
 printf 'Production проверен, выложен %s\n' "$sha"

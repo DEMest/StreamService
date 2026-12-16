@@ -1088,6 +1088,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioChatRead"];
+        put?: never;
+        post: operations["studioChatSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/bouts/{boutId}/highlights": {
         parameters: {
             query?: never;
@@ -2114,6 +2130,29 @@ export interface components {
             label: string;
             lat: number;
             lng: number;
+        };
+        StudioChatDto: {
+            orgId: string;
+            version: number;
+            messages: components["schemas"]["StudioAssistantMessageDto"][];
+            /** @description Выбранный черновик, пока он доступен для редактирования. */
+            eventId?: string;
+            title?: string;
+            /** @enum {string} */
+            topic?: "channels" | "broadcast" | "recording" | "access" | "organization" | "chat" | "events" | "venues" | "bouts" | "premiere" | "scoreboard" | "secretary";
+            /** @enum {string} */
+            action?: "create" | "update" | "reply";
+        };
+        StudioChatInputDto: {
+            prompt: string;
+            eventId?: string;
+            /** @description Пояс устройства для слов «сегодня» и «завтра». */
+            timeZone?: string;
+            /** @description Организация открытого чата для проверки при смене сессии. */
+            expectedOrgId: string;
+            version: number;
+            /** @enum {string} */
+            section: "studio" | "events" | "event" | "stream" | "scoreboard" | "secretary";
         };
         BoutHighlightDto: {
             /** @description ID действия табло. */
@@ -6343,6 +6382,134 @@ export interface operations {
                 };
             };
             /** @description GEOCODER_UNAVAILABLE: введите координаты вручную. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatSend: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioChatInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

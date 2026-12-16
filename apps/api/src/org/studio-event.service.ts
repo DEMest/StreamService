@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException,
+  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
@@ -20,14 +20,13 @@ import {
   StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
-import { eventTimeFormatter, fromLocalTime, toLocalTime, validateEventTimeZone } from './studio-event-time';
-import { studioAssistantConfigured } from './studio-assistant.config';
+import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
+import { assistantStatus, requireAssistant } from './studio-assistant.config';
 import { runStudioAssistant } from './studio-assistant.mcp';
-import { assistantContext, assistantMessages, assistantReply, eventData, newVenues } from './studio-draft';
+import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
+import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
-// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
-const CHAT_MESSAGES = 24;
 const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
 
 function eventNotFound() {
@@ -140,67 +139,24 @@ export class StudioEventService {
     }));
   }
 
-  async assistantStatus(orgId: string) {
-    const org = await this.prisma.organization.findUnique({
-      where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
-    });
-    if (!org) throw new NotFoundException('Организация не найдена');
-    return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
+  assistantStatus(orgId: string) {
+    return assistantStatus(this.prisma, orgId);
   }
 
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
-    const denied = () => new ForbiddenException('Помощник не подключён для этой организации');
-    if (!(await this.assistantStatus(orgId)).enabled) throw denied();
-    if (timeZone) validateEventTimeZone(timeZone);
-    const draft = eventId ? await assistantContext(this.prisma, orgId, eventId) : null;
-    const zone = draft?.event.timeZone || timeZone || 'UTC';
-    const today = toLocalTime(new Date(), eventTimeFormatter(zone)).slice(0, 10);
-    const history = draft?.history ?? [];
-
-    // Сеть и модель работают без открытой транзакции. Инструмент получает
-    // только замыкание с организацией из сессии и заранее проверенным турниром.
-    return runStudioAssistant({
-      key: process.env.DEEPSEEK_API_KEY.trim(), mode: eventId ? 'update' : 'create',
-      prompt: prompt.trim(), today, timeZone: zone, history, summary: draft?.summary,
-    }, (changes, question) => this.inOrg(orgId, async (tx) => {
-      const org = await tx.organization.findUnique({
-        where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+    await requireAssistant(this.prisma, orgId);
+    const draft = await assistantContext(this.prisma, orgId, eventId);
+    const input = assistantInput(prompt, timeZone, draft?.history ?? [], draft);
+    return runStudioAssistant(input, (changes, question) => this.inOrg(orgId, async (tx) => {
+      await requireAssistant(tx, orgId);
+      const current = await assistantContext(tx, orgId, eventId, draft?.revision);
+      const plan = draftChanges(changes, question, timeZone, current?.event);
+      const { id } = await saveDraft(tx, orgId, eventId, plan);
+      const messages = appendTurn(input.history, input.prompt, plan.content);
+      await tx.studioDraftChat.upsert({
+        where: { eventId: id }, create: { eventId: id, messages }, update: { messages, version: { increment: 1 } },
       });
-      if (!org?.studioAssistantEnabled) throw denied();
-      const current = eventId ? await assistantContext(tx, orgId, eventId) : null;
-      if (current?.revision !== draft?.revision) {
-        throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
-      }
-
-      const { venueCount, ...fields } = changes;
-      const event = current?.event;
-      if ((fields.plannedStartTime || fields.plannedEndTime) && !fields.timeZone && !event?.timeZone) {
-        if (timeZone) {
-          fields.timeZone = timeZone;
-        } else {
-          delete fields.plannedStartTime;
-          delete fields.plannedEndTime;
-          question = 'В каком часовом поясе указано время турнира?';
-        }
-      }
-      const data = eventData(fields, event);
-      const venues = newVenues(venueCount, event?.venues ?? []);
-      const messages = [
-        ...history,
-        { role: 'user', content: prompt.trim() },
-        { role: 'assistant', content: assistantReply({ ...fields, venueCount }, question, venues.length, data.timeZone) },
-      ].slice(-CHAT_MESSAGES);
-      const saved = event
-        ? await tx.event.update({
-          where: { id: event.id, orgId, publishedAt: null },
-          data: { ...data, draftChat: { upsert: { create: { messages }, update: { messages, version: { increment: 1 } } } } },
-          select: { id: true },
-        })
-        : await tx.event.create({
-          data: { ...data, orgId, draftChat: { create: { messages } } }, select: { id: true },
-        });
-      if (venues.length) await tx.venue.createMany({ data: venues.map(number => ({ eventId: saved.id, number })) });
-      return saved;
+      return { id };
     }));
   }
 
@@ -466,14 +422,7 @@ export class StudioEventService {
   }
 
   private inOrg<T>(orgId: string, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      // Сериализует правки расписания и справочника спортсменов с удалением организации.
-      const [org] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Organization" WHERE id = ${orgId} AND "isActive" FOR NO KEY UPDATE
-      `;
-      if (!org) throw new NotFoundException('Организация не найдена');
-      return run(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
+    return inStudioOrg(this.prisma, orgId, run);
   }
 
   private inEvent<T>(orgId: string, eventId: string, run: (tx: Prisma.TransactionClient, event: Event) => Promise<T>) {

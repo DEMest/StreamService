@@ -2,7 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ConflictException } from '@nestjs/common';
 import axios from 'axios';
-import { AssistantMessage, runStudioAssistant } from './studio-assistant.mcp';
+import { AssistantMessage, runStudioAssistant, runStudioChat } from './studio-assistant.mcp';
+import { STUDIO_GUIDE_TOPICS } from '../studio-assistant/studio-chat.dto';
 
 const input = {
   key: 'test-key', prompt: 'Создай Кубок Сибири на завтра', today: '2026-12-15', mode: 'create' as const,
@@ -11,6 +12,7 @@ const input = {
 const create = 'create_tournament_draft';
 const update = 'update_tournament_draft';
 const ask = 'ask_clarification';
+const guide = 'studio_guide';
 
 function call(args: string, name = create) {
   return { type: 'function', function: { name, arguments: args } };
@@ -35,6 +37,124 @@ it('при замене провайдера сохраняет ограниче
     { role: 'user', content: input.prompt },
   ], [expect.objectContaining({ name: create }), expect.objectContaining({ name: ask })]);
   expect(save).not.toHaveBeenCalled();
+});
+
+describe('общий чат Студии через MCP', () => {
+  const chat = { ...input, section: 'studio' as const };
+  const selected = { ...chat, section: 'event' as const, mode: 'update' as const, summary: '{"title":"Кубок"}' };
+  const provider = jest.fn();
+  const save = jest.fn();
+
+  beforeEach(() => {
+    provider.mockReset();
+    save.mockReset();
+  });
+
+  it.each(STUDIO_GUIDE_TOPICS)('даёт справку по теме %s до создания турнира', async (topic) => {
+    provider.mockResolvedValue({ name: guide, arguments: { topic } });
+    const saved = { version: 3 };
+    save.mockResolvedValue(saved);
+    await expect(runStudioChat({ ...chat, prompt: 'Подскажи, как начать?' }, save, provider)).resolves.toBe(saved);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ kind: 'reply', topic, content: expect.stringMatching(/[А-Яа-я]/) });
+    expect(save.mock.calls[0][0].content).not.toMatch(/https?:|\/dashboard|deepseek/i);
+  });
+
+  it('поясняет настройку с учётом вопроса организатора и передаёт тему для перехода', async () => {
+    const answer = 'Для одного общего кадра выберите четверть кадра отдельно на каждом из четырёх ковров.';
+    provider.mockResolvedValue({ name: guide, arguments: { topic: 'venues', answer } });
+    await runStudioChat({ ...selected, prompt: 'У меня четыре ковра и один композитный поток. Как их связать?' }, save, provider);
+    expect(save).toHaveBeenCalledWith({ kind: 'reply', topic: 'venues', content: answer });
+    expect(provider.mock.calls[0][1][0].content).toContain('Четверть общего кадра');
+  });
+
+  it.each(['Я включил запись', 'Пришлите ключ трансляции', 'Перейдите по https://example.com'])(
+    'заменяет сомнительную рекомендацию проверенной справкой %#', async answer => {
+      provider.mockResolvedValue({ name: guide, arguments: { topic: 'recording', answer } });
+      await runStudioChat({ ...chat, prompt: 'Как включить запись?' }, save, provider);
+      expect(save).toHaveBeenCalledWith({ kind: 'reply', topic: 'recording', content: expect.stringContaining('Настройки записи') });
+    },
+  );
+
+  it('показывает обзор, передаёт только название раздела и не включает лишние данные в контекст', async () => {
+    const data = {
+      ...chat, prompt: 'Что ты умеешь?', section: 'stream' as const, orgId: 'private-org',
+      path: '/dashboard/streams/private', history: [{ role: 'user' as const, content: 'Привет', id: 'private-id' }],
+    };
+    provider.mockResolvedValue({ name: guide, arguments: {} });
+    await runStudioChat(data, save, provider);
+    const [, messages, tools] = provider.mock.calls[0];
+    expect(messages).toEqual([
+      { role: 'system', content: expect.stringContaining('Настройки стрима') },
+      { role: 'user', content: 'Привет' },
+      { role: 'user', content: data.prompt },
+    ]);
+    expect(JSON.stringify([messages, tools])).not.toMatch(/dashboard|private|test-key/i);
+    expect(save).toHaveBeenCalledWith({ kind: 'reply', content: expect.stringContaining('Новый стрим') });
+  });
+
+  it.each([
+    ['Создай ещё один пустой турнир', {}, 'create'],
+    ['Давай заведём турнир Кубок Омска', { title: 'Кубок Омска' }, 'create'],
+    ['Поменяй город на Томск', { city: 'Томск' }, 'update'],
+  ] as const)('при выбранном черновике обрабатывает «%s»', async (prompt, fields, kind) => {
+    provider.mockResolvedValue({ name: kind === 'create' ? create : update, arguments: fields });
+    await runStudioChat({ ...selected, prompt }, save, provider);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ kind, changes: fields });
+  });
+
+  it.each([ask, create])('сохраняет уточнение через %s без создания пустого черновика', async (name) => {
+    const question = 'Сколько ковров подготовить?';
+    provider.mockResolvedValue({ name, arguments: { question } });
+    await runStudioChat(chat, save, provider);
+    expect(save).toHaveBeenCalledWith({ kind: 'reply', content: question });
+  });
+
+  it('применяет ответ на уточнение вместе с описанием турнира', async () => {
+    const history: AssistantMessage[] = [
+      { role: 'user', content: 'Создай Кубок Сибири' },
+      { role: 'assistant', content: 'Сколько ковров подготовить?' },
+    ];
+    const changes = { title: 'Кубок Сибири', venueCount: 2 };
+    provider.mockResolvedValue({ name: create, arguments: changes });
+    await runStudioChat({ ...chat, history, prompt: 'Два' }, save, provider);
+    expect(provider.mock.calls[0][1].slice(1)).toEqual([...history, { role: 'user', content: 'Два' }]);
+    expect(save).toHaveBeenCalledWith({ kind: 'create', changes });
+  });
+
+  it('по просьбе не создавать новый турнир оставляет доступным изменение выбранного', async () => {
+    provider.mockResolvedValue({ name: create, arguments: {} });
+    await expect(runStudioChat({ ...selected, prompt: 'Не создавай новый турнир, поменяй город на Омск' }, save, provider))
+      .rejects.toMatchObject({ status: 422 });
+    expect(provider.mock.calls[0][2].map(tool => tool.name)).toEqual([update, guide, ask]);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(['Как создать турнир?', 'Где добавить ковёр?', 'Можно ли сменить название?'])(
+    'не разрешает запись для вопроса «%s» даже при выбранном черновике', async prompt => {
+      provider.mockResolvedValue({ name: update, arguments: { venueCount: 2 } });
+      await expect(runStudioChat({ ...selected, prompt }, save, provider)).rejects.toMatchObject({ status: 422 });
+      expect(provider.mock.calls[0][2].map(tool => tool.name)).toEqual([guide, ask]);
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [update, { title: 'Другой турнир' }], [create, { orgId: 'other' }], [create, { endsOn: '2026-12-17' }],
+    [guide, { topic: 'admin' }], [guide, { topic: 'events', url: '/admin' }], [guide, { content: 'Турнир опубликован' }],
+    [ask, { question: 'Отправите ключ потока?' }], [create, { question: 'Какой пароль?' }],
+  ])('отклоняет недоступный инструмент или неверные аргументы %#', async (name, args) => {
+    provider.mockResolvedValue({ name, arguments: args });
+    await expect(runStudioChat(chat, save, provider)).rejects.toMatchObject({ status: 422 });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('не передаёт произвольный маршрут вместо раздела', async () => {
+    await expect(runStudioChat({ ...chat, section: '/dashboard/streams/private' as 'studio' }, save, provider))
+      .rejects.toMatchObject({ status: 422 });
+    expect(provider).not.toHaveBeenCalled();
+  });
 });
 
 describe('помощник Студии через MCP', () => {

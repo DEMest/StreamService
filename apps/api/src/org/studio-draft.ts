@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import type { Event, Prisma } from '@prisma/client';
 import type { AssistantMessage, DraftChanges } from './studio-assistant.mcp';
 import type { StudioEventInputDto } from './studio-event.dto';
-import { calendarDate, validateEventTimeZone } from './studio-event-time';
+import { calendarDate, eventTimeFormatter, toLocalTime, validateEventTimeZone } from './studio-event-time';
 
 const draftSelect = {
   id: true, publishedAt: true, startedAt: true, endedAt: true, title: true, sport: true, level: true,
@@ -53,6 +53,13 @@ export function eventData(input: StudioEventInputDto, event?: Event | Draft) {
   };
 }
 
+// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
+const CHAT_MESSAGES = 24;
+
+export function appendTurn(history: AssistantMessage[], prompt: string, content: string): AssistantMessage[] {
+  return history.concat({ role: 'user', content: prompt }, { role: 'assistant', content }).slice(-CHAT_MESSAGES);
+}
+
 export function assistantMessages(messages: Prisma.JsonValue): AssistantMessage[] {
   return Array.isArray(messages) ? messages.flatMap((message): AssistantMessage[] =>
     message && typeof message === 'object' && !Array.isArray(message)
@@ -60,7 +67,8 @@ export function assistantMessages(messages: Prisma.JsonValue): AssistantMessage[
       ? [{ role: message.role, content: message.content }] : []) : [];
 }
 
-export async function assistantContext(db: Prisma.TransactionClient, orgId: string, eventId: string) {
+export async function assistantContext(db: Prisma.TransactionClient, orgId: string, eventId?: string, expectedRevision?: string) {
+  if (!eventId) return null;
   const event = await db.event.findUnique({
     where: { id: eventId, orgId, org: { isActive: true } }, select: draftSelect,
   });
@@ -75,10 +83,57 @@ export async function assistantContext(db: Prisma.TransactionClient, orgId: stri
     startsOn: startsOn?.toISOString().slice(0, 10), endsOn: endsOn?.toISOString().slice(0, 10),
     venueCount: event.venues.length,
   });
+  const revision = JSON.stringify([summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]);
+  if (expectedRevision !== undefined && revision !== expectedRevision) {
+    throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
+  }
+  return { event, summary, history: assistantMessages(event.draftChat?.messages), revision };
+}
+
+export function assistantInput(
+  prompt: string, timeZone: string | undefined, history: AssistantMessage[],
+  draft: Awaited<ReturnType<typeof assistantContext>> | null,
+) {
+  if (timeZone) validateEventTimeZone(timeZone);
+  const zone = draft?.event.timeZone || timeZone || 'UTC';
   return {
-    event, summary, history: assistantMessages(event.draftChat?.messages),
-    revision: JSON.stringify([summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]),
+    key: process.env.DEEPSEEK_API_KEY.trim(), mode: draft ? 'update' : 'create',
+    prompt: prompt.trim(), today: toLocalTime(new Date(), eventTimeFormatter(zone)).slice(0, 10),
+    timeZone: zone, history, summary: draft?.summary,
+  } as const;
+}
+
+export function draftChanges(changes: DraftChanges, question?: string, timeZone?: string, event?: Draft) {
+  const { venueCount, ...fields } = changes;
+  if ((fields.plannedStartTime || fields.plannedEndTime) && !fields.timeZone && !event?.timeZone) {
+    if (timeZone) {
+      fields.timeZone = timeZone;
+    } else {
+      delete fields.plannedStartTime;
+      delete fields.plannedEndTime;
+      question = 'В каком часовом поясе указано время турнира?';
+    }
+  }
+  const data = eventData(fields, event);
+  const venues = newVenues(venueCount, event?.venues ?? []);
+  return {
+    data, venues, questionOnly: !!question && !venueCount && !Object.keys(fields).length,
+    content: assistantReply({ ...fields, venueCount }, question, venues.length, data.timeZone),
   };
+}
+
+export async function saveDraft(
+  tx: Prisma.TransactionClient, orgId: string, eventId: string | undefined,
+  { data, venues }: ReturnType<typeof draftChanges>,
+) {
+  const select = { id: true, title: true } as const;
+  const saved = eventId
+    ? await tx.event.update({
+      where: { id: eventId, orgId, publishedAt: null, startedAt: null, endedAt: null }, data, select,
+    })
+    : await tx.event.create({ data: { ...data, orgId }, select });
+  if (venues.length) await tx.venue.createMany({ data: venues.map(number => ({ eventId: saved.id, number })) });
+  return saved;
 }
 
 export function newVenues(count: number | undefined, venues: { number: number }[]): number[] {

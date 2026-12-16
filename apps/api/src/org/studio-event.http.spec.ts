@@ -6,7 +6,9 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
 import * as sharp from 'sharp';
+import { AccountSessionsService } from '../auth/account-sessions.service';
 import { configureApi } from '../common/api/configure-api';
+import { version as consentVersion } from '../common/legal-version.json';
 import { athleteIdentityKey } from '../event/athlete-identity';
 import { PublicBoutHighlightsController, StudioBoutHighlightsController } from '../event/bout-highlights.controller';
 import { BoutHighlightsService } from '../event/bout-highlights.service';
@@ -17,6 +19,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { StudioChatController } from '../studio-assistant/studio-chat.controller';
+import { StudioChatService } from '../studio-assistant/studio-chat.service';
 import { StudioEventController } from './studio-event.controller';
 import { StudioEventService } from './studio-event.service';
 
@@ -60,9 +64,9 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-event-test' })],
-      controllers: [StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
+      controllers: [StudioChatController, StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
       providers: [
-        StudioEventService, EventFeedService, ImageService, BoutHighlightsService,
+        StudioEventService, StudioChatService, AccountSessionsService, EventFeedService, ImageService, BoutHighlightsService,
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
         { provide: ThumbnailService, useValue: {} },
@@ -240,11 +244,12 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     const path = studioUrl + '/assistant';
     const prompt = 'Кубок Студии в Новосибирске, четыре ковра';
     const status = async (token = organizer) => (await send(path + '/status', 'GET', undefined, token)).json();
-    const reply = (fields: object, mode = 'create') => ({ data: { choices: [{
+    const tool = (name: string, fields: object) => ({ data: { choices: [{
       finish_reason: 'tool_calls', message: { tool_calls: [{ type: 'function', function: {
-        name: mode + '_tournament_draft', arguments: JSON.stringify(fields),
+        name, arguments: JSON.stringify(fields),
       } }] },
     }] } });
+    const reply = (fields: object, mode = 'create') => tool(mode + '_tournament_draft', fields);
 
     beforeEach(async () => {
       jest.replaceProperty(process, 'env', { ...process.env, DEEPSEEK_API_KEY: 'test-only' });
@@ -254,6 +259,171 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     afterEach(async () => {
       jest.restoreAllMocks();
       await prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled: false } });
+    });
+
+    describe('общий чат Студии', () => {
+      const url = path + '/chat';
+      const ask = (version: number, extra: object = {}, token = organizer) => send(url, 'POST', {
+        expectedOrgId: orgId, version, section: 'studio', prompt: 'Создай турнир Кубок Студии', ...extra,
+      }, token);
+      const read = async (token = organizer) => (await send(url, 'GET', undefined, token)).json();
+      const guide = tool('studio_guide', { topic: 'broadcast' });
+      afterEach(async () => {
+        await prisma.studioAssistantChat.deleteMany({ where: { orgId } });
+      });
+
+      it('даёт справку и уточняет до создания, продолжает диалог между разделами без копии в турнире', async () => {
+        const model = jest.mocked(axios.post);
+        const count = await prisma.event.count({ where: { orgId } });
+        expect(await read()).toEqual({ orgId, version: 0, messages: [] });
+        model.mockResolvedValueOnce(guide);
+        const help = await (await ask(0, { prompt: 'Как подключить OBS?' })).json();
+        expect(help).toMatchObject({ orgId, version: 1, action: 'reply', topic: 'broadcast' });
+        expect(await read()).toMatchObject({ orgId, version: 1, topic: 'broadcast' });
+        const question = 'Сколько будет ковров?';
+        model.mockResolvedValueOnce(tool('ask_clarification', { question }));
+        const detail = await (await ask(1, { section: 'events', prompt: 'Готовим турнир' })).json();
+        expect(detail).toMatchObject({ action: 'reply', version: 2 });
+        expect(detail.messages.at(-1)).toEqual({ role: 'assistant', content: question });
+        expect(await read()).toEqual({ orgId, version: 2, messages: detail.messages });
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+
+        model.mockResolvedValueOnce(reply({ title: input.title, venueCount: 2 }));
+        const created = await (await ask(2, { section: 'events', prompt: 'Создай турнир Кубок Студии, два ковра' })).json();
+        expect(created).toMatchObject({ orgId, version: 3, action: 'create', title: input.title, eventId: expect.any(String) });
+        const { eventId } = created;
+        const studio = studioUrl + '/' + eventId;
+        const event = await (await send(studio, 'GET')).json();
+        expect(event).toMatchObject({ publishedAt: null, venues: [{ number: 1 }, { number: 2 }] });
+        expect(event).not.toHaveProperty('assistantMessages');
+        const venueId = await create(studio + '/venues', { number: 3, streamId: fullStreamId });
+        await create(studio + '/bouts', { venueId, red, blue });
+        model.mockResolvedValueOnce(reply({ city: 'Томск' }, 'update'));
+        const updated = await (await ask(3, { section: 'event', prompt: 'Поменяй город на Томск', eventId })).json();
+        expect(updated).toMatchObject({ version: 4, action: 'update', eventId, title: input.title });
+        expect(await read()).toEqual({ orgId, version: 4, messages: updated.messages, eventId, title: input.title });
+        const sent = JSON.stringify(model.mock.calls[3][1]);
+        for (const known of ['Как подключить OBS?', question, input.title]) expect(sent).toContain(known);
+        for (const secret of [orgId, eventId, venueId, fullStreamId, red.athlete.lastName]) expect(sent).not.toContain(secret);
+        const saved = await (await send(studio, 'GET')).json();
+        expect(saved.city).toBe('Томск');
+        expect(saved).not.toHaveProperty('assistantMessages');
+        model.mockResolvedValueOnce(guide);
+        const info = await (await ask(4, { section: 'stream', prompt: 'Как подключить OBS?', eventId })).json();
+        expect(info).toMatchObject({ version: 5, action: 'reply', eventId, title: input.title });
+        expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+        expect(await read()).toEqual({ orgId, version: 5, messages: info.messages, topic: 'broadcast' });
+        expect((await ask(5, { eventId })).status).toBe(409);
+        model.mockResolvedValueOnce(guide);
+        expect((await ask(5, { section: 'stream', prompt: 'Как подключить OBS?' })).status).toBe(200);
+      });
+
+      it('не создаёт пустой турнир, когда для единственного изменения не хватает часового пояса', async () => {
+        const count = await prisma.event.count({ where: { orgId } });
+        jest.mocked(axios.post).mockResolvedValueOnce(reply({ plannedStartTime: '15:00' }));
+        const result = await (await ask(0, { prompt: 'Создай турнир с началом в 15:00' })).json();
+        expect(result).toMatchObject({ version: 1, action: 'reply' });
+        expect(result.messages.at(-1).content).toContain('часовом поясе');
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+      });
+
+      it('создаёт новый черновик при выбранном старом, забывает удалённый и не выбирает неявно', async () => {
+        const first = await create(studioUrl, input);
+        const model = jest.mocked(axios.post);
+        model.mockResolvedValueOnce(reply({}));
+        const next = await (await ask(0, { eventId: first, prompt: 'Создай новый пустой турнир' })).json();
+        expect(next).toMatchObject({ version: 1, title: '', action: 'create', eventId: expect.any(String) });
+        expect(next.eventId).not.toBe(first);
+        expect((await (await send(studioUrl + '/' + first, 'GET')).json()).title).toBe(input.title);
+        model.mockResolvedValueOnce(reply({ title: 'Не менять' }, 'update'));
+        expect((await ask(1, { prompt: 'Поменяй название' })).status).toBe(422);
+        expect(await read()).toMatchObject({ version: 1, eventId: next.eventId, title: '' });
+        expect((await send(studioUrl + '/' + next.eventId, 'DELETE')).status).toBe(204);
+        expect(await read()).toEqual({ orgId, version: 1, messages: next.messages });
+        model.mockResolvedValueOnce(reply({ title: input.title }));
+        expect((await ask(1)).status).toBe(200);
+      });
+
+      it('проверяет доступ, организацию, версию и раздел до отправки и не раскрывает чужой чат', async () => {
+        expect((await fetch(base + url)).status).toBe(401);
+        for (const token of [viewer, outsider]) {
+          expect((await send(url, 'GET', undefined, token)).status).toBe(403);
+          expect((await ask(0, { expectedOrgId: outsiderOrgId }, token)).status).toBe(403);
+        }
+        expect((await ask(0, { expectedOrgId: outsiderOrgId })).status).toBe(409);
+        expect((await ask(1)).status).toBe(409);
+        for (const invalid of [{ version: -1 }, { eventId: null }, { section: fullStreamId }, { prompt: ' ' }]) {
+          expect((await ask(0, invalid)).status).toBe(400);
+        }
+        const foreign = await create(studioUrl, input, outsider);
+        try {
+          expect((await ask(0, { eventId: foreign })).status).toBe(404);
+          expect(axios.post).not.toHaveBeenCalled();
+          await prisma.studioAssistantChat.create({ data: {
+            orgId, eventId: foreign, messages: [{ role: 'user', content: 'Только для владельца' }],
+          } });
+          expect(await read()).not.toHaveProperty('eventId');
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
+          expect(await read(outsider)).toEqual({ orgId: outsiderOrgId, version: 0, messages: [] });
+        } finally {
+          await prisma.event.delete({ where: { id: foreign, orgId: outsiderOrgId } });
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: false } });
+        }
+      });
+
+      it('оставляет 12 последних пар реплик и не применяет запоздалый ответ из другой вкладки', async () => {
+        const model = jest.mocked(axios.post);
+        const count = await prisma.event.count({ where: { orgId } });
+        const messages = Array.from({ length: 12 }, (_, i) => [
+          { role: 'user', content: 'Вопрос ' + i }, { role: 'assistant', content: 'Ответ ' + i },
+        ]).flat();
+        await prisma.studioAssistantChat.create({ data: { orgId, version: 12, messages } });
+        model.mockImplementationOnce(async () => {
+          const concurrent = await ask(12, { prompt: 'Как подключить OBS?' });
+          expect(concurrent.status).toBe(200);
+          return reply({ title: 'Поздний ответ' });
+        }).mockResolvedValueOnce(guide);
+        expect((await ask(12)).status).toBe(409);
+        const chat = await read();
+        expect(chat.version).toBe(13);
+        expect(chat.messages).toHaveLength(24);
+        expect(chat.messages[0]).toEqual(messages[2]);
+        expect(chat.messages.at(-2).content).toBe('Как подключить OBS?');
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+      });
+
+      it('отклоняет ответ после ручной правки, отключения помощника или смены сессии', async () => {
+        const eventId = await create(studioUrl, input);
+        const studio = studioUrl + '/' + eventId;
+        const model = jest.mocked(axios.post);
+        const delayed = async (during: () => Promise<unknown>, token = organizer) => {
+          model.mockImplementationOnce(async () => {
+            await during();
+            return reply({ city: 'Томск' }, 'update');
+          });
+          return (await ask(0, { eventId, prompt: 'Поменяй город на Томск' }, token)).status;
+        };
+        expect(await delayed(() => send(studio, 'PATCH', { title: 'Вручную' }))).toBe(409);
+        const access = (studioAssistantEnabled: boolean) =>
+          prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled } });
+        expect(await delayed(() => access(false))).toBe(403);
+        await access(true);
+        const account = await prisma.account.create({ data: {
+          email: 'studio-chat@example.test', passwordHash: 'fixture', displayName: 'Клуб',
+          emailVerifiedAt: new Date(), consentAt: new Date(), consentVersion, preferredOrgId: orgId,
+          organizations: { connect: { id: orgId } },
+        } });
+        try {
+          const sessions = app.get(AccountSessionsService);
+          const { accessToken } = await sessions.open(account.id, account.credentialVersion);
+          expect(await delayed(() => prisma.accountSession.deleteMany({ where: { accountId: account.id } }), accessToken)).toBe(401);
+          expect(model).toHaveBeenCalledTimes(3);
+        } finally {
+          await prisma.account.delete({ where: { id: account.id } });
+        }
+        expect(await read()).toEqual({ orgId, version: 0, messages: [] });
+        expect(await (await send(studio, 'GET')).json()).toMatchObject({ title: 'Вручную', city: input.city });
+      });
     });
 
     it('только для подключённых организаций, проверяет доступ до вызова модели', async () => {

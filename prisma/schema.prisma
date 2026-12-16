@@ -75,6 +75,7 @@ model Organization {
   // Relations
   streams        Stream[]
   messages       ChatMessage[]
+  assistantChat  StudioAssistantChat?
   events         Event[]
   athletes       Athlete[]
 
@@ -398,7 +399,18 @@ model Event {
   @@index([orgId])
 }
 
-/// Только переписка организатора с помощником. Не загружается в публичных запросах.
+/// Общий диалог Студии. Привязка к последнему черновику не определяет срок жизни диалога.
+model StudioAssistantChat {
+  orgId     String       @id
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  messages  Json
+  version   Int          @default(1)
+  eventId   String?
+  topic     String?
+  updatedAt DateTime     @updatedAt
+}
+
+/// Переписка старых клиентов по конкретному черновику. Не загружается в публичных запросах.
 model StudioDraftChat {
   eventId  String @id
   event    Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)

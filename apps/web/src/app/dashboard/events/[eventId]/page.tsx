@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/DashboardLayout';
-import { DraftAssistant, useDraft } from '@/components/dashboard/tournament/DraftAssistant';
+import { useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
+import { organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { premiereHint } from '@/components/dashboard/tournament/premiere';
 import { EventDetailsForm } from '@/components/dashboard/tournament/EventDetailsForm';
 import { EventVenues } from '@/components/dashboard/tournament/EventVenues';
@@ -30,35 +31,51 @@ function Steps({ step, available, select, disabled }: { step: number; available:
   </nav>;
 }
 
-function TournamentWizard({ event, refresh, requestedStep, assistantSaved }: {
-  event: StudioEvent; refresh: () => Promise<unknown>; requestedStep?: string; assistantSaved: () => void;
+function TournamentWizard({ event, refresh, requestedStep }: {
+  event: StudioEvent; refresh: () => Promise<unknown>; requestedStep?: string;
 }) {
   const available = event.venues.length ? 2 : 1;
   const openDetails = !event.publishedAt && (!event.title || !event.venues.length || event.assistantMessages?.length);
   const initialStep = requestedStep === '1' || (!requestedStep && openDetails) ? 0 : requestedStep === '2' ? 1 : available;
   const [activeStep, setActiveStep] = useState(initialStep);
+  const previousStep = useRef(requestedStep);
   const step = Math.min(activeStep, available);
   const [deleteError, setDeleteError] = useState<unknown>();
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [partnerDirty, setPartnerDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const draft = useDraft({ eventId: event.id, dirty: dirty || partnerDirty, saved: assistantSaved });
-  const busy = !!draft.busy || saving || deleting;
+  const assistantBusy = useStudioDraft({
+    id: event.id, title: event.title, editable: !event.publishedAt, dirty: dirty || partnerDirty, busy: saving || deleting,
+  });
+  const busy = assistantBusy || saving || deleting;
   const title = event.title || 'Турнир без названия';
   const hint = premiereHint(event);
   const router = useRouter();
   const client = useQueryClient();
   const path = `${studioEventsUrl}/${event.id}`;
 
-  function setStep(next: number, saved = false) {
-    if (step === next || draft.busy) return;
-    if ((partnerDirty || (dirty && !saved)) && !window.confirm('Перейти на другой шаг? Несохранённые правки будут потеряны.')) return;
+  function changeStep(next: number, saved = false) {
+    if ((partnerDirty || (dirty && !saved)) && !window.confirm('Перейти на другой шаг? Несохранённые правки будут потеряны.')) return false;
     setDirty(false);
     setPartnerDirty(false);
     setActiveStep(next);
-    router.replace(`/dashboard/events/${event.id}?step=${next + 1}`, { scroll: false });
+    return true;
   }
+
+  function setStep(next: number, saved = false) {
+    if (step === next || assistantBusy || !changeStep(next, saved)) return;
+    router.replace(`${organizerUrl(event.id)}?step=${next + 1}`, { scroll: false });
+  }
+
+  // Ссылка из панели меняет только query-параметр, мастер остаётся смонтированным.
+  useEffect(() => {
+    if (busy || previousStep.current === requestedStep) return;
+    previousStep.current = requestedStep;
+    if (initialStep !== step && !changeStep(initialStep)) {
+      router.replace(`${organizerUrl(event.id)}?step=${step + 1}`, { scroll: false });
+    }
+  });
 
   async function remove() {
     if (!window.confirm(`Удалить турнир «${title}» вместе с коврами и расписанием?`)) return;
@@ -92,9 +109,9 @@ function TournamentWizard({ event, refresh, requestedStep, assistantSaved }: {
       <p className="min-w-0 flex-1 basis-64">{hint || 'Турнир готов к публикации премьеры.'}</p>
       {!hint && <button type="button" className={buttonClass} disabled={busy} onClick={() => setStep(2)}>К публикации</button>}
     </div>}
-    {step === 0 && !event.publishedAt && <DraftAssistant draft={draft} messages={event.assistantMessages} disabled={deleting || saving} />}
     {step === 0 && <fieldset className="min-w-0 disabled:pointer-events-none" disabled={busy}>
       <EventDetailsForm event={event} refresh={refresh} onEdit={() => setDirty(true)} onPartnerDirtyChange={setPartnerDirty} save={async (input) => {
+        if (busy) return;
         setSaving(true);
         try {
           await api.patch(path, input);
@@ -106,10 +123,16 @@ function TournamentWizard({ event, refresh, requestedStep, assistantSaved }: {
         }
       }} />
     </fieldset>}
-    {step === 1 && <EventVenues event={event} refresh={refresh} next={() => setStep(2)} />}
-    {step === 2 && <EventBouts event={event} refresh={async () => {
-      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['studio-events'] })]);
-    }} />}
+    {step !== 0 && <fieldset className="min-w-0 disabled:pointer-events-none" disabled={busy} onChange={() => setDirty(true)}>
+      {step === 1 && <EventVenues event={event} refresh={async () => {
+        await refresh();
+        setDirty(false);
+      }} next={() => setStep(2)} />}
+      {step === 2 && <EventBouts event={event} refresh={async () => {
+        await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['studio-events'] })]);
+        setDirty(false);
+      }} />}
+    </fieldset>}
     {step === 0 && (!event.startedAt || event.endedAt) && <div className="space-y-2">
       <button type="button" className="min-h-10 text-sm text-rose-300 hover:underline disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
         {deleting ? 'Удаляем турнир…' : 'Удалить турнир'}
@@ -119,13 +142,38 @@ function TournamentWizard({ event, refresh, requestedStep, assistantSaved }: {
   </>;
 }
 
+function NewTournament() {
+  const router = useRouter();
+  const client = useQueryClient();
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const assistantBusy = useStudioDraft({ id: 'new', title: '', editable: false, dirty, busy: saving });
+  return <>
+    <h1 className="text-2xl font-semibold text-zinc-100">Новый турнир</h1>
+    <Steps step={0} available={0} select={() => {}} />
+    <fieldset className="min-w-0 disabled:pointer-events-none" disabled={assistantBusy || saving}>
+      <EventDetailsForm onEdit={() => setDirty(true)} save={async (input) => {
+        if (assistantBusy || saving) return;
+        setSaving(true);
+        try {
+          const { id } = await api.post<ApiSchemas['StudioSavedDto']>(studioEventsUrl, input);
+          await client.invalidateQueries({ queryKey: ['studio-events'] });
+          setDirty(false);
+          router.replace(`${organizerUrl(id)}?step=1`);
+        } catch (reason) {
+          setSaving(false);
+          throw reason;
+        }
+      }} />
+    </fieldset>
+  </>;
+}
+
 export default function StudioEventPage({ params, searchParams }: {
   params: { eventId: string }; searchParams: { step?: string };
 }) {
-  const router = useRouter();
-  const client = useQueryClient();
   const eventId = params.eventId;
-  const [assistantVersion, setAssistantVersion] = useState(0);
+  const revision = useAssistantRevision(eventId);
   const isNew = eventId === 'new';
   const query = useQuery({
     queryKey: ['studio-event', eventId],
@@ -136,23 +184,15 @@ export default function StudioEventPage({ params, searchParams }: {
   return <DashboardLayout section="events" eventId={query.data?.id} containerClassName="max-w-4xl px-4 sm:px-6">
     <div className="space-y-5 py-8">
       <Link href="/dashboard/events" className="text-sm text-zinc-400 hover:text-white">← Турниры</Link>
-      {isNew ? <>
-        <h1 className="text-2xl font-semibold text-zinc-100">Новый турнир</h1>
-        <Steps step={0} available={0} select={() => {}} />
-        <EventDetailsForm save={async (input) => {
-          const { id } = await api.post<ApiSchemas['StudioSavedDto']>(studioEventsUrl, input);
-          await client.invalidateQueries({ queryKey: ['studio-events'] });
-          router.replace(`/dashboard/events/${id}?step=1`);
-        }} />
-      </> : <>
+      {isNew ? <NewTournament /> : <>
         {query.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турнир…</p>}
         {query.isError && <p role="alert" className="text-sm text-rose-300">
           {query.error instanceof ApiRequestError && query.error.status === 404 ? 'Турнир не найден.' : <>
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
           </>}
         </p>}
-        {query.data && <TournamentWizard key={`${eventId}:${assistantVersion}`} event={query.data} refresh={() => query.refetch()}
-          requestedStep={assistantVersion ? '1' : searchParams.step} assistantSaved={() => setAssistantVersion(version => version + 1)} />}
+        {query.data && <TournamentWizard key={`${eventId}:${revision}`} event={query.data} refresh={() => query.refetch()}
+          requestedStep={searchParams.step} />}
       </>}
     </div>
   </DashboardLayout>;
