@@ -18,11 +18,10 @@ import { CursorQueryDto } from '../common/api/cursor';
 import { EventBoutParamsDto, EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
 import {
-  StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
+  StudioArticleDto, StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
   StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
-import { StudioArticleDto } from './studio-event.dto';
 import { studioArticles } from './studio-knowledge';
 import { StudioEventService } from './studio-event.service';
 
