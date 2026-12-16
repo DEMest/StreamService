@@ -354,16 +354,17 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
           expect((await ask(0, invalid)).status).toBe(400);
         }
         const foreign = await create(studioUrl, input, outsider);
-        expect((await ask(0, { eventId: foreign })).status).toBe(404);
-        expect(axios.post).not.toHaveBeenCalled();
-        await prisma.studioAssistantChat.create({ data: {
-          orgId, eventId: foreign, messages: [{ role: 'user', content: 'Только для владельца' }],
-        } });
-        expect(await read()).not.toHaveProperty('eventId');
-        await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
         try {
+          expect((await ask(0, { eventId: foreign })).status).toBe(404);
+          expect(axios.post).not.toHaveBeenCalled();
+          await prisma.studioAssistantChat.create({ data: {
+            orgId, eventId: foreign, messages: [{ role: 'user', content: 'Только для владельца' }],
+          } });
+          expect(await read()).not.toHaveProperty('eventId');
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
           expect(await read(outsider)).toEqual({ orgId: outsiderOrgId, version: 0, messages: [] });
         } finally {
+          await prisma.event.delete({ where: { id: foreign, orgId: outsiderOrgId } });
           await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: false } });
         }
       });
