@@ -6,7 +6,7 @@ import { useMe } from '@/hooks/useMe';
 import { api, type ApiSchemas } from '@/lib/api';
 import { StudioAssistantProvider } from './StudioAssistantContext';
 import { StudioAssistant } from './StudioAssistant';
-import { assistantUrl, statusKey } from './useStudioChat';
+import { assistantUrl, statusKey } from './useStudioSessions';
 
 export function StudioPlugins({ children }: { children: ReactNode }) {
   const me = useMe();

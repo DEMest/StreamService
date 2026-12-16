@@ -16,6 +16,7 @@ describe('Отдельное HTTP-приложение помощника', () =
     $queryRaw: jest.fn().mockResolvedValue([]),
     organization: { findUnique: jest.fn().mockResolvedValue({ studioAssistantEnabled: true }) },
     studioAssistantChat: { findUnique: jest.fn().mockResolvedValue(null) },
+    studioAssistantSession: { findMany: jest.fn().mockResolvedValue([]) },
     accountSession: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   let app: INestApplication;
@@ -41,6 +42,7 @@ describe('Отдельное HTTP-приложение помощника', () =
     const response = await fetch(base + '/health');
     expect(await response.json()).toEqual({ status: 'ok' });
     expect(prisma.$queryRaw).toHaveBeenCalledWith(['SELECT 1 FROM "StudioAssistantChat" LIMIT 0']);
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(['SELECT 1 FROM "StudioAssistantSession" LIMIT 0']);
     prisma.$queryRaw.mockRejectedValueOnce(new Error('private database details'));
     const unavailable = await fetch(base + '/health');
     expect(unavailable.status).toBe(503);
@@ -100,4 +102,24 @@ describe('Отдельное HTTP-приложение помощника', () =
     expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED', fields: [{ field: 'section' }] });
     expect(axios.post).not.toHaveBeenCalled();
   });
+
+  it('показывает список диалогов организации без истории и без вызова модели', async () => {
+    const response = await fetch(base + chat + '/sessions', { headers: { Cookie: `access_token=${token}` } });
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual([]);
+    const [query] = prisma.studioAssistantSession.findMany.mock.calls[0];
+    expect(query.where).toEqual({ orgId: 'club' });
+    expect(query.select).not.toHaveProperty('messages');
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'version=0', 'expectedOrgId=club', 'expectedOrgId=club&version=', 'expectedOrgId=club&version=-1'])(
+    'не удаляет диалог с некорректным запросом "%s"', async query => {
+      const response = await fetch(`${base}${chat}/sessions/legacy?${query}`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    },
+  );
 });

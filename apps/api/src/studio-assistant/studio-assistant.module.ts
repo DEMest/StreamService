@@ -13,6 +13,7 @@ class AssistantHealthController {
   async check() {
     try {
       await this.prisma.$queryRaw`SELECT 1 FROM "StudioAssistantChat" LIMIT 0`;
+      await this.prisma.$queryRaw`SELECT 1 FROM "StudioAssistantSession" LIMIT 0`;
     } catch {
       throw new ServiceUnavailableException();
     }
