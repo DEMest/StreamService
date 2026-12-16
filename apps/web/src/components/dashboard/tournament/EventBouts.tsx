@@ -17,9 +17,10 @@ type Athlete = ApiSchemas['StudioAthleteDto'];
 type AthleteInput = ApiSchemas['StudioAthleteInputDto'];
 const athleteUrl = `${studioEventsUrl}/athletes`;
 
-function AthleteFields({ athlete, prefix }: { athlete?: Athlete | null; prefix: string }) {
+function AthleteFields({ athlete, prefix, label }: { athlete?: Athlete | null; prefix: string; label?: string | null }) {
+  const surname = label && !/^№? *\d+$/.test(label) ? label : undefined;
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName} maxLength={100} required className={inputClass} /></Field>
+    <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName ?? surname} maxLength={100} required className={inputClass} /></Field>
     <Field label="Имя"><input name={`${prefix}First`} defaultValue={athlete?.firstName} maxLength={100} required className={inputClass} /></Field>
     <Field label="Школа"><input name={`${prefix}School`} defaultValue={athlete?.school ?? ''} maxLength={100} className={inputClass} /></Field>
     <Field label="Год рождения"><input name={`${prefix}Year`} type="number" min={1900} max={2100} defaultValue={athlete?.birthYear ?? ''} className={inputClass} /></Field>
@@ -119,12 +120,12 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
       </fieldset>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
         <div className="space-y-2 border-l-2 border-rose-900 pl-3">
-          <h4 className="text-sm font-medium text-rose-300">Красный угол</h4>
-          <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" />
+          <h4 className="text-sm font-medium text-rose-300">Красный угол{bout?.redLabel && ' · ' + bout.redLabel}</h4>
+          <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" label={bout?.redLabel} />
         </div>
         <div className="space-y-2 border-l-2 border-sky-900 pl-3">
-          <h4 className="text-sm font-medium text-sky-300">Синий угол</h4>
-          <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" />
+          <h4 className="text-sm font-medium text-sky-300">Синий угол{bout?.blueLabel && ' · ' + bout.blueLabel}</h4>
+          <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" label={bout?.blueLabel} />
         </div>
       </fieldset>
       <ErrorMessage error={error} />
@@ -292,7 +293,13 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
             <div className="min-w-0 break-words">
               <p className="text-zinc-100">{bout.quickStart
                 ? `${bout.redLabel || cornerLabel.red} — ${bout.blueLabel || cornerLabel.blue}`
-                : `${athleteName(bout.red)} — ${athleteName(bout.blue)}`}</p>
+                : <>
+                  <span className="text-sky-300">Синий</span> {bout.blueLabel || athleteName(bout.blue)}
+                  {' · '}<span className="text-rose-300">Красный</span> {bout.redLabel || athleteName(bout.red)}
+                </>}</p>
+              {!bout.quickStart && (bout.redLabel || bout.blueLabel) && <p className="text-sm text-amber-300">
+                Уточните имена до публикации.
+              </p>}
               <p className="text-sm text-zinc-400">
                 {[bout.sequence && `№ ${bout.sequence}`, bout.localTime?.replace('T', ' '), bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
               </p>

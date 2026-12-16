@@ -150,6 +150,39 @@ describe('общий чат Студии через MCP', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('разбирает список в обратном порядке углов по фактическим номерам ковров', async () => {
+    const prompt = 'Добавь схватки. Слева красный, справа синий.\nСмирнов — Орлов\n№ 7 — № 8';
+    await runStudioChat({ ...selected, prompt, venueNumbers: [2, 5] }, save, provider);
+    expect(provider).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledWith({ kind: 'bouts', plan: { first: false, bouts: [
+      { venueNumber: 2, red: 'Смирнов', blue: 'Орлов' },
+      { venueNumber: 5, red: '№ 7', blue: '№ 8' },
+    ] } });
+  });
+
+  it.each([
+    { ...chat, prompt: 'Добавь схватки' },
+    { ...selected, venueNumbers: [], prompt: 'Добавь схватки' },
+    { ...selected, venueNumbers: [1], prompt: 'Как добавить схватки?' },
+  ])('не даёт предложить схватки без выбранных ковров или при запросе справки %#', async data => {
+    provider.mockResolvedValue({ name: 'add_tournament_bouts', arguments: {
+      bouts: [{ venueNumber: 1, blue: '1', red: '2' }],
+    } });
+    await expect(runStudioChat(data, save, provider)).rejects.toMatchObject({ status: 422 });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('не позволяет модели передать участника по ID или подтвердить план', async () => {
+    const data = { ...selected, venueNumbers: [1], prompt: 'Добавь на ковёр 1 синий Смирнов, красный Орлов' };
+    for (const extra of [{ athleteId: 'private' }, { confirm: true }]) {
+      provider.mockResolvedValue({ name: 'add_tournament_bouts', arguments: {
+        bouts: [{ venueNumber: 1, blue: 'Смирнов', red: 'Орлов', ...extra }],
+      } });
+      await expect(runStudioChat(data, save, provider)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('не передаёт произвольный маршрут вместо раздела', async () => {
     await expect(runStudioChat({ ...chat, section: '/dashboard/streams/private' as 'studio' }, save, provider))
       .rejects.toMatchObject({ status: 422 });

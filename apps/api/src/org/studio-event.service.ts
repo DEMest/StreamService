@@ -7,7 +7,6 @@ import { createHash, randomUUID } from 'crypto';
 import { multiviewLayout, MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
-import { athleteIdentityKey } from '../event/athlete-identity';
 import { calendarSelect, eventCalendar } from '../event/event-calendar';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
@@ -25,6 +24,7 @@ import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-t
 import { assistantStatus, requireAssistant } from './studio-assistant.config';
 import { runStudioAssistant } from './studio-assistant.mcp';
 import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
+import { athleteData, boutSequence, saveStudioAthlete } from './studio-schedule';
 import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
@@ -46,18 +46,6 @@ function partnerLink(input: string): string {
 
 function toSummary(event: Pick<Event, keyof typeof eventSummarySelect>): StudioEventSummaryDto {
   return { id: event.id, title: event.title, ...eventCalendar(event), publishedAt: event.publishedAt?.toISOString() ?? null };
-}
-
-function athleteData(input: StudioAthleteInputDto) {
-  const data = {
-    lastName: input.lastName.trim(), firstName: input.firstName.trim(),
-    school: input.school?.trim() || null, birthYear: input.birthYear ?? null,
-  };
-  try {
-    return { ...data, identityKey: athleteIdentityKey(data) };
-  } catch {
-    throw new BadRequestException('В фамилии спортсмена должна быть хотя бы одна буква');
-  }
 }
 
 function toAthlete(athlete: Athlete | null) {
@@ -119,7 +107,8 @@ export class StudioEventService {
         localTime: bout.scheduledAt ? toLocalTime(bout.scheduledAt, formatter) : null,
         red: bout.redAthlete?.orgId === orgId ? toAthlete(bout.redAthlete) : null,
         blue: bout.blueAthlete?.orgId === orgId ? toAthlete(bout.blueAthlete) : null,
-        ...(bout.quickStart && { quickStart: true, redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
+        ...(bout.quickStart && { quickStart: true }),
+        ...((bout.quickStart || bout.redLabel || bout.blueLabel) && { redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
         status: boutStatus(bout),
       })),
     };
@@ -267,7 +256,10 @@ export class StudioEventService {
       }
       const next = bout?.venueId === data.venueId ? bout.sequence : await this.nextSequence(tx, eventId, data.venueId);
       return boutId
-        ? tx.bout.update({ where: { id: boutId, eventId }, data: { ...data, sequence: next }, select: { id: true } })
+        ? tx.bout.update({
+          where: { id: boutId, eventId }, data: { ...data, sequence: next, redLabel: null, blueLabel: null },
+          select: { id: true },
+        })
         : tx.bout.create({ data: { ...data, eventId, sequence: next }, select: { id: true } });
     });
   }
@@ -281,14 +273,12 @@ export class StudioEventService {
       if (count === ids.length) return { count };
       if (count) throw new ConflictException('Часть этого импорта уже есть в расписании. Загрузите только недостающие строки');
 
-      const groups = await tx.bout.groupBy({ by: ['venueId'], where: { eventId }, _max: { sequence: true } });
-      const sequenceByVenue = new Map(groups.map(({ venueId, _max }) => [venueId, _max.sequence ?? 0]));
+      const nextSequence = await boutSequence(tx, eventId);
       const rows: Prisma.BoutCreateManyInput[] = [];
       for (const [index, bout] of input.bouts.entries()) {
         try {
           const data = await this.boutData(tx, event, bout);
-          const sequence = (sequenceByVenue.get(data.venueId) ?? 0) + 1;
-          sequenceByVenue.set(data.venueId, sequence);
+          const sequence = nextSequence(data.venueId);
           rows.push({ ...data, id: ids[index], eventId, sequence });
         } catch (error) {
           if (!(error instanceof HttpException)) throw error;
@@ -495,11 +485,6 @@ export class StudioEventService {
   private async resolveCorner(tx: Prisma.TransactionClient, orgId: string, { athleteId, athlete }: StudioCornerInputDto) {
     if (athleteId && !athlete) return (await this.athlete(tx, orgId, athleteId)).id;
     if (!athlete || athleteId) throw new BadRequestException('Выберите спортсмена или введите его данные');
-    const data = athleteData(athlete);
-    const saved = await tx.athlete.upsert({
-      where: { orgId_identityKey: { orgId, identityKey: data.identityKey } },
-      create: { ...data, orgId }, update: {}, select: { id: true },
-    });
-    return saved.id;
+    return saveStudioAthlete(tx, orgId, athlete);
   }
 }

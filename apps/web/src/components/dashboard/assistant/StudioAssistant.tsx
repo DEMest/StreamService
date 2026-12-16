@@ -14,7 +14,11 @@ const scoreboard = { icon: ArrowRight, text: 'Настроить табло', pr
 const starters = {
   studio: [{ icon: Trophy, text: 'Создать турнир', prompt: 'Создай турнир ' }, broadcast, scoreboard],
   channel: [broadcast, { icon: ArrowRight, text: 'Включить запись', prompt: 'Как включить запись на канале?' }],
-  draft: [{ icon: Trophy, text: 'Добавить ковры', prompt: 'Добавь ковры ' }, scoreboard],
+  draft: [
+    { icon: Trophy, text: 'Добавить ковры', prompt: 'Добавь ковры ' },
+    { icon: Plus, text: 'Составить расписание', prompt: 'Добавь схватки. Слева синий, справа красный.\n' },
+    scoreboard,
+  ],
 };
 
 export function StudioAssistant({ orgId, open, onOpenChange }: {
@@ -118,7 +122,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
               <h3 className="text-xl font-semibold tracking-tight">Чем помочь?</h3>
               <p className="text-zinc-300">{channel
                 ? 'Подскажу, как подключить трансляцию, включить запись и настроить доступ к каналу.'
-                : target ? 'Помогу заполнить афишу турнира и добавить ковры. Подскажу, как настроить табло.'
+                : target ? 'Помогу заполнить афишу и добавить ковры. Пришлите пары и цвета углов, чтобы составить расписание.'
                   : 'Могу создать турнир, заполнить афишу и добавить ковры. Подскажу, как настроить эфир и запись.'}</p>
               {!chat.sessionId && <button type="button" onClick={() => show('new')}
                 className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-[#f7d155]/10 px-3 text-left font-medium text-[#f7d155] hover:bg-[#f7d155]/15">
@@ -139,7 +143,17 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
                   : <><span className="mb-1 flex items-center gap-1 text-xs font-medium text-[#f7d155]"><Sparkle size={13} weight="fill" aria-hidden />{title}</span>{content}</>}
               </li>)}
             </ol>
-            {link && !sending && <Link prefetch={false} href={link.href}
+            {chat?.canConfirmBouts && sessions.canEdit && !sending && <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Добавить схватки')}
+                className="min-h-11 rounded-xl bg-[#f7d155] px-4 font-semibold text-zinc-950 hover:bg-[#ffde78] disabled:opacity-40">
+                Добавить схватки
+              </button>
+              <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Отмена')}
+                className="min-h-11 rounded-xl border border-zinc-700 px-4 font-medium hover:bg-zinc-800 disabled:opacity-40">
+                Отмена
+              </button>
+            </div>}
+            {link && (!chat?.canConfirmBouts || !sessions.canEdit) && !sending && <Link prefetch={false} href={link.href}
               onClick={event => {
                 const sameEditor = editor && link.href.startsWith(organizerUrl(editor.id) + '?');
                 if (!sameEditor && !canLeave()) event.preventDefault();
@@ -182,7 +196,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
                 <ArrowUp size={21} weight="bold" aria-hidden />
               </button>
             </div>
-            <p className="mt-2 px-1 text-xs leading-4 text-zinc-400">Храним последние 12 пар реплик чата. Внешний ИИ увидит их{channel ? ' и название канала' : target ? ' и данные афиши' : ''}. Не отправляйте пароли, ключи и личные данные.</p>
+            <p className="mt-2 px-1 text-xs leading-4 text-zinc-400">Храним 12 последних пар реплик. Внешний ИИ может видеть переписку{channel ? ' и название канала' : target ? ', афишу и номера ковров' : ''}. Не отправляйте пароли, ключи и закрытые данные.</p>
           </form>
         </>}
       </div>

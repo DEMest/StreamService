@@ -151,6 +151,25 @@ it('открывает новый черновик, не закрывая диа
   expect(field().props.value).toBe('');
 });
 
+it('подтверждает показанный список для связанного черновика и ведёт к схваткам', async () => {
+  history = { ...empty, eventId: 'cup', version: 3, topic: 'bouts', canConfirmBouts: true,
+    messages: [{ role: 'assistant', content: 'Ковёр 1 · синий 1 · красный 2' }] };
+  await render();
+  const confirmBouts = () => tree.root.findAllByType('button').find(node => node.children.includes('Добавить схватки'))!;
+  expect(confirmBouts().props.disabled).toBe(false);
+  type('Поправка');
+  expect(confirmBouts().props.disabled).toBe(true);
+  type('');
+  post.mockResolvedValueOnce({ ...history, canConfirmBouts: undefined, version: 4, action: 'update' });
+  act(() => confirmBouts().props.onClick());
+  await advance();
+  expect(post).toHaveBeenCalledWith(sessions + '/one', expect.objectContaining({
+    prompt: 'Добавить схватки', eventId: 'cup', version: 3,
+  }));
+  expect(confirmBouts()).toBeUndefined();
+  expect(text()).toContain('/dashboard/events/cup?step=3');
+});
+
 it('защищает ручные правки связанного черновика', async () => {
   history = { ...empty, eventId: 'cup', version: 3 };
   mockPath = '/dashboard/events/cup';
