@@ -6,11 +6,12 @@ import { HttpException, HttpStatus, InternalServerErrorException } from '@nestjs
 import axios from 'axios';
 import { z } from 'zod';
 import { ApiException } from '../common/api/api-error';
-import { sectionNames, studioGuide, studioOverview } from './studio-assistant-guide';
-import { EVENT_LEVELS, STUDIO_GUIDE_TOPICS, STUDIO_SECTIONS, StudioGuideTopic, StudioSection } from './studio-event.dto';
+import { sectionNames, studioGuide, studioOverview } from '../studio-assistant/studio-assistant-guide';
+import { EVENT_LEVELS } from './studio-event.dto';
+import { STUDIO_GUIDE_TOPICS, STUDIO_SECTIONS, StudioGuideTopic, StudioSection } from '../studio-assistant/studio-chat.dto';
 import { validateEventTimeZone } from './studio-event-time';
 
-export type { StudioGuideTopic, StudioSection } from './studio-event.dto';
+export type { StudioGuideTopic, StudioSection } from '../studio-assistant/studio-chat.dto';
 
 const TIMEOUT_MS = 20_000;
 const ASK = 'ask_clarification';

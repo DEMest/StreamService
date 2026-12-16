@@ -53,6 +53,13 @@ export function eventData(input: StudioEventInputDto, event?: Event | Draft) {
   };
 }
 
+// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
+const CHAT_MESSAGES = 24;
+
+export function appendTurn(history: AssistantMessage[], prompt: string, content: string): AssistantMessage[] {
+  return history.concat({ role: 'user', content: prompt }, { role: 'assistant', content }).slice(-CHAT_MESSAGES);
+}
+
 export function assistantMessages(messages: Prisma.JsonValue): AssistantMessage[] {
   return Array.isArray(messages) ? messages.flatMap((message): AssistantMessage[] =>
     message && typeof message === 'object' && !Array.isArray(message)
@@ -60,7 +67,8 @@ export function assistantMessages(messages: Prisma.JsonValue): AssistantMessage[
       ? [{ role: message.role, content: message.content }] : []) : [];
 }
 
-export async function assistantContext(db: Prisma.TransactionClient, orgId: string, eventId: string) {
+export async function assistantContext(db: Prisma.TransactionClient, orgId: string, eventId?: string, expectedRevision?: string) {
+  if (!eventId) return null;
   const event = await db.event.findUnique({
     where: { id: eventId, orgId, org: { isActive: true } }, select: draftSelect,
   });
@@ -75,10 +83,11 @@ export async function assistantContext(db: Prisma.TransactionClient, orgId: stri
     startsOn: startsOn?.toISOString().slice(0, 10), endsOn: endsOn?.toISOString().slice(0, 10),
     venueCount: event.venues.length,
   });
-  return {
-    event, summary, history: assistantMessages(event.draftChat?.messages),
-    revision: JSON.stringify([summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]),
-  };
+  const revision = JSON.stringify([summary, event.draftChat?.version, event.lat, event.lng, event.regionCode, event.venues]);
+  if (expectedRevision !== undefined && revision !== expectedRevision) {
+    throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
+  }
+  return { event, summary, history: assistantMessages(event.draftChat?.messages), revision };
 }
 
 export function assistantInput(

@@ -5180,192 +5180,6 @@
         ]
       }
     },
-    "/v1/org/events/assistant/chat": {
-      "get": {
-        "operationId": "studioEventChat",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Client-Version",
-            "required": false,
-            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StudioChatDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "accessCookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "studio-events"
-        ]
-      },
-      "post": {
-        "operationId": "studioEventSendChat",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Client-Version",
-            "required": false,
-            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StudioChatInputDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StudioChatDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "accessCookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "studio-events"
-        ]
-      }
-    },
     "/v1/org/events/{eventId}": {
       "get": {
         "operationId": "studioEventGet",
@@ -7274,6 +7088,192 @@
           }
         ],
         "summary": "Подбор координат по адресу турнира",
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/assistant/chat": {
+      "get": {
+        "operationId": "studioChatRead",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      },
+      "post": {
+        "operationId": "studioChatSend",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioChatInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioChatDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "studio-events"
         ]
@@ -10655,103 +10655,6 @@
           "content"
         ]
       },
-      "StudioChatDto": {
-        "type": "object",
-        "properties": {
-          "orgId": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "messages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StudioAssistantMessageDto"
-            }
-          },
-          "eventId": {
-            "type": "string",
-            "description": "Выбранный черновик, пока он доступен для редактирования."
-          },
-          "title": {
-            "type": "string"
-          },
-          "topic": {
-            "type": "string",
-            "enum": [
-              "channels",
-              "broadcast",
-              "recording",
-              "access",
-              "organization",
-              "chat",
-              "events",
-              "venues",
-              "bouts",
-              "premiere",
-              "scoreboard",
-              "secretary"
-            ]
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "reply"
-            ]
-          }
-        },
-        "required": [
-          "orgId",
-          "version",
-          "messages"
-        ]
-      },
-      "StudioChatInputDto": {
-        "type": "object",
-        "properties": {
-          "prompt": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "eventId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,128}$"
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "Пояс устройства для слов «сегодня» и «завтра»."
-          },
-          "expectedOrgId": {
-            "type": "string",
-            "description": "Организация открытого чата для проверки при смене сессии."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "section": {
-            "type": "string",
-            "enum": [
-              "studio",
-              "events",
-              "event",
-              "stream",
-              "scoreboard",
-              "secretary"
-            ]
-          }
-        },
-        "required": [
-          "prompt",
-          "expectedOrgId",
-          "version",
-          "section"
-        ]
-      },
       "StudioTournamentVenueDto": {
         "type": "object",
         "properties": {
@@ -11202,6 +11105,103 @@
           "label",
           "lat",
           "lng"
+        ]
+      },
+      "StudioChatDto": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioAssistantMessageDto"
+            }
+          },
+          "eventId": {
+            "type": "string",
+            "description": "Выбранный черновик, пока он доступен для редактирования."
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "channels",
+              "broadcast",
+              "recording",
+              "access",
+              "organization",
+              "chat",
+              "events",
+              "venues",
+              "bouts",
+              "premiere",
+              "scoreboard",
+              "secretary"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "reply"
+            ]
+          }
+        },
+        "required": [
+          "orgId",
+          "version",
+          "messages"
+        ]
+      },
+      "StudioChatInputDto": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Пояс устройства для слов «сегодня» и «завтра»."
+          },
+          "expectedOrgId": {
+            "type": "string",
+            "description": "Организация открытого чата для проверки при смене сессии."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "events",
+              "event",
+              "stream",
+              "scoreboard",
+              "secretary"
+            ]
+          }
+        },
+        "required": [
+          "prompt",
+          "expectedOrgId",
+          "version",
+          "section"
         ]
       },
       "BoutHighlightDto": {

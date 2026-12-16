@@ -39,7 +39,7 @@ function orgChanges(input: AdminOrgPatch): Prisma.OrganizationUpdateInput {
       throw new BadRequestException('Некорректный статус помощника турниров');
     }
     if (input.studioAssistantEnabled && !studioAssistantConfigured()) {
-      throw new ConflictException('На сервере не настроен ИИ-помощник Студии');
+      throw new ConflictException('На сервере не задан ключ DeepSeek');
     }
     data.studioAssistantEnabled = input.studioAssistantEnabled;
   }

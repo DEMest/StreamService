@@ -1,11 +1,9 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException,
+  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
-import { AccountSessionsService } from '../auth/account-sessions.service';
-import type { JwtPayload } from '../auth/auth.service';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { athleteIdentityKey } from '../event/athlete-identity';
@@ -19,24 +17,17 @@ import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
-  STUDIO_GUIDE_TOPICS, StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioChatDto, StudioChatInputDto,
-  StudioCornerInputDto,
-  StudioEventInputDto, StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto,
-  StudioTournamentDto, StudioVenueInputDto,
+  StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
+  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
-import { studioAssistantConfigured } from './studio-assistant.config';
-import { AssistantMessage, runStudioAssistant, runStudioChat } from './studio-assistant.mcp';
-import { assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
+import { assistantStatus, requireAssistant } from './studio-assistant.config';
+import { runStudioAssistant } from './studio-assistant.mcp';
+import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
+import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
 const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
-// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
-const CHAT_MESSAGES = 24;
-
-function appendTurn(history: AssistantMessage[], prompt: string, content: string): AssistantMessage[] {
-  return history.concat({ role: 'user', content: prompt }, { role: 'assistant', content }).slice(-CHAT_MESSAGES);
-}
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
@@ -80,7 +71,6 @@ export class StudioEventService {
     private readonly prisma: PrismaService,
     private readonly images: ImageService,
     private readonly s3: S3Service,
-    private readonly sessions: AccountSessionsService,
   ) {}
 
   async list(orgId: string, query: CursorQueryDto): Promise<StudioEventPageDto> {
@@ -149,35 +139,17 @@ export class StudioEventService {
     }));
   }
 
-  async assistantStatus(orgId: string, db: Prisma.TransactionClient = this.prisma) {
-    const org = await db.organization.findUnique({
-      where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
-    });
-    if (!org) throw new NotFoundException('Организация не найдена');
-    return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
-  }
-
-  private async requireAssistant(db: Prisma.TransactionClient, orgId: string) {
-    if (!(await this.assistantStatus(orgId, db)).enabled) {
-      throw new ForbiddenException('Помощник не подключён для этой организации');
-    }
-  }
-
-  private async currentDraft(db: Prisma.TransactionClient, orgId: string, eventId?: string, revision?: string) {
-    const draft = eventId ? await assistantContext(db, orgId, eventId) : null;
-    if (revision !== undefined && draft?.revision !== revision) {
-      throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
-    }
-    return draft;
+  assistantStatus(orgId: string) {
+    return assistantStatus(this.prisma, orgId);
   }
 
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
-    await this.requireAssistant(this.prisma, orgId);
-    const draft = await this.currentDraft(this.prisma, orgId, eventId);
+    await requireAssistant(this.prisma, orgId);
+    const draft = await assistantContext(this.prisma, orgId, eventId);
     const input = assistantInput(prompt, timeZone, draft?.history ?? [], draft);
     return runStudioAssistant(input, (changes, question) => this.inOrg(orgId, async (tx) => {
-      await this.requireAssistant(tx, orgId);
-      const current = await this.currentDraft(tx, orgId, eventId, draft?.revision);
+      await requireAssistant(tx, orgId);
+      const current = await assistantContext(tx, orgId, eventId, draft?.revision);
       const plan = draftChanges(changes, question, timeZone, current?.event);
       const { id } = await saveDraft(tx, orgId, eventId, plan);
       const messages = appendTurn(input.history, input.prompt, plan.content);
@@ -186,71 +158,6 @@ export class StudioEventService {
       });
       return { id };
     }));
-  }
-
-  private async readChat(db: Prisma.TransactionClient, orgId: string, expectedVersion?: number) {
-    await this.requireAssistant(db, orgId);
-    const chat = await db.studioAssistantChat.findUnique({ where: { orgId } });
-    const version = chat?.version ?? 0;
-    if (expectedVersion !== undefined && expectedVersion !== version) {
-      throw new ConflictException('Чат изменился. Обновите диалог и повторите запрос.');
-    }
-    const topic = STUDIO_GUIDE_TOPICS.find(value => value === chat?.topic);
-    return { version, eventId: chat?.eventId, messages: assistantMessages(chat?.messages), topic };
-  }
-
-  async chat(orgId: string): Promise<StudioChatDto> {
-    const { version, eventId, messages, topic } = await this.readChat(this.prisma, orgId);
-    const event = eventId && await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, publishedAt: null, startedAt: null, endedAt: null },
-      select: { id: true, title: true },
-    });
-    return { orgId, version, messages, topic, ...(event && { eventId: event.id, title: event.title }) };
-  }
-
-  async sendChat(orgId: string, input: StudioChatInputDto, user: JwtPayload): Promise<StudioChatDto> {
-    const { expectedOrgId, version, eventId, section, prompt, timeZone } = input;
-    if (expectedOrgId !== orgId) throw new ConflictException('Организация изменилась. Откройте чат заново.');
-    const { messages: history } = await this.readChat(this.prisma, orgId, version);
-    // Только явный выбор клиента разрешает править турнир. Сохранённая привязка нужна для открытия панели.
-    const draft = await this.currentDraft(this.prisma, orgId, eventId);
-    const request = assistantInput(prompt, timeZone, history, draft);
-
-    // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
-    return runStudioChat({ ...request, section }, async (action) => {
-      if (user.sessionId) await this.sessions.access(user);
-      return this.inOrg(orgId, async (tx) => {
-        await this.readChat(tx, orgId, version);
-        const current = await this.currentDraft(tx, orgId, eventId, draft?.revision);
-        let selected: Pick<Event, 'id' | 'title'> | undefined = current?.event;
-        let content: string;
-        let result: StudioChatDto['action'] = 'reply';
-        if (action.kind === 'reply') {
-          content = action.content;
-        } else {
-          const target = action.kind === 'update' ? current?.event : undefined;
-          if (action.kind === 'update' && !target) throw new ConflictException('Выберите черновик турнира');
-          const plan = draftChanges(action.changes, action.question, timeZone, target);
-          // Явная просьба о пустом турнире приходит как create({}). Один вопрос не создаёт турнир.
-          content = plan.content || 'Создан пустой черновик турнира.';
-          if (!plan.questionOnly) {
-            selected = await saveDraft(tx, orgId, target?.id, plan);
-            result = action.kind;
-          }
-        }
-        const messages = appendTurn(history, request.prompt, content);
-        const topic = action.kind === 'reply' ? action.topic : undefined;
-        const data = { messages, eventId: selected?.id ?? null, topic: topic ?? null };
-        const saved = await tx.studioAssistantChat.upsert({
-          where: { orgId }, create: { orgId, ...data }, update: { ...data, version: { increment: 1 } },
-          select: { version: true },
-        });
-        return {
-          orgId, version: saved.version, messages, action: result, topic,
-          ...(selected && { eventId: selected.id, title: selected.title }),
-        };
-      });
-    });
   }
 
   publish(orgId: string, eventId: string) {
@@ -515,14 +422,7 @@ export class StudioEventService {
   }
 
   private inOrg<T>(orgId: string, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      // Сериализует правки расписания и справочника спортсменов с удалением организации.
-      const [org] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Organization" WHERE id = ${orgId} AND "isActive" FOR NO KEY UPDATE
-      `;
-      if (!org) throw new NotFoundException('Организация не найдена');
-      return run(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
+    return inStudioOrg(this.prisma, orgId, run);
   }
 
   private inEvent<T>(orgId: string, eventId: string, run: (tx: Prisma.TransactionClient, event: Event) => Promise<T>) {

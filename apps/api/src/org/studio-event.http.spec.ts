@@ -19,6 +19,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { StudioChatController } from '../studio-assistant/studio-chat.controller';
+import { StudioChatService } from '../studio-assistant/studio-chat.service';
 import { StudioEventController } from './studio-event.controller';
 import { StudioEventService } from './studio-event.service';
 
@@ -62,9 +64,9 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-event-test' })],
-      controllers: [StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
+      controllers: [StudioChatController, StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
       providers: [
-        StudioEventService, AccountSessionsService, EventFeedService, ImageService, BoutHighlightsService,
+        StudioEventService, StudioChatService, AccountSessionsService, EventFeedService, ImageService, BoutHighlightsService,
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
         { provide: ThumbnailService, useValue: {} },

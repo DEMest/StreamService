@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ConflictException } from '@nestjs/common';
 import axios from 'axios';
 import { AssistantMessage, runStudioAssistant, runStudioChat } from './studio-assistant.mcp';
-import { STUDIO_GUIDE_TOPICS } from './studio-event.dto';
+import { STUDIO_GUIDE_TOPICS } from '../studio-assistant/studio-chat.dto';
 
 const input = {
   key: 'test-key', prompt: 'Создай Кубок Сибири на завтра', today: '2026-12-15', mode: 'create' as const,

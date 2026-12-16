@@ -1,0 +1,96 @@
+# rollout-apps.sh создаёт эту пару отдельно от основного Kustomize.
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio-assistant
+  labels:
+    app.kubernetes.io/name: studio-assistant
+    app.kubernetes.io/part-of: streamservice
+    app.kubernetes.io/managed-by: streamservice-release
+    streamservice-release-id: RELEASE_ID
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: studio-assistant
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio-assistant
+  labels:
+    app.kubernetes.io/name: studio-assistant
+    app.kubernetes.io/part-of: streamservice
+    app.kubernetes.io/managed-by: streamservice-release
+    streamservice-release-id: RELEASE_ID
+spec:
+  replicas: 1
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: studio-assistant
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: studio-assistant
+        app.kubernetes.io/part-of: streamservice
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: studio-assistant
+          image: STUDIO_ASSISTANT_IMAGE
+          # Обходим CMD основного API с миграциями и seed.
+          command: ["node", "/app/apps/api/dist/studio-assistant/main.js"]
+          ports:
+            - name: http
+              containerPort: 3001
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql://stream:$(POSTGRES_PASSWORD)@postgres:5432/streamservice?connection_limit=3
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-secrets
+                  key: JWT_SECRET
+            - name: DEEPSEEK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-secrets
+                  key: DEEPSEEK_API_KEY
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi

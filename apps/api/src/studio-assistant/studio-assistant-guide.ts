@@ -1,4 +1,4 @@
-import type { StudioGuideTopic, StudioSection } from './studio-event.dto';
+import type { StudioGuideTopic, StudioSection } from './studio-chat.dto';
 
 export const sectionNames: Record<StudioSection, string> = {
   studio: 'Студия', events: 'Турниры', event: 'Карточка турнира',
