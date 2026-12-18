@@ -4,6 +4,7 @@ import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
+import { UWW_ATHLETE, UWW_EVENT } from '../catalog/catalog-source';
 import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage } from '../common/api/cursor';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
@@ -16,6 +17,16 @@ const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export class StudioEventInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: UWW_EVENT.source,
+    description: 'Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её.' })
+  @IsOptional() @Matches(UWW_EVENT) catalogRef?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 80 })
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(80) discipline?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 40 })
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(40) ageGroup?: string | null;
+
   @ApiPropertyOptional({ type: String, maxLength: 160, nullable: true })
   @IsOptional() @IsString() @Matches(/\S/) @MaxLength(160)
   title?: string | null;
@@ -105,6 +116,13 @@ export class StudioVenueInputDto {
 }
 
 export class StudioAthleteInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: UWW_ATHLETE.source,
+    description: 'Подтверждённый выбор при создании пары или правке профиля. Отвязка — null в профиле.' })
+  @IsOptional() @Matches(UWW_ATHLETE) catalogRef?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: '^[A-Z]{2}$' })
+  @IsOptional() @Matches(/^[A-Z]{2}$/) countryCode?: string | null;
+
   @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
   lastName: string;
 
@@ -214,6 +232,8 @@ export class StudioTournamentVenueDto extends StudioSavedDto {
 }
 
 export class StudioAthleteDto extends StudioSavedDto {
+  @ApiPropertyOptional() catalogRef?: string;
+  @ApiPropertyOptional() countryCode?: string;
   @ApiProperty() lastName: string;
   @ApiProperty() firstName: string;
   @ApiProperty({ type: String, nullable: true }) school: string | null;
@@ -235,6 +255,9 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
 }
 
 export class StudioTournamentDto extends StudioEventSummaryDto {
+  @ApiPropertyOptional() catalogRef?: string;
+  @ApiPropertyOptional() discipline?: string;
+  @ApiPropertyOptional() ageGroup?: string;
   @ApiPropertyOptional({ type: MultiviewLayoutDto }) multiviewLayout?: MultiviewLayoutDto;
   @ApiProperty() sport: string;
   @ApiProperty() level: string;

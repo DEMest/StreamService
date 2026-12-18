@@ -346,6 +346,8 @@ model Event {
   /// Вид спорта строкой. Справочника нет намеренно: словарь значений появится
   /// вместе с созданием турнира в «Студии», а не раньше него.
   sport         String
+  discipline    String?
+  ageGroup      String?
   /// Годы рождения участников, границы включительно. NULL — не указаны.
   birthYearFrom Int?
   birthYearTo   Int?
@@ -398,6 +400,7 @@ model Event {
   secretaryInvitations SecretaryInvitation[]
   secretaryAudit     SecretaryAudit[]
   draftChat          StudioDraftChat?
+  catalogLink        EventCatalogLink?
 
   @@index([orgId])
 }
@@ -510,6 +513,8 @@ model Athlete {
   firstName   String
   school      String?
   birthYear   Int?
+  /// Только страна, указанная организатором. Место турнира её не определяет.
+  countryCode String?
   /// S3-ключ фото. NULL — клиент рисует инициалы. Как и афишу турнира, объект
   /// в S3 каскад не удаляет.
   photoPath   String?
@@ -523,8 +528,43 @@ model Athlete {
   // Relations
   redBouts    Bout[]       @relation("BoutRed")
   blueBouts   Bout[]       @relation("BoutBlue")
+  catalogLink AthleteCatalogLink?
 
   @@unique([orgId, identityKey])
+}
+
+/// Только подтверждённая организатором связь. slug нужен для открытия страницы
+/// после очистки кэша. Уникальность определяют источник и его стабильный ID.
+model EventCatalogLink {
+  eventId     String   @id
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  source      String
+  externalId  String
+  slug        String
+  confirmedAt DateTime @default(now())
+
+  @@unique([source, externalId])
+}
+
+model AthleteCatalogLink {
+  athleteId   String   @id
+  athlete     Athlete  @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  source      String
+  externalId  String
+  slug        String
+  confirmedAt DateTime @default(now())
+
+  @@unique([source, externalId])
+}
+
+/// Кэш города без адресов, источников, спортсменов и геолокации зрителей.
+model CatalogCity {
+  countryCode String
+  city        String
+  lat         Float
+  lng         Float
+
+  @@id([countryCode, city])
 }
 
 /// Схватка. Строка появляется, когда схватка встаёт в расписание, а не когда

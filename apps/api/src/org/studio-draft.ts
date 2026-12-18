@@ -52,6 +52,8 @@ export function eventData(input: StudioEventInputDto, event?: Event | Draft) {
   return {
     title, sport: text(input.sport, event?.sport) ?? '', level: text(input.level, event?.level) ?? '',
     startsOn, endsOn, plannedStartTime, plannedEndTime, timeZone, city, address, lat, lng,
+    ...(input.discipline !== undefined && { discipline: text(input.discipline) }),
+    ...(input.ageGroup !== undefined && { ageGroup: text(input.ageGroup) }),
     regionCode: text(input.regionCode, city === event?.city ? event?.regionCode : null),
   };
 }

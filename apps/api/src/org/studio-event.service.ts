@@ -1,9 +1,11 @@
 import {
-  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException,
+  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, Optional,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { confirmedLink, linkId, saveLink, StoredLink } from '../catalog/catalog-links';
+import { UwwSource } from '../catalog/uww.source';
 import { multiviewLayout, MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
@@ -48,10 +50,12 @@ function toSummary(event: Pick<Event, keyof typeof eventSummarySelect>): StudioE
   return { id: event.id, title: event.title, ...eventCalendar(event), publishedAt: event.publishedAt?.toISOString() ?? null };
 }
 
-function toAthlete(athlete: Athlete | null) {
+function toAthlete(athlete: (Athlete & { catalogLink: StoredLink | null }) | null) {
   if (!athlete) return null;
   const { id, lastName, firstName, school, birthYear, photoPath } = athlete;
-  return { id, lastName, firstName, school, birthYear, photoUrl: photoPath ? `${STUDIO_URL}/athletes/${id}/photo` : null };
+  return { id, lastName, firstName, school, birthYear,
+    countryCode: athlete.countryCode ?? undefined, catalogRef: linkId(athlete.catalogLink),
+    photoUrl: photoPath ? `${STUDIO_URL}/athletes/${id}/photo` : null };
 }
 
 @Injectable()
@@ -60,6 +64,7 @@ export class StudioEventService {
     private readonly prisma: PrismaService,
     private readonly images: ImageService,
     private readonly s3: S3Service,
+    @Optional() private readonly uww?: UwwSource,
   ) {}
 
   async list(orgId: string, query: CursorQueryDto): Promise<StudioEventPageDto> {
@@ -78,11 +83,14 @@ export class StudioEventService {
       where: { id: eventId, orgId, org: { isActive: true } },
       include: {
         org: secretarySelect.org,
+        catalogLink: true,
         draftChat: { select: { messages: true } },
         venues: { orderBy: { number: 'asc' }, include: { stream: { select: { orgId: true } } } },
         bouts: {
           where: { venue: { eventId } },
-          include: { redAthlete: true, blueAthlete: true },
+          include: {
+            redAthlete: { include: { catalogLink: true } }, blueAthlete: { include: { catalogLink: true } },
+          },
           orderBy: [{ venue: { number: 'asc' } }, { sequence: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
         },
       },
@@ -93,6 +101,7 @@ export class StudioEventService {
     return {
       multiviewLayout: multiviewLayout(event.multiviewLayout, event.venues),
       ...toSummary(event), sport, level, city, address, lat, lng, regionCode,
+      catalogRef: linkId(event.catalogLink), discipline: event.discipline ?? undefined, ageGroup: event.ageGroup ?? undefined,
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
       partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
       startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null,
@@ -114,20 +123,35 @@ export class StudioEventService {
     };
   }
 
-  create(orgId: string, input: StudioEventInputDto) {
-    return this.inOrg(orgId, (tx) => tx.event.create({
-      data: { ...eventData(input), orgId }, select: { id: true },
-    }));
+  async create(orgId: string, input: StudioEventInputDto) {
+    const link = await confirmedLink(this.uww, 'event', input.catalogRef);
+    return this.inOrg(orgId, async (tx) => {
+      const saved = await tx.event.create({ data: { ...eventData(input), orgId }, select: { id: true } });
+      await saveLink(tx, orgId, { eventId: saved.id }, link);
+      return saved;
+    });
   }
 
   createDraft(orgId: string) {
     return this.create(orgId, {});
   }
 
-  update(orgId: string, eventId: string, input: StudioEventInputDto) {
-    return this.inEvent(orgId, eventId, (tx, event) => tx.event.update({
-      where: { id: eventId, orgId }, data: eventData(input, event), select: { id: true },
-    }));
+  async update(orgId: string, eventId: string, input: StudioEventInputDto) {
+    if (input.catalogRef) await this.checkEventOwner(orgId, eventId);
+    const link = await confirmedLink(this.uww, 'event', input.catalogRef);
+    return this.inEvent(orgId, eventId, async (tx, event) => {
+      await saveLink(tx, orgId, { eventId }, link);
+      return tx.event.update({
+        where: { id: eventId, orgId }, data: eventData(input, event), select: { id: true },
+      });
+    });
+  }
+
+  private async checkEventOwner(orgId: string, eventId: string) {
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId, orgId, org: { isActive: true } }, select: { id: true },
+    });
+    if (!event) throw eventNotFound();
   }
 
   assistantStatus(orgId: string) {
@@ -241,7 +265,10 @@ export class StudioEventService {
     });
   }
 
-  saveBout(orgId: string, eventId: string, input: StudioBoutInputDto, boutId?: string) {
+  async saveBout(orgId: string, eventId: string, input: StudioBoutInputDto, boutId?: string) {
+    const refs = [input.red.athlete?.catalogRef, input.blue.athlete?.catalogRef];
+    if (refs.some(Boolean)) await this.checkEventOwner(orgId, eventId);
+    const [red, blue] = await Promise.all(refs.map(value => confirmedLink(this.uww, 'athlete', value)));
     return this.inEvent(orgId, eventId, async (tx, event) => {
       const bout = boutId ? await this.boutForUpdate(tx, orgId, eventId, boutId) : null;
       if (bout?.quickStart) throw new ConflictException('Уточните участников быстрой схватки на пульте «Секретарь»');
@@ -254,6 +281,8 @@ export class StudioEventService {
         (bout.redAthleteId !== data.redAthleteId || bout.blueAthleteId !== data.blueAthleteId)) {
         throw new ConflictException('После старта или записи результата менять участников схватки нельзя');
       }
+      await saveLink(tx, orgId, { athleteId: data.redAthleteId }, red, true);
+      await saveLink(tx, orgId, { athleteId: data.blueAthleteId }, blue, true);
       const next = bout?.venueId === data.venueId ? bout.sequence : await this.nextSequence(tx, eventId, data.venueId);
       return boutId
         ? tx.bout.update({
@@ -266,6 +295,9 @@ export class StudioEventService {
 
   importBouts(orgId: string, eventId: string, input: StudioImportDto) {
     return this.inEvent(orgId, eventId, async (tx, event) => {
+      if (input.bouts.some(b => b.red.athlete?.catalogRef || b.blue.athlete?.catalogRef)) {
+        throw new BadRequestException('Подтвердите привязку каждого спортсмена отдельно в профиле');
+      }
       const ids = input.bouts.map((_, index) =>
         createHash('sha256').update(`${eventId}/${input.importId}/${index}`).digest('hex'),
       );
@@ -298,7 +330,9 @@ export class StudioEventService {
     });
   }
 
-  updateAthlete(orgId: string, athleteId: string, input: StudioAthleteInputDto) {
+  async updateAthlete(orgId: string, athleteId: string, input: StudioAthleteInputDto) {
+    if (input.catalogRef) await this.athlete(this.prisma, orgId, athleteId);
+    const link = await confirmedLink(this.uww, 'athlete', input.catalogRef);
     return this.inOrg(orgId, async (tx) => {
       await this.athlete(tx, orgId, athleteId);
       const data = athleteData(input);
@@ -306,6 +340,7 @@ export class StudioEventService {
         where: { orgId_identityKey: { orgId, identityKey: data.identityKey } }, select: { id: true },
       });
       if (existing && existing.id !== athleteId) throw new ConflictException('Спортсмен с такими данными уже есть');
+      await saveLink(tx, orgId, { athleteId }, link);
       return tx.athlete.update({ where: { id: athleteId, orgId }, data, select: { id: true } });
     });
   }

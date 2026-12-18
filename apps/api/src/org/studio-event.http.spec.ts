@@ -7,6 +7,8 @@ import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
 import * as sharp from 'sharp';
 import { AccountSessionsService } from '../auth/account-sessions.service';
+import { UwwSource } from '../catalog/uww.source';
+import { sourceId, type Reference } from '../catalog/catalog-source';
 import { configureApi } from '../common/api/configure-api';
 import { version as consentVersion } from '../common/legal-version.json';
 import { athleteIdentityKey } from '../event/athlete-identity';
@@ -41,6 +43,11 @@ const blue = { athlete: { lastName: 'Петров', firstName: 'Пётр', schoo
 
 describePostgres('мастер турниров через HTTP и PostgreSQL', () => {
   const schema = `studio_event_${randomUUID().replaceAll('-', '')}`;
+  const source = {
+    enabled: true,
+    event: jest.fn(async (ref: Reference) => ref),
+    athlete: jest.fn(async (ref: Reference) => ({ id: sourceId(ref) })),
+  };
   const images = new Map<string, Buffer>();
   const s3 = {
     putObject: jest.fn(async (key: string, value: Buffer) => { images.set(key, value); }),
@@ -72,6 +79,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       providers: [
         OrgService, { provide: RecordingService, useValue: {} }, { provide: ChatGateway, useValue: {} },
         StudioEventService, StudioChatService, AccountSessionsService, EventFeedService, ImageService, BoutHighlightsService,
+        { provide: UwwSource, useValue: source },
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
         { provide: ThumbnailService, useValue: {} },
@@ -133,6 +141,44 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect(response.status).toBe(200);
     return response.json();
   }
+
+  it('проверяет и атомарно снимает соответствия только своей организации, даже при отключении UWW', async () => {
+    const eventRef = `uww:${randomUUID()}:cup`;
+    const athleteRef = 'uww:1234:sample';
+    const athlete = { ...red.athlete, lastName: 'Тестовый', countryCode: 'RU' };
+    const id = await create(studioUrl, { ...input, catalogRef: eventRef, discipline: 'FS', ageGroup: 'U17' });
+    const path = `${studioUrl}/${id}`;
+    const venueId = await create(path + '/venues', { number: 1 });
+    await create(path + '/bouts', { venueId, red: { athlete: { ...athlete, catalogRef: athleteRef } }, blue });
+    const get = () => send(path, 'GET').then(res => res.json());
+    const detail = await get();
+    expect(detail).toMatchObject({
+      title: input.title, catalogRef: eventRef, discipline: 'FS', ageGroup: 'U17',
+      bouts: [{ red: { countryCode: 'RU', catalogRef: athleteRef } }],
+    });
+    const profile = `${studioUrl}/athletes/${detail.bouts[0].red.id}`;
+    expect((await send(path, 'PATCH', { catalogRef: eventRef }, outsider)).status).toBe(404);
+    expect((await send(profile, 'PATCH', { ...athlete, catalogRef: athleteRef }, outsider)).status).toBe(404);
+    expect(source.event).toHaveBeenCalledTimes(1);
+    expect(source.athlete).toHaveBeenCalledTimes(1);
+    expect((await send(path, 'PATCH', { catalogRef: athleteRef })).status).toBe(400);
+    expect((await send(studioUrl, 'POST', { ...input, catalogRef: eventRef })).status).toBe(409);
+    expect(await prisma.event.count({ where: { title: input.title } })).toBe(1);
+    source.enabled = false;
+    try {
+      expect((await send(path, 'PATCH', { catalogRef: eventRef })).status).toBe(503);
+      expect((await send(path, 'PATCH', { title: 'Кубок' })).status).toBe(200);
+      expect((await get()).catalogRef).toBe(eventRef);
+      expect((await send(path, 'PATCH', { catalogRef: null })).status).toBe(200);
+      expect((await send(profile, 'PATCH', { ...athlete, catalogRef: null })).status).toBe(200);
+      const after = await get();
+      expect(after.catalogRef).toBeUndefined();
+      expect(after.bouts[0].red).toMatchObject(athlete);
+      expect(after.bouts[0].red.catalogRef).toBeUndefined();
+    } finally {
+      source.enabled = true;
+    }
+  });
 
   it('листает результаты по режиму, дате и id, сохраняя поиск на следующих порциях', async () => {
     const day = new Date('2026-12-15');
