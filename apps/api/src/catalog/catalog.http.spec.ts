@@ -105,7 +105,7 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     await prisma.eventCatalogLink.create({ data: { eventId: 'live', ...reference(sourceId(foreign), 'event') } });
     for (const id of ['live', 'private', 'stranger']) {
       await prisma.stream.create({ data: { id, slug: id, orgId: id === 'stranger' ? 'other' : 'org',
-        ingestKey: randomUUID(), isLive: true, isPublic: id !== 'private' } });
+        ingestKey: randomUUID(), feedMode: 'single', isLive: true, isPublic: id !== 'private' } });
       await prisma.venue.create({ data: { id, eventId: id, number: 1, streamId: id } });
     }
     await prisma.athlete.createMany({ data: ['local', 'opponent', 'outsider'].map(id => ({
@@ -216,6 +216,23 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
       localRecord: { wins: 0, losses: 1 }, internationalRecord: { wins: 1, losses: 0 },
     });
     expect((await request('athletes/outsider')).status).toBe(404);
+  });
+
+  it('подсказывает область превью только для ковра составного публичного эфира', async () => {
+    await prisma.venue.update({ where: { id: 'live' }, data: { quad: 3 } });
+    try {
+      expect((await get('events/live', { catalog: 'world' })).catalog.thumbnailQuad).toBeUndefined();
+      await prisma.stream.update({ where: { id: 'live' }, data: { feedMode: 'composite' } });
+      expect((await get('events/live', { catalog: 'world' })).catalog).toMatchObject({
+        thumbnailQuad: 3, thumbnailUrl: '/api/v1/public/events/live/venues/live/thumbnail',
+      });
+      const hidden = (await get('events/private', { catalog: 'world' })).catalog;
+      expect(hidden.thumbnailQuad).toBeUndefined();
+      expect(hidden.thumbnailUrl).toBeUndefined();
+    } finally {
+      await prisma.venue.update({ where: { id: 'live' }, data: { quad: null } });
+      await prisma.stream.update({ where: { id: 'live' }, data: { feedMode: 'single' } });
+    }
   });
 
   it('фильтрует выступления и записи спортсмена до limit и разделяет курсоры', async () => {

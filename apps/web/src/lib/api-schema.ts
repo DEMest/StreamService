@@ -1766,6 +1766,8 @@ export interface components {
             boutCount: number;
             finishedCount: number;
             thumbnailUrl?: string;
+            /** @description Четверть составного кадра превью ковра. */
+            thumbnailQuad?: number;
             officialUrl?: string;
             resultsUrl?: string;
             scheduleUrl?: string;

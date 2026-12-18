@@ -83,6 +83,7 @@ export async function localEvents(prisma: PrismaService, query: CatalogQuery, ac
     const scores = liveScores(event, event.bouts);
     const media = event.venues.map(v => ({ number: v.number, ...venueMedia(v, event) }));
     const live = media.filter(v => v.hlsUrl);
+    const preview = live[0] ?? media.find(v => v.thumbnailUrl);
     const item: WorldCard = {
       ...card,
       venues: card.isLive ? event.venues.map(({ id, name, number }) => ({
@@ -94,7 +95,7 @@ export async function localEvents(prisma: PrismaService, query: CatalogQuery, ac
         disciplines: event.discipline ? [discipline(event.discipline)] : [],
         ageGroups: event.ageGroup ? [ageLabel(event.ageGroup)] : [],
         participantCount: summary?.participantCount || undefined, venueCount: media.length, liveCount: live.length,
-        firstLiveVenue: live[0]?.number, thumbnailUrl: live[0]?.thumbnailUrl ?? media.find(v => v.thumbnailUrl)?.thumbnailUrl,
+        firstLiveVenue: live[0]?.number, thumbnailUrl: preview?.thumbnailUrl, thumbnailQuad: preview?.quad ?? undefined,
         recordingCount: summary?.recordingCount ?? 0, firstRecordingBoutId: summary?.firstRecordingBoutId ?? undefined,
         boutCount: summary?.boutCount ?? 0, finishedCount: summary?.finishedCount ?? 0,
         marker: 'upcoming', calendarNow: false,

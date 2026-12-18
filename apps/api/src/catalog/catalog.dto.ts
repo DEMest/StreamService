@@ -124,6 +124,8 @@ export class CatalogEventDto {
   @ApiProperty({ type: 'integer' }) boutCount: number;
   @ApiProperty({ type: 'integer' }) finishedCount: number;
   @ApiPropertyOptional() thumbnailUrl?: string;
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 4, description: 'Четверть составного кадра превью ковра.' })
+  thumbnailQuad?: number;
   @ApiPropertyOptional() officialUrl?: string;
   @ApiPropertyOptional() resultsUrl?: string;
   @ApiPropertyOptional() scheduleUrl?: string;

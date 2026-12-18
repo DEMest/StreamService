@@ -8,9 +8,11 @@ export function EventImage({ event, prominent = false }: { event: CatalogEvent; 
   const [failed, setFailed] = useState<string[]>([]);
   const image = [event.posterUrl, event.catalog?.thumbnailUrl].find(url => url && !failed.includes(url));
   if (image) {
+    const quad = image === event.catalog?.thumbnailUrl ? event.catalog.thumbnailQuad : undefined;
     const fail = () => setFailed(list => list.includes(image) ? list : [...list, image]);
     // Ошибка может прийти ещё до гидратации серверной разметки.
     return <img key={image} alt="" className="catalog-photo" draggable={false} src={image}
+      style={quad ? { transform: 'scale(2)', transformOrigin: `${quad % 2 ? 'left' : 'right'} ${quad < 3 ? 'top' : 'bottom'}` } : undefined}
       ref={node => { if (node?.complete && !node.naturalWidth) fail(); }}
       loading={prominent ? 'eager' : 'lazy'} onError={fail} />;
   }
