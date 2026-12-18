@@ -719,6 +719,20 @@ it('подписка обновляет шапку, помечает устар�
   expect(client.getQueryData(['public-event', 'cup'])).toMatchObject({ subscribed: false });
 });
 
+it('обновляет подписку по подтверждённой внешней ссылке, сохраняя состояние других турниров', async () => {
+  const put = jest.spyOn(api, 'put').mockResolvedValue({ subscribed: true });
+  const external = ['public-event', 'uww:1:cup', 'world'];
+  const other = ['public-event', 'uww:2:other', 'world'];
+  client.setQueryData(external, { id: 'cup', subscribed: false });
+  client.setQueryData(other, { id: 'other', subscribed: false });
+  await mount(live);
+  act(() => tree.root.findByProps({ 'aria-label': 'Подписаться' }).props.onClick());
+  await advance();
+  expect(put).toHaveBeenCalledWith(url + '/subscription');
+  expect(client.getQueryData(external)).toMatchObject({ id: 'cup', subscribed: true });
+  expect(client.getQueryData(other)).toMatchObject({ id: 'other', subscribed: false });
+});
+
 it('догрузка следующей страницы сохраняет лайк на предыдущей', async () => {
   let finish!: () => void;
   const next = { items: [{ ...live, id: 'two' }], nextCursor: null };
