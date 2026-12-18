@@ -35,7 +35,7 @@ export function Headliner({ event }: { event: CatalogEvent }) {
   return <article className="catalog-lead">
     <div>
       <p className="catalog-kicker">
-        {info?.marker !== 'finished' && level ? `${level} турнир` : discipline || level || 'Турнир'}
+        {info?.liveCount && level ? `${level} турнир` : discipline || level || 'Турнир'}
       </p>
       <h1 className="catalog-title" data-long={event.title.length > 54}>
         <Link href={path} prefetch={false}>{event.title.replace(/(^|\s)(по|на|от|в|к|с|из|и)\s+/gi, '$1$2\u00a0')}</Link>
@@ -102,7 +102,7 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
   const archive = hero?.catalog?.marker === 'finished' && !key;
   return <main className="liga-catalog catalog-scroll">
     <div className="catalog-main">
-      <CatalogFilters controls={controls} />
+      <CatalogFilters controls={controls} hasBroadcast={!!hero?.catalog?.liveCount || others.some(e => !!e.catalog?.liveCount)} />
       {list.isPending ? <CatalogLoading /> : !hero && list.isError ?
         <CatalogError retry={() => void list.refetch()} reset={key ? controls.reset : undefined} /> :
         !hero && !list.hasNextPage ? <CatalogEmpty kind="events" filtered={!!key} reset={controls.reset}

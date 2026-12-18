@@ -30,6 +30,7 @@ export function EventCover({ event, lead = false }: { event: CatalogEvent; lead?
   const title = status === 'upcoming' ? (lead ? 'Скоро' : shortDates(event))
     : air ? 'В эфире' : past && video ? 'Запись' : markerText[status];
   const mats = info?.venueCount;
+  const start = status === 'upcoming' && event.plannedStartTime;
   return <span className="catalog-media">
     <EventImage event={event} prominent={lead} />
     <span className="catalog-stamp" data-status={status}>
@@ -40,7 +41,8 @@ export function EventCover({ event, lead = false }: { event: CatalogEvent; lead?
       {title}
     </span>
     {video && <span className="catalog-play"><Play weight="fill" aria-hidden /></span>}
-    {lead && (!!mats || !!info?.recordingCount) && <span className="catalog-mats">
+    {lead && start ? <span className="catalog-mats"><CalendarBlank aria-hidden />Начало в {start} по местному времени</span>
+      : lead && (!!mats || !!info?.recordingCount) && <span className="catalog-mats">
       <SquaresFour weight="bold" aria-hidden />
       {past && info?.recordingCount ? 'Записи схваток' : noun(mats ?? 0, ['ковёр', 'ковра', 'ковров'])}
     </span>}

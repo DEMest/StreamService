@@ -9,7 +9,7 @@
   --hover: #7b4129;
   --ruby: #c6293a;
   --display: var(--font-display), 'Arial Narrow', sans-serif;
-  --pad: 4.2%;
+  --pad: clamp(4.2%, 12% - 100px, 5%);
   color-scheme: light;
   color: var(--ink);
   background: var(--paper);

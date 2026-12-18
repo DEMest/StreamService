@@ -103,7 +103,7 @@ function FilterForm({ controls }: { controls: CatalogControls }) {
   </form>;
 }
 
-export function CatalogFilters({ controls }: { controls: CatalogControls }) {
+export function CatalogFilters({ controls, hasBroadcast }: { controls: CatalogControls; hasBroadcast?: boolean }) {
   const { kind, params, apply, expanded, setExpanded, query, setQuery } = controls;
   const selected = category(kind, params);
   const placeholder = kind === 'athletes' ? 'Фамилия или имя' : 'Турнир или город';
@@ -116,7 +116,7 @@ export function CatalogFilters({ controls }: { controls: CatalogControls }) {
         {options.map(([key, label]) => (
           <button key={key} type="button" aria-pressed={selected === key}
             onClick={() => apply(quickFilter(kind, params, key))}>
-            {key === 'broadcast' && <span className="catalog-air-dot" aria-hidden />}{label}
+            {key === 'broadcast' && hasBroadcast && <span className="catalog-air-dot" aria-hidden />}{label}
           </button>
         ))}
       </div>

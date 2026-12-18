@@ -25,7 +25,7 @@ export function flag(code?: string) {
 }
 
 export function shortDates(event: CatalogEvent) {
-  return tournamentDates(event).replace(` ${new Date().getUTCFullYear()} г.`, '');
+  return tournamentDates({ ...event, plannedStartTime: null, plannedEndTime: null }).replace(` ${new Date().getUTCFullYear()} г.`, '');
 }
 
 export function noun(n: number, forms: [string, string, string]) {
