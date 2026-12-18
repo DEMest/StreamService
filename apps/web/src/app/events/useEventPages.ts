@@ -24,11 +24,12 @@ export function useEventPages(query: EventQuery, enabled = true, fetchedAt?: num
   const params = eventQuery(query);
   return useInfiniteQuery({
     queryKey: ['public-event-feed', params],
-    queryFn: ({ pageParam }) => {
+    queryFn: ({ pageParam, signal }) => {
       const search = pageParam ? `${params}&cursor=${encodeURIComponent(pageParam)}` : params;
-      return api.get<EventPage>(`/v1/public/events?${search}`);
+      return api.get<EventPage>(`/v1/public/events?${search}`, query.catalog ? { signal } : undefined);
     },
     enabled,
+    refetchInterval: query.catalog ? 60_000 : false,
     initialData: initialPage ? { pages: [initialPage], pageParams: [null] } : undefined,
     initialDataUpdatedAt: fetchedAt,
     initialPageParam: null as string | null,

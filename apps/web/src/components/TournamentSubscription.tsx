@@ -38,7 +38,7 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
   const lists = [['public-event-feed'], ['event-subscriptions'], ['public-live-streams']];
   const mutation = useEngagementMutation<ApiSchemas['TournamentSubscriptionDto']>(
     url, subscribed, [detailKey, ...lists], async result => {
-      client.setQueryData<ApiSchemas['EventDetailDto']>(detailKey, data => data && { ...data, ...result });
+      client.setQueriesData<ApiSchemas['EventDetailDto']>({ queryKey: detailKey }, data => data && { ...data, ...result });
       client.setQueriesData<InfiniteData<ApiSchemas['EventFeedPageDto']>>({ queryKey: ['public-event-feed'] }, data =>
         data && {
           ...data,
