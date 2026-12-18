@@ -7,7 +7,7 @@ import { AthleteCardDto, AthleteCatalogPageDto, AthleteCatalogQueryDto, GlobalAt
 import { coverageOf } from './calendar';
 import { filterKey } from './catalog-query';
 import { FederationAthlete, reference } from './catalog-source';
-import { ageLabel, contains, countryCode, discipline, latin } from './catalog-text';
+import { ageLabel, contains, matchesCountry, discipline, latin } from './catalog-text';
 import { localAthletes, localCard } from './local-athletes';
 import { UwwSource } from './uww.source';
 
@@ -38,7 +38,7 @@ function combine(local?: AthleteCardDto, remote?: FederationAthlete): AthleteCar
 }
 
 function matches(item: AthleteCardDto, q: AthleteCatalogQueryDto) {
-  if (q.country && !(countryCode(q.country) && countryCode(q.country) === item.countryCode) && !contains(q.country, item.country)) return false;
+  if (q.country && !matchesCountry(q.country, item)) return false;
   if (q.sport && !contains(q.sport, ...item.sports)) return false;
   if (q.discipline && !contains(discipline(q.discipline), ...item.disciplines)) return false;
   if (q.ageGroup && !contains(ageLabel(q.ageGroup), ...item.ageGroups)) return false;

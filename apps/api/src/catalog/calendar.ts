@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { CatalogCache } from './catalog-cache';
 import { CatalogSource, ExternalEvent, sourceId, uniqueEvents } from './catalog-source';
 import { CatalogCoverageDto } from './catalog.dto';
-import { contains, countryCode, discipline, ageLabel, isDay, latin } from './catalog-text';
+import { contains, matchesCountry, discipline, ageLabel, isDay, latin } from './catalog-text';
 import { knownCity } from './city-directory';
 import { CatalogQuery, needsRoster, WorldCard } from './local-events';
 
@@ -159,7 +159,7 @@ export function matchesEvent(item: WorldCard, q: CatalogQuery, today: string, na
   if (q.level && q.level !== item.level) return false;
   const aliases = q.city || q.q ? knownCity(c.countryCode, item.city)?.aliases ?? [] : [];
   if (q.city && !contains(q.city, item.city, ...aliases)) return false;
-  if (q.country && !(countryCode(q.country) && countryCode(q.country) === c.countryCode) && !contains(q.country, c.country)) return false;
+  if (q.country && !matchesCountry(q.country, c)) return false;
   if (q.sport && !contains(q.sport, item.sport, ...c.disciplines)) return false;
   if (q.discipline && !contains(discipline(q.discipline), ...c.disciplines, item.sport)) return false;
   if (q.ageGroup && !contains(ageLabel(q.ageGroup), ...c.ageGroups)) return false;

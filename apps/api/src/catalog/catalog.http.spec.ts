@@ -204,6 +204,25 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect(result.athletes.map(item => item.id)).toEqual(['local', namesake.id]);
   });
 
+  it('не находит по коду страны фрагмент названия другой страны в календаре и на карте', async () => {
+    // В слове «Казахстан» после транслитерации встречается st.
+    const filter = { year: '1896', country: 'ST' };
+    expect(ids(await events(filter))).toEqual([]);
+    const map = await get('map/events', { ...filter, bbox: '-180,-90,180,90', zoom: '3', catalog: 'world' });
+    expect([...map.points, ...map.clusters]).toEqual([]);
+    for (const country of ['Казахстан', 'KZ', 'KAZ', 'Казах']) {
+      expect(ids(await events({ ...filter, country }))).toEqual([sourceId(historic)]);
+    }
+  });
+
+  it('не включает спортсмена из Беларуси в фильтр RU', async () => {
+    uww.athletes.mockResolvedValueOnce({
+      items: [athlete, { ...namesake, countryCode: 'BY', country: 'Беларусь' }], more: false,
+    });
+    const page = await get('athletes', { source: 'uww', country: 'ru' });
+    expect(ids(page)).toEqual(['local']);
+  });
+
   it('не превращает строку без букв и цифр в выборку всего каталога', async () => {
     expect(ids(await events({ q: '!?—' }))).toEqual([]);
     const result = await get('search', { q: '!?—', catalog: 'world' });

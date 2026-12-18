@@ -22,7 +22,13 @@ export function countryCode(value?: string): string | undefined {
   const code = value.trim().toUpperCase().split('-')[0];
   if (/^[A-Z]{2}$/.test(code) && alpha2ToAlpha3(code)) return code;
   if (/^[A-Z]{3}$/.test(code)) return ioc.get(code) ?? alpha3ToAlpha2(code);
-  return getSimpleAlpha2Code(value, 'ru') ?? getSimpleAlpha2Code(value, 'en');
+  return getSimpleAlpha2Code(value.trim(), 'ru') ?? getSimpleAlpha2Code(value.trim(), 'en');
+}
+
+export function matchesCountry(filter: string, item: { countryCode?: string; country?: string }) {
+  // У кода страны только точное совпадение. Поиск подстроки RU также вернул бы Беларусь.
+  const iso = countryCode(filter);
+  return iso ? iso === item.countryCode : contains(filter, item.country);
 }
 
 export function countryName(code?: string, fallback?: string) {
