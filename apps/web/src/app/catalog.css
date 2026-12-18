@@ -580,3 +580,21 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 @media (min-width: 690px) {
   .catalog-mobile .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Глобальный поиск сохраняет результаты по организациям, эфирам и архиву. */
+.catalog-site-search { background: white; }
+.catalog-site-search main h1 { font-size: 1.8em; margin-bottom: .35em; }
+.catalog-site-search main h2 { font-size: 1.28em; text-transform: none; }
+.catalog-site-search :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
+.catalog-site-search :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
+.catalog-site-search .text-brand { color: #995539; }
+.catalog-site-search .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
+.catalog-site-search main label input[type=search] { font-size: 1em; }
+.catalog-site-search main label input[type=search]:focus { outline: 2px solid var(--copper); box-shadow: none; }
+.catalog-site-search footer { border-color: #e5e5e5; }
+.catalog-site-search footer a:hover { color: #7b4129; }
+.catalog-event-result { display: grid; align-items: center; grid-template-columns: 35% minmax(0, 1fr); gap: 1em; }
+.catalog-event-result strong { display: block; margin: .26em 0; }
+.catalog-event-result:hover strong { color: var(--copper); }
+.catalog-event-result small { color: var(--low); }
+.catalog-event-result .catalog-art { font-size: .73em; }
