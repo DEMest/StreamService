@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, ApiRequestError } from '@/lib/api';
 import { AthleteCards } from '@/components/catalog/AthleteCards';
+import AthletePage from './[athleteId]/page';
 import { GlobalAthlete } from './[athleteId]/GlobalAthlete';
 
 const mockParams = new URLSearchParams();
@@ -49,6 +50,12 @@ async function render(child: React.ReactElement) {
   await act(async () => { tree = create(<QueryClientProvider client={client}>{child}</QueryClientProvider>); });
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
 }
+
+it.each(['uww%3A123%3Aexample', 'uww:123:example'])('запрашивает профиль %s с однократным кодированием', async athleteId => {
+  get.mockResolvedValueOnce(profile);
+  await render(<AthletePage params={{ athleteId }} />);
+  expect(get).toHaveBeenCalledWith('/v1/public/athletes/uww%3A123%3Aexample', expect.anything());
+});
 
 it('применяет поиск и фильтры к каждой странице, оставляет одну карточку на id', async () => {
   get.mockResolvedValueOnce({ coverage, items: [athlete], nextCursor: 'a/b' })

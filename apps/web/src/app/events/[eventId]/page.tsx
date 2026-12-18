@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { catalogRouteId } from '@/lib/catalog';
 import { readBoutFilters } from '@/lib/bout-filters';
 import { isPhoneRequest } from '@/lib/phone-request';
 import { TournamentPage } from './TournamentPage';
@@ -17,7 +18,7 @@ const readEvent = cache(async (id: string) => {
 });
 
 export async function generateMetadata({ params }: { params: { eventId: string } }): Promise<Metadata> {
-  const event = await readEvent(params.eventId);
+  const event = await readEvent(catalogRouteId(params.eventId));
   if (!event) return { title: 'Схватки турнира', robots: { index: false, follow: true } };
 
   const url = `/events/${encodeURIComponent(event.id)}`;
@@ -41,8 +42,8 @@ export default async function EventPage({ params, searchParams }: {
     if (typeof value === 'string') incoming.set(name, value);
   }
   const query = incoming.toString();
-  const initialTitle = (await readEvent(params.eventId))?.title;
-  const { eventId } = params;
+  const eventId = catalogRouteId(params.eventId);
+  const initialTitle = (await readEvent(eventId))?.title;
   if (!eventId.includes(':') && (incoming.has('boutId') || incoming.has('feed') ||
       !incoming.has('tab') && Object.keys(readBoutFilters(incoming)).length > 0)) {
     return <BoutFeed key={`${eventId}:${query}`} eventId={eventId} incomingQuery={query} initialTitle={initialTitle} />;

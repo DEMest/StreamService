@@ -16,6 +16,10 @@ export function markerType(info: Pick<CatalogInfo, 'marker' | 'calendarNow'>) {
   return info.calendarNow ? 'calendar' : info.marker;
 }
 
+// App Router передаёт разделители внешних ключей как %3A. Остальные
+// escape-последовательности не раскрываем, они не входят в формат ключа.
+export const catalogRouteId = (segment: string) => segment.replace(/%3A/gi, ':');
+
 export const eventPath = (id: string) => `/events/${encodeURIComponent(id)}`;
 export const athletePath = (id: string) => `/athletes/${encodeURIComponent(id)}`;
 
