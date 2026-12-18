@@ -37,7 +37,8 @@ const tournament = z.object({
 });
 
 function location(item?: z.infer<typeof country>) {
-  const iso = countryCode(item?.iso_code) ?? countryCode(item?.ioc_code);
+  // BRN означает Бруней в ISO и Бахрейн в таблице НОК. Явный спортивный код устраняет неоднозначность.
+  const iso = countryCode(item?.ioc_code) ?? countryCode(item?.iso_code);
   return { countryCode: iso, country: countryName(iso, item?.name) };
 }
 

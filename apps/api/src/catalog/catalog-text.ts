@@ -1,11 +1,19 @@
 import { alpha2ToAlpha3, alpha3ToAlpha2, getSimpleAlpha2Code } from 'i18n-iso-countries';
 
+// Поставщики используют коды НОК даже в поле iso_code. NMK встречается у BIKILA для MKD.
 const ioc = new Map(Object.entries({
-  ALG: 'DZ', ANG: 'AO', AUT: 'AT', BAN: 'BD', BAR: 'BB', BLZ: 'BZ', BER: 'BM', BRN: 'BH',
-  BUL: 'BG', CHI: 'CL', CRO: 'HR', DEN: 'DK', ESA: 'SV', FIJ: 'FJ', GER: 'DE', GRE: 'GR',
-  INA: 'ID', IRI: 'IR', KSA: 'SA', LAT: 'LV', LBA: 'LY', LIB: 'LB', MAS: 'MY', MGL: 'MN',
-  NED: 'NL', NGR: 'NG', PHI: 'PH', POR: 'PT', PUR: 'PR', RSA: 'ZA', SLO: 'SI', SUI: 'CH',
-  TPE: 'TW', UAE: 'AE', URU: 'UY', VIE: 'VN', ZIM: 'ZW',
+  ALG: 'DZ', ANG: 'AO', ANT: 'AG', ARU: 'AW', ASA: 'AS', AUT: 'AT', BAH: 'BS', BAN: 'BD',
+  BAR: 'BB', BER: 'BM', BHU: 'BT', BIZ: 'BZ', BLZ: 'BZ', BOT: 'BW', BRN: 'BH', BRU: 'BN',
+  BUL: 'BG', BUR: 'BF', CAM: 'KH', CAY: 'KY', CGO: 'CG', CHA: 'TD', CHI: 'CL', CRC: 'CR',
+  CRO: 'HR', DEN: 'DK', ESA: 'SV', FIJ: 'FJ', GAM: 'GM', GBS: 'GW', GEQ: 'GQ', GER: 'DE',
+  GRE: 'GR', GRN: 'GD', GUA: 'GT', GUI: 'GN', HAI: 'HT', HON: 'HN', INA: 'ID', IRI: 'IR',
+  ISV: 'VI', IVB: 'VG', KOS: 'XK', KSA: 'SA', KUW: 'KW', LAT: 'LV', LBA: 'LY', LES: 'LS',
+  LIB: 'LB', MAD: 'MG', MAS: 'MY', MAW: 'MW', MGL: 'MN', MON: 'MC', MRI: 'MU', MTN: 'MR',
+  MYA: 'MM', NCA: 'NI', NED: 'NL', NEP: 'NP', NGR: 'NG', NIG: 'NE', NMK: 'MK', OMA: 'OM',
+  PAR: 'PY', PHI: 'PH', PLE: 'PS', POR: 'PT', PUR: 'PR', RSA: 'ZA', SAM: 'WS', SEY: 'SC',
+  SKN: 'KN', SLO: 'SI', SOL: 'SB', SRI: 'LK', SUD: 'SD', SUI: 'CH', TAN: 'TZ', TGA: 'TO',
+  TOG: 'TG', TPE: 'TW', UAE: 'AE', URU: 'UY', VAN: 'VU', VIE: 'VN', VIN: 'VC', ZAM: 'ZM',
+  ZIM: 'ZW',
 }));
 const regions = new Intl.DisplayNames('ru', { type: 'region' });
 

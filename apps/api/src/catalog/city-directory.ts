@@ -8,12 +8,17 @@ const index = new Map<string, City | null>();
 // Сопоставление строго внутри страны. При неоднозначном названии, например
 // Springfield, не выдаём первый найденный город за место проведения.
 for (const [iso, rows] of Object.entries(cities)) {
-  for (const [lat, lng, ...names] of rows) {
+  for (const [lat, lng, region, ...names] of rows) {
     const city = { lat: Number(lat), lng: Number(lng), aliases: names.map(String) };
+    const area = latin(String(region));
     for (const name of city.aliases) {
-      const key = iso + '/' + latin(name);
-      const old = index.get(key);
-      index.set(key, old === undefined || old === city ? city : null);
+      const label = latin(name);
+      const keys = area && area !== label ? [label, label + ' ' + area] : [label];
+      for (const part of keys) {
+        const key = iso + '/' + part;
+        const old = index.get(key);
+        index.set(key, old === undefined || old === city ? city : null);
+      }
     }
   }
 }

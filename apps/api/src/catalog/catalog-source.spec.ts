@@ -2,10 +2,11 @@ import axios from 'axios';
 import { CatalogCache } from './catalog-cache';
 import { CatalogHttp, retryDelay } from './catalog-http';
 import { reference, sourceId } from './catalog-source';
-import { latin } from './catalog-text';
+import { countryCode, latin } from './catalog-text';
+import { knownCity } from './city-directory';
 import { historicalCalendar, historicMedals } from './historical.source';
 import { UwwSource } from './uww.source';
-import { uwwMatch } from './uww-data';
+import { uwwEvent, uwwMatch } from './uww-data';
 import { flight, pageField, readActions } from './uww-page';
 
 const id = '11111111-2222-3333-4444-555555555555';
@@ -141,6 +142,39 @@ describe('источники спортивных данных', () => {
     const row = { entry1: { id: 'a', athlete }, technical_points: { entry1: 1, entry2: 2 } };
     expect(uwwMatch(row).redScore).toBeUndefined();
     expect(uwwMatch({ ...row, victory_type: 'VPO' })).toMatchObject({ redScore: 1, blueScore: 2, finished: true });
+  });
+
+  it('понимает спортивные коды в обоих полях страны, сохраняя различие между сборными', () => {
+    const venue = (iso_code: string, ioc_code?: string) => uwwEvent({
+      ...event, location: { city: [{ name: 'Test', country: { iso_code, ioc_code } }] },
+    })?.countryCode;
+    expect(venue('SAM')).toBe('WS');
+    expect(venue('ASA')).toBe('AS');
+    expect(venue('CGO')).toBe('CG');
+    expect(venue('COD')).toBe('CD');
+    expect(venue('GBS')).toBe('GW');
+    expect(venue('GUA')).toBe('GT');
+    expect(venue('UNK', 'MRI')).toBe('MU');
+    expect(venue('BRN', 'BRU')).toBe('BN');
+    expect(venue('BRN', 'BRN')).toBe('BH');
+    expect(venue('AIN')).toBeUndefined();
+    expect(countryCode('YUG')).toBeUndefined();
+  });
+
+  it('распознаёт архивное обозначение страны, не назначая неизвестному городу её столицу', () => {
+    const key = 'B'.repeat(32);
+    const [item] = historicalCalendar(`<tr id=${key} onclick=href_click('wkid=${key}')>
+      <td>2025-01-03</td><td>Test</td><td>Unknown (NMK)</td></tr>`, 2025);
+    expect(item.countryCode).toBe('MK');
+    expect(knownCity(item.countryCode, item.city)).toBeUndefined();
+  });
+
+  it('проверяет регион в составном названии, сохраняя неоднозначность одноимённых городов', () => {
+    expect(knownCity('ZA', 'Polokwane Limpopo')?.aliases).toContain('Полокване');
+    expect(knownCity('ZA', 'Polokwane, Gauteng')).toBeUndefined();
+    expect(knownCity('US', 'Springfield')).toBeNull();
+    expect(knownCity('US', 'Springfield, Illinois')).toBeTruthy();
+    expect(knownCity('US', 'Springfield, Illinois')).not.toBe(knownCity('US', 'Springfield, Missouri'));
   });
 
   it('извлекает исторический турнир и медали из разрешённых строк', () => {

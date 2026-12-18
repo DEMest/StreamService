@@ -15,7 +15,7 @@ for (const { properties: p } of JSON.parse(raw).features) {
   const names = new Set([p.NAME, p.NAMEASCII, p.NAME_EN, p.NAME_RU].filter(Boolean));
   if (!names.size) continue;
   if (!byCountry.has(iso)) byCountry.set(iso, []);
-  byCountry.get(iso).push([+lat.toFixed(4), +lng.toFixed(4), ...names]);
+  byCountry.get(iso).push([+lat.toFixed(4), +lng.toFixed(4), p.ADM1NAME || '', ...names]);
 }
 const rows = [...byCountry.keys()].sort().map(key => `  "${key}": ${JSON.stringify(byCountry.get(key))}`);
 writeFileSync(new URL('../src/catalog/cities.json', import.meta.url), `{\n${rows.join(',\n')}\n}\n`);
