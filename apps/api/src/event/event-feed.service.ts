@@ -11,7 +11,7 @@ import { S3Service } from '../storage/s3.service';
 import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
 import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
-import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
+import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql, publicRecordingSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
@@ -39,7 +39,7 @@ const scoreSelect = {
 
 const venueSummarySelect = { id: true, number: true, name: true } satisfies Prisma.VenueSelect;
 
-const venueSelect = {
+export const venueSelect = {
   ...venueSummarySelect,
   quad: true,
   stream: {
@@ -60,13 +60,13 @@ const readyBoutRecordings = {
 
 const eventTimingSelect = { startedAt: true, endedAt: true } satisfies Prisma.EventSelect;
 
-const eventCardSelect = {
+export const eventCardSelect = {
   id: true, orgId: true, title: true, sport: true, birthYearFrom: true, birthYearTo: true, level: true,
   ...calendarSelect, city: true, address: true, regionCode: true, posterPath: true,
   ...eventTimingSelect,
 } satisfies Prisma.EventSelect;
 
-const liveBouts = {
+export const liveBouts = {
   where: { startedAt: { not: null }, endedAt: null },
   orderBy: [{ startedAt: 'desc' }, { id: 'asc' }],
   select: scoreSelect,
@@ -110,7 +110,7 @@ function imageNotFound(): ApiException {
   return new ApiException(HttpStatus.NOT_FOUND, 'IMAGE_NOT_FOUND', 'Изображение не найдено');
 }
 
-function toEventCard(event: EventRow, subscribed: boolean): EventCardDto {
+export function toEventCard(event: EventRow, subscribed: boolean): EventCardDto {
   const {
     id, title, sport, birthYearFrom, birthYearTo, level, city, address, regionCode,
   } = event;
@@ -142,7 +142,7 @@ function toScore(bout: ScoreRow, event: EventIdentity) {
   };
 }
 
-function liveScores(
+export function liveScores(
   event: EventIdentity,
   bouts: ScoreRow[],
 ): Map<string, BoutScoreDto> {
@@ -159,7 +159,7 @@ function publicStream(venue: VenueRow, orgId: string): VenueRow['stream'] {
   return stream?.orgId === orgId && canView({ isPublic: stream.isPublic, previewKey: null }) ? stream : null;
 }
 
-function venueMedia(
+export function venueMedia(
   venue: VenueRow, event: EventIdentity & EventTiming,
 ): Pick<EventVenueDto, 'hlsUrl' | 'thumbnailUrl' | 'quad'> {
   const stream = publicStream(venue, event.orgId);
@@ -361,7 +361,7 @@ export class EventFeedService {
     return this.getImage(event?.posterPath);
   }
 
-  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto): Promise<AthleteProfileDto> {
+  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto, global = false): Promise<AthleteProfileDto> {
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is {
       eventId: string; athleteId: string; boutId: string;
     } => {
@@ -382,8 +382,9 @@ export class EventFeedService {
       if (!profile) throw new ApiException(HttpStatus.NOT_FOUND, 'ATHLETE_NOT_FOUND', 'Спортсмен не найден');
 
       // Составной FK (турнир, ковёр) отсутствует. Отбрасываем несогласованные строки до LIMIT.
-      const ids = await db.$queryRaw<{ id: string }[]>`
-        SELECT b.id FROM "Bout" b
+      const ids = await db.$queryRaw<{ id: string; recorded?: boolean }[]>`
+        SELECT b.id ${global ? Prisma.sql`, ${publicRecordingSql(Prisma.sql`e."orgId"`)} AS recorded` : Prisma.empty}
+        FROM "Bout" b
         JOIN "Event" e ON e.id = b."eventId"
         JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
         WHERE e."orgId" = ${orgId} AND e."publishedAt" IS NOT NULL
@@ -392,10 +393,12 @@ export class EventFeedService {
         ORDER BY b.id LIMIT ${query.limit + 1}
       `;
       const page = toCursorPage(ids, query.limit, ({ id }) => ({ eventId, athleteId, boutId: id }));
+      const recorded = new Set(page.items.filter(item => item.recorded).map(item => item.id));
       const bouts = page.items.length ? await db.bout.findMany({
         where: { id: { in: page.items.map(({ id }) => id) } }, orderBy: { id: 'asc' },
         select: {
-          ...scoreSelect, scheduledAt: true, event: { select: { id: true, title: true, orgId: true } },
+          ...scoreSelect, scheduledAt: true, weightClass: global,
+          event: { select: { id: true, title: true, orgId: true, startsOn: global } },
           venue: { select: { number: true } },
         },
       }) : [];
@@ -405,6 +408,11 @@ export class EventFeedService {
           items: bouts.map((bout) => ({
             ...toScore(bout, bout.event), eventId: bout.event.id, eventTitle: bout.event.title,
             venueNumber: bout.venue.number, scheduledAt: bout.scheduledAt,
+            ...(global && {
+              weightClass: bout.weightClass ?? undefined,
+              hasRecording: recorded.has(bout.id),
+              eventDate: bout.event.startsOn?.toISOString().slice(0, 10),
+            }),
           })),
           nextCursor: page.nextCursor,
         },

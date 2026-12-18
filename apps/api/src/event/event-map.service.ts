@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { CatalogService } from '../catalog/catalog.service';
+import { MARKERS } from '../catalog/catalog.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventMapDto, EventMapPointDto, EventMapQueryDto } from './event-map.dto';
 import { eventStatus, eventStatusWhereSql } from './event-status';
@@ -14,20 +16,43 @@ type MapRow = Omit<EventMapPointDto, 'status'> & { startedAt: Date | null; ended
 
 @Injectable()
 export class EventMapService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly catalog?: CatalogService) {}
 
   async list(query: EventMapQueryDto): Promise<EventMapDto> {
+    if (query.catalog === 'world') {
+      const { west, south, east, north } = bounds(query);
+      const { items, coverage } = await this.catalog.index(query);
+      const visible: EventMapPointDto[] = [];
+      let missing = 0;
+      for (const { id, title, level, status, catalog } of items) {
+        const { lat, lng, marker, calendarNow } = catalog;
+        if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+          missing++;
+          continue;
+        }
+        const inside = west < east ? lng >= west && lng <= east : lng >= west || lng <= east;
+        if (inside && lat >= south && lat <= north) visible.push({ id, title, level, status, lat, lng, marker, calendarNow });
+      }
+      coverage.withoutCoordinates = missing;
+      return { ...this.cluster(visible, query.zoom), coverage };
+    }
+
     const rows = await this.prisma.$queryRaw<MapRow[]>(mapRows(query));
+    const visible = rows.slice(0, MAX_EVENTS).map(({ startedAt, endedAt, ...row }) =>
+      ({ ...row, status: eventStatus({ startedAt, endedAt }) }));
+    return { ...this.cluster(visible, query.zoom), truncated: rows.length > MAX_EVENTS };
+  }
+
+  private cluster(rows: EventMapPointDto[], zoom: number): EventMapDto {
     const groups = new Map<string, EventMapPointDto[]>();
     const points: EventMapPointDto[] = [];
     const clusters: EventMapDto['clusters'] = [];
-    for (const { startedAt, endedAt, ...row } of rows.slice(0, MAX_EVENTS)) {
-      const point = { ...row, status: eventStatus({ startedAt, endedAt }) };
-      if (query.zoom >= 18) {
+    for (const point of rows) {
+      if (zoom >= 18) {
         points.push(point);
         continue;
       }
-      const cell = mapCell(point, query.zoom);
+      const cell = mapCell(point, zoom);
       const group = groups.get(cell);
       if (group) group.push(point);
       else groups.set(cell, [point]);
@@ -40,9 +65,17 @@ export class EventMapService {
       const position = group.reduce(
         (sum, point) => ({ lat: sum.lat + point.lat, lng: sum.lng + point.lng }), { lat: 0, lng: 0 },
       );
-      clusters.push({ count: group.length, lat: position.lat / group.length, lng: position.lng / group.length });
+      const marker = MARKERS.find(status => group.some(point => point.marker === status));
+      const broadcasting = group.filter(point => point.marker === 'broadcasting').length;
+      clusters.push({
+        count: group.length, lat: position.lat / group.length, lng: position.lng / group.length,
+        ...(marker && {
+          marker, broadcasting, live: broadcasting + group.filter(p => p.marker === 'live').length,
+          calendarNow: group.filter(p => p.calendarNow).length,
+        }),
+      });
     }
-    return { points, clusters, truncated: rows.length > MAX_EVENTS };
+    return { points, clusters, truncated: false };
   }
 }
 
@@ -55,15 +88,21 @@ function mapCell({ lat, lng }: EventMapPointDto, zoom: number): string {
   return `${Math.min(cells - 1, x)}:${Math.max(0, Math.min(cells - 1, y))}`;
 }
 
-function mapRows(query: EventMapQueryDto): Prisma.Sql {
+function bounds(query: EventMapQueryDto) {
   const [west, south, east, north] = query.bbox.split(',').map(Number);
   if (Math.abs(west) > 180 || Math.abs(east) > 180 || south < -90 || north > 90 || south >= north || west === east) {
     throw new BadRequestException('Укажите допустимые границы карты');
   }
-  const { birthYearFrom, birthYearTo, state } = query;
+  const { birthYearFrom, birthYearTo } = query;
   if (birthYearFrom !== undefined && birthYearTo !== undefined && birthYearFrom > birthYearTo) {
     throw new BadRequestException('Начальный год рождения позже конечного');
   }
+  return { west, south, east, north };
+}
+
+function mapRows(query: EventMapQueryDto): Prisma.Sql {
+  const { west, south, east, north } = bounds(query);
+  const { birthYearFrom, birthYearTo, state } = query;
   const recent = new Date(Date.now() - RECENT_MS);
   const where: Prisma.Sql[] = [
     publicEventWhereSql,

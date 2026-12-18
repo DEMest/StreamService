@@ -1,12 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { CatalogCalendarDto, CatalogCoverageDto, MARKERS, type Marker } from '../catalog/catalog.dto';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
 
 const coordinate = '-?\\d+(?:\\.\\d+)?';
 const boundsPattern = new RegExp(`^${coordinate}(?:,${coordinate}){3}$`);
 
-export class EventMapQueryDto {
+export class EventMapQueryDto extends CatalogCalendarDto {
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional() @IsString() @MaxLength(100)
+  q?: string;
+
   @ApiProperty({ description: 'Границы карты west,south,east,north в градусах.', example: '70,49,92,58' })
   @IsString() @MaxLength(100) @Matches(boundsPattern)
   bbox: string;
@@ -43,6 +48,8 @@ export class EventMapCoordinatesDto {
 }
 
 export class EventMapPointDto extends EventMapCoordinatesDto {
+  @ApiPropertyOptional({ enum: MARKERS }) marker?: Marker;
+  @ApiPropertyOptional() calendarNow?: boolean;
   @ApiProperty() id: string;
   @ApiProperty() title: string;
   @ApiProperty() level: string;
@@ -50,10 +57,15 @@ export class EventMapPointDto extends EventMapCoordinatesDto {
 }
 
 export class EventMapClusterDto extends EventMapCoordinatesDto {
+  @ApiPropertyOptional({ enum: MARKERS }) marker?: Marker;
+  @ApiPropertyOptional({ type: 'integer' }) broadcasting?: number;
+  @ApiPropertyOptional({ type: 'integer', description: 'Включая турниры с эфиром.' }) live?: number;
+  @ApiPropertyOptional({ type: 'integer' }) calendarNow?: number;
   @ApiProperty({ type: 'integer', minimum: 2 }) count: number;
 }
 
 export class EventMapDto {
+  @ApiPropertyOptional({ type: CatalogCoverageDto }) coverage?: CatalogCoverageDto;
   @ApiProperty({ type: [EventMapPointDto] }) points: EventMapPointDto[];
   @ApiProperty({ type: [EventMapClusterDto] }) clusters: EventMapClusterDto[];
   @ApiProperty({ description: 'В области слишком много турниров. Приблизьте карту или сузьте фильтры.' })

@@ -1,7 +1,9 @@
-import { Controller, Get, Header, Query } from '@nestjs/common';
+import { Controller, Get, Header, Optional, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiErrorDto } from '../common/api/api-error';
-import { SearchQueryDto, SearchResultsDto } from './search.dto';
+import { AthleteCatalogService } from '../catalog/athlete-catalog.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { MIN_SEARCH_QUERY_LENGTH, SearchQueryDto, SearchResultsDto } from './search.dto';
 import { SearchService } from './search.service';
 
 /**
@@ -17,14 +19,25 @@ import { SearchService } from './search.service';
 @ApiTags('search')
 @Controller('v1/public/search')
 export class SearchController {
-  constructor(private search: SearchService) {}
+  constructor(
+    private search: SearchService,
+    @Optional() private readonly catalog?: CatalogService,
+    @Optional() private readonly athletes?: AthleteCatalogService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'public, max-age=30')
   @ApiOperation({ summary: 'Поиск по организациям, стримам и записям эфиров' })
   @ApiOkResponse({ type: SearchResultsDto })
   @ApiBadRequestResponse({ type: ApiErrorDto, description: '`VALIDATION_FAILED` — `q` передан не строкой.' })
-  find(@Query() query: SearchQueryDto): Promise<SearchResultsDto> {
-    return this.search.search(query.q ?? '');
+  async find(@Query() query: SearchQueryDto): Promise<SearchResultsDto> {
+    const results = await this.search.search(query.q ?? '');
+    if (query.catalog !== 'world' || results.query.length < MIN_SEARCH_QUERY_LENGTH) return results;
+    const params = { q: results.query, limit: 6 };
+    const [events, athletes] = await Promise.all([this.catalog.list(params), this.athletes.list(params)]);
+    return {
+      ...results, events: events.items, athletes: athletes.items,
+      catalogUnavailable: Boolean(events.coverage?.unavailable.length || athletes.coverage.unavailable.length),
+    };
   }
 }

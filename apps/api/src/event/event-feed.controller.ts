@@ -1,10 +1,12 @@
-import { Controller, Get, Header, Param, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Optional, Param, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiConflictResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags,
 } from '@nestjs/swagger';
 import type { AccountRequest } from '../auth/account-identity';
 import type { Response } from 'express';
+import { CatalogEventParamsDto, CatalogOptInDto, CatalogProtocolDto, CatalogProtocolQueryDto } from '../catalog/catalog.dto';
+import { CatalogService } from '../catalog/catalog.service';
 import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
 import {
@@ -22,7 +24,7 @@ const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
 @ApiBadRequestResponse({ type: ApiErrorDto })
 @Controller('v1/public/events')
 export class EventFeedController {
-  constructor(private feed: EventFeedService) {}
+  constructor(private feed: EventFeedService, @Optional() private readonly catalog?: CatalogService) {}
 
   @Get()
   @OptionalEventSession()
@@ -34,6 +36,7 @@ export class EventFeedController {
   })
   @ApiOkResponse({ type: EventFeedPageDto })
   listEvents(@Query() query: EventFeedQueryDto, @Req() req: AccountRequest): Promise<EventFeedPageDto> {
+    if (query.catalog === 'world') return this.catalog.list(query, req.accountSession?.accountId);
     return this.feed.listEvents(query, req.accountSession?.accountId);
   }
 
@@ -43,8 +46,23 @@ export class EventFeedController {
   @ApiOperation({ summary: 'Шапка турнира и ковры' })
   @ApiOkResponse({ type: EventDetailDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
-  getEvent(@Param() params: EventParamsDto, @Req() req: AccountRequest): Promise<EventDetailDto> {
+  getEvent(
+    @Param() params: CatalogEventParamsDto, @Req() req: AccountRequest, @Query() query: CatalogOptInDto,
+  ): Promise<EventDetailDto> {
+    if (query.catalog === 'world' || params.eventId.includes(':')) {
+      return this.catalog.getEvent(params.eventId, req.accountSession?.accountId);
+    }
     return this.feed.getEvent(params.eventId, req.accountSession?.accountId);
+  }
+
+  @Get(':eventId/protocol')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Участники, расписание, схватки или места одной категории официального протокола' })
+  @ApiOkResponse({ type: CatalogProtocolDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  @ApiResponse({ status: 503, type: ApiErrorDto })
+  protocol(@Param() params: CatalogEventParamsDto, @Query() query: CatalogProtocolQueryDto) {
+    return this.catalog.protocol(params.eventId, query);
   }
 
   @Get(':eventId/bouts')
