@@ -9,7 +9,7 @@ import { Coverage } from '@/components/catalog/CatalogStatus';
 import { EventCover } from '@/components/catalog/EventCover';
 import { useCatalog, useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
-import { eventPath, shortDates, videoLink, type CatalogEvent, type EventQuery } from '@/lib/catalog';
+import { eventPath, pageCoverage, shortDates, videoLink, type CatalogEvent, type EventQuery } from '@/lib/catalog';
 import { levels } from '@/lib/tournament';
 import { TournamentFeed } from './TournamentFeed';
 import { eventCards, useEventPages, type EventPage } from './useEventPages';
@@ -94,7 +94,7 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
   const query: EventQuery = { ...Object.fromEntries(params), catalog: 'world', limit: 16 };
   const list = useEventPages(query, true, fetchedAt, !key ? initial : undefined);
   const [hero, ...others] = eventCards(list.data);
-  const coverage = list.data?.pages[0]?.coverage;
+  const coverage = pageCoverage(list.data?.pages);
   const more = list.hasNextPage || others.length > 3;
   const source = params.get('source');
   const disabled = !!source && !!coverage && !coverage.enabled.some(value => value === source);
@@ -109,7 +109,10 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
           disabled={disabled} subscriptions={params.has('subscriptions')} /> : <>
           {hero && !key && <Notice event={hero} />}
           {hero && <Headliner event={hero} />}
-          {(others.length > 0 || more) && <>
+          {!hero && list.hasNextPage && <p role="status" className="catalog-note">
+            В этой части списка совпадений нет. Продолжите поиск.
+          </p>}
+          {hero && (others.length > 0 || more && !expanded) && <>
             <div className="catalog-section">
               <h2>{archive ? 'Прошедшие турниры' : 'Другие турниры'}</h2>
               {!expanded && more && <button className="catalog-link" type="button" onClick={() => {
@@ -119,7 +122,7 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
             </div>
             <PosterGrid items={expanded ? others : others.slice(0, 3)} />
           </>}
-          {expanded && list.hasNextPage && <MoreResults pending={list.isFetchingNextPage} failed={list.isFetchNextPageError} next={showNext} />}
+          {(expanded || !hero) && list.hasNextPage && <MoreResults pending={list.isFetchingNextPage} failed={list.isFetchNextPageError} next={showNext} />}
           {list.isRefetchError && <p className="catalog-notice" role="status">Не удалось обновить список турниров.</p>}
         </>}
       <Coverage data={coverage} calendar />

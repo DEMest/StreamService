@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
+import { uniqueItems } from '@/lib/catalog';
 import type { operations } from '@/lib/api-schema';
 
 type EventQuery = NonNullable<operations['eventFeedListEvents']['parameters']['query']>;
@@ -15,9 +16,7 @@ function eventQuery(query: EventQuery) {
 export type EventPage = ApiSchemas['EventFeedPageDto'];
 
 export function eventCards(data?: { pages: EventPage[] }) {
-  return Array.from(new Map(
-    data?.pages.flatMap(page => page.items.map(event => [event.id, event] as const)),
-  ).values());
+  return uniqueItems(data?.pages);
 }
 
 export function useEventPages(query: EventQuery, enabled = true, fetchedAt?: number, initialPage?: EventPage) {

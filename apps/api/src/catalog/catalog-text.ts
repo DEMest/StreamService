@@ -50,8 +50,10 @@ export function latin(text: string) {
 }
 
 export function contains(search: string, ...parts: (string | undefined | null)[]) {
+  const term = latin(search);
+  if (!term) return false;
   const haystack = latin(parts.filter(Boolean).join(' '));
-  return latin(search).split(' ').every(token => haystack.includes(token));
+  return term.split(' ').every(token => haystack.includes(token));
 }
 
 export function isDay(day: string): boolean {

@@ -81,6 +81,15 @@ export function paramsFromForm(form: HTMLFormElement) {
   return params;
 }
 
+type Coverage = ApiSchemas['CatalogCoverageDto'];
+
+export function pageCoverage(pages?: { coverage?: Coverage }[]): Coverage | undefined {
+  const first = pages?.[0]?.coverage;
+  if (!first || !pages || pages.length === 1) return first;
+  const unavailable = new Set(pages.flatMap(page => page.coverage?.unavailable ?? []));
+  return { ...first, unavailable: Array.from(unavailable) };
+}
+
 export function uniqueItems<T extends { id: string }>(pages?: { items: T[] }[]) {
   return Array.from(new Map(pages?.flatMap(page => page.items.map(item => [item.id, item] as const))).values());
 }

@@ -204,6 +204,29 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect(result.athletes.map(item => item.id)).toEqual(['local', namesake.id]);
   });
 
+  it('не превращает строку без букв и цифр в выборку всего каталога', async () => {
+    expect(ids(await events({ q: '!?—' }))).toEqual([]);
+    const result = await get('search', { q: '!?—', catalog: 'world' });
+    expect(result.events).toEqual([]);
+    expect(result.athletes).toEqual([]);
+  });
+
+  it('не повторяет местный турнир на следующей странице внешнего поиска', async () => {
+    uww.calendar.mockResolvedValue([]);
+    uww.searchEvents.mockResolvedValueOnce({ items: [duplicate], more: true })
+      .mockResolvedValueOnce({ items: [foreign], more: false });
+    try {
+      const first = await events({ q: 'Первенство' });
+      expect(ids(first)).toContain('live');
+      expect(first.nextCursor).toBeTruthy();
+      const last = await events({ q: 'Первенство', cursor: first.nextCursor });
+      expect(ids(last)).toEqual([]);
+      expect(last.nextCursor).toBeNull();
+    } finally {
+      uww.calendar.mockImplementation(async y => y === year ? [foreign, duplicate] : []);
+    }
+  });
+
   it('объединяет профиль, скрывает год рождения и считает только известные победы', async () => {
     const first = await get('athletes', { q: 'Иван Орлов', limit: '1' });
     expect(ids(first)).toEqual(['local']);

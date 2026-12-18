@@ -83,6 +83,10 @@ export class CatalogService {
     ]);
     const now = new Date();
     const days = new Map<string, string>();
+    const dayIn = (zone = 'UTC') => {
+      if (!days.has(zone)) days.set(zone, eventDay(now, zone));
+      return days.get(zone);
+    };
     const items: WorldCard[] = [];
     // Slug может измениться. Связь всегда определяется парой источник + ID.
     const byId = new Map([...remote.items.values()].map(e => [`${e.source}:${e.externalId}`, e]));
@@ -92,9 +96,14 @@ export class CatalogService {
       const event = byId.get(key);
       if (event) byId.delete(key);
       if (page > 1 && (!event || !remote.extra.has(sourceId(event)))) return;
-      const zone = item.timeZone ?? event?.timeZone ?? 'UTC';
-      if (!days.has(zone)) days.set(zone, eventDay(now, zone));
-      const today = days.get(zone);
+      // Если связь впервые пришла из продолжения поиска, местная карточка
+      // могла уже совпасть по своим данным в первой части выдачи.
+      if (page > 1 && item.catalog.source === 'local') {
+        const day = dayIn(item.timeZone ?? 'UTC');
+        combineEvent(item, undefined, day);
+        if (matchesEvent(item, query, day, matchesName)) return;
+      }
+      const today = dayIn(item.timeZone ?? event?.timeZone);
       combineEvent(item, event, today);
       if (matchesEvent(item, query, today, matchesName, event)) items.push(item);
     };

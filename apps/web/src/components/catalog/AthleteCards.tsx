@@ -5,7 +5,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { PlayCircle } from '@phosphor-icons/react';
 import { AthleteAvatar } from '@/components/AthleteFace';
 import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
-import { athletePath, flag, uniqueItems, type AthleteQuery } from '@/lib/catalog';
+import { athletePath, flag, pageCoverage, uniqueItems, type AthleteQuery } from '@/lib/catalog';
 import { CatalogEmpty, CatalogError, CatalogLoading, MoreResults } from './CatalogStates';
 import { Coverage } from './CatalogStatus';
 
@@ -43,7 +43,7 @@ export function AthleteCards({ filters, reset }: { filters: AthleteQuery; reset?
     staleTime: 30_000,
   });
   const items = uniqueItems(result.data?.pages);
-  const coverage = result.data?.pages[0]?.coverage;
+  const coverage = pageCoverage(result.data?.pages);
   const disabled = filters.source && coverage && !coverage.enabled.includes(filters.source);
   if (result.isPending) return <CatalogLoading compact label="Загружаем спортсменов…" />;
   if (result.isError && !items.length) return <CatalogError retry={() => void result.refetch()} reset={reset} />;

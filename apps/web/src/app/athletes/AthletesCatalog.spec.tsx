@@ -71,6 +71,17 @@ it('применяет поиск и фильтры к каждой страни
   expect(links()).toEqual(['/athletes/one', '/athletes/uww%3A2%3Aperson']);
 });
 
+it('сообщает об отказе источника при продолжении и сохраняет локальные карточки', async () => {
+  get.mockResolvedValueOnce({ coverage, items: [athlete], nextCursor: 'next' })
+    .mockResolvedValueOnce({ coverage: { ...coverage, unavailable: ['uww'] }, items: [], nextCursor: null });
+  await render(<AthleteCards filters={{ q: 'Ivanov' }} />);
+  expect(text()).not.toContain('временно недоступна');
+  act(() => tree.root.findByType('button').props.onClick());
+  await act(async () => { await jest.advanceTimersByTimeAsync(5); });
+  expect(links()).toEqual(['/athletes/one']);
+  expect(text()).toContain('Часть международных данных временно недоступна');
+});
+
 it('разделяет статистику, ведёт к схватке и турнирам, не объединяет неизвестный архив по названию', async () => {
   get.mockResolvedValueOnce(profile);
   await render(<GlobalAthlete athleteId="one" />);

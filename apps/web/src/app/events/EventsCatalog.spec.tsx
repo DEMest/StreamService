@@ -70,6 +70,20 @@ it('сразу открывает эфир с указанного ковра, �
   expect(hrefs().filter(href => href === '/events/c0')).toHaveLength(1);
 });
 
+it('предлагает продолжить поиск после пустой порции и показывает сбой в продолжении', async () => {
+  mockParams.set('q', 'Кубок');
+  const coverage = { enabled: ['local', 'uww'], unavailable: [] };
+  get.mockResolvedValueOnce({ coverage, items: [], nextCursor: 'next' })
+    .mockResolvedValueOnce({ coverage: { ...coverage, unavailable: ['uww'] }, items: [card], nextCursor: null });
+  await render(<EventsCatalog fetchedAt={Date.now()} />);
+  expect(text()).toContain('Продолжите поиск');
+  expect(text()).not.toContain('Другие турниры');
+  act(() => button('Показать ещё').props.onClick());
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  expect(text()).toContain(card.title);
+  expect(text()).toContain('Часть международных данных временно недоступна');
+});
+
 it('при ошибке афиши использует четверть составного превью и выдерживает отказ обеих картинок', async () => {
   await render(<Headliner event={card} />);
   const img = () => tree.root.findByType('img');
