@@ -536,6 +536,9 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-profile-content time { color: var(--low); font-size: .9em; display: block; min-width: 10em; }
 .catalog-profile-content h3 a:hover { color: var(--copper); text-decoration: underline; }
 .catalog-profile-content .catalog-grid { margin-top: .85em; }
+.catalog-profile-content .catalog-history { row-gap: .5em; }
+.catalog-local-history[data-single=false] { grid-column: 1 / -1; }
+.catalog-history .catalog-local-history[data-single=true] ul { grid-template-columns: minmax(0, 1fr); }
 .catalog-local-history time { margin-bottom: .4em; }
 .catalog-local-history li > a { background: var(--wash); color: var(--ink); border: 1px solid var(--line); }
 .catalog-local-history li > a:hover { border-color: var(--copper); }
@@ -585,10 +588,10 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-site-search { background: white; }
 .catalog-site-search main h1 { font-size: 1.8em; margin-bottom: .35em; }
 .catalog-site-search main h2 { font-size: 1.28em; text-transform: none; }
-.catalog-site-search :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
-.catalog-site-search :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
-.catalog-site-search .text-brand { color: #995539; }
-.catalog-site-search .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
+.catalog-site-search :is(main,footer) :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
+.catalog-site-search :is(main,footer) :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
+.catalog-site-search main .text-brand { color: #995539; }
+.catalog-site-search main .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
 .catalog-site-search main label input[type=search] { font-size: 1em; }
 .catalog-site-search main label input[type=search]:focus { outline: 2px solid var(--copper); box-shadow: none; }
 .catalog-site-search footer { border-color: #e5e5e5; }

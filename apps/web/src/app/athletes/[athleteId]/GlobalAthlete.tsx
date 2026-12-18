@@ -112,14 +112,14 @@ function LocalHistory({ bouts, section }: { bouts: Bout[]; section: Query['secti
     groups.get(bout.eventId)!.push(bout);
   }
   const time = (bout: Bout) => bout.startedAt ?? bout.scheduledAt ?? bout.eventDate ?? '';
-  const ordered = Array.from(groups.values()).sort(([a], [b]) =>
-    (section === 'schedule' ? 1 : -1) * (a.eventDate || time(a)).localeCompare(b.eventDate || time(b)));
+  // Первый турнир в ответе содержит текущую или ближайшую схватку.
+  const ordered = Array.from(groups.values());
   if (!ordered.length) return <p role="status" className="catalog-note">
     {section === 'schedule' ? 'Предстоящих схваток пока нет.' : section === 'recordings' ? 'Записей пока нет.' : 'Схваток пока нет.'}
   </p>;
-  return <div>{ordered.map(group => {
+  return <div className="catalog-grid catalog-history">{ordered.map(group => {
     const { eventDate, eventId, eventTitle } = group[0];
-    return <article key={eventId} className="catalog-local-history">
+    return <article key={eventId} className="catalog-local-history" data-single={group.length === 1}>
       {eventDate && <time dateTime={eventDate}>{date.format(new Date(eventDate))}</time>}
       <h3><Link href={eventPath(eventId)} prefetch={false}>{eventTitle}</Link></h3>
       <ul className="catalog-grid">{group.sort((a, b) => time(a).localeCompare(time(b))).map(bout =>

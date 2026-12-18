@@ -238,6 +238,14 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
   it('фильтрует выступления и записи спортсмена до limit и разделяет курсоры', async () => {
     const profile = await get('athletes/opponent', { limit: '1' });
     expect(profile.bouts.nextCursor).toBeTruthy();
+    expect(ids(profile.bouts)).toEqual(['d']);
+    const second = await get('athletes/opponent', { cursor: profile.bouts.nextCursor, limit: '1' });
+    expect(ids(second.bouts)).toEqual(['a']);
+    expect(second.bouts.nextCursor).toBeNull();
+    const previous = await get('events/live/athletes/opponent', { limit: '1' });
+    expect(ids(previous.bouts)).toEqual(['a']);
+    expect((await request('athletes/opponent', { cursor: previous.bouts.nextCursor })).status).toBe(400);
+    expect((await request('events/live/athletes/opponent', { cursor: profile.bouts.nextCursor })).status).toBe(400);
     expect((await get('athletes/opponent', { section: 'schedule', limit: '1' })).bouts.items.map(b => b.id)).toEqual(['d']);
     expect((await get('athletes/opponent', { section: 'recordings' })).bouts.items.map(b => b.id)).toEqual(['a']);
     expect((await request('athletes/opponent', { section: 'recordings', cursor: profile.bouts.nextCursor })).status).toBe(400);
