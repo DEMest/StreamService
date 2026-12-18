@@ -3666,8 +3666,10 @@
             "name": "section",
             "required": false,
             "in": "query",
+            "description": "Раздел каталога. Годы рождения углов в этом режиме скрыты.",
             "schema": {
               "enum": [
+                "matches",
                 "results",
                 "recordings",
                 "schedule"

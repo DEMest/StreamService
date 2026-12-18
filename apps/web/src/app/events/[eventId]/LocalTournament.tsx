@@ -73,7 +73,7 @@ export function Bouts({ event, section }: {
       if (pageParam) query.set('cursor', pageParam);
       if (mat) query.set('venueNumber', mat);
       if (weight) query.set('weightClass', weight);
-      if (section !== 'matches') query.set('section', section);
+      query.set('section', section);
       return api.get<ApiSchemas['BoutFeedPageDto']>(`/v1/public${path}/bouts?${query}`, { signal });
     },
     initialPageParam: null as string | null, getNextPageParam: page => page.nextCursor,

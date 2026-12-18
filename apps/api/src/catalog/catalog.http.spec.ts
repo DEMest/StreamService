@@ -218,6 +218,26 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect((await request('athletes/outsider')).status).toBe(404);
   });
 
+  it('скрывает годы рождения у обоих углов в каталоге, сохраняя прежний контракт ленты', async () => {
+    await prisma.bout.update({ where: { id: 'd' }, data: { redAthleteId: 'local', startedAt: now } });
+    try {
+      const legacy = await get('events/live');
+      expect(legacy.venues[0].liveBout.redAthlete.birthYear).toBe(2011);
+      const event = await get('events/live', { catalog: 'world' });
+      const upcoming = (await events()).items.find(item => item.id === 'live');
+      const profile = await get('athletes/local');
+      const matches = await get('events/live/bouts', { section: 'matches' });
+      for (const bout of [
+        event.venues[0].liveBout, upcoming.venues[0].liveBout, ...profile.bouts.items, ...matches.items,
+      ]) {
+        expect(bout.redAthlete.birthYear).toBeNull();
+        expect(bout.blueAthlete.birthYear).toBeNull();
+      }
+    } finally {
+      await prisma.bout.update({ where: { id: 'd' }, data: { redAthleteId: null, startedAt: null } });
+    }
+  });
+
   it('подсказывает область превью только для ковра составного публичного эфира', async () => {
     await prisma.venue.update({ where: { id: 'live' }, data: { quad: 3 } });
     try {
@@ -314,6 +334,8 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
       expect(ids(await events({ source: 'uww' }))).toEqual([]);
       expect(ids(await get('athletes')).sort()).toEqual(['local', 'opponent']);
       expect(await get('events/live', { catalog: 'world' })).toMatchObject({ catalog: { marker: 'broadcasting' } });
+      expect((await request('events/' + sourceId(foreign))).status).toBe(404);
+      expect((await request('athletes/' + athlete.id)).status).toBe(404);
       expect(uww.calendar).not.toHaveBeenCalled();
       expect(uww.event).not.toHaveBeenCalled();
       expect(history.calendar).not.toHaveBeenCalled();

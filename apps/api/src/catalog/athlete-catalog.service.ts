@@ -123,6 +123,7 @@ export class AthleteCatalogService {
 
   async profile(id: string, query: GlobalAthleteQueryDto): Promise<GlobalAthleteProfileDto> {
     const incoming = reference(id, 'athlete');
+    if (incoming && !this.uww.enabled) throw new NotFoundException('Спортсмен не найден');
     const [row] = await localAthletes(this.prisma, { limit: 1 }, incoming ? { refs: [incoming.externalId] } : { id });
     const local = row && localCard(row, this.uww.enabled);
     const ref = reference(local?.externalRef ?? '', 'athlete') ?? incoming;
@@ -138,11 +139,6 @@ export class AthleteCatalogService {
     ]);
     if (!local && !remote) throw new ServiceUnavailableException('Международный профиль временно недоступен');
     const bouts = profile?.bouts ?? { items: [], nextCursor: null };
-    // В глобальной выдаче не публикуем годы рождения, включая соперников.
-    for (const bout of bouts.items) {
-      if (bout.redAthlete) bout.redAthlete.birthYear = null;
-      if (bout.blueAthlete) bout.blueAthlete.birthYear = null;
-    }
     coverage.partial = true;
     return {
       athlete: combine(local, remote), bouts, appearances: remote?.history ?? [], coverage,

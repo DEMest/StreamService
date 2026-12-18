@@ -4603,7 +4603,8 @@ export interface operations {
                 birthYear?: number;
                 /** @description ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла. */
                 athleteId?: string;
-                section?: "results" | "recordings" | "schedule";
+                /** @description Раздел каталога. Годы рождения углов в этом режиме скрыты. */
+                section?: "matches" | "results" | "recordings" | "schedule";
                 /** @description Обновить одну карточку по ID схватки. */
                 boutId?: string;
             };

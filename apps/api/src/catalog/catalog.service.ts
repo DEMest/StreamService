@@ -109,6 +109,9 @@ export class CatalogService {
 
   private async resolve(id: string) {
     const ref = reference(id, 'event');
+    if (ref && !this.sources.some(s => s.name === ref.source && s.enabled)) {
+      throw new NotFoundException('Турнир не найден');
+    }
     const event = await this.prisma.event.findFirst({
       where: {
         ...publicEventWhere,
@@ -137,7 +140,7 @@ export class CatalogService {
     if (!localId && !remote) throw unavailable();
     const [local, detail] = localId ? await Promise.all([
       localEvents(this.prisma, {}, accountId, localId),
-      this.feed.getEvent(localId, accountId),
+      this.feed.getEvent(localId, accountId, true),
     ]) : [undefined, undefined];
     if (localId && !local?.length) throw new NotFoundException('Турнир не найден');
     const item = localId ? local[0].item : externalCard(remote);

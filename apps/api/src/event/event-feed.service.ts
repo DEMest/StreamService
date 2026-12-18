@@ -16,8 +16,7 @@ import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBou
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
-  BoutFeedQueryDto,
-  BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
+  BoutFeedQueryDto, BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
   EventCardDto, EventDetailDto, EventFeedPageDto, EventFeedQueryDto, EventVenueDto, EventVenueSummaryDto,
 } from './event-feed.dto';
 import { EventFeedPosition, eventFeedPage } from './event-feed-page';
@@ -125,20 +124,20 @@ export function toEventCard(event: EventRow, subscribed: boolean): EventCardDto 
   };
 }
 
-function toAthlete(athlete: AthleteRow | null, event: EventIdentity): EventAthleteDto | null {
+function toAthlete(athlete: AthleteRow | null, event: EventIdentity, catalog = false): EventAthleteDto | null {
   if (!athlete || athlete.orgId !== event.orgId) return null;
   const { id, firstName, lastName, birthYear, school, photoPath } = athlete;
   return {
-    id, firstName, lastName, birthYear, school,
+    id, firstName, lastName, birthYear: catalog ? null : birthYear, school,
     photoUrl: photoPath ? `${FEED_URL}/${event.id}/athletes/${id}/photo` : null,
   };
 }
 
-function toScore(bout: ScoreRow, event: EventIdentity) {
+function toScore(bout: ScoreRow, event: EventIdentity, catalog = false) {
   return {
     ...toBoutResult(bout),
-    redAthlete: toAthlete(bout.redAthlete, event),
-    blueAthlete: toAthlete(bout.blueAthlete, event),
+    redAthlete: toAthlete(bout.redAthlete, event, catalog),
+    blueAthlete: toAthlete(bout.blueAthlete, event, catalog),
     ...(bout.quickStart && { redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
   };
 }
@@ -146,10 +145,11 @@ function toScore(bout: ScoreRow, event: EventIdentity) {
 export function liveScores(
   event: EventIdentity,
   bouts: ScoreRow[],
+  catalog = false,
 ): Map<string, BoutScoreDto> {
   const scores = new Map<string, BoutScoreDto>();
   for (const bout of bouts) {
-    if (!scores.has(bout.venueId)) scores.set(bout.venueId, toScore(bout, event));
+    if (!scores.has(bout.venueId)) scores.set(bout.venueId, toScore(bout, event, catalog));
   }
   return scores;
 }
@@ -220,7 +220,7 @@ export class EventFeedService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  async getEvent(eventId: string, accountId?: string): Promise<EventDetailDto> {
+  async getEvent(eventId: string, accountId?: string, catalog = false): Promise<EventDetailDto> {
     const event = await this.prisma.event.findFirst({
       where: { ...publicEventWhere, id: eventId },
       select: {
@@ -234,7 +234,7 @@ export class EventFeedService {
     });
     if (!event) throw eventNotFound();
     const card = toEventCard(event, Boolean(event.subscriptions?.length));
-    const scores = liveScores(event, event.bouts);
+    const scores = liveScores(event, event.bouts, catalog);
     return {
       ...card,
       multiviewLayout: multiviewLayout(event.multiviewLayout, event.venues),
@@ -276,7 +276,7 @@ export class EventFeedService {
         },
       });
       const cards = new Map(bouts.map((bout): [string, BoutCardDto] => [bout.id, {
-        ...toScore(bout, event),
+        ...toScore(bout, event, Boolean(query.section)),
         liked: Boolean(bout.likes?.length),
         likeCount: bout._count.likes,
         recentActions: toRecentScoreActions(bout.scoreActions, bout.scoreboardRevision),
@@ -375,7 +375,7 @@ export class EventFeedService {
         where: { id: athleteId, orgId, OR: [{ redBouts: { some: inEvent } }, { blueBouts: { some: inEvent } }] },
         select: athleteSelect,
       });
-      const profile = toAthlete(athlete, { id: eventId, orgId });
+      const profile = toAthlete(athlete, { id: eventId, orgId }, global);
       if (!profile) throw new ApiException(HttpStatus.NOT_FOUND, 'ATHLETE_NOT_FOUND', 'Спортсмен не найден');
 
       const page = await history(db, orgId);
@@ -394,7 +394,7 @@ export class EventFeedService {
         athlete: profile,
         bouts: {
           items: bouts.map((bout) => ({
-            ...toScore(bout, bout.event), eventId: bout.event.id, eventTitle: bout.event.title,
+            ...toScore(bout, bout.event, global), eventId: bout.event.id, eventTitle: bout.event.title,
             venueNumber: bout.venue.number, scheduledAt: bout.scheduledAt,
             ...(global && {
               weightClass: bout.weightClass ?? undefined,

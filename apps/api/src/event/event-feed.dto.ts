@@ -88,9 +88,9 @@ export class BoutFilterQueryDto {
 export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
 
 export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {
-  @ApiPropertyOptional({ enum: ['results', 'recordings', 'schedule'] })
-  @IsOptional() @IsIn(['results', 'recordings', 'schedule'])
-  section?: 'results' | 'recordings' | 'schedule';
+  @ApiPropertyOptional({ enum: ['matches', 'results', 'recordings', 'schedule'], description: 'Раздел каталога. Годы рождения углов в этом режиме скрыты.' })
+  @IsOptional() @IsIn(['matches', 'results', 'recordings', 'schedule'])
+  section?: 'matches' | 'results' | 'recordings' | 'schedule';
 
   @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обновить одну карточку по ID схватки.' })
   @IsOptional()

@@ -80,7 +80,7 @@ export async function localEvents(prisma: PrismaService, query: CatalogQuery, ac
     if (needsRoster(query) && !summary?.matchesFilters) return [];
     const card = toEventCard(event, Boolean(event.subscriptions?.length));
     const iso = countryCode(event.regionCode);
-    const scores = liveScores(event, event.bouts);
+    const scores = liveScores(event, event.bouts, true);
     const media = event.venues.map(v => ({ number: v.number, ...venueMedia(v, event) }));
     const live = media.filter(v => v.hlsUrl);
     const preview = live[0] ?? media.find(v => v.thumbnailUrl);
