@@ -6,7 +6,7 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 import {
-  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User,
+  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
@@ -20,6 +20,7 @@ const NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/events', label: 'Турниры' },
   { href: '/map', label: 'Карта' },
+  { href: '/athletes', label: 'Спортсмены' },
   { href: '/streams', label: 'Трансляции' },
   { href: '/archive', label: 'Архив' },
   { href: '/organizations', label: 'Организации' },
@@ -62,6 +63,9 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreToggle = useRef<HTMLButtonElement>(null);
+  const catalog = /^\/(events|map|athletes|search)(\/|$)/.test(pathname);
   // Состояние формы держит именно Header: кнопка в мобильном меню исчезает
   // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -97,14 +101,22 @@ function SiteHeader({ compact }: { compact?: boolean }) {
 
   return (
     <header
+      data-catalog-header={catalog || undefined}
       className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40
         [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2
         [&_:focus-visible]:outline-[#f7d155]
         pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setMenuOpen(false);
+          setMoreOpen(false);
+        }
       }}
       onKeyDown={event => {
+        if (moreOpen && event.key === 'Escape') {
+          setMoreOpen(false);
+          moreToggle.current?.focus();
+        }
         if (menuOpen && event.key === 'Escape') {
           setMenuOpen(false);
           toggle.current?.focus();
@@ -119,7 +131,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
 
         {/* Desktop nav — centered */}
         <nav data-site-links aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
-          {NAV_LINKS.map((link) => (
+          {NAV_LINKS.filter(link => !catalog || link.href !== '/organizations').map((link) => (
             <Link
               prefetch={false}
               key={link.href}
@@ -135,7 +147,18 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               {link.label}
             </Link>
           ))}
-          <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />
+          {catalog ? <div className="catalog-nav-more" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }}>
+            <button type="button" ref={moreToggle} aria-expanded={moreOpen} aria-controls={moreOpen ? 'catalog-more-links' : undefined}
+              onClick={() => { moreToggle.current?.focus({ preventScroll: true }); setMoreOpen(!moreOpen); }}>
+              Ещё <CaretDown size={14} aria-hidden />
+            </button>
+            {moreOpen && <div id="catalog-more-links">
+              <Link prefetch={false} href="/organizations" onClick={() => setMoreOpen(false)}>Организации</Link>
+              <FeedbackTrigger variant="menu" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }} />
+            </div>}
+          </div> : <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />}
           <Link
             prefetch={false}
             href="/search"
@@ -224,7 +247,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
             className="flex max-h-full flex-col overflow-y-auto overscroll-contain border-t border-zinc-800/60
               bg-surface-elevated pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-0.5 shadow-xl shadow-black/30
               pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))]">
-            {NAV_LINKS.map((link) => (
+            {NAV_LINKS.filter(link => link.href !== '/athletes').map((link) => (
               <Link
                 prefetch={false}
                 key={link.href}

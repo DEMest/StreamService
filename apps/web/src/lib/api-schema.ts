@@ -5440,6 +5440,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Сколько элементов в порции. */
                 limit?: number;
+                /** @description Фильтр локальных схваток до пагинации. */
+                section?: "schedule" | "recordings";
             };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */

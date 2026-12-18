@@ -5397,6 +5397,19 @@
             }
           },
           {
+            "name": "section",
+            "required": false,
+            "in": "query",
+            "description": "Фильтр локальных схваток до пагинации.",
+            "schema": {
+              "enum": [
+                "schedule",
+                "recordings"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,

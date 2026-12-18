@@ -479,7 +479,7 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-competitor a { font-weight: 650; }
 .catalog-competitor a:hover { color: var(--copper); text-decoration: underline; }
 .catalog-international { font-size: .9em; background: var(--paper); }
-.catalog-international + .catalog-international:not(.catalog-grid > *) { margin-top: .85em; }
+.catalog-bracket .catalog-international + .catalog-international, .catalog-grid > section > .catalog-international { margin-top: .85em; }
 .catalog-international header { font-size: .86em; }
 .catalog-international > [data-corner] { margin-top: .75em; display: flex; align-items: center; gap: .6em; }
 .catalog-international [data-corner] > small { flex: none; width: 4.4em; font-weight: 600; }
@@ -496,10 +496,10 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-table thead th { color: var(--low); background: var(--wash); }
 .catalog-table td { min-width: 5em; }
 .catalog-table .catalog-competitor { min-width: 11em; }
-[data-place="1"], [data-place="2"], [data-place="3"] { display: inline-grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; color: #191a1c; }
-[data-place="1"] { background: #f6d881; }
-[data-place="2"] { background: #dadee4; }
-[data-place="3"] { background: #e6baa5; }
+.liga-catalog :is([data-place="1"], [data-place="2"], [data-place="3"]) { display: inline-grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; color: #191a1c; }
+.liga-catalog [data-place="1"] { background: #f6d881; }
+.liga-catalog [data-place="2"] { background: #dadee4; }
+.liga-catalog [data-place="3"] { background: #e6baa5; }
 
 /* Карточки участников */
 .catalog-athlete { display: flex; padding: 1.15em; gap: 1em; align-items: center; border: 1px solid var(--line); border-radius: 10px; }
@@ -510,3 +510,73 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-athlete-badges { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .65em; }
 .catalog-athlete-badges > span { display: inline-flex; gap: .36em; align-items: center; border-radius: 6px; background: var(--wash); font-size: .78em; font-weight: 600; padding: .18em .6em; }
 .catalog-athlete-badges svg { width: 1.25em; height: 1.25em; color: var(--copper); }
+
+.catalog-people h1 { font-size: 1.75em; margin: 1.24em 0 .86em; }
+.catalog-people .catalog-chips { font-size: .94em; }
+.catalog-people .catalog-search { width: clamp(190px, 22vw, 385px); }
+.catalog-person { justify-content: flex-start; }
+.catalog-person .catalog-avatar { font-size: 1.86em; flex: none; }
+.catalog-person > div { flex: 1 1 20em; }
+.catalog-person .catalog-kicker { margin-bottom: .64em; }
+.catalog-records { display: flex; flex-wrap: wrap; gap: .85em; }
+.catalog-records > div { flex: 1 1 13em; background: var(--wash); padding: 1.15em; border-radius: 10px; }
+.catalog-records h3 { font-weight: 500; font-size: .9em; margin-bottom: .48em; color: var(--low); }
+.catalog-records p, .catalog-records .catalog-buttons { font-weight: 650; font-size: 1.06em; }
+.catalog-records span { display: flex; align-items: center; gap: .26em; }
+.catalog-records svg { width: 1.35em; height: 1.35em; }
+.catalog-records [data-medal="1"] { color: #b98700; }
+.catalog-records [data-medal="2"] { color: #7d858a; }
+.catalog-records [data-medal="3"] { color: #a45b3e; }
+.catalog-local-history, .catalog-appearance { padding-block: 1em; }
+.catalog-appearance { border-top: 1px solid var(--line); }
+.catalog-appearance > div { display: flex; align-items: center; gap: .8em; flex-wrap: wrap; }
+.catalog-appearance h3 { flex: 1 1 16em; }
+.catalog-appearance details { margin-top: .8em; }
+.catalog-appearance summary { color: var(--copper); font-weight: 600; cursor: pointer; }
+.catalog-profile-content time { color: var(--low); font-size: .9em; display: block; min-width: 10em; }
+.catalog-profile-content h3 a:hover { color: var(--copper); text-decoration: underline; }
+.catalog-profile-content .catalog-grid { margin-top: .85em; }
+.catalog-local-history time { margin-bottom: .4em; }
+.catalog-local-history li > a { background: var(--wash); color: var(--ink); border: 1px solid var(--line); }
+.catalog-local-history li > a:hover { border-color: var(--copper); }
+.catalog-local-history .text-rose-200 { color: var(--red, #ae2436); }
+.catalog-local-history .text-sky-200 { color: var(--blue, #2357b7); }
+.catalog-local-history :is(.text-zinc-400, .text-zinc-200) { color: var(--low); }
+
+/* Только прямые переходы на новые экраны. Мобильная лента и карта остаются прежними. */
+.liga-catalog.catalog-mobile {
+  color-scheme: dark;
+  --ink: #f4f4f5;
+  --paper: #0c0c0e;
+  --wash: #1c1c1f;
+  --low: #b4b4bc;
+  --line: #323235;
+  --copper: #f7d155;
+  --hover: #ffdd6a;
+  --red: #fecdd3;
+  --blue: #bae6fd;
+  --display: var(--font-geist-sans), sans-serif;
+  --pad: 1rem;
+  font: 400 15px/1.5 var(--display);
+}
+.catalog-mobile :focus-visible { outline-color: #f7d155; }
+.catalog-mobile .catalog-action { color: #0c0c0e; }
+.catalog-mobile :is(.catalog-heading h1, .catalog-title) { font: 650 1.6rem/1.15 var(--display); text-transform: none; }
+.catalog-mobile .catalog-heading { gap: .8em; }
+.catalog-mobile .catalog-person .catalog-avatar { font-size: 1.2em; }
+.catalog-mobile .catalog-person > div { flex-basis: 11em; }
+.catalog-mobile .catalog-kicker { color: var(--low); font-size: .82em; text-transform: none; letter-spacing: 0; }
+.catalog-mobile :is(.catalog-grid, .catalog-summary, .catalog-welcome, .catalog-tv) { grid-template-columns: minmax(0, 1fr); gap: 1em; }
+.catalog-mobile .catalog-welcome > div[aria-hidden] { display: none; }
+.catalog-mobile .catalog-chips { border-radius: 10px; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.catalog-mobile .catalog-chips button { font-size: .92em; min-height: 44px; }
+.catalog-mobile .catalog-chips [aria-pressed=true] { border-radius: 8px; background: #f7d155; }
+.catalog-mobile .catalog-tools { width: 100%; }
+.catalog-mobile .catalog-search { flex: 1; min-width: 0; font-size: 16px; }
+.catalog-mobile .catalog-select { width: 100%; }
+.catalog-mobile .catalog-list-header { display: grid; grid-template-columns: minmax(0, 1fr); }
+.catalog-mobile .catalog-status { color: var(--ink); }
+.catalog-mobile .catalog-facts > div { grid-template-columns: 31% minmax(0, 1fr); }
+@media (min-width: 690px) {
+  .catalog-mobile .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -361,13 +361,16 @@ export class EventFeedService {
     return this.getImage(event?.posterPath);
   }
 
-  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto, global = false): Promise<AthleteProfileDto> {
+  async getAthleteProfile(eventId: string, athleteId: string, query: CursorQueryDto,
+    catalog?: { section?: 'schedule' | 'recordings' },
+  ): Promise<AthleteProfileDto> {
+    const global = Boolean(catalog);
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is {
       eventId: string; athleteId: string; boutId: string;
     } => {
       if (!value || typeof value !== 'object') return false;
       const pos = value as Record<string, unknown>;
-      return pos.eventId === eventId && pos.athleteId === athleteId
+      return pos.eventId === eventId && pos.athleteId === athleteId && pos.section === catalog?.section
         && typeof pos.boutId === 'string' && EVENT_ID_PATTERN.test(pos.boutId);
     });
 
@@ -389,10 +392,11 @@ export class EventFeedService {
         JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
         WHERE e."orgId" = ${orgId} AND e."publishedAt" IS NOT NULL
           AND (b."redAthleteId" = ${athleteId} OR b."blueAthleteId" = ${athleteId})
+          ${catalog?.section ? boutFeedFiltersSql({ section: catalog.section }, orgId) : Prisma.empty}
           ${cursor ? Prisma.sql`AND b.id > ${cursor.boutId}` : Prisma.empty}
         ORDER BY b.id LIMIT ${query.limit + 1}
       `;
-      const page = toCursorPage(ids, query.limit, ({ id }) => ({ eventId, athleteId, boutId: id }));
+      const page = toCursorPage(ids, query.limit, ({ id }) => ({ eventId, athleteId, boutId: id, section: catalog?.section }));
       const recorded = new Set(page.items.filter(item => item.recorded).map(item => item.id));
       const bouts = page.items.length ? await db.bout.findMany({
         where: { id: { in: page.items.map(({ id }) => id) } }, orderBy: { id: 'asc' },

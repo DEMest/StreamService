@@ -49,7 +49,7 @@ it('показывает профиль без года рождения и от
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
   expect(get).toHaveBeenCalledWith(path + '?cursor=a%2Fb%2B', expect.anything());
   expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual([
-    '/events/cup', '/events/cup?boutId=one', '/events/other?boutId=two',
+    '/events/cup', '/athletes/red', '/events/cup?boutId=one', '/events/other?boutId=two',
   ]);
   expect(tree.root.findAllByType('button')).toHaveLength(0);
 });

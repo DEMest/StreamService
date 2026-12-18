@@ -1,8 +1,7 @@
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ApiErrorDto } from '../common/api/api-error';
-import { CursorQueryDto } from '../common/api/cursor';
-import { AthleteCatalogPageDto, AthleteCatalogParamsDto, AthleteCatalogQueryDto, GlobalAthleteProfileDto } from './athlete-catalog.dto';
+import { AthleteCatalogPageDto, AthleteCatalogParamsDto, AthleteCatalogQueryDto, GlobalAthleteProfileDto, GlobalAthleteQueryDto } from './athlete-catalog.dto';
 import { AthleteCatalogService } from './athlete-catalog.service';
 
 @ApiTags('athletes')
@@ -25,7 +24,7 @@ export class AthleteCatalogController {
   @ApiOkResponse({ type: GlobalAthleteProfileDto })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   @ApiResponse({ status: 503, type: ApiErrorDto })
-  profile(@Param() params: AthleteCatalogParamsDto, @Query() query: CursorQueryDto): Promise<GlobalAthleteProfileDto> {
+  profile(@Param() params: AthleteCatalogParamsDto, @Query() query: GlobalAthleteQueryDto): Promise<GlobalAthleteProfileDto> {
     return this.athletes.profile(params.athleteId, query);
   }
 }

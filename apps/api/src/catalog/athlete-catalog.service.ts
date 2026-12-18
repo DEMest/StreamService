@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { CursorQueryDto, decodeCursor, encodeCursor } from '../common/api/cursor';
+import { decodeCursor, encodeCursor } from '../common/api/cursor';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { EventFeedService } from '../event/event-feed.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AthleteCardDto, AthleteCatalogPageDto, AthleteCatalogQueryDto, GlobalAthleteProfileDto } from './athlete-catalog.dto';
+import { AthleteCardDto, AthleteCatalogPageDto, AthleteCatalogQueryDto, GlobalAthleteProfileDto, GlobalAthleteQueryDto } from './athlete-catalog.dto';
 import { coverageOf } from './calendar';
 import { filterKey } from './catalog-query';
 import { FederationAthlete, reference } from './catalog-source';
@@ -120,7 +120,7 @@ export class AthleteCatalogService {
     return result(encodeCursor({ key, page, index }));
   }
 
-  async profile(id: string, query: CursorQueryDto): Promise<GlobalAthleteProfileDto> {
+  async profile(id: string, query: GlobalAthleteQueryDto): Promise<GlobalAthleteProfileDto> {
     const incoming = reference(id, 'athlete');
     const [row] = await localAthletes(this.prisma, { limit: 1 }, incoming ? { refs: [incoming.externalId] } : { id });
     const local = row && localCard(row, this.uww.enabled);
@@ -129,7 +129,7 @@ export class AthleteCatalogService {
     if (!local && (!ref || !this.uww.enabled)) throw new NotFoundException('Спортсмен не найден');
     if (!local && query.cursor) throw new BadRequestException('У профиля нет продолжения');
     const [profile, remote] = await Promise.all([
-      local && this.feed.getAthleteProfile(row.entryId, local.id, query, true),
+      local && this.feed.getAthleteProfile(row.entryId, local.id, query, { section: query.section }),
       ref && this.uww.enabled && !query.cursor ? this.uww.athlete(ref).catch(() => {
         coverage.unavailable.push('uww');
         return undefined;

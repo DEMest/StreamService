@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { AthleteBoutPageDto, EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { CATALOG_ATHLETE_ID } from './catalog-source';
@@ -27,6 +27,14 @@ export class AthleteCatalogParamsDto {
   @ApiProperty({ pattern: CATALOG_ATHLETE_ID.source })
   @Matches(CATALOG_ATHLETE_ID)
   athleteId: string;
+}
+
+const boutSections = ['schedule', 'recordings'] as const;
+
+export class GlobalAthleteQueryDto extends CursorQueryDto {
+  @ApiPropertyOptional({ enum: boutSections, description: 'Фильтр локальных схваток до пагинации.' })
+  @IsOptional() @IsIn(boutSections)
+  section?: typeof boutSections[number];
 }
 
 export class AthleteCardDto {

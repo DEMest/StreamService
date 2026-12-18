@@ -218,6 +218,15 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect((await request('athletes/outsider')).status).toBe(404);
   });
 
+  it('фильтрует выступления и записи спортсмена до limit и разделяет курсоры', async () => {
+    const profile = await get('athletes/opponent', { limit: '1' });
+    expect(profile.bouts.nextCursor).toBeTruthy();
+    expect((await get('athletes/opponent', { section: 'schedule', limit: '1' })).bouts.items.map(b => b.id)).toEqual(['d']);
+    expect((await get('athletes/opponent', { section: 'recordings' })).bouts.items.map(b => b.id)).toEqual(['a']);
+    expect((await request('athletes/opponent', { section: 'recordings', cursor: profile.bouts.nextCursor })).status).toBe(400);
+    expect((await request('athletes/opponent', { section: 'private' })).status).toBe(400);
+  });
+
   it('кластеризует весь набор, отмечает эфир и сохраняет точки на обеих сторонах меридиана', async () => {
     const params = { catalog: 'world', bbox: '-180,-85,180,85', zoom: '18' };
     const close = await get('map/events', params);
