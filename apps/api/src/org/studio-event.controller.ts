@@ -58,6 +58,7 @@ export class StudioEventController {
   }
 
   @Post()
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'Не удалось проверить новую привязку к каталогу.' })
   @ApiCreatedResponse({ type: StudioSavedDto })
   create(@CurrentUser() user: JwtPayload, @Body() input: StudioEventInputDto): Promise<StudioSavedDto> {
     return this.studio.create(organization(user), input);
@@ -94,6 +95,7 @@ export class StudioEventController {
   }
 
   @Patch(':eventId')
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'Не удалось проверить новую привязку к каталогу.' })
   @ApiOkResponse({ type: StudioSavedDto })
   update(
     @CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto, @Body() input: StudioEventInputDto,
@@ -148,6 +150,7 @@ export class StudioEventController {
   }
 
   @Post(':eventId/bouts')
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'Не удалось проверить новую привязку к каталогу.' })
   @ApiCreatedResponse({ type: StudioSavedDto })
   createBout(
     @CurrentUser() user: JwtPayload, @Param() { eventId }: EventParamsDto, @Body() input: StudioBoutInputDto,
@@ -156,6 +159,7 @@ export class StudioEventController {
   }
 
   @Patch(':eventId/bouts/:boutId')
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'Не удалось проверить новую привязку к каталогу.' })
   @ApiOkResponse({ type: StudioSavedDto })
   updateBout(
     @CurrentUser() user: JwtPayload, @Param() { eventId, boutId }: EventBoutParamsDto, @Body() input: StudioBoutInputDto,
@@ -182,6 +186,7 @@ export class StudioEventController {
   }
 
   @Patch('athletes/:athleteId')
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'Не удалось проверить новую привязку к каталогу.' })
   @ApiOkResponse({ type: StudioSavedDto })
   updateAthlete(
     @CurrentUser() user: JwtPayload, @Param() { athleteId }: StudioAthleteParamsDto, @Body() input: StudioAthleteInputDto,

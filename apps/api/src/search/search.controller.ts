@@ -27,7 +27,11 @@ export class SearchController {
 
   @Get()
   @Header('Cache-Control', 'public, max-age=30')
-  @ApiOperation({ summary: 'Поиск по организациям, стримам и записям эфиров' })
+  @ApiOperation({
+    summary: 'Поиск по организациям, стримам и записям эфиров',
+    description: 'В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. '
+      + 'При недоступности внешних данных остаются местные результаты.',
+  })
   @ApiOkResponse({ type: SearchResultsDto })
   @ApiBadRequestResponse({ type: ApiErrorDto, description: '`VALIDATION_FAILED` — `q` передан не строкой.' })
   async find(@Query() query: SearchQueryDto): Promise<SearchResultsDto> {

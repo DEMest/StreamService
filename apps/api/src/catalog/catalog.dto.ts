@@ -78,11 +78,14 @@ export class CatalogCalendarDto extends CatalogFilterDto {
 }
 
 export class CatalogListDto extends CatalogCalendarDto {
-  @ApiPropertyOptional({ enum: ['1'] })
+  @ApiPropertyOptional({ enum: ['1'], description: 'Мои подписки на турниры. Без активной сессии список пуст.' })
   @IsOptional() @IsIn(['1'])
   subscriptions?: '1';
 
-  @ApiPropertyOptional({ enum: SORTS })
+  @ApiPropertyOptional({
+    enum: SORTS,
+    description: 'featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания.',
+  })
   @IsOptional() @IsIn(SORTS)
   sort?: typeof SORTS[number];
 }

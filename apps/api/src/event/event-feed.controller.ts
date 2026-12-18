@@ -31,7 +31,9 @@ export class EventFeedController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Лента опубликованных турниров',
-    description: 'Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. '
+    description: 'В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. '
+      + 'В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. '
+      + 'Состав доступных источников, годы и ошибки чтения указаны в coverage. '
       + 'Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.',
   })
   @ApiOkResponse({ type: EventFeedPageDto })
@@ -43,8 +45,13 @@ export class EventFeedController {
   @Get(':eventId')
   @OptionalEventSession()
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Шапка турнира и ковры' })
+  @ApiOperation({
+    summary: 'Шапка турнира и ковры',
+    description: 'Для catalog=world или внешнего ID ответ включает сведения каталога. '
+      + 'По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.',
+  })
   @ApiOkResponse({ type: EventDetailDto })
+  @ApiResponse({ status: 503, type: ApiErrorDto, description: 'Не удалось получить внешнюю карточку турнира.' })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   getEvent(
     @Param() params: CatalogEventParamsDto, @Req() req: AccountRequest, @Query() query: CatalogOptInDto,

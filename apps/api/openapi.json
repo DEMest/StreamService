@@ -3079,7 +3079,7 @@
     },
     "/v1/public/events": {
       "get": {
-        "description": "Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.",
+        "description": "В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. Состав доступных источников, годы и ошибки чтения указаны в coverage. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.",
         "operationId": "eventFeedListEvents",
         "parameters": [
           {
@@ -3247,6 +3247,7 @@
             "name": "subscriptions",
             "required": false,
             "in": "query",
+            "description": "Мои подписки на турниры. Без активной сессии список пуст.",
             "schema": {
               "enum": [
                 "1"
@@ -3258,6 +3259,7 @@
             "name": "sort",
             "required": false,
             "in": "query",
+            "description": "featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания.",
             "schema": {
               "enum": [
                 "featured",
@@ -3285,7 +3287,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Поиск по части названия или города.",
+            "description": "Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -3295,7 +3297,7 @@
             "name": "sport",
             "required": false,
             "in": "query",
-            "description": "Вид спорта целиком, без учёта регистра.",
+            "description": "Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -3391,6 +3393,7 @@
     },
     "/v1/public/events/{eventId}": {
       "get": {
+        "description": "Для catalog=world или внешнего ID ответ включает сведения каталога. По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.",
         "operationId": "eventFeedGetEvent",
         "parameters": [
           {
@@ -3447,6 +3450,16 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось получить внешнюю карточку турнира.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4489,7 +4502,7 @@
     },
     "/v1/public/map/events": {
       "get": {
-        "description": "По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В режиме catalog=world — все годы, группировка без обрезания выборки и отдельные признаки эфиров. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.",
+        "description": "По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.",
         "operationId": "eventMapList",
         "parameters": [
           {
@@ -5471,6 +5484,7 @@
     },
     "/v1/public/search": {
       "get": {
+        "description": "В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. При недоступности внешних данных остаются местные результаты.",
         "operationId": "searchFind",
         "parameters": [
           {
@@ -5677,6 +5691,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6088,6 +6112,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6674,6 +6708,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6764,6 +6808,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7018,6 +7072,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {

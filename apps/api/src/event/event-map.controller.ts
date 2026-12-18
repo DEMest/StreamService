@@ -14,8 +14,8 @@ export class EventMapController {
   @ApiOperation({
     summary: 'Турниры в видимой области карты',
     description: 'По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. ' +
-      'В режиме catalog=world — все годы, группировка без обрезания выборки и отдельные признаки эфиров. ' +
-      'При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.',
+      'В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. ' +
+      'В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.',
   })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiOkResponse({ type: EventMapDto })

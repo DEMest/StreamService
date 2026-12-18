@@ -535,7 +535,7 @@ export interface paths {
         };
         /**
          * Лента опубликованных турниров
-         * @description Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
+         * @description В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. Состав доступных источников, годы и ошибки чтения указаны в coverage. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
          */
         get: operations["eventFeedListEvents"];
         put?: never;
@@ -553,7 +553,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Шапка турнира и ковры */
+        /**
+         * Шапка турнира и ковры
+         * @description Для catalog=world или внешнего ID ответ включает сведения каталога. По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.
+         */
         get: operations["eventFeedGetEvent"];
         put?: never;
         post?: never;
@@ -767,7 +770,7 @@ export interface paths {
         };
         /**
          * Турниры в видимой области карты
-         * @description По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В режиме catalog=world — все годы, группировка без обрезания выборки и отдельные признаки эфиров. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.
+         * @description По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.
          */
         get: operations["eventMapList"];
         put?: never;
@@ -872,7 +875,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск по организациям, стримам и записям эфиров */
+        /**
+         * Поиск по организациям, стримам и записям эфиров
+         * @description В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. При недоступности внешних данных остаются местные результаты.
+         */
         get: operations["searchFind"];
         put?: never;
         post?: never;
@@ -4445,13 +4451,15 @@ export interface operations {
                 level?: string;
                 /** @description Только доступные зрителю прямые трансляции. */
                 broadcast?: "1";
+                /** @description Мои подписки на турниры. Без активной сессии список пуст. */
                 subscriptions?: "1";
+                /** @description featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания. */
                 sort?: "featured" | "recent" | "date";
                 /** @description live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все. */
                 mode?: "live" | "archive" | "upcoming";
-                /** @description Поиск по части названия или города. */
+                /** @description Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу. */
                 q?: string;
-                /** @description Вид спорта целиком, без учёта регистра. */
+                /** @description Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия. */
                 sport?: string;
                 /** @description Код региона целиком, без учёта регистра. */
                 regionCode?: string;
@@ -4523,6 +4531,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось получить внешнюю карточку турнира. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5628,6 +5645,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventDraft: {
@@ -5940,6 +5966,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventPublish: {
@@ -6242,6 +6277,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventDeleteBout: {
@@ -6335,6 +6379,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6485,6 +6538,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

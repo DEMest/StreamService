@@ -114,13 +114,13 @@ export class EventFeedQueryDto extends IntersectionType(CursorQueryDto, CatalogL
   @IsIn(EVENT_MODES)
   mode?: (typeof EVENT_MODES)[number];
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
