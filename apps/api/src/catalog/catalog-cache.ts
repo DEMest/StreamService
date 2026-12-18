@@ -43,6 +43,10 @@ export class CatalogCache {
     return item;
   }
 
+  peek<T>(key: string) {
+    return this.read(key)?.value as T | undefined;
+  }
+
   keys(prefix: string): string[] {
     return [...this.items.keys()].filter(key => key.startsWith(prefix) && this.read(key));
   }

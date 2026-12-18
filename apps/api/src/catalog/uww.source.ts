@@ -120,6 +120,22 @@ export class UwwSource implements CatalogSource {
 
   async event(ref: Reference) { return (await this.details(ref)).event; }
 
+  cachedEvent(ref: Reference): ExternalEvent | undefined {
+    if (!this.enabled) return;
+    const matches = (item: ExternalEvent) => sourceId(item) === sourceId(ref);
+    const running = this.cache.peek<ExternalEvent[]>('uww:running')?.find(matches);
+    if (running) return running;
+    for (const key of this.cache.keys('uww:calendar:')) {
+      const item = this.cache.peek<ExternalEvent[]>(key)?.find(matches);
+      if (item) return item;
+    }
+    for (const key of this.cache.keys('uww:event/search:')) {
+      const item = this.cache.peek<SourcePage<ExternalEvent>>(key)?.items.find(matches);
+      // Поиск живёт дольше, чем признак проведения.
+      if (item) return { ...item, active: false };
+    }
+  }
+
   private async action(modules: string[], method: ReadAction): Promise<string> {
     // Имена файлов и идентификаторы действий зависят от сборки. Извлекаем только разрешённые чтения.
     for (const path of modules) {

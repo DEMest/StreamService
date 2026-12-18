@@ -63,7 +63,7 @@ export function Headliner({ event }: { event: CatalogEvent }) {
 export function PosterGrid({ items }: { items: CatalogEvent[] }) {
   return <div className="catalog-grid">
     {items.map(event => <article key={event.id} className="catalog-poster">
-      <Link prefetch={false} href={videoLink(event) ?? eventPath(event.id)}
+      <Link prefetch={false} href={leadTarget(event).href}
         aria-label={`${leadTarget(event).label} · ${event.title}`}>
         <EventCover event={event} />
       </Link>

@@ -37,6 +37,21 @@ describe('источники спортивных данных', () => {
     expect(await provider.running()).toMatchObject([{ active: true }]);
   });
 
+  it('берёт резервную карточку только из ещё доступного календаря и не продлевает его жизнь', async () => {
+    const request = jest.fn().mockResolvedValue(JSON.stringify({ json: [event] }));
+    const provider = new UwwSource({ request } as unknown as CatalogHttp, new CatalogCache());
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(2000);
+    const [item] = await provider.calendar(2021);
+    expect(provider.cachedEvent(item)).toMatchObject({ title: event.title, active: false });
+    expect(provider.cachedEvent({ ...item, slug: 'other' })).toBeUndefined();
+    process.env.CATALOG_UWW_ENABLED = 'false';
+    expect(provider.cachedEvent(item)).toBeUndefined();
+    process.env.CATALOG_UWW_ENABLED = 'true';
+    clock.mockReturnValue(2000 + 32 * 86400 * 1000);
+    expect(provider.cachedEvent(item)).toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('запрашивает рейтинг нужной дисциплины и выбирает лучшее место без дублей', async () => {
     const request = jest.fn(async (_host, _url, { json }) => {
       const row = { athlete, rank: 7, weight_category: { sport: json.sport, age: 'senior', weight: '67' } };

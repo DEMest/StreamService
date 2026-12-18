@@ -100,6 +100,7 @@ export interface CatalogSource {
   readonly enabled: boolean;
   calendar(year: number): Promise<ExternalEvent[]>;
   event(ref: Reference): Promise<ExternalEvent>;
+  cachedEvent?(ref: Reference): ExternalEvent | undefined;
   running?(): Promise<ExternalEvent[]>;
   searchEvents?(q: string, page: number): Promise<SourcePage<ExternalEvent>>;
   athletes?(q: string, page: number, sport?: string): Promise<SourcePage<FederationAthlete>>;

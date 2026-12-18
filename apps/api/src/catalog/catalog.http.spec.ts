@@ -54,6 +54,7 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     running: jest.fn(async () => []),
     searchEvents: jest.fn(async () => ({ items: [foreign], more: false })),
     event: jest.fn(async () => foreign),
+    cachedEvent: jest.fn(() => undefined as ExternalEvent | undefined),
     participants: jest.fn(async () => [athlete]),
     athletes: jest.fn(async () => ({ items: [athlete, namesake], more: false })),
     athlete: jest.fn(async () => ({ ...athlete, history: [{ title: 'Cup', startsOn: day, matches: [
@@ -317,6 +318,20 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
       else process.env.GEOCODER_URL = previous;
       await prisma.event.update({ where: { id: 'unknown' }, data: { city: null, regionCode: null } });
     }
+  });
+
+  it('сохраняет календарную карточку при сбое страницы и не выдумывает разделы протокола', async () => {
+    uww.event.mockRejectedValueOnce(new Error('timeout'));
+    uww.cachedEvent.mockReturnValueOnce({ ...duplicate, categories: undefined, active: false });
+    const path = 'events/' + sourceId(duplicate);
+    const card = await get(path);
+    expect(card).toMatchObject({
+      id: sourceId(duplicate), title: duplicate.title, venues: [],
+      catalog: { source: 'uww', unavailable: true, liveCount: 0, officialUrl: duplicate.officialUrl },
+    });
+    expect(card.catalog.categories).toBeUndefined();
+    uww.event.mockRejectedValueOnce(new Error('timeout'));
+    expect((await request(path)).status).toBe(503);
   });
 
   it('отказывает независимо для каждого источника и сохраняет локальные данные', async () => {

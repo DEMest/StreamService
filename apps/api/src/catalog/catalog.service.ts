@@ -135,19 +135,19 @@ export class CatalogService {
 
   async getEvent(id: string, accountId?: string): Promise<EventDetailDto> {
     const { localId, source, external } = await this.resolve(id);
-    const remote = source && await this.details(source, external);
-    if (!localId && !source) throw new NotFoundException('Турнир не найден');
-    if (!localId && !remote) throw unavailable();
-    const [local, detail] = localId ? await Promise.all([
-      localEvents(this.prisma, {}, accountId, localId),
-      this.feed.getEvent(localId, accountId, true),
-    ]) : [undefined, undefined];
+    const [local, detail, full] = await Promise.all([
+      localId && localEvents(this.prisma, {}, accountId, localId),
+      localId && this.feed.getEvent(localId, accountId, true),
+      source && this.details(source, external),
+    ]);
     if (localId && !local?.length) throw new NotFoundException('Турнир не найден');
+    const remote = full ?? source?.cachedEvent?.(external);
+    if (!localId && !remote) throw unavailable();
     const item = localId ? local[0].item : externalCard(remote);
     const today = eventDay(new Date(), item.timeZone ?? remote?.timeZone);
     combineEvent(item, remote, today, true);
     if (!source) delete item.catalog.externalRef;
-    if (source && !remote) item.catalog.unavailable = true;
+    if (source && !full) item.catalog.unavailable = true;
     await this.geo.locate([item]);
     return { ...item, partner: detail?.partner ?? null, multiviewLayout: detail?.multiviewLayout, venues: detail?.venues ?? [] };
   }
