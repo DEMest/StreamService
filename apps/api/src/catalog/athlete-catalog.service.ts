@@ -89,7 +89,8 @@ export class AthleteCatalogService {
     let page = cursor?.page ?? 1;
     let index = cursor?.index ?? 0;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const remote = await this.uww.athletes(term, page).catch(() => undefined);
+      const remote = await (term ? this.uww.athletes(term, page) : this.uww.athletes('', page, query.discipline))
+        .catch(() => undefined);
       if (!remote) {
         coverage.unavailable.push('uww');
         return result();

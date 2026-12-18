@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogCache, ttl } from './catalog-cache';
 import { CatalogHttp } from './catalog-http';
+import { contains, discipline } from './catalog-text';
 import {
   CatalogSource, ExternalEvent, FederationAthlete, Reference, sourceId, SourcePage, UWW_ATHLETE, UWW_EVENT,
 } from './catalog-source';
@@ -21,7 +22,7 @@ export class UwwSource implements CatalogSource {
 
   constructor(private readonly http: CatalogHttp, private readonly cache: CatalogCache) {}
 
-  private async rpc(method: 'event/calendar' | 'event/search' | 'athlete/search' | 'event/running', data?: object) {
+  private async rpc(method: 'event/calendar' | 'event/search' | 'athlete/search' | 'athlete/rankings' | 'event/running', data?: object) {
     if (!this.enabled) throw new Error('Источник выключен');
     const query = data ? '' : '?data=' + encodeURIComponent(JSON.stringify({ json: {} }));
     const response = await this.http.request('rpc', `/rpc/v1/${method}${query}`, data ? { json: data } : undefined);
@@ -56,18 +57,40 @@ export class UwwSource implements CatalogSource {
     return this.search('event/search', q, page, uwwEvent);
   }
 
-  async athletes(q: string, page: number): Promise<SourcePage<FederationAthlete>> {
-    if (q) return this.search('athlete/search', q, page, uwwAthlete);
-    const rankings = await this.cache.load('uww:ranking', ttl.athlete(), async () => {
-      const data = await this.site('/athletes-results?tab=world-rankings');
-      const items = parseList(pageField(data, 'initialRankings', '[{'), row => {
+  private ranking(sport: string, limit: number) {
+    const season = new Date().getUTCFullYear();
+    return this.cache.load(`uww:ranking:${season}:${sport}:${limit}`, ttl.athlete(), async () => {
+      const data = await this.rpc('athlete/rankings', { sportGroup: 'olympic', sport, season, limit });
+      return parseList(data, row => {
         const ranking = z.object({ athlete: z.unknown() }).safeParse(row).data;
-        return uwwAthlete(ranking?.athlete, row);
+        const athlete = uwwAthlete(ranking?.athlete, row);
+        return athlete?.rank && athlete.discipline === discipline(sport) ? athlete : undefined;
       });
-      return [...new Map(items.map(item => [item.id, item])).values()].sort((a, b) =>
-        (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
     });
-    return { items: rankings.slice((page - 1) * LIMIT, page * LIMIT), more: rankings.length > page * LIMIT };
+  }
+
+  async athletes(q: string, page: number, style?: string): Promise<SourcePage<FederationAthlete>> {
+    if (q) return this.search('athlete/search', q, page, uwwAthlete);
+    const sports = ['fs', 'gr', 'ww'].filter(s => !style || contains(discipline(style.trim()), discipline(s)));
+    const end = page * LIMIT;
+    // RPC задаёт глубину по каждому весу, а не номер страницы. Углубляем
+    // выборку только при запросе продолжения. В нескольких весах оставляем
+    // лучшее место, чтобы повторная запись не вытесняла другого спортсмена.
+    for (const limit of [10, 40, 100]) {
+      const rankings = (await Promise.all(sports.map(s => this.ranking(s, limit)))).flat();
+      rankings.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id));
+      const seen = new Set<string>();
+      const sorted = rankings.filter(athlete => {
+        if (seen.has(athlete.id)) return false;
+        seen.add(athlete.id);
+        return true;
+      });
+      const deeper = limit < 100 && rankings.some(item => item.rank >= limit);
+      if (sorted.length >= end || !deeper) {
+        return { items: sorted.slice(end - LIMIT, end), more: sorted.length > end || deeper };
+      }
+    }
+    return { items: [], more: false };
   }
 
   private async site(path: string) {

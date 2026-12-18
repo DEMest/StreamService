@@ -49,6 +49,9 @@ export function AthleteCards({ filters, reset }: { filters: AthleteQuery; reset?
   if (result.isError && !items.length) return <CatalogError retry={() => void result.refetch()} reset={reset} />;
   return <>
     <Coverage data={coverage} />
+    {!filters.q && !filters.eventId && !filters.recordings && filters.source !== 'local' && coverage?.enabled.includes('uww') &&
+      <p className="catalog-coverage">Международная подборка включает взрослые рейтинги по вольной, греко-римской и женской борьбе.
+        Для поиска вне рейтингов введите имя или фамилию.</p>}
     {!items.length && !result.hasNextPage && (reset ? <CatalogEmpty kind="athletes" filtered={params.size > 0}
       disabled={disabled} reset={reset} /> : <p className="catalog-note">Состав пока не опубликован.</p>)}
     {!items.length && result.hasNextPage && <p role="status" className="catalog-note">В этой части списка совпадений нет. Продолжите поиск.</p>}

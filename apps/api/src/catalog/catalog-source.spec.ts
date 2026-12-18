@@ -37,6 +37,39 @@ describe('источники спортивных данных', () => {
     expect(await provider.running()).toMatchObject([{ active: true }]);
   });
 
+  it('запрашивает рейтинг нужной дисциплины и выбирает лучшее место без дублей', async () => {
+    const request = jest.fn(async (_host, _url, { json }) => {
+      const row = { athlete, rank: 7, weight_category: { sport: json.sport, age: 'senior', weight: '67' } };
+      return JSON.stringify({ json: [row, { ...row, rank: 3 }] });
+    });
+    const provider = new UwwSource({ request } as unknown as CatalogHttp, new CatalogCache());
+    expect(await provider.athletes('', 1, 'Греко-римская борьба')).toMatchObject({
+      items: [{ rank: 3, weightClass: '67 кг', discipline: 'Греко-римская борьба' }], more: false,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('rpc', '/rpc/v1/athlete/rankings', {
+      json: { sportGroup: 'olympic', sport: 'gr', season: new Date().getUTCFullYear(), limit: 10 },
+    });
+    const all = await provider.athletes('', 1);
+    expect(all.items).toHaveLength(1);
+    expect(request.mock.calls.map(([, , body]) => body.json.sport).sort()).toEqual(['fs', 'gr', 'ww']);
+  });
+
+  it('продолжает рейтинг со следующего места и не загружает весь сезон на первом экране', async () => {
+    const request = jest.fn(async (_host, _url, { json }) => JSON.stringify({
+      json: Array.from({ length: json.limit * 10 }, (_, n) => ({
+        athlete: { ...athlete, id: String(n + 1) }, rank: Math.floor(n / 10) + 1,
+        weight_category: { sport: json.sport, age: 'senior', weight: String(60 + n % 10) },
+      })),
+    }));
+    const provider = new UwwSource({ request } as unknown as CatalogHttp, new CatalogCache());
+    const pages = await Promise.all([1, 2, 3].map(page => provider.athletes('', page, 'WW')));
+    expect(pages.map(page => page.items.length)).toEqual([40, 40, 40]);
+    expect(new Set(pages.flatMap(page => page.items.map(i => i.id))).size).toBe(120);
+    expect(pages[2].items[39]).toMatchObject({ discipline: 'Женская борьба', rank: 12 });
+    expect(request.mock.calls.map(([, , body]) => body.json.limit)).toEqual([10, 40]);
+  });
+
   it('распознаёт транслитерацию и отбрасывает личные поля при поиске', async () => {
     const request = jest.fn().mockResolvedValue(JSON.stringify({ json: { items: [athlete], meta: { count: 1 } } }));
     const provider = new UwwSource({ request } as unknown as CatalogHttp, new CatalogCache());
