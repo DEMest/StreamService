@@ -12,7 +12,7 @@ import { lastRegion, levelColors, mapBounds, region, saveRegion } from './map-re
 import { CatalogStatus, Coverage } from '@/components/catalog/CatalogStatus';
 import { catalogParams, catalogPath, noun } from '@/lib/catalog';
 import Link from 'next/link';
-import { markerTitle, pinType, worldMarker } from './world-marker';
+import { mapResults, markerTitle, pinType, worldMarker } from './world-marker';
 import { MapEventCard } from './MapEventCard';
 
 type MapData = ApiSchemas['EventMapDto'];
@@ -24,11 +24,12 @@ function visibleLng(center: number, lng: number) {
   return lng + 360 * Math.round((center - lng) / 360);
 }
 
-function zoomGroup(instance: LeafletMap | undefined, group: Group, onSelect: () => void) {
-  onSelect();
+function zoomGroup(instance: LeafletMap | undefined, group: Group, onSelect: (id?: string) => void) {
+  if (group.firstEventId) onSelect(group.firstEventId);
+  else onSelect();
   if (!instance) return;
   const lng = visibleLng(instance.getCenter().lng, group.lng);
-  instance.setView([group.lat, lng], Math.min(instance.getZoom() + 3, 18));
+  instance.setView([group.lat, lng], group.firstEventId ? 18 : Math.min(instance.getZoom() + (group.marker ? 2 : 3), 18));
 }
 
 function showRussia(instance: LeafletMap) {
@@ -42,6 +43,7 @@ function showWorld(instance: LeafletMap) {
 function markers(instance: LeafletMap, data: MapData, onSelect: (id?: string) => void, pins: Map<string, HTMLElement>) {
   const layer = layerGroup().addTo(instance);
   const center = instance.getCenter().lng;
+  const places = new Map<string, HTMLElement>();
   for (const point of [...data.clusters, ...data.points]) {
     const lng = visibleLng(center, point.lng);
     const icon = document.createElement('span');
@@ -54,6 +56,14 @@ function markers(instance: LeafletMap, data: MapData, onSelect: (id?: string) =>
       title = groupTitle(point);
       click = () => zoomGroup(instance, point, onSelect);
     } else {
+      // При предельном увеличении все турниры одной площадки доступны
+      // в списке. На карте оставляем один значок с наивысшим приоритетом.
+      if (point.marker) {
+        const key = `${point.lat}:${point.lng}`;
+        const existing = places.get(key);
+        if (existing) { pins.set(point.id, existing); continue; }
+        places.set(key, icon);
+      }
       const live = point.status === 'live';
       pins.set(point.id, icon);
       icon.className = `block m-2.5 size-5 rounded-full border-2 border-white shadow-lg
@@ -114,7 +124,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
     const instance = map(element.current, { minZoom: 1, maxZoom: 19, zoomSnap: 0.25 });
     current.current = instance;
     const saved = lastRegion();
-    if (world && initial.current) instance.setView([initial.current.lat, initial.current.lng], 14);
+    if (world && initial.current) instance.setView([initial.current.lat, initial.current.lng], 18);
     else if (world) showWorld(instance);
     else if (saved) instance.setView([saved.lat, saved.lng], saved.zoom);
     else showRussia(instance);
@@ -252,35 +262,42 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
               К списку турниров
             </Link>
           </>}
-          {points?.map(point => (
-            <button type="button" key={point.id} ref={selected === point.id ? activeRow : undefined}
-              aria-current={selected === point.id} onClick={() => onSelect(point.id)}
-              className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-white/5
-                focus-visible:ring-inset aria-[current=true]:bg-white/10">
-              {!world && <span className={`mt-1 size-3 shrink-0 rounded-full ${levelColors[point.level] ?? levelColors.local}`} />}
-              <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{point.title}
-                <span className="mt-1 block text-xs font-normal text-zinc-400">
-                  {world ? <CatalogStatus type={pinType(point)} /> :
-                    <span className={point.status === 'live' ? 'text-emerald-400' : ''}>{statusText[point.status]}</span>}
-                  {' · '}{levels[point.level] ?? levels.local}
+          {query.data && mapResults(query.data, world).map(row => {
+            if ('count' in row) {
+              const group = row;
+              return <button key={`group:${group.lat}:${group.lng}`} type="button"
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-white/5"
+                aria-label={groupTitle(group)} onClick={() => zoomGroup(current.current, group, onSelect)}>
+                {world ? <span className="catalog-group">
+                  <strong>{noun(group.count, ['турнир', 'турнира', 'турниров'])}</strong>
+                  <CatalogStatus type={pinType(group)} label={group.broadcasting ? `В эфире · ${group.broadcasting}`
+                    : group.live ? `Идут сейчас · ${group.live}` : undefined} />
+                  {Boolean(group.broadcasting && group.live && group.live > group.broadcasting) &&
+                    <span>Идут сейчас · {group.live}</span>}
+                  <span className="catalog-link">{group.firstEventId ? 'Открыть турниры' : 'Приблизить группу'}</span>
+                </span> : <>
+                  <span className="grid min-h-9 min-w-9 place-items-center rounded-full bg-zinc-800 px-2 font-bold">{group.count}</span>
+                  Приблизить группу
+                </>}
+              </button>;
+            }
+            const point = row;
+            return (
+              <button type="button" key={point.id} ref={selected === point.id ? activeRow : undefined}
+                aria-current={selected === point.id} onClick={() => onSelect(point.id)}
+                className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-white/5
+                  focus-visible:ring-inset aria-[current=true]:bg-white/10">
+                {!world && <span className={`mt-1 size-3 shrink-0 rounded-full ${levelColors[point.level] ?? levelColors.local}`} />}
+                <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{point.title}
+                  <span className="mt-1 block text-xs font-normal text-zinc-400">
+                    {world ? <CatalogStatus type={pinType(point)} /> :
+                      <span className={point.status === 'live' ? 'text-emerald-400' : ''}>{statusText[point.status]}</span>}
+                    {' · '}{levels[point.level] ?? levels.local}
+                  </span>
                 </span>
-              </span>
-            </button>
-          ))}
-          {query.data?.clusters.map(group => <button key={`${group.lat}:${group.lng}`} type="button"
-            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-white/5"
-            aria-label={groupTitle(group)} onClick={() => zoomGroup(current.current, group, onSelect)}>
-            {world ? <span className="catalog-group">
-              <strong>{noun(group.count, ['турнир', 'турнира', 'турниров'])}</strong>
-              <CatalogStatus type={pinType(group)} label={group.broadcasting ? `В эфире · ${group.broadcasting}`
-                : group.live ? `Идут сейчас · ${group.live}` : 'Приблизить группу'} />
-              {Boolean(group.broadcasting && group.live && group.live > group.broadcasting) &&
-                <span>Идут сейчас · {group.live}</span>}
-            </span> : <>
-              <span className="grid min-h-9 min-w-9 place-items-center rounded-full bg-zinc-800 px-2 font-bold">{group.count}</span>
-              Приблизить группу
-            </>}
-          </button>)}
+              </button>
+            );
+          })}
         </div>
       </section>}
       {selected && <MapEventCard key={selected} world={world} eventId={selected} onClose={() => onSelect()} />}

@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
 import { catalogParams } from '@/lib/catalog';
 import { quickFilter } from '@/components/catalog/CatalogFilters';
-import { markerTitle, pinType } from '../map/world-marker';
+import { mapResults, markerTitle, pinType } from '../map/world-marker';
 import { EventsCatalog, Headliner } from './EventsCatalog';
 import { TournamentPage } from './[eventId]/TournamentPage';
 
@@ -166,5 +166,11 @@ it('удаляет лишние параметры, сохраняя стран�
 it('отличает кластер с эфиром от дат без подтверждения по подписям', () => {
   const cluster = { lat: 1, lng: 2, count: 8, live: 3, broadcasting: 1, marker: 'broadcasting' } as const;
   expect(markerTitle(cluster)).toContain('Идут сейчас — 3. В эфире — 1');
+  const city = { ...cluster, firstEventId: 'live' };
+  expect(markerTitle(city)).toContain('Открыть турниры в этой точке');
+  const point = { lat: 5, lng: 8, marker: 'upcoming', title: 'Другой', status: 'waiting', level: 'local', id: 'later' } as const;
+  const data = { points: [point], clusters: [city], truncated: false };
+  expect(mapResults(data, true)).toEqual([city, point]);
+  expect(mapResults(data)).toEqual([point, city]);
   expect(pinType({ ...cluster, live: 0, broadcasting: 0, marker: 'upcoming', calendarNow: 8 })).toBe('calendar');
 });

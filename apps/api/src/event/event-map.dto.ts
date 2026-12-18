@@ -57,6 +57,8 @@ export class EventMapPointDto extends EventMapCoordinatesDto {
 }
 
 export class EventMapClusterDto extends EventMapCoordinatesDto {
+  @ApiPropertyOptional({ description: 'Первый турнир по приоритету, если вся группа находится в одной точке.' })
+  firstEventId?: string;
   @ApiPropertyOptional({ enum: MARKERS }) marker?: Marker;
   @ApiPropertyOptional({ type: 'integer' }) broadcasting?: number;
   @ApiPropertyOptional({ type: 'integer', description: 'Включая турниры с эфиром.' }) live?: number;

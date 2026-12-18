@@ -2122,6 +2122,8 @@ export interface components {
         EventMapClusterDto: {
             lat: number;
             lng: number;
+            /** @description Первый турнир по приоритету, если вся группа находится в одной точке. */
+            firstEventId?: string;
             /** @enum {string} */
             marker?: "broadcasting" | "live" | "upcoming" | "finished";
             broadcasting?: number;

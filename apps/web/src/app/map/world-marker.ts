@@ -9,9 +9,17 @@ export function pinType(point: Point) {
   return markerType({ marker: point.marker ?? 'upcoming', calendarNow });
 }
 
+export function mapResults(data: MapData, world = false) {
+  const rows: Point[] = [...data.points, ...data.clusters];
+  if (!world) return rows;
+  const order = { broadcasting: 0, live: 1, calendar: 2, upcoming: 3, finished: 4 };
+  return rows.sort((a, b) => order[pinType(a)] - order[pinType(b)]);
+}
+
 export function markerTitle(point: Point) {
   if ('count' in point) {
-    return `Приблизить группу турниров (${point.count}). Идут сейчас — ${point.live}. В эфире — ${point.broadcasting}`;
+    const action = point.firstEventId ? 'Открыть турниры в этой точке' : 'Приблизить группу турниров';
+    return `${action} (${point.count}). Идут сейчас — ${point.live}. В эфире — ${point.broadcasting}`;
   }
   return `${point.title} · ${markerText[pinType(point)]}`;
 }

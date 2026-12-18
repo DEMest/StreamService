@@ -259,6 +259,13 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect(close.points.filter(p => p.lat === 55 && p.lng === 83)).toHaveLength(3);
     const wide = await get('map/events', { ...params, zoom: '5' });
     expect(wide.clusters).toContainEqual(expect.objectContaining({ count: 3, marker: 'broadcasting', broadcasting: 1, live: 3 }));
+    const combined = await get('map/events', { ...params, bbox: '170,40,-170,70', zoom: '2' });
+    expect(combined.points).toHaveLength(0);
+    expect(combined.clusters).toHaveLength(1);
+    expect(combined.clusters[0].count).toBe(2);
+    expect(Math.abs(combined.clusters[0].lng)).toBeGreaterThan(170);
+    expect(combined.clusters[0].firstEventId).toBeUndefined();
+    expect(wide.clusters.find(group => group.broadcasting)?.firstEventId).toBe('live');
     const dateLine = await get('map/events', { ...params, bbox: '170,40,-170,70' });
     expect(dateLine.points.map(p => p.id).sort()).toEqual(['old', 'today']);
     const international = await get('map/events', { ...params, city: 'Астана', country: 'KZ' });

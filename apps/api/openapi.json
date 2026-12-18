@@ -11969,6 +11969,10 @@
           "lng": {
             "type": "number"
           },
+          "firstEventId": {
+            "type": "string",
+            "description": "Первый турнир по приоритету, если вся группа находится в одной точке."
+          },
           "marker": {
             "type": "string",
             "enum": [

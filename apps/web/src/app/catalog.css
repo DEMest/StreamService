@@ -172,6 +172,10 @@
 .catalog-map-near select { margin-top: .5em; }
 .catalog-pin {
   display: inline-flex;
+  width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  justify-self: center;
   gap: .28em;
   align-items: center;
   justify-content: center;
@@ -185,7 +189,7 @@
   font: 700 15px var(--font-catalog), sans-serif;
   box-shadow: 0 2px 6px #0005;
 }
-.catalog-pin svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.catalog-pin svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .catalog-pin[data-status=live] { background: #e4ad27; color: #191a1c; }
 .catalog-pin[data-status=calendar] { background: white; border: 2px dashed var(--status); color: var(--status); }
 .catalog-pin[data-selected], .leaflet-marker-icon:focus-visible .catalog-pin { outline: 3px solid #191a1c; outline-offset: 3px; }

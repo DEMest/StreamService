@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { SlidersHorizontal } from '@phosphor-icons/react';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CatalogFilters } from '@/components/catalog/CatalogFilters';
 import { CatalogStatus } from '@/components/catalog/CatalogStatus';
 import { useCatalog, useCatalogDesktop } from '@/components/catalog/useCatalog';
@@ -88,6 +88,7 @@ function WorldMap() {
     ? { lat, lng } : undefined;
   const [selected, setSelected] = useState<string | undefined>(id || undefined);
   const filters = controls.params.toString();
+  useEffect(() => { setSelected(id || undefined); }, [filters, id]);
   const select = useCallback((next?: string) => {
     controls.setExpanded(false);
     setSelected(next);
