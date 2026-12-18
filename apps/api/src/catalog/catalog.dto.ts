@@ -116,6 +116,7 @@ export class CatalogEventDto {
   @ApiPropertyOptional() countryCode?: string;
   @ApiPropertyOptional() lat?: number;
   @ApiPropertyOptional() lng?: number;
+  @ApiPropertyOptional({ description: 'Координаты найдены по городу, точное место не указано.' }) cityLevel?: boolean;
   @ApiProperty({ type: [String] }) disciplines: string[];
   @ApiProperty({ type: [String] }) ageGroups: string[];
   @ApiPropertyOptional({ type: 'integer' }) participantCount?: number;

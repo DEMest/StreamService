@@ -41,6 +41,13 @@ function compare(a: Position['after'], b: Position['after']) {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] > b[3] ? 1 : a[3] < b[3] ? -1 : 0);
 }
 
+// Первый турнир в группе на карте и главный результат афиши имеют один приоритет.
+export function rankCatalog(items: WorldCard[], sort: CatalogQuery['sort'] = 'featured', cursor?: Position['after']) {
+  return items.map(item => ({ item, after: order(item, sort) }))
+    .filter(row => !cursor || compare(row.after, cursor) > 0)
+    .sort((a, b) => compare(a.after, b.after));
+}
+
 function unavailable() {
   return new ServiceUnavailableException('Часть международных данных временно недоступна');
 }
@@ -65,9 +72,7 @@ export class CatalogService {
     const cursor = query.cursor ? readPosition(query.cursor, key) : undefined;
     const page = cursor?.page ?? 1;
     const { items, coverage, more } = await this.index(query, accountId, page);
-    const sorted = items.map(item => ({ item, after: order(item, query.sort) }))
-      .filter(row => !cursor?.after || compare(row.after, cursor.after) > 0)
-      .sort((a, b) => compare(a.after, b.after));
+    const sorted = rankCatalog(items, query.sort, cursor?.after);
     const result = toCursorPage(sorted, query.limit, ({ after }) => ({ key, page, after }));
     return {
       items: result.items.map(row => row.item), coverage,

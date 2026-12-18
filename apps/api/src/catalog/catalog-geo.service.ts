@@ -25,6 +25,7 @@ export class CatalogGeoService {
       if (known) {
         c.lat = known.lat;
         c.lng = known.lng;
+        c.cityLevel = true;
         continue;
       }
       if (known === null) continue;
@@ -52,6 +53,7 @@ export class CatalogGeoService {
       if (point) for (const item of items) {
         item.catalog.lat = point.lat;
         item.catalog.lng = point.lng;
+        item.catalog.cityLevel = true;
       }
     }));
   }

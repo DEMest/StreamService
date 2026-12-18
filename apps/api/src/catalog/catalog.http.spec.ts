@@ -338,6 +338,36 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     expect((await request('map/events', { ...params, bbox: '190,0,180,40' })).status).toBe(400);
   });
 
+  it('раскрывает соревнования в одном городе без приближения до конкретного здания', async () => {
+    const row = { ...duplicate, externalId: randomUUID(), disciplines: ['Женская борьба'], ageGroups: ['U20'] };
+    const filter = { catalog: 'world', bbox: '69,50,73,53', city: 'Астана', year: String(year) };
+    uww.calendar.mockResolvedValueOnce([duplicate, row]);
+    const wide = await get('map/events', { ...filter, zoom: '4' });
+    expect(wide.clusters).toEqual([expect.objectContaining({ count: 2, cityLevel: true, city: 'Astana' })]);
+    uww.calendar.mockResolvedValueOnce([duplicate, row]);
+    const city = await get('map/events', { ...filter, zoom: '12' });
+    expect(city.clusters).toEqual([]);
+    expect(city.points).toHaveLength(2);
+    expect(city.points).toContainEqual(expect.objectContaining({
+      id: sourceId(row), cityLevel: true, startsOn: day, disciplines: row.disciplines, ageGroups: row.ageGroups,
+    }));
+    uww.event.mockResolvedValueOnce(duplicate);
+    expect((await get('events/' + sourceId(duplicate))).catalog.cityLevel).toBe(true);
+    expect((await get('events/live', { catalog: 'world' })).catalog.cityLevel).toBeUndefined();
+  });
+
+  it('начинает список прошедших в одной точке с последнего турнира', async () => {
+    const earlier = { ...duplicate, externalId: '00000000-0000-0000-0000-000000000001', startsOn: '2019-01-02', endsOn: '2019-01-02' };
+    const recent = { ...duplicate, externalId: '00000000-0000-0000-0000-000000000002', startsOn: '2019-02-02', endsOn: '2019-02-02' };
+    const filter = { catalog: 'world', bbox: '69,50,73,53', city: 'Астана', year: '2019' };
+    uww.calendar.mockResolvedValueOnce([earlier, recent]);
+    const wide = await get('map/events', { ...filter, zoom: '3' });
+    expect(wide.clusters[0].firstEventId).toBe(sourceId(recent));
+    uww.calendar.mockResolvedValueOnce([earlier, recent]);
+    const city = await get('map/events', { ...filter, zoom: '12' });
+    expect(city.points.map(p => p.id)).toEqual([sourceId(recent), sourceId(earlier)]);
+  });
+
   it('запрашивает город один раз, проверяет страну и переиспользует сохранённую точку', async () => {
     const previous = process.env.GEOCODER_URL;
     const mock = jest.spyOn(axios, 'get').mockResolvedValue({ data: { features: [
@@ -350,7 +380,7 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
       const params = { catalog: 'world', bbox: '80,45,90,52', zoom: '18', city: 'Тестоград' };
       for (let i = 0; i < 2; i++) {
         const { points } = await get('map/events', params);
-        expect(points).toEqual([expect.objectContaining({ id: 'unknown', lat: 51, lng: 86 })]);
+        expect(points).toEqual([expect.objectContaining({ id: 'unknown', lat: 51, lng: 86, cityLevel: true })]);
       }
       expect(await prisma.catalogCity.count()).toBe(1);
       expect(mock).toHaveBeenCalledTimes(1);

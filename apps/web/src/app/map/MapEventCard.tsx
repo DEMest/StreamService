@@ -37,7 +37,8 @@ export function MapEventCard({ eventId, onClose, world }: { eventId: string; onC
           <h2 className="pr-8 text-lg font-bold">{event.title}</h2>
           <p>{tournamentDates(event)}</p>
           <p>{flag(event.catalog.countryCode)} {[event.catalog.country, event.city, event.address].filter(Boolean).join(', ') || 'Место уточняется'}</p>
-          <p>{event.catalog.disciplines.join(' · ') || event.sport}</p>
+          {event.catalog.cityLevel && <p className="text-xs text-zinc-400">На карте показан город. Точное положение площадки неизвестно.</p>}
+          <p>{[event.catalog.disciplines.join(' · ') || event.sport, event.catalog.ageGroups?.join(', ')].filter(Boolean).join(' · ')}</p>
           <p>{[
             event.catalog.participantCount && noun(event.catalog.participantCount, ['участник', 'участника', 'участников']),
             noun(event.catalog.liveCount, ['эфир', 'эфира', 'эфиров']),

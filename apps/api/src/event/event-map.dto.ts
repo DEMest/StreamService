@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CatalogCalendarDto, CatalogCoverageDto, MARKERS, type Marker } from '../catalog/catalog.dto';
+import { SOURCES, type Source } from '../catalog/catalog-source';
 import { EVENT_STATUSES, type EventStatus } from './event-status';
 
 const coordinate = '-?\\d+(?:\\.\\d+)?';
@@ -45,9 +46,15 @@ export class EventMapQueryDto extends CatalogCalendarDto {
 export class EventMapCoordinatesDto {
   @ApiProperty() lat: number;
   @ApiProperty() lng: number;
+  @ApiPropertyOptional() city?: string;
+  @ApiPropertyOptional({ description: 'Точка обозначает город без точного адреса площадки.' }) cityLevel?: boolean;
 }
 
 export class EventMapPointDto extends EventMapCoordinatesDto {
+  @ApiPropertyOptional({ enum: SOURCES }) source?: Source;
+  @ApiPropertyOptional({ format: 'date' }) startsOn?: string;
+  @ApiPropertyOptional({ type: [String] }) ageGroups?: string[];
+  @ApiPropertyOptional({ type: [String] }) disciplines?: string[];
   @ApiPropertyOptional({ enum: MARKERS }) marker?: Marker;
   @ApiPropertyOptional() calendarNow?: boolean;
   @ApiProperty() id: string;

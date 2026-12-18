@@ -1761,6 +1761,8 @@ export interface components {
             countryCode?: string;
             lat?: number;
             lng?: number;
+            /** @description Координаты найдены по городу, точное место не указано. */
+            cityLevel?: boolean;
             disciplines: string[];
             ageGroups: string[];
             participantCount?: number;
@@ -2116,6 +2118,15 @@ export interface components {
         EventMapPointDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
+            /** @enum {string} */
+            source?: "local" | "uww" | "historical";
+            /** Format: date */
+            startsOn?: string;
+            ageGroups?: string[];
+            disciplines?: string[];
             /** @enum {string} */
             marker?: "broadcasting" | "live" | "upcoming" | "finished";
             calendarNow?: boolean;
@@ -2128,6 +2139,9 @@ export interface components {
         EventMapClusterDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
             /** @description Первый турнир по приоритету, если вся группа находится в одной точке. */
             firstEventId?: string;
             /** @enum {string} */

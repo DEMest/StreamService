@@ -37,6 +37,7 @@ export function countryName(code?: string, fallback?: string) {
 
 const sports = new Map(Object.entries({
   fs: 'Вольная борьба', gr: 'Греко-римская борьба', ww: 'Женская борьба', bw: 'Пляжная борьба',
+  ll: 'Вольная борьба', lf: 'Женская борьба',
   gp: 'Грэпплинг', gi: 'Грэпплинг ги', gng: 'Грэпплинг', pankration: 'Панкратион',
 }));
 export function discipline(sport: string) {

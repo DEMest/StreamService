@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CatalogService } from '../catalog/catalog.service';
-import { MARKERS } from '../catalog/catalog.dto';
+import { CatalogService, rankCatalog } from '../catalog/catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventMapDto, EventMapPointDto, EventMapQueryDto } from './event-map.dto';
 import { eventStatus, eventStatusWhereSql } from './event-status';
@@ -22,19 +21,25 @@ export class EventMapService {
     if (query.catalog === 'world') {
       const { west, south, east, north } = bounds(query);
       const { items, coverage } = await this.catalog.index(query);
-      const visible: EventMapPointDto[] = [];
       let missing = 0;
-      for (const { id, title, level, status, catalog } of items) {
-        const { lat, lng, marker, calendarNow } = catalog;
+      const visible = items.filter(({ catalog: { lat, lng } }) => {
         if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
           missing++;
-          continue;
+          return false;
         }
         const inside = west < east ? lng >= west && lng <= east : lng >= west || lng <= east;
-        if (inside && lat >= south && lat <= north) visible.push({ id, title, level, status, lat, lng, marker, calendarNow });
-      }
+        return inside && lat >= south && lat <= north;
+      });
+      const points = rankCatalog(visible).map(({ item }) => {
+        const { id, title, level, status, catalog, startsOn, datesPending, city } = item;
+        const { lat, lng, marker, calendarNow, source, ageGroups, disciplines, cityLevel } = catalog;
+        return {
+          id, title, level, status, lat, lng, marker, calendarNow, source,
+          startsOn: datesPending ? undefined : startsOn, city: city ?? undefined, cityLevel, ageGroups, disciplines,
+        };
+      });
       coverage.withoutCoordinates = missing;
-      return { ...this.cluster(visible, query.zoom, true), coverage };
+      return { ...this.cluster(points, query.zoom, true), coverage };
     }
 
     const rows = await this.prisma.$queryRaw<MapRow[]>(mapRows(query));
@@ -44,7 +49,6 @@ export class EventMapService {
   }
 
   private cluster(rows: EventMapPointDto[], zoom: number, world = false): EventMapDto {
-    if (world) rows.sort((a, b) => MARKERS.indexOf(a.marker) - MARKERS.indexOf(b.marker) || a.id.localeCompare(b.id));
     if (zoom >= 18) return { points: rows, clusters: [], truncated: false };
     const points: EventMapPointDto[] = [];
     const clusters: EventMapDto['clusters'] = [];
@@ -60,13 +64,22 @@ export class EventMapService {
         clusters.push({ count: group.length, lat: lat / group.length, lng: lng / group.length });
         continue;
       }
-      const { id, lat, lng, marker } = group[0];
+      const { id, lat, lng, marker, city } = group[0];
+      const together = group.every(p => p.lat === lat && p.lng === lng);
+      const cityLevel = together && group.every(p => p.cityLevel);
+      // Центр города не указывает на конкретное здание. Раскрываем
+      // совпадающие точки уже на городском масштабе.
+      if (cityLevel && zoom >= 12) {
+        for (const point of group) points.push(point);
+        continue;
+      }
       const broadcasting = group.filter(point => point.marker === 'broadcasting').length;
       clusters.push({
         count: group.length, lat, lng, marker, broadcasting,
         live: broadcasting + group.filter(p => p.marker === 'live').length,
         calendarNow: group.filter(p => p.calendarNow).length,
-        firstEventId: group.every(p => p.lat === lat && p.lng === lng) ? id : undefined,
+        firstEventId: together ? id : undefined, cityLevel: cityLevel || undefined,
+        city: together && group.every(p => p.city === city) ? city : undefined,
       });
     }
     return { points, clusters, truncated: false };

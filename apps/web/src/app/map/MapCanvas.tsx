@@ -12,7 +12,7 @@ import { lastRegion, levelColors, mapBounds, region, saveRegion } from './map-re
 import { CatalogStatus, Coverage } from '@/components/catalog/CatalogStatus';
 import { catalogParams, catalogPath, noun } from '@/lib/catalog';
 import Link from 'next/link';
-import { mapResults, markerTitle, pinType, worldMarker } from './world-marker';
+import { focusZoom, mapPointLabel, mapResults, markerTitle, pinType, worldMarker } from './world-marker';
 import { MapEventCard } from './MapEventCard';
 
 type MapData = ApiSchemas['EventMapDto'];
@@ -29,7 +29,7 @@ function zoomGroup(instance: LeafletMap | undefined, group: Group, onSelect: (id
   else onSelect();
   if (!instance) return;
   const lng = visibleLng(instance.getCenter().lng, group.lng);
-  instance.setView([group.lat, lng], group.firstEventId ? 18 : Math.min(instance.getZoom() + (group.marker ? 2 : 3), 18));
+  instance.setView([group.lat, lng], group.firstEventId ? focusZoom(group.cityLevel) : Math.min(instance.getZoom() + (group.marker ? 2 : 3), 18));
 }
 
 function showRussia(instance: LeafletMap) {
@@ -92,7 +92,7 @@ function markers(instance: LeafletMap, data: MapData, onSelect: (id?: string) =>
 }
 
 export default function MapCanvas({ filters, onSelect, phone, selected, world, focus }: {
-  world?: boolean; focus?: { lat: number; lng: number };
+  world?: boolean; focus?: { lat: number; lng: number; cityLevel?: boolean };
   filters: string; onSelect: (id?: string) => void; phone?: boolean; selected?: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -124,7 +124,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
     const instance = map(element.current, { minZoom: 1, maxZoom: 19, zoomSnap: 0.25 });
     current.current = instance;
     const saved = lastRegion();
-    if (world && initial.current) instance.setView([initial.current.lat, initial.current.lng], 18);
+    if (world && initial.current) instance.setView([initial.current.lat, initial.current.lng], focusZoom(initial.current.cityLevel));
     else if (world) showWorld(instance);
     else if (saved) instance.setView([saved.lat, saved.lng], saved.zoom);
     else showRussia(instance);
@@ -228,9 +228,11 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
         </button>
       </div>
       {nearby && nearby.length > 1 && <div className="catalog-map-near">
-        <label>Турниры в этой точке
+        <label>{active?.cityLevel ? 'Турниры в городе' : 'Турниры в этой точке'}
           <select value={selected} onChange={e => onSelect(e.target.value)}>
-            {nearby.map(point => <option key={point.id} value={point.id}>{point.title}</option>)}
+            {nearby.map(point => <option key={point.id} value={point.id}>
+              {[mapPointLabel(point), point.title].filter(Boolean).join(' · ')}
+            </option>)}
           </select>
         </label>
       </div>}
@@ -269,7 +271,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
                 className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-white/5"
                 aria-label={groupTitle(group)} onClick={() => zoomGroup(current.current, group, onSelect)}>
                 {world ? <span className="catalog-group">
-                  <strong>{noun(group.count, ['турнир', 'турнира', 'турниров'])}</strong>
+                  <strong>{group.city && `${group.city} · `}{noun(group.count, ['турнир', 'турнира', 'турниров'])}</strong>
                   <CatalogStatus type={pinType(group)} label={group.broadcasting ? `В эфире · ${group.broadcasting}`
                     : group.live ? `Идут сейчас · ${group.live}` : undefined} />
                   {Boolean(group.broadcasting && group.live && group.live > group.broadcasting) &&
@@ -289,6 +291,9 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
                   focus-visible:ring-inset aria-[current=true]:bg-white/10">
                 {!world && <span className={`mt-1 size-3 shrink-0 rounded-full ${levelColors[point.level] ?? levelColors.local}`} />}
                 <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{point.title}
+                  {world && <span className="mt-1 block text-xs font-normal text-zinc-400">
+                    {[point.city, mapPointLabel(point)].filter(Boolean).join(' · ')}
+                  </span>}
                   <span className="mt-1 block text-xs font-normal text-zinc-400">
                     {world ? <CatalogStatus type={pinType(point)} /> :
                       <span className={point.status === 'live' ? 'text-emerald-400' : ''}>{statusText[point.status]}</span>}

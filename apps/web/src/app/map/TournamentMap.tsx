@@ -85,7 +85,7 @@ function WorldMap() {
   const lat = Number(url.get('lat'));
   const lng = Number(url.get('lng'));
   const focus = id && url.has('lat') && url.has('lng') && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
-    ? { lat, lng } : undefined;
+    ? { lat, lng, cityLevel: url.get('place') === 'city' } : undefined;
   const [selected, setSelected] = useState<string | undefined>(id || undefined);
   const filters = controls.params.toString();
   useEffect(() => { setSelected(id || undefined); }, [filters, id]);

@@ -16,12 +16,27 @@ export function mapResults(data: MapData, world = false) {
   return rows.sort((a, b) => order[pinType(a)] - order[pinType(b)]);
 }
 
+// Справочник даёт координаты города. Масштаб 18 предназначен для известной площадки.
+export const focusZoom = (cityLevel = false) => cityLevel ? 12 : 18;
+
+const date = new Intl.DateTimeFormat('ru-RU', {
+  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
+});
+
+export function mapPointLabel(point: MapData['points'][number]) {
+  return [
+    point.startsOn && date.format(new Date(point.startsOn)),
+    point.ageGroups?.join(', '), point.disciplines?.join(', '),
+    point.source === 'historical' ? 'Архив' : point.source === 'uww' ? 'UWW' : '',
+  ].filter(Boolean).join(' · ');
+}
+
 export function markerTitle(point: Point) {
   if ('count' in point) {
     const action = point.firstEventId ? 'Открыть турниры в этой точке' : 'Приблизить группу турниров';
-    return `${action} (${point.count}). Идут сейчас — ${point.live}. В эфире — ${point.broadcasting}`;
+    return `${action} (${point.count})${point.city ? ' · ' + point.city : ''}. Идут сейчас — ${point.live}. В эфире — ${point.broadcasting}`;
   }
-  return `${point.title} · ${markerText[pinType(point)]}`;
+  return [point.title, point.city, markerText[pinType(point)], mapPointLabel(point)].filter(Boolean).join(' · ');
 }
 
 // Leaflet вставляет HTMLElement без React. Не добавляем в HTML названия из источников.

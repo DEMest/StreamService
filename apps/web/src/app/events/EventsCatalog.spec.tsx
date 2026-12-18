@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
-import { catalogParams } from '@/lib/catalog';
+import { catalogParams, mapLink } from '@/lib/catalog';
 import { quickFilter } from '@/components/catalog/CatalogFilters';
-import { mapResults, markerTitle, pinType } from '../map/world-marker';
+import { mapResults, markerTitle, pinType, mapPointLabel, focusZoom } from '../map/world-marker';
 import { EventsCatalog, Headliner } from './EventsCatalog';
 import { TournamentPage } from './[eventId]/TournamentPage';
 
@@ -175,6 +175,26 @@ it('удаляет лишние параметры, сохраняя стран�
   const params = catalogParams(new URLSearchParams('country=KZ&subscriptions=1&cursor=no&lat=18&period=past'), 'events');
   expect(quickFilter('events', params, 'broadcast').toString()).toBe('country=KZ&subscriptions=1&broadcast=1');
   expect(quickFilter('athletes', new URLSearchParams('q=name&source=uww'), 'recordings').toString()).toBe('q=name&recordings=1');
+});
+
+it('различает варианты одного турнира по дате, возрасту и дисциплине в списке на карте', () => {
+  const point = {
+    id: 'key', title: 'Кубок', marker: 'finished' as const, level: 'international', status: 'finished' as const,
+    cityLevel: true, lat: 1, lng: 2, startsOn: '2021-03-01', ageGroups: ['U17'], disciplines: ['Вольная борьба'],
+  };
+  expect(mapPointLabel(point)).toContain('01.03.2021');
+  expect(mapPointLabel(point)).toContain('Вольная борьба');
+  expect(mapPointLabel(point)).toContain('U17');
+  expect(markerTitle(point)).toContain('Кубок');
+  expect(markerTitle(point)).not.toBe(markerTitle({ ...point, ageGroups: ['U20'] }));
+});
+
+it('переходит к обзору города или к площадке с координатами организатора', () => {
+  const event = { ...card, catalog: { ...card.catalog, lat: 1, lng: 2 } };
+  expect(mapLink(event)).toBe('/map?event=cup&lat=1&lng=2');
+  expect(mapLink({ ...event, catalog: { ...event.catalog, cityLevel: true } })).toContain('place=city');
+  expect(focusZoom(true)).toBe(12);
+  expect(focusZoom()).toBe(18);
 });
 
 it('отличает кластер с эфиром от дат без подтверждения по подписям', () => {

@@ -167,8 +167,8 @@
 }
 .catalog-map-buttons button { padding: .8em 1.15em; border-radius: 8px; color: var(--ink); background: var(--paper); font-size: .82em; }
 .catalog-map-buttons button:hover { background: var(--wash); }
-.catalog-map-near { top: auto; bottom: 2.5em; font-size: .88em; padding: 1em; }
-.catalog-map-near label { max-width: 22em; }
+.catalog-map-near { top: auto; bottom: 2.5em; font-size: .88em; padding: 1em; max-width: calc(100% - 2em); }
+.catalog-map-near label { min-width: 0; max-width: 28em; }
 .catalog-map-near select { margin-top: .5em; }
 .catalog-pin {
   display: inline-flex;

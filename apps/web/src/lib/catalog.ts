@@ -47,6 +47,7 @@ export function mapLink(event: CatalogEvent) {
   const c = event.catalog;
   if (c?.lat == null || c.lng == null) return;
   const params = new URLSearchParams({ event: event.id, lat: String(c.lat), lng: String(c.lng) });
+  if (c.cityLevel) params.set('place', 'city');
   if (c.source !== 'local' && !event.datesPending) params.set('year', event.startsOn.slice(0, 4));
   return `/map?${params}`;
 }

@@ -183,6 +183,8 @@ describe('источники спортивных данных', () => {
       <td>1912-01-01</td><td>Cup &amp; Games</td><td>Athens (GRE)</td><td>Seniors</td><td>GR</td></tr>`;
     const [old] = historicalCalendar(row, 1912);
     expect(old).toMatchObject({ countryCode: 'GR', title: 'Cup & Games', city: 'Athens' });
+    expect(historicalCalendar(row.replace('GR</td>', 'LL</td>'), 1912)[0].disciplines).toEqual(['Вольная борьба']);
+    expect(historicalCalendar(row.replace('GR</td>', 'LF</td>'), 1912)[0].disciplines).toEqual(['Женская борьба']);
     expect(reference(sourceId(old), 'event')).toMatchObject({ source: 'historical', externalId: key });
     expect(historicMedals(`<tr><td><a href='daten.php?wkid=${key}&gkl=2'>50</a></td>
       <td><a href='daten.php?spid=${key}'>Example, A</a></td><td><img alt=GER></td></tr>`))

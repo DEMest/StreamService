@@ -10651,6 +10651,10 @@
           "lng": {
             "type": "number"
           },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Координаты найдены по городу, точное место не указано."
+          },
           "disciplines": {
             "type": "array",
             "items": {
@@ -11987,6 +11991,37 @@
           "lng": {
             "type": "number"
           },
+          "city": {
+            "type": "string"
+          },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Точка обозначает город без точного адреса площадки."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "uww",
+              "historical"
+            ]
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "ageGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disciplines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "marker": {
             "type": "string",
             "enum": [
@@ -12034,6 +12069,13 @@
           },
           "lng": {
             "type": "number"
+          },
+          "city": {
+            "type": "string"
+          },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Точка обозначает город без точного адреса площадки."
           },
           "firstEventId": {
             "type": "string",
