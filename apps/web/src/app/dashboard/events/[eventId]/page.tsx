@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import '../tournaments.css';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ type StudioEvent = ApiSchemas['StudioTournamentDto'];
 const steps = ['Событие', 'Ковры', 'Схватки'] as const;
 
 function Steps({ step, available, select, disabled }: { step: number; available: number; select: (step: number) => void; disabled?: boolean }) {
-  return <nav aria-label="Шаги мастера">
+  return <nav className="studio-steps" aria-label="Шаги мастера">
     <ol className="grid grid-cols-3 gap-2">
       {steps.map((label, index) => <li key={label}>
         <button type="button" onClick={() => select(index)} disabled={disabled || index > available} aria-current={index === step ? 'step' : undefined}
@@ -92,10 +93,10 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   }
 
   return <>
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="studio-heading flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 className="break-words text-2xl font-semibold text-studio-title">{title}</h1>
-        <p className={`mt-1 text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>
+        <p data-published={!!event.publishedAt} className={`studio-publication mt-1 text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>
           {event.publishedAt ? 'Опубликован' : 'Черновик · скрыт от зрителей'}
         </p>
       </div>
@@ -182,8 +183,8 @@ export default function StudioEventPage({ params, searchParams }: {
   });
 
   return <DashboardLayout section="events" eventId={query.data?.id} containerClassName="max-w-4xl px-4 sm:px-6">
-    <div className="space-y-5 py-8">
-      <Link href="/dashboard/events" className="text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Турниры</Link>
+    <div className="studio-tournament space-y-5 py-8">
+      <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Турниры</Link>
       {isNew ? <NewTournament /> : <>
         {query.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турнир…</p>}
         {query.isError && <p role="alert" className="text-sm text-studio-red">

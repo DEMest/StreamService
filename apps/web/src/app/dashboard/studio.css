@@ -130,3 +130,39 @@
     letter-spacing: 0;
   }
 }
+
+@media (min-width: 1024px) {
+  .studio-page main .studio-panel {
+    border-radius: 16px;
+    padding: clamp(20px, 1.8vw, 32px);
+  }
+  .studio-page .studio-field > label { color: var(--ink); font-weight: 550; font-size: .94rem; }
+  .studio-page main input[type=file]:not(.sr-only) {
+    padding: .5em;
+    border: 1px dashed var(--studio-control);
+    border-radius: 10px;
+    background: var(--wash);
+    color: var(--low);
+    font-size: .88rem;
+  }
+  .studio-page main input::file-selector-button {
+    margin-right: .8em;
+    padding: .6em .95em;
+    font: inherit;
+    font-weight: 550;
+    color: var(--ink);
+    background-color: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .studio-page main input::file-selector-button:hover { border-color: var(--copper); }
+  .studio-page main .studio-back {
+    color: var(--copper);
+    font-size: .84rem;
+    text-transform: uppercase;
+    font-weight: 650;
+    letter-spacing: .06em;
+  }
+  .studio-page main .studio-back:hover { color: var(--hover); }
+}

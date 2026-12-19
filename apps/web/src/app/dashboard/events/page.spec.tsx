@@ -72,6 +72,7 @@ it('создаёт пустой черновик только по нажати�
   expect(post).not.toHaveBeenCalled();
   expect(text()).toContain('Турнир без названия');
   expect(text()).not.toContain('1970');
+  expect(text()).toContain('Дата уточняется');
   expect(get).not.toHaveBeenCalledWith(path + '/assistant/status');
   const createDraft = button('Создать турнир').props.onClick;
   act(() => { createDraft(); createDraft(); });
@@ -110,6 +111,15 @@ it('сохраняет вручную только название и ведё�
   } finally {
     formData.mockRestore();
   }
+});
+
+it('открывает редактирование с подписанными группами полей и без смены публикации', async () => {
+  await render('cup', '1');
+  const groups = tree.root.findAllByType('fieldset').map(node => node.props['aria-label']);
+  expect(groups).toEqual(expect.arrayContaining(['О турнире', 'Дата и время', 'Место проведения']));
+  expect(tree.root.findByProps({ name: 'city' }).props.value).toBe('');
+  expect(patch).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('после ошибки ручного создания позволяет повторить запрос', async () => {

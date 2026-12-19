@@ -121,7 +121,7 @@ export function CatalogLinkPicker({ kind, initial, name, onEdit, prefill }: {
     setOpen(false);
     onEdit?.();
   }
-  return <div className="min-w-0 space-y-3 rounded-lg border border-studio-line p-3 text-sm text-studio-body sm:col-span-2"
+  return <div className="studio-catalog-link min-w-0 space-y-3 rounded-lg border border-studio-line p-3 text-sm text-studio-body sm:col-span-2"
     onChange={e => e.stopPropagation()}>
     {changed && <input type="hidden" name={name} value={selected ?? ''} />}
     <div className="flex flex-wrap items-center gap-2">

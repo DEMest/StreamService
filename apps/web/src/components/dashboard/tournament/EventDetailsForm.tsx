@@ -80,64 +80,73 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
     }
   }
 
-  return <section className={`${panelClass} space-y-5`}>
-    <h2 className="text-xl font-semibold text-studio-title">Событие</h2>
-    <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="space-y-4">
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <CatalogLinkPicker name="catalogRef" kind="event" initial={event?.catalogRef} onEdit={onEdit} prefill={(form, item) => {
-          if (!('title' in item)) return;
-          const info = item.catalog;
-          fillEmpty(form, 'title', item.title);
-          fillEmpty(form, 'sport', item.sport);
-          fillEmpty(form, 'level', item.level);
-          fillEmpty(form, 'discipline', info?.disciplines.join(', '));
-          fillEmpty(form, 'ageGroup', info?.ageGroups.join(', '));
-          if (!city.trim() && item.city) setCity(item.city.slice(0, 100));
-          if (!city.trim() || city === item.city) fillEmpty(form, 'regionCode', info?.countryCode);
-          if (!item.datesPending && fillEmpty(form, 'startsOn', item.startsOn) && item.endsOn !== item.startsOn) {
-            if (range) fillEmpty(form, 'endsOn', item.endsOn);
-            else { setSuggestedEnd(item.endsOn); setRange(true); }
-          }
-          if (!event?.timeZone && !zoneEdited && item.timeZone) setTimeZone(item.timeZone);
-        }} />
-        <Field label="Название турнира"><input name="title" defaultValue={event?.title} required={!!event?.publishedAt} maxLength={160} className={inputClass} /></Field>
-        <Field label="Вид спорта"><input name="sport" defaultValue={event?.sport} maxLength={100} className={inputClass} /></Field>
-        <Field label="Дисциплина"><input name="discipline" defaultValue={event?.discipline} maxLength={80}
-          placeholder="Вольная борьба" className={inputClass} /></Field>
-        <Field label="Возрастная категория"><input name="ageGroup" defaultValue={event?.ageGroup} maxLength={40}
-          placeholder="U17" className={inputClass} /></Field>
-        <Field label={range ? 'Дата начала' : 'Дата турнира'}>
-          <input type="date" name="startsOn" defaultValue={event?.datesPending ? '' : event?.startsOn} className={inputClass} />
-        </Field>
-        {range && <Field label="Дата окончания">
-          <input type="date" name="endsOn" defaultValue={suggestedEnd ?? (event?.datesPending ? '' : event?.endsOn)} className={inputClass} />
-        </Field>}
-        <button type="button" className={`${buttonClass} self-end justify-self-start${range ? ' sm:col-span-2' : ''}`}
-          aria-expanded={range} onClick={() => { setRange(!range); onEdit?.(); }}>
-          {range ? 'Убрать дату окончания' : 'Добавить дату окончания'}
-        </button>
-        <Field label="Время начала">
-          <input type="time" name="plannedStartTime" defaultValue={event?.plannedStartTime ?? ''} className={inputClass} />
-        </Field>
-        <Field label="Время окончания">
-          <input type="time" name="plannedEndTime" defaultValue={event?.plannedEndTime ?? ''} className={inputClass} />
-        </Field>
-        <p className="text-sm text-studio-muted sm:col-span-2">Дату и время можно пропустить. Время ориентировочное.
-          Например, при выборе 14:00–18:00 турнир не остановится сам в 18:00.</p>
-        <Field label="Часовой пояс места">
-          <input name="timeZone" list="studio-time-zones" value={timeZone} onChange={e => { setZoneEdited(true); setTimeZone(e.target.value); }}
-            maxLength={64} className={inputClass} />
-        </Field>
-        <datalist id="studio-time-zones">{timeZones.map(zone => <option key={zone} value={zone} />)}</datalist>
-        <Field label="Уровень"><select name="level" defaultValue={event?.level ?? ''} className={inputClass}>
-          <option value="">Не указан</option>
-          {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select></Field>
-        <Field label="Город"><input name="city" value={city} onChange={e => setCity(e.target.value)} maxLength={100} className={inputClass} /></Field>
-        <Field label="Адрес"><input name="address" value={address} onChange={e => setAddress(e.target.value)} maxLength={200} className={inputClass} /></Field>
-        <Field label="Код страны или региона (если известен)"><input name="regionCode" defaultValue={event?.regionCode ?? ''} maxLength={32} placeholder="RU-NVS" className={inputClass} /></Field>
-      </fieldset>
-      <fieldset disabled={busy} className="min-w-0 space-y-3">
+  return <section className={`${panelClass} studio-event-details space-y-5`}>
+    <h2 className="text-xl font-semibold text-studio-title lg:sr-only">Событие</h2>
+    <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="studio-event-form space-y-4">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <fieldset disabled={busy} aria-label="О турнире" className="studio-event-group contents">
+          <h3 className="hidden lg:block">О турнире</h3>
+          <CatalogLinkPicker name="catalogRef" kind="event" initial={event?.catalogRef} onEdit={onEdit} prefill={(form, item) => {
+            if (!('title' in item)) return;
+            const info = item.catalog;
+            fillEmpty(form, 'title', item.title);
+            fillEmpty(form, 'sport', item.sport);
+            fillEmpty(form, 'level', item.level);
+            fillEmpty(form, 'discipline', info?.disciplines.join(', '));
+            fillEmpty(form, 'ageGroup', info?.ageGroups.join(', '));
+            if (!city.trim() && item.city) setCity(item.city.slice(0, 100));
+            if (!city.trim() || city === item.city) fillEmpty(form, 'regionCode', info?.countryCode);
+            if (!item.datesPending && fillEmpty(form, 'startsOn', item.startsOn) && item.endsOn !== item.startsOn) {
+              if (range) fillEmpty(form, 'endsOn', item.endsOn);
+              else { setSuggestedEnd(item.endsOn); setRange(true); }
+            }
+            if (!event?.timeZone && !zoneEdited && item.timeZone) setTimeZone(item.timeZone);
+          }} />
+          <Field label="Название турнира"><input name="title" defaultValue={event?.title} required={!!event?.publishedAt} maxLength={160} className={inputClass} /></Field>
+          <Field label="Вид спорта"><input name="sport" defaultValue={event?.sport} maxLength={100} className={inputClass} /></Field>
+          <Field label="Дисциплина"><input name="discipline" defaultValue={event?.discipline} maxLength={80}
+            placeholder="Вольная борьба" className={inputClass} /></Field>
+          <Field label="Возрастная категория"><input name="ageGroup" defaultValue={event?.ageGroup} maxLength={40}
+            placeholder="U17" className={inputClass} /></Field>
+        </fieldset>
+        <fieldset disabled={busy} aria-label="Дата и время" className="studio-event-group contents">
+          <h3 className="hidden lg:block">Дата и время</h3>
+          <Field label={range ? 'Дата начала' : 'Дата турнира'}>
+            <input type="date" name="startsOn" defaultValue={event?.datesPending ? '' : event?.startsOn} className={inputClass} />
+          </Field>
+          {range && <Field label="Дата окончания">
+            <input type="date" name="endsOn" defaultValue={suggestedEnd ?? (event?.datesPending ? '' : event?.endsOn)} className={inputClass} />
+          </Field>}
+          <button type="button" className={`${buttonClass} self-end justify-self-start${range ? ' sm:col-span-2' : ''}`}
+            aria-expanded={range} onClick={() => { setRange(!range); onEdit?.(); }}>
+            {range ? 'Убрать дату окончания' : 'Добавить дату окончания'}
+          </button>
+          <Field label="Время начала">
+            <input type="time" name="plannedStartTime" defaultValue={event?.plannedStartTime ?? ''} className={inputClass} />
+          </Field>
+          <Field label="Время окончания">
+            <input type="time" name="plannedEndTime" defaultValue={event?.plannedEndTime ?? ''} className={inputClass} />
+          </Field>
+          <p className="text-sm text-studio-muted sm:col-span-2">Дату и время можно пропустить. Время ориентировочное.
+            Например, при выборе 14:00–18:00 турнир не остановится сам в 18:00.</p>
+        </fieldset>
+        <fieldset disabled={busy} aria-label="Место проведения" className="studio-event-group contents">
+          <h3 className="hidden lg:block">Место проведения</h3>
+          <Field label="Часовой пояс места">
+            <input name="timeZone" list="studio-time-zones" value={timeZone} onChange={e => { setZoneEdited(true); setTimeZone(e.target.value); }}
+              maxLength={64} className={inputClass} />
+          </Field>
+          <datalist id="studio-time-zones">{timeZones.map(zone => <option key={zone} value={zone} />)}</datalist>
+          <Field label="Уровень"><select name="level" defaultValue={event?.level ?? ''} className={inputClass}>
+            <option value="">Не указан</option>
+            {Object.entries(levels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select></Field>
+          <Field label="Город"><input name="city" value={city} onChange={e => setCity(e.target.value)} maxLength={100} className={inputClass} /></Field>
+          <Field label="Адрес"><input name="address" value={address} onChange={e => setAddress(e.target.value)} maxLength={200} className={inputClass} /></Field>
+          <Field label="Код страны или региона (если известен)"><input name="regionCode" defaultValue={event?.regionCode ?? ''} maxLength={32} placeholder="RU-NVS" className={inputClass} /></Field>
+        </fieldset>
+      </div>
+      <fieldset disabled={busy} className="studio-map-settings min-w-0 space-y-3">
         <legend className="mb-2 text-sm font-medium text-studio-title">Точка на карте · по желанию</legend>
         {/* Смена адреса размонтирует старый поиск вместе с его запросом и результатами. */}
         <StudioAddressSearch key={query} query={query} onPick={location => {
@@ -188,7 +197,8 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
       </button>
     </form>
     {event && refresh && <EventPartnerForm event={event} refresh={refresh} onDirtyChange={onPartnerDirtyChange} />}
-    {event && refresh && <div className="border-t border-studio-line pt-4">
+    {event && refresh && <div className="studio-poster border-t border-studio-line pt-4">
+      <h3 className="hidden lg:block">Афиша</h3>
       <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
     </div>}
   </section>;

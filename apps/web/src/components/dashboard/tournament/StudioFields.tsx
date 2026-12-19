@@ -5,13 +5,13 @@ import { ApiRequestError, api } from '@/lib/api';
 
 export const studioEventsUrl = '/v1/org/events';
 export const inputClass = 'w-full min-w-0 rounded-lg border border-studio-control bg-studio-inset px-3 py-2 text-sm text-studio-title focus:border-studio-primary focus:outline-none';
-export const buttonClass = 'inline-flex min-h-10 items-center justify-center rounded-lg border border-studio-control px-3 py-2 text-sm font-medium text-studio-body hover:border-studio-primary disabled:opacity-50';
-export const primaryClass = 'inline-flex min-h-10 items-center justify-center rounded-lg bg-studio-primary px-4 py-2 text-sm font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-50';
-export const panelClass = 'rounded-xl border border-studio-line bg-studio-panel p-4 sm:p-5';
+export const buttonClass = 'studio-button inline-flex min-h-10 items-center justify-center rounded-lg border border-studio-control px-3 py-2 text-sm font-medium text-studio-body hover:border-studio-primary disabled:opacity-50';
+export const primaryClass = 'studio-action inline-flex min-h-10 items-center justify-center rounded-lg bg-studio-primary px-4 py-2 text-sm font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-50';
+export const panelClass = 'studio-panel rounded-xl border border-studio-line bg-studio-panel p-4 sm:p-5';
 
 export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
   const id = useId();
-  return <div className="min-w-0 space-y-1.5 text-sm text-studio-label">
+  return <div className="studio-field min-w-0 space-y-1.5 text-sm text-studio-label">
     <label htmlFor={id} className="block">{label}</label>
     {cloneElement(children, { id })}
   </div>;
