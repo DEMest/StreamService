@@ -95,7 +95,7 @@ function Invite({ data, change }: Props) {
       setSelected([]);
     }
   }
-  return <form method="post" className={`${panelClass} space-y-4`} onSubmit={submit}>
+  return <form method="post" aria-label="Приглашение секретаря" className={`${panelClass} space-y-4`} onSubmit={submit}>
     <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Добавить секретаря</h2>
     <Field label="Почта получателя">
       <input type="email" name="email" autoComplete="off" maxLength={254} required className={inputClass} />
@@ -172,7 +172,7 @@ export function SecretaryAccess({ data, change }: Props) {
   const url = `${studioEventsUrl}/${data.eventId}`;
   if (data.ended) return <p>Турнир завершён. Назначения закрыты.</p>;
   if (!data.venues.length) return <Link className={buttonClass} href={`${organizerUrl(data.eventId)}?step=2`}>Добавить ковры в мастере</Link>;
-  return <div className="space-y-4">
+  return <div className="studio-assignments space-y-4">
     {data.enabled && <Invite data={data} change={change} />}
     {data.invitations.length > 0 && <section className={panelClass}>
       <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Приглашения</h2>

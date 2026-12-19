@@ -106,7 +106,7 @@
     font-weight: 600;
     transition: background-color .15s, border-color .15s, color .15s;
   }
-  .studio-page main .studio-button:enabled:hover,
+  .studio-page main .studio-button:enabled:not([aria-pressed=true]):hover,
   .studio-page main a.studio-button:hover { background-color: var(--wash); }
   .studio-page main .studio-action { font-weight: 650; }
   .studio-page main .studio-button[aria-pressed=true] {

@@ -9,6 +9,7 @@ import { basicDeskUrl, organizerUrl, subscriptionEnd } from '@/components/dashbo
 import { useSecretaryBoard } from '@/components/dashboard/secretary/useSecretaryBoard';
 import { buttonClass, ErrorMessage } from '@/components/dashboard/tournament/StudioFields';
 import { scoreboardUrl } from '@/lib/scoreboard';
+import './secretary.css';
 
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
@@ -27,7 +28,7 @@ function Secretary({ eventId }: { eventId: string }) {
 
   const accessTab = data.organizer && tab === 'access';
   return <>
-    <nav className="flex flex-wrap justify-between gap-2 text-sm text-studio-muted">
+    <nav aria-label="Навигация секретаря" className="studio-desk-links flex flex-wrap justify-between gap-2 text-sm text-studio-muted">
       {data.organizer
         ? <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href={organizerUrl(data.id)}>← К турниру</Link>
         : <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href="/profile">← Профиль</Link>}
@@ -35,12 +36,12 @@ function Secretary({ eventId }: { eventId: string }) {
         Табло для зрителей
       </Link>}
     </nav>
-    <header className="space-y-2">
+    <header className="studio-desk-title space-y-2">
       <div className="flex items-center justify-between gap-2 text-sm">
         <p className="font-semibold max-lg:text-amber-200 lg:text-studio-warning">Секретарь</p>
-        <p role="status" className="text-studio-label">{noConnection ? 'Нет связи' : accessTab ? 'Доступ' : status}</p>
+        <p role="status" data-warning={noConnection || status === 'Нет подтверждения'} className="text-studio-label">{noConnection ? 'Нет связи' : accessTab ? 'Доступ' : status}</p>
       </div>
-      <h1 className="text-xl font-semibold max-lg:text-white lg:text-studio-title sm:text-2xl">{data.title}</h1>
+      <h1 className="text-xl font-semibold max-lg:text-white lg:text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
         <p>{!data.isPublished ? 'Черновик' : data.status === 'live' ? 'Турнир идёт'
           : data.status === 'finished' ? 'Турнир завершён' : 'Турнир ещё не начался'}</p>
@@ -54,7 +55,7 @@ function Secretary({ eventId }: { eventId: string }) {
         </p>}
       </div>
     </header>
-    {data.organizer && <div className="flex gap-2">
+    {data.organizer && <div role="group" aria-label="Разделы пульта" className="studio-desk-tabs flex gap-2">
       <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
         aria-pressed={!accessTab} onClick={() => setTab('venues')}>Ковры</button>
       <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
@@ -70,7 +71,7 @@ function Secretary({ eventId }: { eventId: string }) {
     {notice && <p role="alert" className="text-sm text-studio-warning">{notice}</p>}
     {admin.busy && <p role="status">Сохраняем настройки…</p>}
     <ErrorMessage error={admin.error} />
-    {access && (accessTab || !data.enabled) && <fieldset className="min-w-0 space-y-4" disabled={admin.busy || blocked}>
+    {access && (accessTab || !data.enabled) && <fieldset className="studio-desk-access min-w-0 space-y-4" disabled={admin.busy || blocked}>
       {(!data.enabled || !access.locked) && <SecretaryProfile data={access} change={admin.change} />}
       {accessTab && <SecretaryAccess data={access} change={admin.change} />}
     </fieldset>}
@@ -81,7 +82,7 @@ function Secretary({ eventId }: { eventId: string }) {
 
 export default function SecretaryPage({ params }: { params: { eventId: string } }) {
   return <DashboardLayout containerClassName="max-w-4xl px-3 sm:px-6">
-    <div className="space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
+    <div className="studio-secretary space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
       <Secretary key={params.eventId} eventId={params.eventId} />
     </div>
   </DashboardLayout>;
