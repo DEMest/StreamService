@@ -22,7 +22,7 @@ export function ViewerLoading({ section }: { section: Section }) {
   return <div data-route-loading={section} className="viewer-page hidden min-h-dvh flex-col lg:flex">
     <Header phone={false} />
     <main className="liga-catalog catalog-main w-full flex-1">
-      {section !== 'home' && <div className="catalog-heading viewer-heading"><h1>{title}</h1></div>}
+      {section !== 'home' && <div aria-hidden className="catalog-skeleton viewer-loading-title" />}
       <CatalogLoading compact={section !== 'home'} label={`Загрузка раздела «${title}»…`} />
     </main>
   </div>;

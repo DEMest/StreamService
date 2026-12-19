@@ -6,6 +6,8 @@ import AthletePage from './[athleteId]/page';
 import { GlobalAthlete } from './[athleteId]/GlobalAthlete';
 
 const mockParams = new URLSearchParams();
+let mockDesktop = true;
+jest.mock('@/components/catalog/useCatalog', () => ({ useCatalogDesktop: () => mockDesktop }));
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams }));
 jest.mock('@phosphor-icons/react', () => ({
@@ -34,6 +36,7 @@ const links = () => tree.root.findAllByType('a').map(link => link.props.href);
 const text = () => JSON.stringify(tree.toJSON());
 
 beforeEach(() => {
+  mockDesktop = true;
   mockParams.delete('section');
   jest.useFakeTimers();
   client = new QueryClient();
@@ -93,6 +96,28 @@ it('разделяет статистику, ведёт к схватке и т�
   expect(text()).toContain('1 победа');
   expect(text()).toContain('История может быть неполной');
   expect(text()).not.toContain('2011');
+});
+
+it.each([true, false])('при смене вкладки оставляет только шапку того же профиля на десктопе (%s)', async desktop => {
+  mockDesktop = desktop;
+  get.mockResolvedValueOnce(profile).mockImplementation(() => new Promise(() => {}));
+  await render(<GlobalAthlete athleteId="one" />);
+  const header = tree.root.findByType('h1');
+  const update = (id: string) => act(() => tree.update(
+    <QueryClientProvider client={client}><GlobalAthlete athleteId={id} /></QueryClientProvider>,
+  ));
+
+  mockParams.set('section', 'recordings');
+  update('one');
+  expect(links()).not.toContain('/events/cup?boutId=match');
+  if (desktop) {
+    expect(tree.root.findByType('h1')).toBe(header);
+    expect(text()).toContain('Загружаем схватки');
+  } else expect(text()).toContain('Загружаем профиль');
+
+  update('two');
+  expect(text()).not.toContain('Иванов');
+  expect(text()).toContain('Загружаем профиль');
 });
 
 it('по прямой ссылке запрашивает только записи и убирает результаты при отзыве публикации', async () => {

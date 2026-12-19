@@ -15,6 +15,8 @@ it.each([
 ])('%s сохраняет шапку и обозначает загрузку до появления кода страницы', (_, render) => {
   const view = render();
   expect(view.root.findAllByType('header')).toHaveLength(1);
+  // При смене скелетона на данные заголовок появляется только один раз.
+  expect(view.root.findAllByType('h1')).toHaveLength(0);
   expect(view.root.findByType('main').findAllByProps({ role: 'status' })).toHaveLength(1);
   view.unmount();
 });
