@@ -1,5 +1,5 @@
 /* Зрительский каталог. Старые мобильные экраны и Студия не получают эти классы. */
-.liga-catalog {
+.liga-catalog, .viewer-page, .viewer-dialog, .viewer-footer {
   --ink: #191a1c;
   --low: #606264;
   --line: #e5e5e5;
@@ -10,6 +10,8 @@
   --ruby: #c6293a;
   --display: var(--font-display), 'Arial Narrow', sans-serif;
   --pad: clamp(4.2%, 12% - 100px, 5%);
+}
+.liga-catalog {
   color-scheme: light;
   color: var(--ink);
   background: var(--paper);
@@ -358,7 +360,9 @@ a:hover .catalog-play { background: var(--copper); color: white; }
   }
   header[data-catalog-header] [data-site-links] > a[aria-current="page"],
   header[data-catalog-header] [data-site-links] > a:hover,
+  .catalog-nav-more[data-current] > button,
   .catalog-nav-more > button:is(:hover,[aria-expanded=true]),
+  header[data-catalog-header] [data-site-links] + div > [aria-current=page],
   header[data-catalog-header] [data-site-links] + div > :is(a,button):hover { background: #ffffff21; }
   header[data-catalog-header] [data-site-links] > a[aria-current="page"] { font-weight: 680; }
   header[data-catalog-header] [data-site-links] + div > :is(a,button) { border: 1px solid #ffffff99; }
@@ -385,6 +389,7 @@ a:hover .catalog-play { background: var(--copper); color: white; }
     white-space: nowrap;
   }
   #catalog-more-links :is(button,a):hover { background: #f5f5f5; }
+  #catalog-more-links a[aria-current=page] { color: #995539; font-weight: 650; }
 }
 @media (min-width: 1024px) and (max-width: 1480px) {
   header[data-catalog-header] [data-site-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -592,14 +597,12 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-site-search { background: white; }
 .catalog-site-search main h1 { font-size: 1.8em; margin-bottom: .35em; }
 .catalog-site-search main h2 { font-size: 1.28em; text-transform: none; }
-.catalog-site-search :is(main,footer) :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
-.catalog-site-search :is(main,footer) :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
+.catalog-site-search main :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
+.catalog-site-search main :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
 .catalog-site-search main .text-brand { color: #995539; }
 .catalog-site-search main .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
 .catalog-site-search main label input[type=search] { font-size: 1em; }
 .catalog-site-search main label input[type=search]:focus { outline: 2px solid var(--copper); box-shadow: none; }
-.catalog-site-search footer { border-color: #e5e5e5; }
-.catalog-site-search footer a:hover { color: #7b4129; }
 .catalog-event-result { display: grid; align-items: center; grid-template-columns: 35% minmax(0, 1fr); gap: 1em; }
 .catalog-event-result strong { display: block; margin: .26em 0; }
 .catalog-event-result:hover strong { color: var(--copper); }

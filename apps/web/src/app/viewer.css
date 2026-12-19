@@ -1,0 +1,70 @@
+/* В узком окне остаются прежние экраны, в том числе у планшетов без телефонной навигации. */
+@media (min-width: 1024px) {
+  .viewer-page, .viewer-dialog, .viewer-footer {
+    color-scheme: light;
+    color: var(--ink);
+    font: 400 clamp(14px, 1.35vw, 18px)/1.44 var(--font-catalog), Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .viewer-page { background: var(--paper); }
+  :is(.viewer-page, .viewer-dialog, .viewer-footer) ::selection { background: #e9c2b2; color: var(--ink); }
+  :is(.viewer-page main, .viewer-dialog, .viewer-footer) :focus-visible {
+    outline: 3px solid var(--copper);
+    outline-offset: 3px;
+  }
+
+  .viewer-footer, .viewer-page > footer {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+  .viewer-footer > div { max-width: 1780px; padding-inline: var(--pad); }
+  .viewer-footer :is(span, p, a), .viewer-page > footer :is(span, a) { color: var(--low); font-size: .82em; }
+  .viewer-footer > div > div > span:first-child, .viewer-footer nav > span { color: var(--ink); font-weight: 650; }
+  .viewer-footer > div > div > span:first-child { font: 700 1.2em var(--font-geist-sans), sans-serif; }
+  .viewer-footer nav > span { font-size: .73em; }
+  .viewer-footer a:hover, .viewer-page > footer a:hover { color: var(--hover); text-decoration: underline; }
+
+  .viewer-dialog { background: #191a1c80; }
+  .viewer-dialog [role=dialog] {
+    background: var(--paper);
+    border-color: transparent;
+    max-width: 32rem;
+    box-shadow: 0 18px 80px #191a1c38;
+  }
+  .viewer-dialog [aria-label="Закрыть"] { color: var(--low); }
+  .viewer-dialog [aria-label="Закрыть"]:hover { background: var(--wash); color: var(--ink); }
+  .viewer-dialog :is(h2, label) { color: var(--ink); }
+  .viewer-dialog h2 { font-size: 1.3em; font-weight: 680; letter-spacing: -.025em; }
+  .viewer-dialog :is(p, label, label span) { font-size: .875rem; }
+  .viewer-dialog :is(p, label span) { color: var(--low); }
+  .viewer-dialog .text-brand { color: var(--copper); }
+  :is(.viewer-dialog, .viewer-page) .viewer-form :is(input:not([type=checkbox],[type=radio]), textarea, select) {
+    border: 1px solid #d4d5d6;
+    border-radius: 9px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 1rem;
+    box-shadow: none;
+  }
+  :is(.viewer-dialog, .viewer-page) .viewer-form :is(input, textarea)::placeholder { color: #707275; opacity: 1; }
+  :is(.viewer-dialog, .viewer-page) .viewer-form :is(input, textarea, select):focus {
+    outline: 2px solid var(--copper);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+  :is(.viewer-dialog, .viewer-page) .viewer-form :is(input[type=checkbox], input[type=radio]) { accent-color: var(--copper); }
+  :is(.viewer-dialog, .viewer-page) .viewer-form a { color: var(--copper); }
+  :is(.viewer-dialog, .viewer-page) .viewer-form a:hover { color: var(--hover); text-decoration: underline; }
+  :is(.viewer-dialog, .viewer-page) .viewer-form .text-red-400 { color: #ad2431; }
+  :is(.viewer-dialog, .viewer-page) .viewer-primary {
+    border-radius: 10px;
+    background: var(--copper);
+    color: var(--paper);
+    font-size: 1rem;
+    font-weight: 650;
+    min-height: 2.9em;
+    box-shadow: none;
+  }
+  :is(.viewer-dialog, .viewer-page) .viewer-primary:enabled:hover { background: var(--hover); }
+}

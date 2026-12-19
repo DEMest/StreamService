@@ -232,3 +232,24 @@ it.each([
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
 });
+
+it.each([
+  ['/', '/'], ['/streams', '/streams'], ['/watch/club/mat', '/streams'],
+  ['/watch/club/archive', '/archive'], ['/watch/club/mat/archive', '/archive'],
+  ['/watch/club', '/organizations'], ['/organizations', '/organizations'], ['/faq', '/faq'],
+])('в единой шапке зрителя на %s выделяет раздел %s', async (path, active) => {
+  await render(path, true, false);
+  const links = tree.root.findByProps({ 'aria-label': 'Основные разделы' });
+  const more = links.findByType('button');
+  expect(more.props['aria-expanded']).toBe(false);
+  act(() => more.props.onClick());
+  expect(links.findByProps({ 'aria-current': 'page' }).props.href).toBe(active);
+  act(() => tree.root.findByType('header').props.onKeyDown({ key: 'Escape' }));
+  expect(more.props['aria-expanded']).toBe(false);
+});
+
+it.each(['/admin', '/dashboard/events'])('оставляет отдельную шапку кабинета на %s', async path => {
+  await render(path, true, false);
+  expect(tree.root.findByType('header').props['data-catalog-header']).toBeUndefined();
+  expect(tree.root.findByProps({ href: '/organizations' })).toBeDefined();
+});
