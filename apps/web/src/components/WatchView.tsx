@@ -10,6 +10,8 @@ import ViewSwitcher, {
   type PlayerViewMode,
 } from '@/components/ViewSwitcher';
 import { Chat } from '@/components/Chat';
+import { useCatalogDesktop } from './catalog/useCatalog';
+import { WatchBar, WatchIdle } from './WatchPanels';
 import { Header } from '@/components/Header';
 import { TournamentNavigation } from '@/app/events/TournamentNavigation';
 import { isPhoneBrowser } from '@/lib/phone';
@@ -65,6 +67,7 @@ interface WatchViewProps {
 export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   const apiBasePath = `/v1/public/orgs/${orgSlug}/streams/${streamSlug}`;
   const searchParams = useSearchParams();
+  const desktop = useCatalogDesktop(false);
   const previewKey = searchParams.get('key') ?? undefined;
   const qc = useQueryClient();
   const router = useRouter();
@@ -164,7 +167,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
     ? `${apiBasePath}?key=${previewKey}`
     : apiBasePath;
 
-  const { data: org } = useQuery({
+  const { data: org, isError: orgFailed, refetch: reloadOrg } = useQuery({
     queryKey: ['watch', orgSlug, streamSlug, previewKey],
     queryFn: () => api.get<OrgWatch>(apiUrl),
     refetchInterval: 15_000,
@@ -186,7 +189,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   //    `access_changed` из чата (handleAccessChanged), опрос — страховка на
   //    случай, если сокет это событие пропустил.
   const accessDenied = org?.accessDenied === true;
-  const { data: streamData } = useQuery({
+  const { data: streamData, isError: streamFailed, refetch: reloadStream } = useQuery({
     queryKey: ['stream', orgSlug, streamSlug, previewKey, org?.streamIsPublic],
     queryFn: () => api.get<StreamInfo>(`${apiBasePath}/stream${previewKey ? `?key=${previewKey}` : ''}`),
     enabled: org?.isLive === true && !accessDenied,
@@ -753,21 +756,32 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   }
 
   // ── Desktop layout ─────────────────────────────────────────────────────
+  const viewer = desktop && !isFullscreen;
+  const retry = !org && orgFailed ? () => void reloadOrg()
+    : org?.isLive && streamFailed ? () => void reloadStream() : undefined;
   return (
-    <div className="flex h-screen bg-surface-primary text-zinc-200 flex-col">
+    <div className={`flex h-screen bg-surface-primary text-zinc-200 flex-col ${viewer ? 'viewer-page viewer-watch' : ''}`}>
       {!isFullscreen && <Header />}
+      {viewer && <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
+        hasImage={org?.hasImage} streamTitle={accessDenied ? '' : streamTitle}
+        live={!!org?.isLive && !!compositeUrl && !accessDenied}
+        archive={compositeUrl && !accessDenied ? archiveLink : undefined}
+        chatOpen={chatOpen} toggleChat={accessDenied ? undefined : () => setChatOpen(v => !v)} />}
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="watch-stage flex-1 flex overflow-hidden">
         <div
           ref={videoColumnRef}
-          className="flex-1 relative overflow-hidden bg-black cursor-pointer"
+          className="watch-video flex-1 relative overflow-hidden bg-black cursor-pointer"
           onClick={handleVideoClick}
           onMouseMove={isFullscreen ? resetDesktopControlsTimer : undefined}
         >
-          {compositeUrl ? renderPlayer() : renderIdle(48, true)}
+          {compositeUrl ? renderPlayer() : viewer
+            ? <WatchIdle denied={accessDenied} pending={!org || org.isLive} retry={retry}
+                archive={org && !accessDenied ? archiveLink : undefined} />
+            : renderIdle(48, true)}
 
           {/* Title overlay (top-left) */}
-          {!isFullscreen && org && (
+          {!desktop && !isFullscreen && org && (
             <div className="absolute top-3 left-3 z-10 flex flex-col gap-1 max-w-[60%] pointer-events-auto">
               <div className="flex items-center gap-2.5 bg-black/55 backdrop-blur-sm rounded-lg pl-2 pr-3 py-1.5">
                 <Link
@@ -813,11 +827,12 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
 
           <AdBanner isFullscreen={isFullscreen} />
 
-          {!isFullscreen && (
+          {!isFullscreen && (!desktop || compositeUrl) && (
             <>
               <button
+                aria-label="Выбор камеры" aria-expanded={viewPanelOpen}
                 onClick={(e) => { e.stopPropagation(); setViewPanelOpen((v) => !v); }}
-                className="absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 cursor-pointer rounded-r-lg transition-all text-white"
+                className="camera-toggle absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 cursor-pointer rounded-r-lg transition-all text-white"
                 style={{ left: viewPanelOpen ? 160 : 0 }}>
                 {viewPanelOpen ? <CaretLeft size={14} /> : <CaretRight size={14} />}
               </button>
@@ -827,12 +842,12 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
                   className="absolute left-0 inset-y-0 w-40 backdrop-blur-sm p-4 flex flex-col justify-center z-[9] overflow-y-auto"
                   style={{ background: 'rgba(12,12,14,0.95)' }}>
                   {renderViewSwitcher()}
-                  <div className="mt-6 flex flex-col gap-3">
+                  {!desktop && <div className="mt-6 flex flex-col gap-3">
                     <Link href={archiveLink} className="flex items-center gap-1.5 text-zinc-500 text-xs no-underline hover:text-zinc-300 transition-colors">
                       <Archive size={14} /> Архив
                     </Link>
                     <FeedbackButton variant="panel" context={{ orgSlug, streamSlug }} />
-                  </div>
+                  </div>}
                 </div>
               )}
             </>
@@ -844,17 +859,17 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
               style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.85))', opacity: desktopControlsVisible ? 1 : 0, pointerEvents: desktopControlsVisible ? 'auto' : 'none' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <button onClick={togglePause} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
+              <button aria-label={isPaused ? 'Продолжить' : 'Пауза'} onClick={togglePause} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
                 {isPaused ? <Play size={18} weight="fill" /> : <Pause size={18} weight="fill" />}
               </button>
               {!isAtLive && (
                 <button onClick={goToLive} className="bg-brand text-white text-[0.65rem] font-bold px-2 py-0.5 rounded-md shrink-0 cursor-pointer border-none">LIVE</button>
               )}
               <span className="text-zinc-500 text-xs font-mono tabular-nums shrink-0">{formatTime(currentTime - seekableStart)}</span>
-              <input type="range" min={seekableStart} max={duration || 0} step={0.1} value={currentTime} onChange={handleSeek} className="flex-1" />
+              <input aria-label="Позиция в эфире" type="range" min={seekableStart} max={duration || 0} step={0.1} value={currentTime} onChange={handleSeek} className="flex-1" />
               <span className="text-zinc-500 text-xs font-mono tabular-nums shrink-0">{formatTime(duration - seekableStart)}</span>
-              <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-20 shrink-0" />
-              <button onClick={toggleMute} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors"><VolumeIcon /></button>
+              <input aria-label="Громкость" type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-20 shrink-0" />
+              <button aria-label={volume ? 'Выключить звук' : 'Включить звук'} onClick={toggleMute} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors"><VolumeIcon /></button>
               {(matRef.current?.getQualityLevels()?.length ?? 0) > 1 && (
                 <div className="relative shrink-0">
                   <button
@@ -885,7 +900,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
                   )}
                 </div>
               )}
-              <button onClick={toggleFullscreen} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
+              <button aria-label={isFullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'} onClick={toggleFullscreen} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
                 {isFullscreen ? <CornersIn size={18} /> : <CornersOut size={18} />}
               </button>
             </div>
@@ -893,13 +908,15 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
         </div>
 
         {!accessDenied && <>
-          <button
+          {!viewer && <button
             onClick={(e) => { e.stopPropagation(); setChatOpen((v) => !v); }}
             className="absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 cursor-pointer rounded-l-lg transition-all text-white"
             style={{ right: chatOpen ? 300 : 0 }}>
             {chatOpen ? <CaretRight size={14} /> : <ChatCircle size={14} />}
-          </button>
-          <div className="overflow-hidden shrink-0 transition-[width] duration-200" style={{ width: chatOpen ? 300 : 0, borderLeft: chatOpen ? '1px solid rgba(39,39,42,0.6)' : 'none' }}>
+          </button>}
+          <div id="watch-chat" aria-hidden={viewer ? !chatOpen : undefined}
+            className="watch-chat overflow-hidden shrink-0 transition-[width] duration-200"
+            style={{ width: chatOpen ? 300 : 0, borderLeft: chatOpen && !viewer ? '1px solid rgba(39,39,42,0.6)' : undefined }}>
             <div className="h-full" style={{ width: 300 }}>
               {renderChat()}
             </div>

@@ -33,6 +33,7 @@ export default function ViewSwitcher({ mode, onChange, feedMode = 'composite' }:
           <button
             key={m.key}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(m.key)}
             className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-left transition-all duration-200 active:scale-[0.97] ${
               active

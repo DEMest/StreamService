@@ -1,0 +1,65 @@
+import Link from 'next/link';
+import { Archive, CaretLeft, ChatCircle, LockSimple, TelevisionSimple } from '@phosphor-icons/react';
+import { OrgAvatar } from './OrgAvatar';
+import { FeedbackButton } from './FeedbackButton';
+
+interface WatchBarProps {
+  orgSlug: string;
+  streamSlug: string;
+  orgHref: string;
+  orgTitle: string;
+  hasImage?: boolean;
+  streamTitle: string;
+  archive?: string;
+  live: boolean;
+  chatOpen: boolean;
+  toggleChat?: () => void;
+}
+
+export function WatchBar({ orgSlug, streamSlug, orgHref, orgTitle, hasImage, streamTitle, archive,
+  live, chatOpen, toggleChat }: WatchBarProps) {
+  return <div className="watch-bar">
+    <Link className="watch-owner" href={orgHref} prefetch={false} title={orgTitle}>
+      <CaretLeft aria-hidden />
+      <OrgAvatar orgSlug={orgSlug} orgName={orgTitle} hasImage={hasImage} size={38} />
+      <span>{orgTitle}</span>
+    </Link>
+    {streamTitle && <h1 title={streamTitle}>{streamTitle}</h1>}
+    {live && <span className="watch-live"><span className="catalog-air-dot" aria-hidden />В эфире</span>}
+    <div className="catalog-buttons">
+      <FeedbackButton variant="panel" context={{ orgSlug, streamSlug }} />
+      {archive && <Link className="catalog-outline" href={archive} prefetch={false}><Archive aria-hidden />Архив</Link>}
+      {toggleChat && <button type="button" className="catalog-outline" onClick={toggleChat}
+        aria-controls="watch-chat" aria-expanded={chatOpen} aria-label={chatOpen ? 'Скрыть чат' : 'Открыть чат'}>
+        <ChatCircle aria-hidden />Чат
+      </button>}
+    </div>
+  </div>;
+}
+
+export function WatchIdle({ denied, pending, retry, archive }: {
+  denied: boolean;
+  pending: boolean;
+  retry?: () => void;
+  archive?: string;
+}) {
+  if (denied) return <div className="watch-idle" role="status">
+    <LockSimple size={52} aria-hidden />
+    <h2>Трансляция закрыта</h2>
+    <p>Организатор ограничил доступ. Смотреть можно только по ссылке-приглашению.</p>
+  </div>;
+  if (retry) return <div className="watch-idle" role="alert">
+    <h2>Не удалось загрузить трансляцию</h2>
+    <button className="catalog-action" type="button" onClick={retry}>Повторить</button>
+  </div>;
+  return <div className="watch-idle" role="status">
+    <TelevisionSimple size={56} weight="light" aria-hidden />
+    {pending ? <p>Подключаемся к трансляции…</p> : <>
+      <h2>Нет активной трансляции</h2>
+      <p>Когда начнётся эфир, видео появится здесь.</p>
+      {archive && <Link className="catalog-action" href={archive} prefetch={false}>
+        <Archive aria-hidden />Открыть архив
+      </Link>}
+    </>}
+  </div>;
+}

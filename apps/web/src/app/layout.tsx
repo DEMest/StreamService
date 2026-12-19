@@ -6,6 +6,7 @@ import { GeistMono } from 'geist/font/mono';
 import './globals.css';
 import './catalog.css';
 import './viewer.css';
+import './viewer-media.css';
 import { Providers } from './providers';
 import { JsonLd } from '@/components/JsonLd';
 import { websiteJsonLd } from '@/lib/json-ld';

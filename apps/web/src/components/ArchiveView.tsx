@@ -6,6 +6,10 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import MatPlayer, { type MatPlayerHandle } from '@/components/MatPlayer';
 import ViewSwitcher, { type ViewMode } from '@/components/ViewSwitcher';
+import { useCatalogDesktop } from './catalog/useCatalog';
+import { CatalogError, CatalogLoading } from './catalog/CatalogStates';
+import { VideoCover } from './catalog/VideoCover';
+import { formatTime } from './catalog/RecordingPoster';
 import { Header } from '@/components/Header';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import {
@@ -33,15 +37,6 @@ interface BroadcastItem {
    * играет только адрес с ключом в пути, и только сервер знает текущий режим.
    */
   hlsUrl: string;
-}
-
-function formatTime(seconds: number): string {
-  if (!isFinite(seconds) || seconds <= 0) return '0:00';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 function formatDate(iso: string): string {
@@ -74,6 +69,7 @@ interface ArchiveViewProps {
  * отдельной live-watch страницы).
  */
 export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
+  const desktop = useCatalogDesktop(false);
   const isDefaultStream = streamSlug === '';
   const apiBasePath = isDefaultStream
     ? `/v1/public/orgs/${orgSlug}`
@@ -102,12 +98,13 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
 
   const matRef = useRef<MatPlayerHandle>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const selectedCard = useRef<HTMLButtonElement>(null);
 
   const url = previewKey
     ? `${apiBasePath}/broadcasts?key=${previewKey}`
     : `${apiBasePath}/broadcasts`;
 
-  const { data: broadcasts, isLoading } = useQuery({
+  const { data: broadcasts, isLoading, isPaused: waitingForNetwork, isError, refetch } = useQuery({
     queryKey: ['broadcasts', orgSlug, streamSlug, previewKey],
     queryFn: () => api.get<BroadcastItem[]>(url),
     // Пока есть хоть одна processing-запись — поллим каждые 5 сек, чтобы карточка
@@ -128,6 +125,13 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const selected = broadcasts?.find(b => b.id === selectedId);
   const recordingUrl = selected?.hlsUrl ?? null;
 
+  useEffect(() => {
+    if (desktop && selectedId && recordingUrl) {
+      playerContainerRef.current?.focus({ preventScroll: true });
+      playerContainerRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [desktop, selectedId, recordingUrl]);
+
   const watchBasePath = isDefaultStream ? `/watch/${orgSlug}` : `/watch/${orgSlug}/${streamSlug}`;
   const watchLink = previewKey ? `${watchBasePath}?key=${previewKey}` : watchBasePath;
 
@@ -136,6 +140,18 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
+
+  function closePlayer() {
+    setSelectedId(null);
+    setCurrentTime(0);
+    setDuration(0);
+    setIsBuffering(false);
+    setQualityLevel(-1);
+    setQualityMenuOpen(false);
+    setActiveQuality(-1);
+    setIsPaused(false);
+    if (desktop) selectedCard.current?.focus();
+  }
 
   function toggleFullscreen() {
     if (isFullscreen) {
@@ -200,15 +216,16 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const visibleBroadcasts = broadcasts?.filter(b => !!b.recording) ?? [];
 
   return (
-    <div className="min-h-[100dvh] bg-surface-primary text-zinc-200">
+    <div className="viewer-page min-h-[100dvh] bg-surface-primary text-zinc-200">
       {!isFullscreen && <Header />}
 
       {/* Breadcrumb / back link — отдельная плашка между Header'ом и плеером,
           даёт быстрый возврат на watch-страницу соответствующего Stream'а. */}
       {!isFullscreen && (
-        <div className="max-w-[920px] mx-auto px-6 pt-4 flex items-center justify-between gap-4">
+        <div className="recording-links max-w-[920px] mx-auto px-6 pt-4 flex items-center justify-between gap-4">
           <Link
             href={watchLink}
+            prefetch={false}
             className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 transition-colors text-xs no-underline"
           >
             <CaretLeft size={14} weight="bold" />
@@ -220,9 +237,12 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
 
       {/* Player */}
       {selectedId && recordingUrl && (
-        <div className="bg-black">
+        <div className={desktop && !isFullscreen ? 'recording-stage' : 'bg-black'}>
           <div
             ref={playerContainerRef}
+            tabIndex={desktop ? -1 : undefined}
+            role="region"
+            aria-label={selected?.title || 'Плеер записи'}
             className={`relative bg-black mx-auto w-full ${isFullscreen ? 'h-screen' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
@@ -251,8 +271,9 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             {!isFullscreen && (
               <>
                 <button
+                  aria-label="Выбор камеры" aria-expanded={viewPanelOpen}
                   onClick={(e) => { e.stopPropagation(); setViewPanelOpen((v) => !v); }}
-                  className="absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 cursor-pointer rounded-r-lg transition-all text-white"
+                  className="camera-toggle absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 cursor-pointer rounded-r-lg transition-all text-white"
                   style={{ left: viewPanelOpen ? 160 : 0 }}>
                   {viewPanelOpen ? <CaretLeft size={14} /> : <CaretRight size={14} />}
                 </button>
@@ -273,14 +294,14 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
               style={{ background: 'linear-gradient(transparent, rgba(0,0,0,0.85))' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <button onClick={togglePause} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
+              <button aria-label={isPaused ? 'Продолжить' : 'Пауза'} onClick={togglePause} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
                 {isPaused ? <Play size={18} weight="fill" /> : <Pause size={18} weight="fill" />}
               </button>
               <span className="text-zinc-500 text-xs font-mono tabular-nums shrink-0">{formatTime(currentTime)}</span>
-              <input type="range" min={0} max={duration || 0} step={0.1} value={currentTime} onChange={handleSeek} className="flex-1" />
+              <input aria-label="Позиция в записи" type="range" min={0} max={duration || 0} step={0.1} value={currentTime} onChange={handleSeek} className="flex-1" />
               <span className="text-zinc-500 text-xs font-mono tabular-nums shrink-0">{formatTime(duration)}</span>
-              <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-20 shrink-0" />
-              <button onClick={toggleMute} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors"><VolumeIcon /></button>
+              <input aria-label="Громкость" type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-20 shrink-0" />
+              <button aria-label={volume ? 'Выключить звук' : 'Включить звук'} onClick={toggleMute} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors"><VolumeIcon /></button>
               {/* Quality selector — скрыт когда вариант один (single-slot HLS-VOD) */}
               {(matRef.current?.getQualityLevels()?.length ?? 0) > 1 && (
                 <div className="relative shrink-0">
@@ -316,14 +337,14 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
                   )}
                 </div>
               )}
-              <button onClick={toggleFullscreen} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
+              <button aria-label={isFullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'} onClick={toggleFullscreen} className="text-white bg-transparent border-none w-9 h-9 rounded flex items-center justify-center cursor-pointer shrink-0 hover:bg-white/10 transition-colors">
                 {isFullscreen ? <CornersIn size={18} /> : <CornersOut size={18} />}
               </button>
             </div>
 
             {/* Close button */}
             <button
-              onClick={() => { setSelectedId(null); setCurrentTime(0); setDuration(0); setIsBuffering(false); setQualityLevel(-1); setQualityMenuOpen(false); setActiveQuality(-1); setIsPaused(false); }}
+              onClick={closePlayer}
               className="absolute top-3 right-3 bg-black/70 hover:bg-black text-white p-2 rounded-lg z-20 transition-all cursor-pointer border-none flex items-center gap-1.5 text-xs"
             >
               <X size={14} /> Закрыть
@@ -341,8 +362,11 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
       )}
 
       {/* Broadcast list */}
-      <div className="max-w-[920px] mx-auto px-6 py-6">
-        {isLoading && (
+      <main className={desktop ? 'liga-catalog catalog-main viewer-recordings' : 'max-w-[920px] mx-auto px-6 py-6'}>
+        {desktop && <div className="catalog-heading viewer-heading"><h1>Архив трансляции</h1></div>}
+        {desktop && !broadcasts && (waitingForNetwork ? <p className="catalog-note" role="status">Ждём подключения к сети…</p>
+          : isError ? <CatalogError retry={() => void refetch()} /> : <CatalogLoading compact label="Загружаем записи…" />)}
+        {!desktop && isLoading && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="rounded-xl overflow-hidden bg-surface-elevated border border-zinc-800/50 animate-pulse">
@@ -356,20 +380,34 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
           </div>
         )}
 
-        {!isLoading && visibleBroadcasts.length === 0 && (
+        {!isLoading && (!desktop || broadcasts) && visibleBroadcasts.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 gap-3 opacity-50">
             <VideoCamera size={48} className="text-zinc-600" weight="thin" />
             <p className="text-zinc-500 text-sm">Записей пока нет</p>
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className={desktop ? 'catalog-grid' : 'grid grid-cols-1 sm:grid-cols-2 gap-5'}>
           {visibleBroadcasts.map((b) => {
             const isReady = b.recording?.status === 'ready';
+            const preview = b.hasPreview
+              ? `${API_BASE}${apiBasePath}/broadcasts/${b.id}/preview${previewKey ? `?key=${previewKey}` : ''}`
+              : null;
+            const choose = () => isReady && setSelectedId(selectedId === b.id ? null : b.id);
+            if (desktop) return <article className="catalog-poster" key={b.id}>
+              <button type="button" disabled={!isReady} aria-pressed={selectedId === b.id}
+                ref={selectedId === b.id ? selectedCard : undefined} onClick={selectedId === b.id ? closePlayer : choose}>
+                <VideoCover status={isReady ? 'ready' : 'processing'} src={preview}
+                  duration={isReady && b.recording?.duration ? formatTime(b.recording.duration) : undefined} />
+                <strong>{b.title || formatDate(b.startedAt)}</strong>
+                {b.title && <span>{formatDate(b.startedAt)}</span>}
+                {b.description && <small className="line-clamp-2">{b.description}</small>}
+              </button>
+            </article>;
             return (
               <article
                 key={b.id}
-                onClick={() => isReady && setSelectedId(selectedId === b.id ? null : b.id)}
+                onClick={choose}
                 className={`group rounded-xl overflow-hidden border transition-all duration-200 ${
                   isReady ? 'cursor-pointer active:scale-[0.99]' : 'cursor-default'
                 } ${
@@ -380,10 +418,8 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
               >
                 {/* Thumbnail */}
                 <div className="relative aspect-video bg-zinc-900 overflow-hidden">
-                  {b.hasPreview ? (
-                    <ThumbnailImage
-                      src={`${API_BASE}${apiBasePath}/broadcasts/${b.id}/preview${previewKey ? `?key=${previewKey}` : ''}`}
-                    />
+                  {preview ? (
+                    <ThumbnailImage src={preview} />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center">
                       <Monitor size={48} className="text-zinc-800" weight="thin" />
@@ -420,7 +456,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             );
           })}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

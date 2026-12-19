@@ -19,21 +19,24 @@ export function CoverPhoto({ src, prominent, fallback }: {
 
 export function VideoCover({ src, status, caption, duration, prominent }: {
   src?: string | null;
-  status: 'live' | 'ready' | 'processing';
+  status: 'live' | 'ready' | 'processing' | 'offline' | 'archive';
   caption?: string;
   duration?: string;
   prominent?: boolean;
 }) {
   const live = status === 'live';
+  const label = {
+    live: 'В эфире', ready: 'Запись', processing: 'Подготовка', offline: 'Вне эфира', archive: 'Архив',
+  };
   return <span className="catalog-media viewer-cover">
     <CoverPhoto src={src} prominent={prominent} fallback={
       <span className="catalog-art" aria-hidden><VideoCamera weight="light" size="22%" /></span>
     } />
     <span className="catalog-stamp" data-status={live ? 'broadcasting' : undefined}>
       {live && <span className="catalog-air-dot" aria-hidden />}
-      {live ? 'В эфире' : status === 'ready' ? 'Запись' : 'Подготовка'}
+      {label[status]}
     </span>
-    {status !== 'processing' && <span className="catalog-play"><Play weight="fill" aria-hidden /></span>}
+    {(live || status === 'ready') && <span className="catalog-play"><Play weight="fill" aria-hidden /></span>}
     {caption && <span className="catalog-mats">{caption}</span>}
     {duration && <span className="viewer-duration">{duration}</span>}
   </span>;
