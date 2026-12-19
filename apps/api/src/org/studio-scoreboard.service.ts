@@ -13,10 +13,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
-import { SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
+import { managesDesk, SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
   SecretaryActionDto, SecretaryBoutDto, SecretaryBoutParamsDto, SecretaryParticipantsDto, SecretaryQuickStartDto,
 } from './secretary.dto';
+import type { EventAccess, StudioScope } from './studio-event-access';
 import {
   RecordedScore, ScoreState, StudioBout, recordScore, recordWrestlingScore, restoreScore, restoreWrestlingScore,
   studioBoutSelect, toSecretaryBout, undoCandidate, wrestlingUndo,
@@ -40,7 +41,7 @@ type SecretaryCommand = {
   action: SecretaryActionDto | (SecretaryParticipantsDto & { kind: 'participants' });
   quick?: { redLabel: string | null; blueLabel: string | null; weightClass: string | null };
 };
-type Command = SecretaryCommand | { orgId: string; action: StudioScoreActionDto };
+type Command = SecretaryCommand | (EventAccess & { action: StudioScoreActionDto });
 type LockedVenue = { id: string; orgId: string; secretaryAccountId: string | null; assignmentVersion: number };
 
 type ClipSource = {
@@ -162,7 +163,7 @@ async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: 
     JOIN "Organization" o ON o.id = e."orgId"
     WHERE e.id = ${eventId} AND o."isActive"
       ${'actor' in command ? Prisma.sql`AND v.id = ${command.venueId}` : Prisma.empty}
-      AND (o.id = ${orgId ?? null} OR
+      AND (o.id = ${orgId ?? null} OR e."executorAccountId" = ${orgId ? null : accountId ?? null} OR
         (v."secretaryAccountId" = ${accountId ?? null} AND e."endedAt" IS NULL AND e."publishedAt" IS NOT NULL))
   `;
   if (quick) {
@@ -185,9 +186,11 @@ async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: 
 
 function checkSecretary(
   { actor, action }: SecretaryCommand, venue: LockedVenue,
-  event: Parameters<typeof secretaryEnabled>[0] & { publishedAt: Date | null; startedAt: Date | null; endedAt: Date | null },
+  event: Parameters<typeof secretaryEnabled>[0] & {
+    publishedAt: Date | null; startedAt: Date | null; endedAt: Date | null; executorAccountId: string | null;
+  },
 ) {
-  const organizer = actor.orgId === venue.orgId;
+  const organizer = managesDesk(actor, venue.orgId, event.executorAccountId);
   const assigned = actor.accountId && actor.accountId === venue.secretaryAccountId;
   if (!organizer && (!assigned || !event.publishedAt || event.endedAt || !secretaryEnabled(event))) boutNotFound();
   if (!secretaryEnabled(event)) {
@@ -264,14 +267,14 @@ async function prepareSecretaryAction(
   };
 }
 
-function prepareStudioAction(current: StudioBout, action: StudioScoreActionDto) {
+function prepareStudioAction(current: StudioBout, action: StudioScoreActionDto, actorId?: string) {
   if (current.scoreboardRevision !== action.revision) revisionConflict();
   const undo = action.kind === 'undo' ? undoCandidate(current) : undefined;
   const next = nextScore(current, action, undo);
   return {
     next,
     journal: {
-      kind: action.kind, source: 'studio', before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
+      kind: action.kind, source: 'studio', actorId, before: recordScore(current), after: recordScore(next), undoesActionId: undo?.id,
     },
   };
 }
@@ -284,10 +287,10 @@ export class StudioScoreboardService {
     private readonly lifecycle: EventLifecycleService,
   ) {}
 
-  async listEvents(orgId: string, query: CursorQueryDto): Promise<StudioEventsDto> {
+  async listEvents(scope: StudioScope, query: CursorQueryDto): Promise<StudioEventsDto> {
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, readEventId);
     const rows = await this.prisma.event.findMany({
-      where: { orgId, org: { isActive: true }, id: cursor && { lt: cursor.id } },
+      where: { ...scope, org: { isActive: true }, id: cursor && { lt: cursor.id } },
       select: eventStateSelect,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
@@ -295,9 +298,9 @@ export class StudioScoreboardService {
     return toCursorPage(rows.map(toStudioEvent), query.limit, ({ id }) => ({ id }));
   }
 
-  async getEvent(orgId: string, eventId: string): Promise<StudioScoreboardDto> {
+  async getEvent({ orgId, executorAccountId }: EventAccess, eventId: string): Promise<StudioScoreboardDto> {
     const event = await this.prisma.event.findFirst({
-      where: { id: eventId, orgId, org: { isActive: true } },
+      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
       select: {
         ...eventStateSelect, secretaryProfile: true,
         venues: {
@@ -325,13 +328,13 @@ export class StudioScoreboardService {
     };
   }
 
-  async changeEventStatus(orgId: string, eventId: string, action: 'start' | 'finish'): Promise<StudioEventDto> {
-    return toStudioEvent(await this.lifecycle.changeStatus({ orgId, eventId }, action));
+  async changeEventStatus(scope: EventAccess, eventId: string, action: 'start' | 'finish'): Promise<StudioEventDto> {
+    return toStudioEvent(await this.lifecycle.changeStatus({ ...scope, eventId }, action));
   }
 
-  async applyAction(orgId: string, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
-    const { bout, canStart, source } = await this.writeAction(eventId, boutId, { orgId, action });
-    return toStudioBout(bout, orgId, canStart, source);
+  async applyAction(scope: EventAccess, eventId: string, boutId: string, action: StudioScoreActionDto): Promise<StudioBoutDto> {
+    const { bout, canStart, source } = await this.writeAction(eventId, boutId, { ...scope, action });
+    return toStudioBout(bout, scope.orgId, canStart, source);
   }
 
   async applySecretaryAction(
@@ -370,9 +373,10 @@ export class StudioScoreboardService {
     const result = await this.prisma.$transaction(async (tx) => {
       const venue = await lockVenue(tx, eventId, boutId, command);
       const { orgId } = venue;
-      const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, org: { isActive: true } } };
+      const executorAccountId = 'actor' in command ? undefined : command.executorAccountId;
+      const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, executorAccountId, org: { isActive: true } } };
       const event = await tx.event.findFirst({
-        where: { id: eventId, ...where.event }, select: { ...eventStateSelect, ...secretarySelect },
+        where: { id: eventId, ...where.event }, select: { ...eventStateSelect, ...secretarySelect, executorAccountId: true },
       });
       if (!event) boutNotFound();
       if ('actor' in command) {
@@ -395,7 +399,8 @@ export class StudioScoreboardService {
       }
       if (!current) boutNotFound();
       const change = 'actor' in command
-        ? await prepareSecretaryAction(tx, command, current, orgId) : prepareStudioAction(current, command.action);
+        ? await prepareSecretaryAction(tx, command, current, orgId)
+        : prepareStudioAction(current, command.action, executorAccountId);
       const canStart = Boolean(event.publishedAt && !event.endedAt);
       if (!change) {
         const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
@@ -421,7 +426,7 @@ export class StudioScoreboardService {
             });
           }
         } else {
-          await this.lifecycle.startWithBout(tx, { eventId, orgId, startedAt: next.startedAt });
+          await this.lifecycle.startWithBout(tx, { eventId, orgId, executorAccountId, startedAt: next.startedAt });
         }
       }
 

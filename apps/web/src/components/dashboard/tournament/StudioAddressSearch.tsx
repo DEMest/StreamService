@@ -6,8 +6,8 @@ import { buttonClass } from './StudioFields';
 
 type Place = ApiSchemas['StudioGeocodeResultDto'];
 
-export function StudioAddressSearch({ query, onPick }: {
-  query: string; onPick: (point: [number, number]) => void;
+export function StudioAddressSearch({ query, eventId, onPick }: {
+  query: string; eventId?: string; onPick: (point: [number, number]) => void;
 }) {
   const pending = useRef<AbortController>();
   const [loading, setLoading] = useState(false);
@@ -24,6 +24,7 @@ export function StudioAddressSearch({ query, onPick }: {
     setPlaces(undefined);
     try {
       const params = new URLSearchParams({ q: query });
+      if (eventId) params.set('eventId', eventId);
       const results = await api.get<Place[]>(`/v1/org/geo/geocode?${params}`, { signal: controller.signal });
       if (!controller.signal.aborted) setPlaces(results);
     } catch (reason) {

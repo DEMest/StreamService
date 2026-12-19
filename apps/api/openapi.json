@@ -5546,6 +5546,205 @@
         ]
       }
     },
+    "/v1/org/events/executor-invitations": {
+      "post": {
+        "operationId": "studioExecutorInvite",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExecutorInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExecutorLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/executor": {
+      "delete": {
+        "operationId": "studioExecutorRevoke",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executor-invitations/accept": {
+      "post": {
+        "operationId": "studioExecutorAccept",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExecutorAcceptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSavedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events": {
       "get": {
         "operationId": "studioEventList",
@@ -6372,6 +6571,87 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/streams": {
+      "get": {
+        "operationId": "studioEventStreams",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioVenueStreamDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}/venues": {
       "post": {
         "operationId": "studioEventCreateVenue",
@@ -7014,6 +7294,16 @@
             "name": "athleteId",
             "required": true,
             "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Обязательно для исполнителя.",
             "schema": {
               "pattern": "^[A-Za-z0-9_-]{1,128}$",
               "type": "string"
@@ -7664,6 +7954,16 @@
             }
           },
           {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Обязательно для исполнителя.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,
@@ -7735,6 +8035,16 @@
             "name": "athleteId",
             "required": true,
             "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Обязательно для исполнителя.",
             "schema": {
               "pattern": "^[A-Za-z0-9_-]{1,128}$",
               "type": "string"
@@ -7827,6 +8137,16 @@
             }
           },
           {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Обязательно для исполнителя.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,
@@ -7895,6 +8215,16 @@
       "get": {
         "operationId": "studioGeocodeSearch",
         "parameters": [
+          {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Обязательно для исполнителя.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
           {
             "name": "q",
             "required": true,
@@ -8967,6 +9297,9 @@
       "AccountStateDto": {
         "type": "object",
         "properties": {
+          "hasDelegatedEvents": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -12545,7 +12878,91 @@
           "broadcasts"
         ]
       },
-      "StudioEventSummaryDto": {
+      "StudioExecutorInputDto": {
+        "type": "object",
+        "properties": {
+          "nickname": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$",
+            "description": "Без ID создаётся новый черновик."
+          }
+        },
+        "required": [
+          "nickname"
+        ]
+      },
+      "StudioExecutorLinkDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "link",
+          "expiresAt"
+        ]
+      },
+      "StudioExecutorAcceptDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "StudioSavedDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "StudioExecutionDto": {
+        "type": "object",
+        "properties": {
+          "nickname": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "nickname",
+          "pending",
+          "expiresAt"
+        ]
+      },
+      "StudioEventListItemDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -12584,6 +13001,17 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "execution": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StudioExecutionDto"
+              }
+            ]
           }
         },
         "required": [
@@ -12592,7 +13020,9 @@
           "timeZone",
           "startsOn",
           "endsOn",
-          "publishedAt"
+          "publishedAt",
+          "orgName",
+          "execution"
         ]
       },
       "StudioEventPageDto": {
@@ -12601,18 +13031,22 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudioEventSummaryDto"
+              "$ref": "#/components/schemas/StudioEventListItemDto"
             }
           },
           "nextCursor": {
             "type": "string",
             "nullable": true,
             "description": "Курсор следующей порции; `null` — это последняя порция."
+          },
+          "delegated": {
+            "type": "boolean"
           }
         },
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "delegated"
         ]
       },
       "StudioEventInputDto": {
@@ -12706,17 +13140,6 @@
             "nullable": true
           }
         }
-      },
-      "StudioSavedDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
       },
       "StudioAssistantStatusDto": {
         "type": "object",
@@ -12948,6 +13371,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "delegated": {
+            "type": "boolean"
+          },
           "catalogRef": {
             "type": "string"
           },
@@ -13051,6 +13477,41 @@
           "endedAt",
           "venues",
           "bouts"
+        ]
+      },
+      "StudioVenueStreamDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "feedMode": {
+            "type": "string"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isLive": {
+            "type": "boolean"
+          },
+          "hasPreview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "feedMode",
+          "isPublic",
+          "isLive",
+          "hasPreview"
         ]
       },
       "StudioVenueInputDto": {

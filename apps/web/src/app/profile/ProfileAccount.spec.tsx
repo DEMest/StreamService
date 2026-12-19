@@ -39,13 +39,81 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('сохраняет приглашение при входе и отправляет токен только по подтверждению', async () => {
-  const token = 'D'.repeat(43);
-  window.location.hash = '#secretaryInvitation=' + token;
+function mockSessionStorage() {
   const stored = new Map<string, string>();
   Object.assign(globalThis, {
     sessionStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored), removeItem: stored.delete.bind(stored) },
   });
+  return stored;
+}
+
+it('сохраняет приглашение исполнителя при регистрации, подставляет ник и открывает турнир после принятия', async () => {
+  const token = 'E'.repeat(43);
+  window.location.hash = '#executorInvitation=' + token + '&nickname=' + encodeURIComponent('Лев + 2');
+  const stored = mockSessionStorage();
+  get.mockRejectedValueOnce(guest);
+  await render();
+  expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
+  expect(stored.get('executorInvitation')).toBe(token);
+  expect(byText('Принять турнир')).toBeUndefined();
+  act(() => byText('Создать аккаунт').props.onClick());
+  expect(tree.root.findByProps({ name: 'displayName' }).props.defaultValue).toBe('Лев + 2');
+  await sendForm({ email: 'new@example.test', password: 'test-password', displayName: 'Лев', consent: 'on' });
+  expect(post).toHaveBeenCalledWith('/v1/auth/register', {
+    displayName: 'Лев', email: 'new@example.test', password: 'test-password', consent: true, consentVersion: LEGAL.version,
+  });
+  // Письмо открыли в другой вкладке. Возвращаемся в профиль после обновления сессии.
+  act(() => tree.unmount());
+  client.clear();
+  window.location.hash = '';
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ ...personal, account: { ...account, hasDelegatedEvents: true } });
+  await render();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(0);
+  post.mockResolvedValueOnce({ id: 'cup' });
+  await act(async () => { byText('Принять турнир').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenLastCalledWith('/v1/me/executor-invitations/accept', { token });
+  expect(stored.size).toBe(0);
+  expect(byText('Принять турнир')).toBeUndefined();
+  expect(tree.root.findByProps({ href: '/dashboard/events' }).children).toContain('Студия');
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/events/cup');
+});
+
+it('принимает турнир в личном профиле и позволяет закрыть отозванное приглашение', async () => {
+  const token = 'X'.repeat(43);
+  window.location.hash = '#executorInvitation=' + token;
+  const stored = mockSessionStorage();
+  get.mockResolvedValueOnce(organization).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  await render();
+  expect(byText('Принять турнир')).toBeUndefined();
+  await act(async () => { byText('Личный профиль').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/context', { orgId: null });
+  post.mockRejectedValueOnce(new ApiRequestError(404, undefined, 'Приглашение недоступно'));
+  await act(async () => { byText('Принять турнир').props.onClick(); });
+  expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Приглашение недоступно');
+  expect(mockPush).not.toHaveBeenCalled();
+  act(() => byText('Закрыть приглашение').props.onClick());
+  expect(stored.size).toBe(0);
+  expect(byText('Принять турнир')).toBeUndefined();
+});
+
+it.each(['short', 'A'.repeat(43) + '&executorInvitation=' + 'B'.repeat(43)])(
+  'не даёт принять повреждённое приглашение исполнителя', async value => {
+    window.location.hash = '#executorInvitation=' + value;
+    get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+    await render();
+    expect(byText('Принять турнир')).toBeUndefined();
+    expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('Ссылка приглашения повреждена');
+    expect(post).not.toHaveBeenCalled();
+  },
+);
+
+it('сохраняет приглашение при входе и отправляет токен только по подтверждению', async () => {
+  const token = 'D'.repeat(43);
+  window.location.hash = '#secretaryInvitation=' + token;
+  const stored = mockSessionStorage();
   get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
   await render();
   expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');

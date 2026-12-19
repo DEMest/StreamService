@@ -41,6 +41,7 @@ model Account {
   boutLikes         BoutLike[]
   tournamentSubscriptions TournamentSubscription[]
   secretaryVenues   Venue[]
+  delegatedEvents   Event[]
 }
 
 model AccountSession {
@@ -339,6 +340,12 @@ model AdEvent {
 /// своя сущность встречи, а турнир, площадки и спортсмены останутся этими.
 model Event {
   multiviewLayout Json?
+  /// Исполнение одного турнира. До принятия ссылки хранится только её хеш.
+  executorAccountId String?
+  executorAccount   Account? @relation(fields: [executorAccountId], references: [id], onDelete: SetNull)
+  executorNickname  String?
+  executorTokenHash String?  @unique
+  executorExpiresAt DateTime?
   id            String       @id @default(cuid())
   orgId         String
   org           Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -403,6 +410,7 @@ model Event {
   catalogLink        EventCatalogLink?
 
   @@index([orgId])
+  @@index([executorAccountId, id])
 }
 
 /// Общий диалог Студии. Привязка к последнему черновику не определяет срок жизни диалога.

@@ -167,6 +167,19 @@ it('сохраняет активную вкладку Студия внутри
   expect(bottom().findAllByType('button')).toHaveLength(0);
 });
 
+it.each([true, false])('даёт исполнителю доступ в Студию и профиль (телефон %s)', async phone => {
+  get.mockResolvedValue({ role: 'account', account: { hasDelegatedEvents: true } });
+  await render('/dashboard/events/cup', true, phone);
+  expect(tree.root.findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard/events');
+  expect(tree.root.findByProps({ href: '/profile' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  if (!phone) {
+    openMenu();
+    expect(burger().findByProps({ href: '/dashboard/events' })).toBeDefined();
+    expect(burger().findByProps({ href: '/profile' })).toBeDefined();
+  }
+});
+
 it.each([
   ['org_admin', '/dashboard'],
   ['account', '/profile'],
@@ -267,6 +280,7 @@ it('оставляет на пульте личного аккаунта пер�
   await render('/dashboard/events/cup/secretary', true, false);
   expect(tree.root.findByProps({ href: '/profile' })).toBeDefined();
   expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(0);
 });
 
 it.each(['/admin', '/admin/ads'])('оставляет отдельную шапку кабинета на %s', async path => {

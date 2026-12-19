@@ -23,6 +23,7 @@ const draft = {
 const get = jest.spyOn(api, 'get');
 const post = jest.spyOn(api, 'post');
 const patch = jest.spyOn(api, 'patch');
+const remove = jest.spyOn(api, 'delete');
 const confirm = jest.fn();
 let tree: ReactTestRenderer;
 let client: QueryClient;
@@ -45,6 +46,7 @@ beforeEach(() => {
   });
   post.mockReset().mockResolvedValue({ id: 'cup' });
   patch.mockReset().mockResolvedValue({ id: 'cup' });
+  remove.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
   act(() => tree.unmount());
@@ -80,6 +82,70 @@ it('создаёт пустой черновик только по нажати�
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith(path + '/drafts');
   expect(mockRouter.push).toHaveBeenCalledWith('/dashboard/events/cup?step=1');
+});
+
+const invitation = { id: 'cup', link: 'https://example.test/profile#executorInvitation=abc', expiresAt: '2027-01-03T13:00:00Z' };
+const submitInvite = () => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+
+it('передаёт новый черновик по нику одним запросом и показывает ссылку только до закрытия окна', async () => {
+  await render();
+  post.mockResolvedValueOnce(invitation);
+  act(() => button('Передать в исполнение').props.onClick());
+  expect(button('Создать ссылку').props.disabled).toBe(true);
+  expect(post).not.toHaveBeenCalled();
+  act(() => field('nickname').props.onChange({ target: { value: ' Тренер ' } }));
+  act(() => { submitInvite(); submitInvite(); });
+  await advance();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith(path + '/executor-invitations', { nickname: 'Тренер' });
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  expect(tree.root.findByProps({ readOnly: true }).props.value).toBe(invitation.link);
+  expect(text()).toContain('2027');
+  act(() => button('Скопировать ссылку').props.onClick());
+  await advance();
+  expect(text()).toContain('Скопируйте ссылку вручную');
+  act(() => button('Готово').props.onClick());
+  expect(text()).not.toContain(invitation.link);
+});
+
+it('сохраняет ник после ошибки передачи существующего турнира и повторяет запрос для того же турнира', async () => {
+  await render();
+  post.mockRejectedValueOnce(new Error('Ошибка передачи')).mockResolvedValueOnce(invitation);
+  act(() => button('Передать').props.onClick());
+  act(() => field('nickname').props.onChange({ target: { value: 'Тренер' } }));
+  act(submitInvite);
+  await advance();
+  expect(text()).toContain('Ошибка передачи');
+  expect(field('nickname').props.value).toBe('Тренер');
+  act(submitInvite);
+  await advance();
+  expect(post).toHaveBeenLastCalledWith(path + '/executor-invitations', { eventId: 'cup', nickname: 'Тренер' });
+  expect(text()).toContain(invitation.link);
+});
+
+it.each([true, false])('даёт организатору отозвать приглашение или полномочия исполнителя (pending=%s)', async pending => {
+  const execution = { nickname: 'Тренер', pending, expiresAt: pending ? invitation.expiresAt : null };
+  get.mockResolvedValueOnce({ items: [{ ...draft, execution }], delegated: false, nextCursor: null });
+  await render();
+  expect(text()).toContain(pending ? 'Ожидает принятия · Тренер' : 'Передан в исполнение · Тренер');
+  act(() => button('Исполнитель').props.onClick());
+  act(() => button(pending ? 'Отменить приглашение' : 'Вернуть себе').props.onClick());
+  await advance();
+  expect(remove).toHaveBeenCalledWith(path + '/cup/executor');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(button('Передать')).toBeDefined();
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+});
+
+it('исполнителю показывает организацию, мастер и пульты без создания и передачи турниров', async () => {
+  get.mockResolvedValueOnce({ items: [{ ...draft, orgName: 'Клуб борьбы' }], delegated: true, nextCursor: null });
+  await render();
+  expect(text()).toContain('Передан в исполнение · Клуб борьбы');
+  expect(button('Создать турнир')).toBeUndefined();
+  expect(button('Передать в исполнение')).toBeUndefined();
+  expect(button('Передать')).toBeUndefined();
+  const links = tree.root.findAllByType('a').map(a => a.props.href);
+  expect(links).toEqual(['/dashboard/events/cup', '/dashboard/scoreboard?eventId=cup', '/dashboard/events/cup/secretary']);
 });
 
 it('по старой ссылке открывает ручное создание без запросов на запись', async () => {
@@ -229,6 +295,19 @@ it('защищает правки партнёра при переходе из 
   act(() => tree.update(page('cup', '1')));
   expect(field('title')).toBeDefined();
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+it('исполнитель редактирует черновик и ковры без доступа к удалению турнира и управлению каналами', async () => {
+  event = { ...draft, delegated: true };
+  get.mockImplementation(async url => url === path + '/cup' ? event : []);
+  await render('cup', '1');
+  expect(text()).toContain('Передан в исполнение');
+  expect(button('Удалить турнир')).toBeUndefined();
+  act(() => button('2. Ковры').props.onClick());
+  await advance();
+  expect(get).toHaveBeenCalledWith(path + '/cup/streams');
+  expect(get).not.toHaveBeenCalledWith('/v1/org/streams');
+  expect(button('Добавить ковёр').props.disabled).toBe(false);
 });
 
 it('в раскладке ожидающего турнира загружает только доступное публичное превью', async () => {

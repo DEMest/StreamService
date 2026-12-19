@@ -277,10 +277,10 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
   });
 
   return (
-    <DashboardLayout section="scoreboard" eventId={eventId}>
+    <DashboardLayout>
       <div className="studio-scoreboard mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 lg:max-w-6xl [overflow-wrap:anywhere]">
-        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-studio-muted hover:text-studio-title lg:hidden">
-          <ArrowLeft size={16} /> Студия
+        <Link href="/dashboard/events" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-studio-muted hover:text-studio-title">
+          <ArrowLeft size={16} /> Турниры
         </Link>
         <div>
           <p className="catalog-kicker hidden lg:block">Студия</p>
@@ -288,7 +288,7 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
         </div>
         {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
         {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message}</p>}
-        {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">У организации пока нет турниров.</p>}
+        {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">Пока нет доступных турниров.</p>}
         {choices.length > 0 && <label className="studio-event-picker block space-y-1.5 text-sm text-studio-label">
           <span>Турнир</span>
           <select className={selectClass} value={eventId} onChange={(event) => setSelectedId(event.target.value)}>

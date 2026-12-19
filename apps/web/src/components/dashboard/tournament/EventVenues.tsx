@@ -11,7 +11,7 @@ type StudioEvent = ApiSchemas['StudioTournamentDto'];
 type Venue = ApiSchemas['StudioTournamentVenueDto'];
 type Stream = {
   id: string; slug: string; name: string; feedMode: string;
-  isPublic: boolean; isLive: boolean; previewImagePath: string | null;
+  isPublic: boolean; isLive: boolean; previewImagePath?: string | null; hasPreview?: boolean;
 };
 type Source = 'none' | 'full' | 'quad';
 
@@ -86,7 +86,10 @@ export function EventVenues({ event, refresh, next }: {
   const [editing, setEditing] = useState<string>();
   const [deleting, setDeleting] = useState<string>();
   const [error, setError] = useState<unknown>();
-  const streams = useQuery({ queryKey: ['org-streams-list'], queryFn: () => api.get<Stream[]>('/v1/org/streams') });
+  const streams = useQuery({
+    queryKey: event.delegated ? ['studio-event-streams', event.id] : ['org-streams-list'],
+    queryFn: () => api.get<Stream[]>(event.delegated ? `${studioEventsUrl}/${event.id}/streams` : '/v1/org/streams'),
+  });
   const selected = event.venues.find(({ id }) => editing === id);
 
   async function remove(venue: Venue) {
@@ -115,7 +118,7 @@ export function EventVenues({ event, refresh, next }: {
         const hasFrame = stream?.isLive && event.startedAt && !event.endedAt;
         return {
           id: v.id, name: v.name || `Ковёр ${v.number}`, quad: v.quad,
-          thumbnail: event.publishedAt && stream?.isPublic && (hasFrame || stream.previewImagePath)
+          thumbnail: event.publishedAt && stream?.isPublic && (hasFrame || stream.hasPreview || stream.previewImagePath)
             ? `/api/v1/public/events/${event.id}/venues/${v.id}/thumbnail` : undefined,
         };
       })} />
