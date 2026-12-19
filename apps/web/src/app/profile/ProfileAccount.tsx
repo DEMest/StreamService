@@ -109,6 +109,11 @@ function Identity({ accountId }: { accountId: string }) {
   );
 }
 
+// После отправки длинная форма сменяется короткой, и ответ может оказаться выше экрана.
+function revealResponse(message: HTMLParagraphElement | null) {
+  message?.scrollIntoView({ block: 'nearest' });
+}
+
 export function ProfileAccount() {
   const session = useMeQuery();
   const client = useQueryClient();
@@ -214,7 +219,7 @@ export function ProfileAccount() {
         className="rounded-2xl bg-surface-elevated px-6 py-4 text-white backdrop:bg-black/60">
         Подождите…
       </dialog>
-      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {notice && <p ref={revealResponse} role="status" className="scroll-my-4 text-sm">{notice}</p>}
       {(executor.token || executor.error) && !('token' in access) && (
         <section className="space-y-2 border-b border-white/10 pb-3 text-sm">
           <h2 className="break-words font-semibold text-white">
@@ -304,7 +309,7 @@ export function ProfileAccount() {
           </button>
         </>
       )}
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {error && <p ref={revealResponse} role="alert" className="scroll-my-4 text-sm text-red-300">{error}</p>}
     </div>
   );
 }
