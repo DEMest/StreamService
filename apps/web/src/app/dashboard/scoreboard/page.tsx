@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowSquareOut } from '@phosphor-icons/react';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { BoutResult, boutScoreText } from '@/components/BoutResult';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -287,7 +287,7 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
           <p className="catalog-kicker">Студия</p>
           <h1 className="text-xl font-semibold text-studio-title">Ведение счёта</h1>
         </div>
-        {events.isPending && <StudioLoading>Загружаем турниры…</StudioLoading>}
+        {events.isPending && <FormLoading>Загружаем турниры…</FormLoading>}
         {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message}</p>}
         {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">Пока нет доступных турниров.</p>}
         {choices.length > 0 && <label className="studio-event-picker block space-y-1.5 text-sm text-studio-label">
@@ -300,7 +300,7 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
           </select>
         </label>}
         {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
-        {eventId && event.isPending && <StudioLoading>Загружаем схватки…</StudioLoading>}
+        {eventId && event.isPending && <FormLoading>Загружаем схватки…</FormLoading>}
         {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message}</p>}
         {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data} />}
       </div>

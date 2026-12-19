@@ -292,6 +292,7 @@
 }
 .profile-account .viewer-primary[aria-pressed=true] { opacity: 1; background: var(--ink); }
 .profile-account .viewer-primary { color: white; }
+.profile-account .catalog-skeleton { background: var(--paper); }
 .profile-account dialog { color: var(--ink); background: white; }
 .profile-account input[type=file]::file-selector-button {
   padding: .7em 1em;

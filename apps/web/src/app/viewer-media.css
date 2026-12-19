@@ -246,6 +246,23 @@ div:has(> header[data-catalog-header] ~ :is(.viewer-scoreboard, .viewer-stage-me
 .viewer-scoreboard li > .text-sm > span:first-child:not(:only-child) { font-size: .76em; font-weight: 450; }
 .viewer-scoreboard li > .tabular-nums { font-size: 1.35em; }
 
+.org-canvas [data-player-full] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+@media (width < 1024px), (any-pointer: coarse) {
+  .org-canvas button { display: flex; align-items: center; justify-content: center; color: white; }
+  .org-canvas button svg { width: 18px; height: 18px; }
+  .org-mixer { background: var(--wash); border-color: var(--line); gap: 0; padding-block: .6em; }
+  .org-mixer > span { color: var(--ink); font-size: .95em; font-weight: 600; }
+  .org-mixer > div > span { font-size: .86em; color: var(--low); }
+  .org-mixer > div > span:first-child { width: 34%; color: var(--ink); }
+  .org-mixer > div > span:last-child { flex: 0 0 3em; white-space: nowrap; }
+  .org-mixer input { height: 44px; min-width: 0; accent-color: var(--copper); touch-action: none; }
+}
+@media (width < 720px) and (orientation: landscape) {
+  .org-canvas .org-canvas-toggle { font-size: 0; gap: 0; }
+}
+
 /* Единая панель эфира и записи. Таймлайн может сжиматься до ширины
    доступной колонки, включая плеер с открытым чатом. */
 html:has([data-player-full]) { overflow: hidden; }

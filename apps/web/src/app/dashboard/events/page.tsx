@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -51,6 +51,11 @@ export default function StudioEventsPage() {
   const organizer = !!events.data && !delegated;
   const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
+  if (events.isPending) return <DashboardLayout>
+    {events.isPaused ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
+      : <FormLoading>Загружаем турниры…</FormLoading>}
+  </DashboardLayout>;
+
   return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
     containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="studio-events space-y-5 py-4 sm:py-8">
@@ -71,7 +76,6 @@ export default function StudioEventsPage() {
       {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку и проведение турнира исполнителю. Зрители увидят турнир после публикации премьеры.</p>}
       <ErrorMessage error={draft.error} />
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
-        {events.isPending && <StudioLoading>Загружаем турниры…</StudioLoading>}
         {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>
         </p>}

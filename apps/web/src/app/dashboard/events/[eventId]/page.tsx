@@ -5,7 +5,7 @@ import '../tournaments.css';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -195,7 +195,7 @@ export default function StudioEventPage({ params, searchParams }: {
     <div className="studio-tournament space-y-5 py-8">
       <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted hover:text-studio-primary">← Турниры</Link>
       {isNew ? <NewTournament /> : <>
-        {query.isPending && <StudioLoading>Загружаем турнир…</StudioLoading>}
+        {query.isPending && <FormLoading>Загружаем турнир…</FormLoading>}
         {query.isError && <p role="alert" className="text-sm text-studio-red">
           {query.error instanceof ApiRequestError && query.error.status === 404 ? 'Турнир не найден.' : <>
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>

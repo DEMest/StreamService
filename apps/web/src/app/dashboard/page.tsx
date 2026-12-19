@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutEditor } from '@/components/dashboard/LayoutEditor';
 import { api, type ApiSchemas } from '@/lib/api';
 import { channelName } from '@/components/dashboard/channel';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { StorageCard } from '@/components/dashboard/StorageCard';
 import { ImageCropModal } from '@/components/ImageCropModal';
@@ -56,7 +56,7 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
 
-  const { data: profile } = useQuery({
+  const { data: profile, isLoading: loadingProfile } = useQuery({
     queryKey: ['org-profile'],
     queryFn: () => api.get<OrgProfile>('/v1/org/me'),
     refetchInterval: 30_000,
@@ -163,8 +163,9 @@ export default function DashboardPage() {
       <div className="studio-overview space-y-5">
         <div className="studio-heading flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <div className="min-w-0">
-            {profile && <p className="catalog-kicker">Студия</p>}
-            <h1>{profile?.name || 'Студия'}</h1>
+            {(profile || loadingProfile) && <p className="catalog-kicker">Студия</p>}
+            {loadingProfile ? <div aria-hidden className="catalog-skeleton h-14 w-4/5" />
+              : <h1>{profile?.name || 'Студия'}</h1>}
           </div>
           <nav aria-label="Настройки Студии" className="studio-settings flex flex-wrap gap-2">
             <a href="#storage" className="catalog-outline"><HardDrives size={18} aria-hidden /> Хранилище</a>
@@ -179,7 +180,7 @@ export default function DashboardPage() {
               <Stack size={18} weight="fill" aria-hidden className="text-studio-primary lg:hidden" />
               Каналы
               <span className="studio-count ml-1 text-xs text-studio-muted sm:text-studio-hint font-mono tabular-nums">
-                {sortedStreams.length}
+                {streamsList ? sortedStreams.length : '—'}
               </span>
             </h2>
             <button
@@ -217,7 +218,7 @@ export default function DashboardPage() {
           </div>
           {loadingStreams ? streamsPaused
             ? <p role="status" className="text-sm text-studio-muted">Ждём подключения к сети…</p>
-            : <StudioLoading>Загружаем каналы…</StudioLoading>
+            : <FormLoading>Загружаем каналы…</FormLoading>
             : !streamsList ? null : sortedStreams.length === 0 ? (
             <div className="flex flex-col items-center py-4 sm:py-8 gap-2 bg-studio-soft rounded-xl">
               <VideoCamera size={32} weight="thin" className="text-studio-hint" />

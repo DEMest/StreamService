@@ -167,7 +167,8 @@
 }
 .studio-page main .studio-back:hover { color: var(--hover); }
 
-.studio-loading { display: grid; gap: .85rem; padding-block: 1em; }
+.studio-page .form-loading { padding-block: 1em; }
+.studio-page .form-loading > div + div { height: 4rem; }
 html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
 
 @media (width < 1024px), (any-pointer: coarse) {
@@ -177,6 +178,7 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
     min-height: 44px;
   }
   .studio-page main :is(button, summary) { min-width: 44px; }
+  .studio-page .studio-crop input[type=range] { height: 44px; }
   .studio-page main a { display: inline-flex; align-items: center; min-height: 44px; }
   .studio-page main :is(input, select, textarea):not([type=checkbox],[type=radio],[type=range],[type=file]) {
     max-width: 100%;
@@ -185,6 +187,11 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
 }
 
 @media (width < 1024px) {
+  /* Резервируем место под список, чтобы при загрузке не сдвигались настройки и подвал. */
+  .studio-page main:has(.form-loading) { min-height: calc(100svh - var(--mobile-top)); }
+  .studio-page .form-loading > div + div { height: clamp(4rem, 18svh, 10rem); }
+  .studio-page .studio-channels .form-loading { grid-template-rows: 3rem repeat(2, clamp(7rem, 24svh, 15rem)); }
+  .studio-page .studio-channels .form-loading > div { height: auto; }
   .studio-sections:has(a:only-child),
   .studio-page:has(.studio-back, .studio-return) .studio-sections { display: none; }
   .studio-sections .catalog-tabs { gap: 0; }
@@ -208,7 +215,6 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
   }
   .studio-page .studio-crop > div { padding: .9rem; width: min(100%, 720px); }
   .studio-page .studio-crop h2 { padding-inline-end: 2rem; }
-  .studio-page .studio-crop input[type=range] { height: 44px; }
   dialog.studio-modal {
     max-height: calc(var(--visible-height, 100dvh) - max(.8rem, env(safe-area-inset-top)));
     inset: auto 0 var(--keyboard-inset, 0px);
@@ -224,6 +230,15 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
 }
 @media (width < 640px) {
   .studio-heading > :first-child { flex-basis: auto; }
+}
+@media (540px <= width < 1024px) and (height < 520px) {
+  .studio-page .studio-crop > div:has(.studio-crop-stage) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr);
+    gap: .55em 1em;
+    align-items: center;
+  }
+  .studio-page .studio-crop-stage { grid-area: 1 / 1 / 6 / 2; height: min(78dvh, 360px); }
 }
 @media (prefers-reduced-motion: no-preference) and (width < 1024px) {
   dialog.studio-modal[open], [data-studio-chat][open] { animation: liga-sheet-in .2s ease-out; }

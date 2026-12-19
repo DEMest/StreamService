@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
 import { channelName } from '@/components/dashboard/channel';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { RecordingControl, type RecordingMode } from '@/components/dashboard/RecordingControl';
 import { StreamStats } from '@/components/dashboard/StreamStats';
@@ -317,13 +317,26 @@ export default function StreamDetailPage() {
       ? `rtmp://${serverHost}:${rtmpPort}/live/${orgSlug}/${streamSlug}?key=${stream.ingestKey}`
       : '';
 
+  const studioLink = (
+    <Link
+      href="/dashboard"
+      className="studio-return inline-flex items-center gap-1 max-sm:min-h-11 text-sm text-studio-muted sm:text-xs sm:text-studio-meta hover:text-studio-label transition-colors no-underline mb-1"
+    >
+      <CaretLeft size={12} weight="bold" />
+      Студия
+    </Link>
+  );
+
   // ── Loading / 404 ──
 
   if (streamLoading || profileLoading) {
     return (
       <DashboardLayout section="streams">
-        {streamPaused || profilePaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
-          : <StudioLoading>Загружаем канал…</StudioLoading>}
+        <div className="studio-stream">
+          {studioLink}
+          {streamPaused || profilePaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
+            : <FormLoading>Загружаем канал…</FormLoading>}
+        </div>
       </DashboardLayout>
     );
   }
@@ -333,9 +346,7 @@ export default function StreamDetailPage() {
       <DashboardLayout section="streams">
         <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
           <p className="text-studio-muted text-sm">Стрим не найден.</p>
-          <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-studio-primary text-sm hover:underline">
-            ← Студия
-          </Link>
+          {studioLink}
         </div>
       </DashboardLayout>
     );
@@ -349,13 +360,7 @@ export default function StreamDetailPage() {
         {/* Header */}
         <div className="studio-heading grid grid-cols-[1fr_auto] gap-y-1 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:flex-wrap">
           <div className="contents sm:flex min-w-0 flex-col gap-1">
-            <Link
-              href="/dashboard"
-              className="studio-return inline-flex items-center gap-1 max-sm:min-h-11 text-sm text-studio-muted sm:text-xs sm:text-studio-meta hover:text-studio-label transition-colors no-underline mb-1"
-            >
-              <CaretLeft size={12} weight="bold" />
-              Студия
-            </Link>
+            {studioLink}
             <h1 className="col-span-2 text-xl font-semibold text-studio-title tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
               {channelName(stream)}
               {stream.isLive && (

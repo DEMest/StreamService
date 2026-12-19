@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { StudioLoading } from '@/components/dashboard/StudioLoading';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { SecretaryAccess, SecretaryProfile, useSecretaryAccess } from '@/components/dashboard/secretary/SecretaryAccess';
 import { SecretaryDesk } from '@/components/dashboard/secretary/SecretaryDesk';
@@ -23,7 +23,7 @@ function Secretary({ eventId }: { eventId: string }) {
     <h1 className="text-2xl font-semibold">Секретарь</h1>
     {noConnection ? <p role="alert" className="text-sm text-studio-red">
       Нет связи с пультом. <button className="underline" onClick={() => void board.refetch()}>Повторить</button>
-    </p> : board.isPending ? <StudioLoading>Загружаем ковры…</StudioLoading>
+    </p> : board.isPending ? <FormLoading>Загружаем ковры…</FormLoading>
       : <p role="alert">Пульт недоступен. Проверьте назначение в профиле.</p>}
   </>;
 

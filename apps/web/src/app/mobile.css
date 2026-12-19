@@ -106,6 +106,7 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
   }
   .viewer-dialog [role=dialog] [aria-label="Закрыть"] { display: grid; place-items: center; }
   .viewer-dialog [role=dialog] button[type=submit] { min-height: 46px; }
+  .viewer-dialog [role=dialog] > form { padding: .5em .35em; }
   .viewer-dialog [role=dialog] textarea { resize: vertical; }
   .catalog-main { padding-block: 18px 1.55em; }
   .catalog-main:has(> .catalog-breadcrumb, > .catalog-link:first-child) { padding-top: 6px; }
@@ -535,6 +536,14 @@ dialog.mobile-sheet {
 }
 
 @media (width < 1024px), (any-pointer: coarse) {
+  :is(.viewer-page, .viewer-dialog) label:has(input[type=checkbox]) a {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-height: 44px;
+    max-width: calc(100% - .5em);
+    font-size: .97em;
+  }
   .catalog-competitor { display: grid; align-content: center; min-height: 44px; }
   :is(.catalog-buttons, .catalog-bell) button[aria-pressed] { min-height: 44px; min-width: 44px; }
   :is(.liga-catalog, .viewer-page, .viewer-footer, .viewer-dialog, .studio-workspace)

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { FormLoading } from '@/components/FormLoading';
 import { studioHref } from '@/components/studioHref';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
@@ -35,7 +36,7 @@ function Identity({ accountId }: { accountId: string }) {
     retry: false,
     gcTime: 0,
   });
-  if (profile.isPending) return <p role="status">Загружаем профиль…</p>;
+  if (profile.isPending) return <FormLoading rows={1}>Загружаем профиль…</FormLoading>;
   if (profile.isError) return <Retry retry={() => void profile.refetch()} />;
   const { displayName, email, avatarUrl } = profile.data;
   async function save(change: { displayName: string } | { photo: File | null }) {
@@ -239,7 +240,7 @@ export function ProfileAccount() {
       )}
       <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
-      {session.isPending ? <p role="status">Проверяем сессию…</p> : guest || 'token' in access ? (
+      {session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
         <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
         <>
