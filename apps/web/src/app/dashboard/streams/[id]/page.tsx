@@ -418,7 +418,7 @@ export default function StreamDetailPage() {
             ))}
           </div>
 
-          <div className="flex flex-col">
+          <div key={protocol} className="studio-ingest flex flex-col">
             {protocol === 'srt' ? (
               <>
                 <div className={ingestRow}>

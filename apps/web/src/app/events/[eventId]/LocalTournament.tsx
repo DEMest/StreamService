@@ -100,18 +100,20 @@ export function Bouts({ event, section }: {
     {section === 'schedule' && <p className="catalog-coverage">Время по месту проведения · {event.timeZone || 'UTC'}</p>}
     {data.isPending ? <CatalogLoading compact label="Загружаем схватки…" /> : data.isError && !bouts.length
       ? <CatalogError retry={() => void data.refetch()} /> : !bouts.length && <p role="status" className="catalog-note">Схваток пока нет.</p>}
-    {bouts.map(bout => <div key={bout.id} className="catalog-bout-row">
-      <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}`}>
-        <div>
-          <strong>Ковёр {bout.venueNumber}{bout.sequence != null && ` · № ${bout.sequence}`}</strong>
-          <small>{[bout.weightClass, scheduled(bout, event.timeZone)].filter(Boolean).join(' · ')}</small>
-        </div>
-        <Scoreline bout={bout} />
-        <span className="catalog-link">{bout.recording || bout.status === 'live' && bout.hlsUrl
-          ? <><Play weight="fill" aria-hidden />{bout.recording ? 'Запись' : 'В эфире'}</> : BOUT_STATUS_LABELS[bout.status]}</span>
-      </Link>
-      <BoutLike eventId={event.id} bout={bout} active />
-    </div>)}
+    {!!bouts.length && <div className="catalog-bout-list">
+      {bouts.map(bout => <div key={bout.id} className="catalog-bout-row">
+        <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}`}>
+          <div>
+            <strong>Ковёр {bout.venueNumber}{bout.sequence != null && ` · № ${bout.sequence}`}</strong>
+            <small>{[bout.weightClass, scheduled(bout, event.timeZone)].filter(Boolean).join(' · ')}</small>
+          </div>
+          <Scoreline bout={bout} />
+          <span className="catalog-link">{bout.recording || bout.status === 'live' && bout.hlsUrl
+            ? <><Play weight="fill" aria-hidden />{bout.recording ? 'Запись' : 'В эфире'}</> : BOUT_STATUS_LABELS[bout.status]}</span>
+        </Link>
+        <BoutLike eventId={event.id} bout={bout} active />
+      </div>)}
+    </div>}
     {changed ? <button className="catalog-link" onClick={() => void data.refetch()}>Расписание изменилось. Обновить список</button>
       : data.hasNextPage && <MoreResults pending={data.isFetchingNextPage} failed={data.isFetchNextPageError}
         next={() => void data.fetchNextPage()} />}

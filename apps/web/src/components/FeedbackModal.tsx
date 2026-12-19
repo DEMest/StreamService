@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, ChatText, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
-import { sectionFor } from '@/lib/sections';
+import { isAdminPath } from '@/lib/sections';
 import { LEGAL } from '@/lib/legal';
 import { deriveStreamContext, type StreamContext } from '@/lib/feedback-context';
 
@@ -76,7 +76,7 @@ export function FeedbackModal({ onClose, context }: Props) {
   return createPortal(
     <div
       className={`fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 ${
-        sectionFor(pathname) ? '' : 'viewer-dialog'
+        isAdminPath(pathname) ? '' : 'viewer-dialog'
       }`}
       onClick={onClose}
     >
