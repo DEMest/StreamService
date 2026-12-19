@@ -19,10 +19,17 @@ describe('QoeService', () => {
   let registry: Registry;
   let svc: QoeService;
 
-  beforeEach(() => {
+  const findMany = jest.fn();
+
+  beforeEach(async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-08-29T12:00:00Z'));
     registry = new Registry();
-    svc = new QoeService(new QoeMetrics(registry));
+    findMany.mockReset().mockResolvedValue([
+      { org: { slug: 'club' }, slug: 'court-a' },
+      { org: { slug: 'club' }, slug: 'court-b' },
+    ]);
+    svc = new QoeService(new QoeMetrics(registry), { stream: { findMany } } as never);
+    await svc.refreshLiveStreams();
   });
   afterEach(() => jest.useRealTimers());
 
@@ -106,7 +113,34 @@ describe('QoeService', () => {
     expect(text).not.toContain('client');
   });
 
-  it('снимает ряд закончившегося стрима и оставляет ноль онлайна', async () => {
+  it('не учитывает неизвестный ключ с тем же slug и снимает ряд после окончания эфира', async () => {
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isLive: true } }));
+    svc.ingest(report('a'));
+    svc.ingest(report('b', { streamKey: 'other/court-a', stalls: 1 }));
+    expect(svc.snapshot()).toMatchObject({ players: 1, stallingShare: 0 });
+    expect(await registry.metrics()).not.toContain('other/court-a');
+    expect(findMany).toHaveBeenCalledTimes(1);
+
+    findMany.mockResolvedValueOnce([]);
+    await svc.refreshLiveStreams();
+    svc.ingest(report('a'));
+    expect(svc.snapshot().players).toBe(0);
+    expect(await read(registry, qoeMetricName.players, { stream: 'club/court-a' })).toBeUndefined();
+  });
+
+  it('сохраняет список эфиров при сбое БД и принимает legacy-ключ после обновления', async () => {
+    findMany.mockRejectedValueOnce(new Error('offline'));
+    await expect(svc.refreshLiveStreams()).rejects.toThrow('offline');
+    svc.ingest(report('a'));
+    expect(svc.snapshot().players).toBe(1);
+
+    findMany.mockResolvedValueOnce([{ org: { slug: 'club' }, slug: '' }]);
+    await svc.refreshLiveStreams();
+    svc.ingest(report('b', { streamKey: 'club/' }));
+    expect(svc.snapshot().byStream).toEqual(new Map([['club/', 1]]));
+  });
+
+  it('снимает ряд после истечения TTL последнего зрителя стрима', async () => {
     svc.ingest(report('a'));
     svc.ingest(report('b', { streamKey: 'club/court-b', rendition: 'hd' }));
     svc.snapshot();
@@ -136,6 +170,7 @@ describe('QoeService', () => {
   });
 
   it('снимает перцентиль, когда загрузок не осталось', async () => {
+    expect(await read(registry, qoeMetricName.fragLoadP95)).toBeUndefined();
     svc.snapshot();
     expect(await read(registry, qoeMetricName.fragLoadP95)).toBeUndefined();
     expect(await read(registry, qoeMetricName.stallingShare)).toBe(0);

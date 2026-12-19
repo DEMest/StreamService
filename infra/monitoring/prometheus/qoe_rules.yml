@@ -1,15 +1,15 @@
-# Доля зрителей с подвисанием. Тот же порог, что у старого детектора
-# инцидентов (stallRatio > 0.05, два подряд минутных замера): пока
-# переход не закончен, письма ходят из обоих мест.
+# Как в IncidentDetector: два минутных замера выше порога открывают
+# инцидент, три спокойных подряд закрывают его.
 groups:
   - name: qoe_alerts
-    interval: 15s
+    interval: 1m
     rules:
       - alert: QoeStallShareHigh
-        expr: stream_qoe_stalling_share{job="api"} > 0.05
-        for: 2m
+        expr: round(stream_qoe_stalling_share{job="api"}, 0.001) > 0.05
+        for: 1m
+        keep_firing_for: 2m
         labels:
           severity: warning
         annotations:
           summary: "Подвисания у части зрителей"
-          description: "Доля зрителей с подвисанием {{ $value | printf \"%.3f\" }} держится выше 0.05 уже две минуты."
+          description: "Доля зрителей с подвисанием выше 5% два замера подряд ({{ $value | printf \"%.3f\" }})."

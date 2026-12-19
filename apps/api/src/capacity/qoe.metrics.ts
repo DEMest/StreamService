@@ -57,6 +57,7 @@ export class QoeMetrics {
     this.rendition = gauge(registry, qoeMetricName.rendition, help.rendition, ['rendition']);
     this.stallingShare = gauge(registry, qoeMetricName.stallingShare, help.stallingShare, []);
     this.fragLoadP95 = gauge(registry, qoeMetricName.fragLoadP95, help.fragLoadP95, []);
+    this.fragLoadP95.remove();
   }
 
   publish(snapshot: QoeSnapshot): void {
