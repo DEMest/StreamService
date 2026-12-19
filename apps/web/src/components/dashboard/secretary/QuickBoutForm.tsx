@@ -38,13 +38,13 @@ export function QuickBoutForm({ venue, bout, send, blocked, cancel }: Props) {
       <legend className="font-semibold">
         {bout ? `Участники схватки ${boutNumber(venue, bout)}` : `Быстрый старт · Ковёр № ${venue.number}`}
       </legend>
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-studio-muted">
         {bout ? 'Оставьте поле пустым, чтобы показывать только цвет угла.'
           : 'Все поля необязательны. Имена можно добавить во время схватки или после неё.'}
       </p>
       <div className="grid grid-cols-2 gap-3">
         {corners.map(corner => <label key={corner} className={`flex min-w-0 flex-col gap-1.5 text-sm font-medium ${
-          corner === 'red' ? 'text-rose-200' : 'text-sky-200'}`}>
+          corner === 'red' ? 'max-lg:text-rose-200 lg:text-studio-red' : 'max-lg:text-sky-200 lg:text-studio-blue'}`}>
           <span className="flex-1">{cornerLabel[corner]} · имя или номер</span>
           <input name={`${corner}Label`} type="text" autoComplete="off" maxLength={100}
             className={`${inputClass} min-h-11 !text-base`} value={corner === 'red' ? red : blue}

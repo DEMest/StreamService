@@ -223,3 +223,35 @@
   .viewer-competitor li > a:hover, .viewer-competitor > div > :is(a,button):hover,
   .viewer-competitor header .bg-zinc-800 { background: var(--wash); }
 }
+
+@media (min-width: 1024px) {
+  /* Тёмная подложка нужна плееру, но не должна открываться под пустым табло. */
+  div:has(> header[data-catalog-header] ~ :is(.viewer-scoreboard, .viewer-stage-message)) {
+    background-color: white;
+  }
+  .viewer-stage-message { color: #606264; }
+  .viewer-stage-message button { background-color: #995539; color: white; }
+  .viewer-stage-message button:hover { background-color: #7b4129; }
+  .viewer-scoreboard {
+    max-width: 1780px;
+    padding: clamp(24px, 3.3vw, 56px) var(--pad) 3em;
+  }
+  .viewer-scoreboard header a { color: var(--copper); font-weight: 550; font-size: .9em; }
+  .viewer-scoreboard header a:hover { color: var(--hover); background: var(--wash); }
+  .viewer-scoreboard h1 {
+    font: 700 clamp(32px, 3.25vw, 58px)/1.14 var(--display);
+    text-transform: uppercase;
+    letter-spacing: -.025em;
+  }
+  .viewer-scoreboard .text-zinc-400 { color: var(--low); }
+  .viewer-scoreboard section { background: white; border-radius: 14px; padding: 1.2em; }
+  .viewer-scoreboard section, .viewer-scoreboard ul li { border-color: var(--line); }
+  .viewer-scoreboard .text-zinc-200 { color: var(--ink); }
+  .viewer-scoreboard h2 { font-size: 1.2em; font-weight: 650; }
+  .viewer-scoreboard .text-emerald-400 { color: #126445; }
+  .viewer-scoreboard :is(.text-rose-200, .text-rose-300) { color: #a42533; }
+  .viewer-scoreboard :is(.text-sky-200, .text-sky-300) { color: #205da0; }
+  .viewer-scoreboard li > .text-sm { font-size: 1em; font-weight: 600; }
+  .viewer-scoreboard li > .text-sm > span:first-child:not(:only-child) { font-size: .76em; font-weight: 450; }
+  .viewer-scoreboard li > .tabular-nums { font-size: 1.35em; }
+}

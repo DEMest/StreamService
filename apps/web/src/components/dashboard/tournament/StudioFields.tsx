@@ -4,14 +4,14 @@ import { cloneElement, useId, useState, type ReactElement } from 'react';
 import { ApiRequestError, api } from '@/lib/api';
 
 export const studioEventsUrl = '/v1/org/events';
-export const inputClass = 'w-full min-w-0 rounded-lg border border-zinc-700 bg-surface-primary px-3 py-2 text-sm text-zinc-100 focus:border-brand focus:outline-none';
-export const buttonClass = 'inline-flex min-h-10 items-center justify-center rounded-lg border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-200 hover:border-brand disabled:opacity-50';
-export const primaryClass = 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50';
-export const panelClass = 'rounded-xl border border-zinc-800 bg-surface-elevated p-4 sm:p-5';
+export const inputClass = 'w-full min-w-0 rounded-lg border border-studio-control bg-studio-inset px-3 py-2 text-sm text-studio-title focus:border-studio-primary focus:outline-none';
+export const buttonClass = 'studio-button inline-flex min-h-10 items-center justify-center rounded-lg border border-studio-control px-3 py-2 text-sm font-medium text-studio-body hover:border-studio-primary disabled:opacity-50';
+export const primaryClass = 'studio-action inline-flex min-h-10 items-center justify-center rounded-lg bg-studio-primary px-4 py-2 text-sm font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-50';
+export const panelClass = 'studio-panel rounded-xl border border-studio-line bg-studio-panel p-4 sm:p-5';
 
 export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
   const id = useId();
-  return <div className="min-w-0 space-y-1.5 text-sm text-zinc-300">
+  return <div className="studio-field min-w-0 space-y-1.5 text-sm text-studio-label">
     <label htmlFor={id} className="block">{label}</label>
     {cloneElement(children, { id })}
   </div>;
@@ -22,7 +22,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
   const message = error instanceof ApiRequestError
     ? error.fields?.map(({ field, messages }) => `${field}: ${messages.join(', ')}`).join(' · ') || error.message
     : error instanceof Error ? error.message : 'Не удалось сохранить изменения';
-  return <p role="alert" className="break-words text-sm text-rose-300">{message}</p>;
+  return <p role="alert" className="break-words text-sm text-studio-red">{message}</p>;
 }
 
 export const optionalText = (value: string) => value.trim() || null;
@@ -68,7 +68,7 @@ export function StudioImage({ label, url, path, onSaved }: {
       />
     </Field>
     {url && <button type="button" className={buttonClass} disabled={busy} onClick={() => void change()}>Убрать изображение</button>}
-    {busy && <p role="status" className="text-sm text-zinc-400">Сохраняем изображение…</p>}
+    {busy && <p role="status" className="text-sm text-studio-muted">Сохраняем изображение…</p>}
     <ErrorMessage error={error} />
   </div>;
 }

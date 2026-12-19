@@ -1,0 +1,46 @@
+@media (min-width: 1024px) {
+  .studio-page main:has(> .studio-stream) { container: stream-page / inline-size; }
+  .studio-stream .studio-heading { margin-bottom: 0; align-items: center; gap: .6rem; }
+  .studio-page .studio-stream .studio-return {
+    align-self: flex-start;
+    color: var(--copper);
+    font-size: .82rem;
+    text-transform: uppercase;
+    font-weight: 650;
+    letter-spacing: .06em;
+  }
+  .studio-stream .studio-return:hover { color: var(--hover); }
+  .studio-stream .studio-watch { color: white; background: var(--copper); }
+  .studio-stream .studio-watch:hover { background: var(--hover); }
+  .studio-stream .studio-watch svg { width: 1em; height: 1em; }
+  .studio-stream > section { padding: clamp(20px, 1.65vw, 30px); border-radius: 16px; }
+  .studio-stream > section h2 svg { width: .94em; height: .94em; color: var(--copper); flex-shrink: 0; }
+  .studio-stream > section :is(button:not([role=switch]), a, label:has(input[type=file])) { min-height: 34px; }
+  .studio-stream .studio-protocol button { min-height: 40px; font-size: .93rem; }
+  .studio-stream .studio-stream-settings > div > div:not(.justify-between) > :is(label,span):first-child {
+    color: var(--ink);
+    font-size: .89rem;
+    font-weight: 550;
+  }
+  .studio-stream .studio-stream-settings [aria-pressed] span:last-child { font-size: .81rem; }
+  .studio-stream .studio-stream-settings [aria-pressed=true] { background: #fbf6f3; }
+  .studio-stream .studio-preview label { border: 1px solid var(--line); font-weight: 550; }
+  .studio-stream label:has(input[type=file]:focus-visible) {
+    outline: 2px solid var(--copper);
+    outline-offset: 3px;
+  }
+}
+
+/* При открытом помощнике ориентируемся на доступное место для формы. */
+@container stream-page (min-width: 1120px) {
+  .studio-stream {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: clamp(20px, 1.6vw, 28px);
+  }
+  .studio-page .studio-stream > * { grid-column: 1 / -1; min-width: 0; }
+  .studio-page main .studio-stream.space-y-5 > * { margin-block: 0; }
+  .studio-stream #broadcast { grid-area: 3 / 1; }
+  .studio-page .studio-stream .studio-stream-settings { grid-area: 3 / 2 / span 2; }
+  .studio-page .studio-stream .studio-preview { grid-area: 4 / 1; }
+}

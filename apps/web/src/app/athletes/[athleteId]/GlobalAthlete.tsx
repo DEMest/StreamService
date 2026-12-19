@@ -9,6 +9,7 @@ import { AthleteAvatar } from '@/components/AthleteFace';
 import { AthleteBout } from '@/components/AthleteProfile';
 import { CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
 import { Coverage } from '@/components/catalog/CatalogStatus';
+import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { InternationalMatch } from '@/components/catalog/InternationalResults';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import type { operations } from '@/lib/api-schema';
@@ -133,6 +134,7 @@ const tabs = [
 ] as const;
 
 export function GlobalAthlete({ athleteId }: { athleteId: string }) {
+  const desktop = useCatalogDesktop(false);
   const params = useSearchParams();
   const section = tabs.find(item => item.id === params.get('section'))?.id;
   const path = athletePath(athleteId);
@@ -145,6 +147,9 @@ export function GlobalAthlete({ athleteId }: { athleteId: string }) {
       return api.get<Profile>(`/v1/public${path}${query.size ? '?' + query : ''}`, { signal });
     },
     initialPageParam: null as string | null, getNextPageParam: page => page.bouts.nextCursor,
+    // При смене вкладки сохраняем шапку и фокус. Чужой профиль и список
+    // схваток от предыдущей вкладки показывать даже на время запроса нельзя.
+    placeholderData: (data, previous) => desktop && previous?.queryKey[1] === athleteId ? data : undefined,
     retry: retryRateLimitedRead, gcTime: 0,
   });
   const first = result.data?.pages[0];
@@ -168,8 +173,9 @@ export function GlobalAthlete({ athleteId }: { athleteId: string }) {
             {id === 'recordings' && <PlayCircle weight="fill" className="inline" aria-hidden />} {label}
           </button>)}
         </nav>
-        <LocalHistory bouts={bouts} section={section} />
-        {result.hasNextPage && <MoreResults pending={result.isFetchingNextPage} failed={result.isFetchNextPageError}
+        {result.isPlaceholderData ? <CatalogLoading compact label="Загружаем схватки…" />
+          : <LocalHistory key={section} bouts={bouts} section={section} />}
+        {!result.isPlaceholderData && result.hasNextPage && <MoreResults pending={result.isFetchingNextPage} failed={result.isFetchNextPageError}
           next={() => void result.fetchNextPage()} label="Ещё схватки" />}
       </section>}
       {!!first.appearances.length && <InternationalHistory appearances={first.appearances} />}

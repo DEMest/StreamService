@@ -65,7 +65,8 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
       <Header phone={phone} />
 
       <main className={desktop ? "liga-catalog catalog-main w-full flex-1" : "flex-1 max-w-[1000px] mx-auto px-4 sm:px-6 py-8 w-full"}>
-        <motion.section initial="hidden" animate="visible" variants={staggerContainer} className="flex flex-col gap-6">
+        <motion.section initial={desktop ? false : 'hidden'} animate={desktop ? undefined : 'visible'}
+          variants={desktop ? undefined : staggerContainer} className="flex flex-col gap-6">
           <motion.div variants={fadeUp} className={desktop ? 'catalog-heading viewer-heading' : 'flex flex-col gap-2'}>
             <h1 className={desktop ? undefined : 'flex items-center gap-2 text-lg font-semibold text-zinc-50 tracking-tight'}>
               {!desktop && <MagnifyingGlass size={18} weight="bold" className="text-brand" />}

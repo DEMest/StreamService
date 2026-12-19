@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import '../tournaments.css';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,11 +20,11 @@ type StudioEvent = ApiSchemas['StudioTournamentDto'];
 const steps = ['Событие', 'Ковры', 'Схватки'] as const;
 
 function Steps({ step, available, select, disabled }: { step: number; available: number; select: (step: number) => void; disabled?: boolean }) {
-  return <nav aria-label="Шаги мастера">
+  return <nav className="studio-steps" aria-label="Шаги мастера">
     <ol className="grid grid-cols-3 gap-2">
       {steps.map((label, index) => <li key={label}>
         <button type="button" onClick={() => select(index)} disabled={disabled || index > available} aria-current={index === step ? 'step' : undefined}
-          className="min-h-12 w-full rounded-lg border border-zinc-800 px-2 py-2 text-sm text-zinc-300 hover:border-zinc-600 aria-[current=step]:border-brand aria-[current=step]:bg-brand/10 aria-[current=step]:text-white disabled:opacity-40 sm:px-4">
+          className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary max-lg:aria-[current=step]:bg-brand/10 lg:aria-[current=step]:bg-studio-soft max-lg:aria-[current=step]:text-white lg:aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
           {index + 1}. {label}
         </button>
       </li>)}
@@ -92,10 +93,10 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   }
 
   return <>
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="studio-heading flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="break-words text-2xl font-semibold text-zinc-100">{title}</h1>
-        <p className={`mt-1 text-sm ${event.publishedAt ? 'text-emerald-300' : 'text-zinc-400'}`}>
+        <h1 className="break-words text-2xl font-semibold text-studio-title">{title}</h1>
+        <p data-published={!!event.publishedAt} className={`studio-publication mt-1 text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>
           {event.publishedAt ? 'Опубликован' : 'Черновик · скрыт от зрителей'}
         </p>
       </div>
@@ -105,7 +106,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
       </div>
     </header>
     <Steps step={step} available={available} disabled={busy} select={setStep} />
-    {!event.publishedAt && step !== 2 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-300">
+    {!event.publishedAt && step !== 2 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-studio-label">
       <p className="min-w-0 flex-1 basis-64">{hint || 'Турнир готов к публикации премьеры.'}</p>
       {!hint && <button type="button" className={buttonClass} disabled={busy} onClick={() => setStep(2)}>К публикации</button>}
     </div>}
@@ -134,7 +135,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
       }} />}
     </fieldset>}
     {step === 0 && (!event.startedAt || event.endedAt) && <div className="space-y-2">
-      <button type="button" className="min-h-10 text-sm text-rose-300 hover:underline disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
+      <button type="button" className="min-h-10 text-sm text-studio-red hover:underline disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
         {deleting ? 'Удаляем турнир…' : 'Удалить турнир'}
       </button>
       <ErrorMessage error={deleteError} />
@@ -149,7 +150,7 @@ function NewTournament() {
   const [saving, setSaving] = useState(false);
   const assistantBusy = useStudioDraft({ id: 'new', title: '', editable: false, dirty, busy: saving });
   return <>
-    <h1 className="text-2xl font-semibold text-zinc-100">Новый турнир</h1>
+    <h1 className="text-2xl font-semibold text-studio-title">Новый турнир</h1>
     <Steps step={0} available={0} select={() => {}} />
     <fieldset className="min-w-0 disabled:pointer-events-none" disabled={assistantBusy || saving}>
       <EventDetailsForm onEdit={() => setDirty(true)} save={async (input) => {
@@ -182,11 +183,11 @@ export default function StudioEventPage({ params, searchParams }: {
   });
 
   return <DashboardLayout section="events" eventId={query.data?.id} containerClassName="max-w-4xl px-4 sm:px-6">
-    <div className="space-y-5 py-8">
-      <Link href="/dashboard/events" className="text-sm text-zinc-400 hover:text-white">← Турниры</Link>
+    <div className="studio-tournament space-y-5 py-8">
+      <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Турниры</Link>
       {isNew ? <NewTournament /> : <>
-        {query.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турнир…</p>}
-        {query.isError && <p role="alert" className="text-sm text-rose-300">
+        {query.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турнир…</p>}
+        {query.isError && <p role="alert" className="text-sm text-studio-red">
           {query.error instanceof ApiRequestError && query.error.status === 404 ? 'Турнир не найден.' : <>
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
           </>}

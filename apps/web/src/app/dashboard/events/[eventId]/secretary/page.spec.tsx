@@ -358,11 +358,14 @@ it('требует выбрать один из нескольких ковро�
   expect(tree.root.findAllByType('fieldset')).toHaveLength(0);
   expect(button('Доступ')).toBeUndefined();
   expect(get.mock.calls.some(([url]) => url.startsWith('/v1/org'))).toBe(false);
+  expect(named('Ковры турнира').props.role).toBe('group');
   const cards = named('Ковры турнира').findAllByType('button');
   expect(JSON.stringify(cards[0].findAllByType('span')[0].children)).toContain('Ковёр № 3');
   act(() => cards[0].props.onClick());
   expect(cards[0].props['aria-pressed']).toBe(true);
   expect(tree.root.findAllByProps({ 'aria-label': 'Синий +3' })).toHaveLength(0);
+  const corners = named('Участники схватки');
+  expect(corners.findAllByProps({ 'aria-live': 'polite' })).toHaveLength(2);
   const changed = mat(3, { revision: 8, blueScore: 3, leader: null });
   post.mockImplementationOnce(async () => {
     board = { ...board, venues: [mat(1), changed] };

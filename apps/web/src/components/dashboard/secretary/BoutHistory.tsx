@@ -19,17 +19,17 @@ export function BoutHistory({ eventId, venue, bout }: { eventId: string; venue: 
   const actions = history.data?.pages.flatMap(page => page.items) ?? [];
   return <section className="space-y-2">
     <h3 className="text-sm font-semibold">История счёта</h3>
-    {history.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем историю…</p>}
-    {history.isError ? <p role="alert" className="text-sm text-rose-300">
+    {history.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем историю…</p>}
+    {history.isError ? <p role="alert" className="text-sm text-studio-red">
       Не удалось загрузить историю. <button type="button" className="underline" onClick={() => void history.refetch()}>Повторить</button>
-    </p> : <ol className="max-h-64 divide-y divide-zinc-800 overflow-y-auto text-sm">
+    </p> : <ol className="max-h-64 divide-y divide-studio-line overflow-y-auto text-sm">
       {actions.map(item => <li key={item.id} className="flex items-baseline gap-3 py-2">
-        <time dateTime={item.createdAt} className="text-xs tabular-nums text-zinc-400">{new Date(item.createdAt).toLocaleTimeString('ru-RU')}</time>
+        <time dateTime={item.createdAt} className="text-xs tabular-nums text-studio-muted">{new Date(item.createdAt).toLocaleTimeString('ru-RU')}</time>
         <span className="min-w-0 flex-1">{item.label}</span>
         <b className="tabular-nums">{item.redScore}:{item.blueScore}</b>
       </li>)}
     </ol>}
-    {history.isSuccess && !actions.length && <p className="text-sm text-zinc-400">Пока нет действий.</p>}
+    {history.isSuccess && !actions.length && <p className="text-sm text-studio-muted">Пока нет действий.</p>}
     {history.hasNextPage && <button type="button" className={buttonClass} disabled={history.isFetching}
       onClick={() => void history.fetchNextPage()}>Ранее</button>}
   </section>;
@@ -45,13 +45,13 @@ export function FinishedBouts({ board, venue, blocked, send }: {
   if (!results.length) return null;
   return <section className={panelClass}>
     <h2 className="font-semibold">Завершённые схватки</h2>
-    <ul className="divide-y divide-zinc-800">
+    <ul className="divide-y divide-studio-line">
       {results.map(bout => <li key={bout.id} className="space-y-3 py-3">
         <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 text-left text-sm"
           aria-expanded={detailId === bout.id} onClick={() => setDetailId(detailId === bout.id ? '' : bout.id)}>
           <span>
             <span className="block font-medium">{boutNumber(venue, bout)} · {pair(bout)}</span>
-            <span className="text-zinc-400">
+            <span className="text-studio-muted">
               {bout.winner && `Победитель · ${athlete(bout, bout.winner)}`}
               {bout.victoryMethod && ` · ${methods[bout.victoryMethod]}`}
             </span>

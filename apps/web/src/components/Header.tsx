@@ -4,7 +4,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
-import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
+import { homeForRole, isAdminPath } from '@/lib/sections';
 import {
   Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
 } from '@phosphor-icons/react';
@@ -65,7 +65,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreToggle = useRef<HTMLButtonElement>(null);
-  const catalog = !sectionFor(pathname);
+  const catalog = !isAdminPath(pathname);
   const watch = pathname.startsWith('/watch/');
   const current = !watch ? pathname
     : pathname.endsWith('/archive') ? '/archive'
@@ -202,7 +202,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                 <Link
                   prefetch={false}
                   href={homeHref}
-                  aria-current={pathname === homeHref ? 'page' : undefined}
+                  aria-current={pathname === homeHref || (me.role === 'org_admin' && isActive(homeHref)) ? 'page' : undefined}
                   className="flex items-center gap-1.5 rounded-lg bg-brand-hover px-3 py-2 text-sm font-medium
                     text-white no-underline transition-colors hover:bg-red-700 active:scale-[0.98]"
                 >

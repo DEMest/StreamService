@@ -1,5 +1,5 @@
-/* Зрительский каталог. Старые мобильные экраны и Студия не получают эти классы. */
-.liga-catalog, .viewer-page, .viewer-dialog, .viewer-footer {
+/* Палитра и шрифты каталога, зрительских страниц и Студии. */
+.liga-catalog, .viewer-page, .viewer-dialog, .viewer-footer, .studio-workspace {
   --ink: #191a1c;
   --low: #606264;
   --line: #e5e5e5;
@@ -426,10 +426,10 @@ a:hover .catalog-play { background: var(--copper); color: white; }
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.catalog-tabs button { white-space: nowrap; padding: 1em .08em; border-bottom: 3px solid transparent; }
-.catalog-tabs button:focus-visible { outline-offset: -3px; }
-.catalog-tabs button[aria-current] { border-color: var(--copper); color: var(--ink); }
-.catalog-tabs button:hover { color: var(--copper); }
+.catalog-tabs :is(button, a) { white-space: nowrap; padding: 1em .08em; border-bottom: 3px solid transparent; }
+.catalog-tabs :is(button, a):focus-visible { outline-offset: -3px; }
+.catalog-tabs :is(button, a)[aria-current] { border-color: var(--copper); color: var(--ink); }
+.catalog-tabs :is(button, a):hover { color: var(--copper); }
 .catalog-tabs button span { margin-left: .55em; padding: .15em .5em; background: var(--wash); border-radius: 6px; font-size: .82em; }
 .catalog-tab-content, .catalog-profile-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2em; margin-top: 1.8em; }
 .catalog-tab-content > .catalog-link { justify-self: start; }

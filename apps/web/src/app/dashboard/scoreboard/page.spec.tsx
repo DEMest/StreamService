@@ -63,7 +63,17 @@ it('показывает очередь только выбранного ков
   const rows = () => tree.root.findByProps({ 'aria-label': 'Схватки ковра' }).findAllByType('button');
   expect(rows().map(row => row.props['aria-pressed'])).toEqual([true, false, false]);
   expect(rows()[2].findAllByType('span').some(span => span.children.includes(' · Неявка'))).toBe(true);
+  const red = () => tree.root.findByProps({ 'aria-label': 'Счёт красного' });
+  const blue = () => tree.root.findByProps({ 'aria-label': 'Счёт синего' });
+  act(() => red().props.onChange({ target: { value: '-1' } }));
+  expect(red().props['aria-invalid']).toBe(true);
+  expect(blue().props['aria-invalid']).toBe(false);
+  expect(tree.root.findByProps({ role: 'alert' }).props.id).toBe(red().props['aria-describedby']);
+  act(() => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }));
+  expect(post).not.toHaveBeenCalled();
   act(() => rows()[1].props.onClick());
+  expect(red().props['aria-invalid']).toBe(false);
+  expect(tree.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
   expect(rows().map(row => row.props['aria-pressed'])).toEqual([false, true, false]);
   expect(tree.root.findAllByType('select').some(select => select.props.value === 'one')).toBe(true);
   await act(async () => {
