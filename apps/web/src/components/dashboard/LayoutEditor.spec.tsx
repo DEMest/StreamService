@@ -19,6 +19,9 @@ afterEach(() => {
 it('тап по двум плиткам меняет места, настройки счёта остаются у своего ковра', async () => {
   act(() => { tree = create(<LayoutEditor eventId="cup" items={items} refresh={refresh} />); });
   act(() => button('Мультивью и табло').props.onClick());
+  const scoreSlots = tree.root.findAllByType('strong').map(n => n.children.join(''));
+  expect(scoreSlots).toContain('— : —');
+  expect(scoreSlots.some(text => /\d\s*:\s*\d/.test(text))).toBe(false);
   act(() => select('Табло · А', 'overlayBottom'));
   act(() => tree.root.findByProps({ 'aria-label': 'Позиция 1 · А' }).props.onClick());
   act(() => tree.root.findByProps({ 'aria-label': 'Позиция 2 · Б' }).props.onClick());

@@ -31,7 +31,10 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="relative bg-surface-elevated border border-zinc-800 rounded-xl p-6 flex flex-col gap-4 w-80 shadow-2xl shadow-black/50"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Никнейм в чате"
+        className="nickname-form relative bg-surface-elevated border border-zinc-800 rounded-xl p-6 flex flex-col gap-4 w-80 shadow-2xl shadow-black/50"
       >
         {onCancel && (
           <button
@@ -52,6 +55,7 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           maxLength={32}
+          aria-label="Ваш никнейм"
           placeholder="Ваш никнейм"
           className="px-3 py-2.5 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
           required

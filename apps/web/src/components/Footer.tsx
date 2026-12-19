@@ -34,7 +34,7 @@ export function Footer({ variant = 'full', containerClassName = 'max-w-[1400px] 
   }
 
   return (
-    <footer className="border-t border-zinc-800/40 mt-auto">
+    <footer className="viewer-footer border-t border-zinc-800/40 mt-auto">
       <div className="max-w-[1400px] mx-auto px-6 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr] gap-8">
         <div className="flex flex-col gap-2">
           <span className="text-sm font-bold text-zinc-300 tracking-tight">{LEGAL.siteName}</span>

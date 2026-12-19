@@ -114,6 +114,8 @@ it('панель позволяет выбрать ковёр без видео 
   click('Показать схватки · Ковёр 3');
   expect(tree.root.findAllByProps({ 'aria-label': 'Ковёр 1' })).toHaveLength(1);
   expect(tree.root.findByProps({ 'aria-label': 'Показать схватки · Ковёр 3' }).props['aria-pressed']).toBe(true);
+  expect(tree.root.findByProps({ 'aria-label': 'Ковёр 3' }).props['aria-current']).toBe(true);
+  expect(tree.root.findByProps({ 'aria-label': 'Ковёр 1' }).props['aria-current']).toBeUndefined();
   expect(tree.root.findByProps({ href: '/events/cup?boutId=next%2F1' })).toBeDefined();
   expect(tree.root.findAllByProps({ href: '/events/cup?boutId=foreign' })).toHaveLength(0);
   expect(videos).toEqual(players);
@@ -335,6 +337,8 @@ it('показывает подписи быстрой схватки и выб�
   );
   render();
   expect(third().findByProps({ children: 'Смирнов' })).toBeDefined();
+  expect(third().findByProps({ children: 'Красный угол' }).type).toBe('small');
+  expect(third().findByProps({ children: 'Синий угол' }).type).toBe('small');
   expect(third().findByProps({ children: '№9' })).toBeDefined();
   expect(third().findAllByProps({ children: '№17' })).toHaveLength(0);
   expect(videos).toHaveLength(2);

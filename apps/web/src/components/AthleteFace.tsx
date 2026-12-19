@@ -4,7 +4,7 @@ import type { ApiSchemas } from '@/lib/api';
 type Athlete = ApiSchemas['EventAthleteDto'];
 
 export function AthleteAvatar({ athlete, className, showPhoto = true }: {
-  athlete: Athlete | null; className: string; showPhoto?: boolean;
+  athlete: (Pick<Athlete, 'firstName' | 'lastName'> & Partial<Pick<Athlete, 'photoUrl'>>) | null; className: string; showPhoto?: boolean;
 }) {
   return (
     <span className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full font-bold ${className}`}>

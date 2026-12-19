@@ -48,8 +48,8 @@ export function SecretaryProfile({ data, change }: Props) {
   const path = `${studioEventsUrl}/${eventId}/secretary-profile`;
   const activate = (profile: 'greco-roman-v1' | null) => change(() =>
     api.put(path, { profile } satisfies ApiSchemas['SecretaryProfileInputDto']));
-  return <section className={`${panelClass} space-y-3 text-sm text-zinc-300`}>
-    <h2 className="text-lg font-semibold text-white">Спортивная борьба · Греко-римская</h2>
+  return <section className={`${panelClass} space-y-3 text-sm text-studio-label`}>
+    <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Спортивная борьба · Греко-римская</h2>
     {!ended && !enabled && !canActivate && !locked && <>
       <p>Подписка на «Секретарь» действует для всех турниров организации. Подключите её, чтобы назначать секретарей и вести счёт по правилам борьбы.</p>
       <Link href="/#contact" className={buttonClass}>Обсудить подключение</Link>
@@ -95,15 +95,15 @@ function Invite({ data, change }: Props) {
       setSelected([]);
     }
   }
-  return <form method="post" className={`${panelClass} space-y-4`} onSubmit={submit}>
-    <h2 className="text-lg font-semibold text-white">Добавить секретаря</h2>
+  return <form method="post" aria-label="Приглашение секретаря" className={`${panelClass} space-y-4`} onSubmit={submit}>
+    <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Добавить секретаря</h2>
     <Field label="Почта получателя">
       <input type="email" name="email" autoComplete="off" maxLength={254} required className={inputClass} />
     </Field>
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" name="createAccount" className="size-4" /> Создать аккаунт для секретаря
     </label>
-    <p className="text-sm text-zinc-400">Получатель сам задаст пароль и подтвердит почту. Если аккаунт уже есть, достаточно войти.</p>
+    <p className="text-sm text-studio-muted">Получатель сам задаст пароль и подтвердит почту. Если аккаунт уже есть, достаточно войти.</p>
     <fieldset className="min-w-0">
       <legend className="font-medium">Ковры</legend>
       <button type="button" className="min-h-11 text-sm underline" onClick={() => setSelected(data.venues.map(v => v.id))}>
@@ -117,7 +117,7 @@ function Invite({ data, change }: Props) {
         </label>)}
       </div>
     </fieldset>
-    <p className="text-sm text-zinc-400">Управление перейдёт после принятия приглашения. Новое приглашение на тот же адрес заменит прежнее.</p>
+    <p className="text-sm text-studio-muted">Управление перейдёт после принятия приглашения. Новое приглашение на тот же адрес заменит прежнее.</p>
     <ConfirmPassword />
     <div className="flex flex-wrap gap-2">
       <button type="submit" className={primaryClass} disabled={!venueIds.length}>Отправить приглашение</button>
@@ -138,7 +138,7 @@ function Assignment({ data, change, venue }: Props & { venue: Access['venues'][n
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <p className="font-medium">{venueLabel(venue)}</p>
-        <p className="text-sm text-zinc-400">{venue.secretaryName ?? 'Организатор'}</p>
+        <p className="text-sm text-studio-muted">{venue.secretaryName ?? 'Организатор'}</p>
       </div>
       {venue.secretaryAccountId && <button type="button" className={buttonClass} onClick={() => {
         if (window.confirm(`${venueLabel(venue)}. Забрать управление у ${venue.secretaryName}? Текущий счёт сохранится.`)) {
@@ -172,17 +172,17 @@ export function SecretaryAccess({ data, change }: Props) {
   const url = `${studioEventsUrl}/${data.eventId}`;
   if (data.ended) return <p>Турнир завершён. Назначения закрыты.</p>;
   if (!data.venues.length) return <Link className={buttonClass} href={`${organizerUrl(data.eventId)}?step=2`}>Добавить ковры в мастере</Link>;
-  return <div className="space-y-4">
+  return <div className="studio-assignments space-y-4">
     {data.enabled && <Invite data={data} change={change} />}
     {data.invitations.length > 0 && <section className={panelClass}>
-      <h2 className="text-lg font-semibold text-white">Приглашения</h2>
-      <ul className="divide-y divide-zinc-800">
+      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Приглашения</h2>
+      <ul className="divide-y divide-studio-line">
         {data.invitations.map(invite => <li key={invite.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{invite.email}</p>
-            <p className="text-zinc-300">{data.venues.filter(v => invite.venueIds.includes(v.id)).map(venueLabel).join(', ')}</p>
-            {invite.status === 'conflict' ? <p className="text-amber-300">Назначения изменились. Отправьте новое приглашение.</p>
-              : <p className="text-zinc-400">Ожидает · до {date(invite.expiresAt)}</p>}
+            <p className="text-studio-label">{data.venues.filter(v => invite.venueIds.includes(v.id)).map(venueLabel).join(', ')}</p>
+            {invite.status === 'conflict' ? <p className="text-studio-warning">Назначения изменились. Отправьте новое приглашение.</p>
+              : <p className="text-studio-muted">Ожидает · до {date(invite.expiresAt)}</p>}
           </div>
           <button type="button" className={buttonClass} onClick={() => {
             if (window.confirm(`Отменить приглашение для ${invite.email}?`)) {
@@ -193,16 +193,16 @@ export function SecretaryAccess({ data, change }: Props) {
       </ul>
     </section>}
     <section className={panelClass}>
-      <h2 className="text-lg font-semibold text-white">Кто ведёт ковры</h2>
-      <ul className="divide-y divide-zinc-800">
+      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Кто ведёт ковры</h2>
+      <ul className="divide-y divide-studio-line">
         {data.venues.map(venue => <Assignment key={`${venue.id}:${venue.assignmentVersion}`} data={data} change={change} venue={venue} />)}
       </ul>
     </section>
     {data.secretaries.length > 0 && <section className={panelClass}>
-      <h2 className="text-lg font-semibold text-white">Секретари турнира</h2>
-      <ul className="divide-y divide-zinc-800">
+      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Секретари турнира</h2>
+      <ul className="divide-y divide-studio-line">
         {data.secretaries.map(person => <li key={person.accountId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-          <div className="min-w-0">{person.displayName}<p className="text-zinc-400">{person.email}</p></div>
+          <div className="min-w-0">{person.displayName}<p className="text-studio-muted">{person.email}</p></div>
           <button className={buttonClass} type="button" onClick={() => {
             if (window.confirm(`Отозвать все права ${person.displayName} на этом турнире?`)) {
               void change(() => api.delete(`${url}/secretaries/${person.accountId}`));

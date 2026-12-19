@@ -4,6 +4,7 @@ import { GET as robots } from '../robots.txt/route';
 import { GET as sitemap } from '../sitemap.xml/route';
 
 jest.mock('react', () => ({ ...jest.requireActual('react'), cache: (fn: unknown) => fn }));
+jest.mock('@/lib/phone-request', () => ({ isPhoneRequest: () => false }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('@/components/BoutFeed', () => ({ BoutFeed: 'article' }));
 jest.mock('./MultiviewStage', () => ({ MultiviewRoute: 'div' }));
@@ -33,6 +34,19 @@ it('показывает публичную афишу в метаданных �
   expect(JSON.stringify(page.props)).not.toContain('subscribed');
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/events\/cup-1$/), expect.objectContaining({ headers: undefined }));
 });
+
+it.each(['uww:00000000-0000-0000-0000-000000000001:cup', 'historical:0123456789ABCDEF0123456789ABCDEF:1896'])(
+  'не кодирует ключ %s повторно при открытии страницы из App Router', async id => {
+    const params = { eventId: encodeURIComponent(id) };
+    fetchMock.mockImplementation(async () => Response.json({ ...event, id }));
+    const meta = await generateMetadata({ params });
+    const page = await EventPage({ params, searchParams: {} });
+    expect(page.props.eventId).toBe(id);
+    expect(page.props.initialTitle).toBe(event.title);
+    expect(meta.alternates?.canonical).toBe(`/events/${params.eventId}`);
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining(`events/${params.eventId}`), expect.anything());
+  },
+);
 
 it.each([404, 503])('не индексирует недоступный турнир при ответе %s', async status => {
   fetchMock.mockResolvedValueOnce(Response.json(event, { status }));

@@ -158,10 +158,10 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
   }
 
   return (
-    <div className="flex flex-col h-full bg-surface-elevated">
+    <div className="chat-pane flex flex-col h-full bg-surface-elevated">
       {nicknameModalOpen && <NicknameModal onConfirm={handleNicknameConfirm} onCancel={handleNicknameCancel} />}
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
+      <div className="chat-messages flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40">
             <ChatCircle size={28} className="text-zinc-600" />
@@ -185,6 +185,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             disabled={!joinedSocket}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label="Сообщение в чат"
             placeholder="Сообщение..."
             maxLength={500}
             className="flex-1 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"

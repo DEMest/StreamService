@@ -41,15 +41,17 @@ it('показывает профиль без года рождения и от
     .mockResolvedValueOnce({ athlete, bouts: { items: [{ ...bout, id: 'two', eventId: 'other' }], nextCursor: null } });
   await renderProfile();
   expect(get).toHaveBeenCalledWith(path, expect.anything());
+  expect(tree.root.findByType('main').props['aria-label']).toBe('Спортсмен');
   expect(tree.root.findByType('h1').children.join('')).toBe('Игорь Иванов');
   expect(tree.root.findByType('img').props.src).toBe(athlete.photoUrl);
+  expect(tree.root.findByProps({ children: 'Красный угол' }).type).toBe('small');
   expect(tree.root.findByProps({ children: 'Север' })).toBeDefined();
   expect(JSON.stringify(tree.toJSON())).not.toContain('2010');
   act(() => tree.root.findByType('button').props.onClick());
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
   expect(get).toHaveBeenCalledWith(path + '?cursor=a%2Fb%2B', expect.anything());
   expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual([
-    '/events/cup', '/events/cup?boutId=one', '/events/other?boutId=two',
+    '/events/cup', '/athletes/red', '/events/cup?boutId=one', '/events/other?boutId=two',
   ]);
   expect(tree.root.findAllByType('button')).toHaveLength(0);
 });

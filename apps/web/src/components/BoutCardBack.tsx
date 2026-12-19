@@ -87,7 +87,7 @@ export function BoutCardBack({ eventId, bout, partner, play }: {
   const split = partner && showRecording;
   const { red, blue } = boutLastNames(bout);
   return (
-    <div className={`mx-auto w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-zinc-900 p-4
+    <div className={`bout-info mx-auto w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-zinc-900 p-4
       [overflow-wrap:anywhere] ${split ? `landscape:max-lg:grid landscape:max-lg:max-w-2xl landscape:max-lg:grid-cols-2
         landscape:max-lg:items-center landscape:max-lg:gap-3 landscape:max-lg:space-y-0 landscape:max-lg:p-3` : ''}`}>
       <div className="col-span-2">

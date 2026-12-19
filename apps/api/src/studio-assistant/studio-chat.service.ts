@@ -3,7 +3,7 @@ import type { Event, Prisma, StudioAssistantChat } from '@prisma/client';
 import { AccountSessionsService } from '../auth/account-sessions.service';
 import type { JwtPayload } from '../auth/auth.service';
 import { requireAssistant } from '../org/studio-assistant.config';
-import { runStudioChat } from '../org/studio-assistant.mcp';
+import { runStudioChat, type StudioChatAction } from '../org/studio-assistant.mcp';
 import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, saveDraft } from '../org/studio-draft';
 import { inStudioOrg } from '../org/studio-transaction';
 import { PrismaService } from '../prisma/prisma.service';
@@ -11,6 +11,7 @@ import {
   CreateStudioChatSessionDto, DeleteStudioChatSessionQueryDto, STUDIO_GUIDE_TOPICS,
   StudioChatDto, StudioChatInputDto, StudioChatSessionDto,
 } from './studio-chat.dto';
+import { confirmBouts, pendingBouts, previewBouts, type PendingBouts } from './studio-bouts';
 
 const LEGACY = 'legacy';
 type Binding = { eventId?: string; streamId?: string };
@@ -138,14 +139,15 @@ export class StudioChatService {
       throw new ConflictException('Чат изменился. Обновите диалог и повторите запрос.');
     }
     const topic = STUDIO_GUIDE_TOPICS.find(value => value === chat?.topic);
-    return { version, eventId: chat?.eventId, streamId: chat?.streamId, messages, topic };
+    return { version, eventId: chat?.eventId, streamId: chat?.streamId, messages, topic, pending: pendingBouts(chat?.messages) };
   }
 
   async chat(orgId: string, sessionId?: string): Promise<StudioChatDto> {
     const chat = await this.readChat(this.prisma, orgId, sessionId);
     const { version, messages, topic } = chat;
     const bound = await visibleBinding(this.prisma, orgId, chat);
-    return { orgId, sessionId, version, messages, topic, ...bound };
+    const canConfirmBouts = chat.pending && !!bound.eventId;
+    return { orgId, sessionId, version, messages, topic, ...bound, ...(canConfirmBouts && { canConfirmBouts }) };
   }
 
   async sendChat(orgId: string, input: StudioChatInputDto, user: JwtPayload, sessionId?: string): Promise<StudioChatDto> {
@@ -165,7 +167,7 @@ export class StudioChatService {
     });
 
     // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
-    return runStudioChat({ ...request, section, canCreate, streamName: stream?.name }, async (action) => {
+    const persist = async (action: StudioChatAction | { kind: 'confirm' }) => {
       if (user.sessionId) await this.sessions.access(user);
       return inStudioOrg(this.prisma, orgId, async (tx) => {
         const latest = await this.readChat(tx, orgId, sessionId, version);
@@ -176,8 +178,24 @@ export class StudioChatService {
         let selected: DraftTitle | undefined = current?.event;
         let content: string;
         let result: StudioChatDto['action'] = 'reply';
-        if (action.kind === 'reply') {
+        let topic: StudioChatDto['topic'];
+        let pending: PendingBouts | undefined;
+        if (action.kind === 'confirm') {
+          if (!current || !latest.pending || latest.eventId !== eventId) {
+            throw new ConflictException('Откройте черновик с предложенным расписанием.');
+          }
+          const saved = await confirmBouts(tx, orgId, current, latest.pending);
+          content = saved.content;
+          if (saved.updated) result = 'update';
+          topic = 'bouts';
+        } else if (action.kind === 'bouts') {
+          if (!current) throw new ConflictException('Выберите черновик турнира');
+          const requests = chat.messages.filter(message => message.role === 'user').map(message => message.content);
+          ({ content, pending } = previewBouts(current, action.plan, [...requests, request.prompt]));
+          topic = 'bouts';
+        } else if (action.kind === 'reply') {
           content = action.content;
+          topic = action.topic;
         } else {
           const target = action.kind === 'update' ? current?.event : undefined;
           if (action.kind === 'update' && !target) throw new ConflictException('Выберите черновик турнира');
@@ -190,8 +208,8 @@ export class StudioChatService {
           }
         }
         const messages = appendTurn(chat.messages, request.prompt, content);
-        const topic = action.kind === 'reply' ? action.topic : undefined;
-        const data = { messages, eventId: selected?.id ?? (sessionId ? chat.eventId : null), topic: topic ?? null };
+        const stored = pending ? [...messages.slice(0, -1), { ...messages.at(-1), pendingBouts: pending }] : messages;
+        const data = { messages: stored, eventId: selected?.id ?? (sessionId ? chat.eventId : null), topic: topic ?? null };
         const bound = await visibleBinding(tx, orgId, { eventId: data.eventId, streamId: chat.streamId }, selected);
         if (bound.streamName !== (stream ? channelLabel(stream) : undefined)) {
           throw new ConflictException('Канал изменился. Откройте диалог заново.');
@@ -206,8 +224,20 @@ export class StudioChatService {
             where: { orgId }, create: { orgId, ...data }, update: { ...data, version: { increment: 1 } },
             select: { version: true },
           });
-        return { orgId, sessionId, version: saved.version, messages, action: result, topic, ...bound };
+        return {
+          orgId, sessionId, version: saved.version, messages, action: result, topic, ...bound,
+          ...(pending && { canConfirmBouts: true }),
+        };
       });
-    });
+    };
+
+    if (chat.pending && /^(?:да|подтверждаю|добавить схватки|да,? добавь)[.!]?$/iu.test(request.prompt)) {
+      return persist({ kind: 'confirm' });
+    }
+    if (chat.pending && /^(?:нет|отмена|отмени|не добавляй)[.!]?$/iu.test(request.prompt)) {
+      return persist({ kind: 'reply', content: 'Отменил добавление схваток. Расписание осталось прежним.' });
+    }
+    const venueNumbers = draft?.event.venues.map(venue => venue.number);
+    return runStudioChat({ ...request, section, canCreate, venueNumbers, streamName: stream?.name }, persist);
   }
 }

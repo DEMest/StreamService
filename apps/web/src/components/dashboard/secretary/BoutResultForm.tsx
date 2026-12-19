@@ -42,7 +42,7 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
     && [red, blue].every(value => /^\d+$/.test(value) && Number(value) <= 2147483647);
 
   if (!open) return <div className="space-y-2">
-    {technical && !correcting && <p className="text-sm text-amber-300">
+    {technical && !correcting && <p className="text-sm text-studio-warning">
       Техническое превосходство. Дождитесь окончания действия и решения судей.
     </p>}
     <button type="button" className={correcting || walkover ? buttonClass : primaryClass}
@@ -50,7 +50,7 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
       {correcting ? 'Исправить итог' : walkover ? 'Неявка' : 'Завершить схватку'}
     </button>
   </div>;
-  return <form className="space-y-3 rounded-xl border border-zinc-700 p-3" onSubmit={event => {
+  return <form className="space-y-3 rounded-xl border border-studio-control p-3" onSubmit={event => {
     event.preventDefault();
     if (!winner || !valid) return;
     const reason = correcting ? String(new FormData(event.currentTarget).get('reason') ?? '').trim() : '';

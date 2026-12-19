@@ -42,8 +42,8 @@ export function useStudioChat(orgId: string, open: boolean) {
     return !draft?.dirty || window.confirm('В форме есть несохранённые правки. При переходе или обновлении черновика они будут потеряны. Продолжить?');
   }
 
-  async function send() {
-    const message = prompt.trim();
+  async function send(quickReply?: string) {
+    const message = quickReply ?? prompt.trim();
     if (pending.current || blocked || !chat || !message || !canLeave()) return;
     pending.current = true;
     setBusy(true);

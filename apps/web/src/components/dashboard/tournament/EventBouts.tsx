@@ -6,6 +6,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { secretaryUrl } from '@/lib/sections';
 import { basicDeskUrl, cornerLabel } from '../secretary/secretary';
+import { CatalogLinkPicker, fillEmpty, linkChange } from './CatalogLinkPicker';
 import { BoutHighlights } from './BoutHighlights';
 import { premiereHint } from './premiere';
 import { boutTemplate, parseBoutTable } from './bout-import';
@@ -17,18 +18,34 @@ type Athlete = ApiSchemas['StudioAthleteDto'];
 type AthleteInput = ApiSchemas['StudioAthleteInputDto'];
 const athleteUrl = `${studioEventsUrl}/athletes`;
 
-function AthleteFields({ athlete, prefix }: { athlete?: Athlete | null; prefix: string }) {
-  return <div className="grid gap-3 sm:grid-cols-2">
-    <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName} maxLength={100} required className={inputClass} /></Field>
+function AthleteFields({ athlete, prefix, label }: { athlete?: Athlete | null; prefix: string; label?: string | null }) {
+  const surname = label && !/^№? *\d+$/.test(label) ? label : undefined;
+  const profile = prefix === 'profile';
+  const canLink = profile || !athlete;
+  return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+    {canLink && <CatalogLinkPicker key={athlete?.catalogRef} name={`${prefix}Ref`} initial={athlete?.catalogRef}
+      kind="athlete" prefill={(form, item) => {
+        if (!('lastName' in item)) return;
+        fillEmpty(form, `${prefix}First`, item.firstName);
+        fillEmpty(form, `${prefix}Last`, item.lastName);
+        fillEmpty(form, `${prefix}Country`, item.countryCode);
+      }} />}
+    <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName ?? surname} maxLength={100} required className={inputClass} /></Field>
     <Field label="Имя"><input name={`${prefix}First`} defaultValue={athlete?.firstName} maxLength={100} required className={inputClass} /></Field>
     <Field label="Школа"><input name={`${prefix}School`} defaultValue={athlete?.school ?? ''} maxLength={100} className={inputClass} /></Field>
     <Field label="Год рождения"><input name={`${prefix}Year`} type="number" min={1900} max={2100} defaultValue={athlete?.birthYear ?? ''} className={inputClass} /></Field>
+    {canLink ? <Field label="Код страны"><input name={`${prefix}Country`} defaultValue={athlete?.countryCode ?? ''}
+      maxLength={2} pattern="[a-zA-Z]{2}" placeholder="RU" className={inputClass} /></Field>
+      : <p className="text-sm text-studio-muted sm:col-span-2">Страну и международную привязку можно изменить в профиле ниже.</p>}
   </div>;
 }
 
 function athleteInput(data: FormData, prefix: string): AthleteInput {
   const birthYear = data.get(`${prefix}Year`);
+  const country = data.get(`${prefix}Country`);
   return {
+    ...linkChange(data, `${prefix}Ref`),
+    ...(country != null && { countryCode: optionalText(String(country).toUpperCase()) }),
     lastName: String(data.get(`${prefix}Last`)).trim(), firstName: String(data.get(`${prefix}First`)).trim(),
     school: optionalText(String(data.get(`${prefix}School`))), birthYear: birthYear ? Number(birthYear) : null,
   };
@@ -56,14 +73,14 @@ function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () =>
     }
   }
 
-  return <details className="rounded-lg border border-zinc-800 p-3">
-    <summary className="cursor-pointer break-words text-sm text-zinc-200">Профиль · {athlete.lastName} {athlete.firstName}</summary>
+  return <details className="rounded-lg border border-studio-line p-3">
+    <summary className="cursor-pointer break-words text-sm text-studio-body">Профиль · {athlete.lastName} {athlete.firstName}</summary>
     <div className="mt-4 space-y-4">
       <form onSubmit={submit} className="space-y-3">
-        <p className="text-sm text-zinc-400">Изменения профиля отображаются во всех схватках спортсмена.</p>
+        <p className="text-sm text-studio-muted">Изменения профиля отображаются во всех схватках спортсмена.</p>
         <fieldset disabled={busy} className="min-w-0"><AthleteFields athlete={athlete} prefix="profile" /></fieldset>
         <button type="submit" className={buttonClass} disabled={busy}>Сохранить профиль</button>
-        {saved && <p role="status" className="text-sm text-emerald-300">Профиль сохранён</p>}
+        {saved && <p role="status" className="text-sm text-studio-success">Профиль сохранён</p>}
         <ErrorMessage error={error} />
       </form>
       <StudioImage label="Фото спортсмена" url={athlete.photoUrl} path={`${path}/photo`} onSaved={refresh} />
@@ -71,8 +88,8 @@ function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () =>
   </details>;
 }
 
-function athleteRevision({ id, lastName, firstName, school, birthYear }: Athlete) {
-  return JSON.stringify([id, lastName, firstName, school, birthYear]);
+function athleteRevision({ id, lastName, firstName, school, birthYear, countryCode, catalogRef }: Athlete) {
+  return JSON.stringify([id, lastName, firstName, school, birthYear, countryCode, catalogRef]);
 }
 
 function BoutForm({ event, bout, saved, refresh, cancel }: {
@@ -105,9 +122,9 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
     }
   }
 
-  return <div className="space-y-4 rounded-lg border border-zinc-800 bg-surface-primary/50 p-4">
-    <form onSubmit={submit} className="space-y-4">
-      <h3 className="font-medium text-zinc-100">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
+  return <div className="studio-schedule-form space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
+    <form aria-label={bout ? 'Редактирование схватки' : 'Новая схватка'} onSubmit={submit} className="space-y-4">
+      <h3 className="font-medium text-studio-title">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field label="Ковёр"><select name="venueId" defaultValue={bout?.venueId} disabled={!!venueFixed} className={inputClass} required>
           {event.venues.map((venue) => <option key={venue.id} value={venue.id}>Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</option>)}
@@ -118,13 +135,13 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
         <Field label="Весовая категория"><input name="weightClass" maxLength={100} defaultValue={bout?.weightClass ?? ''} className={inputClass} /></Field>
       </fieldset>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <div className="space-y-2 border-l-2 border-rose-900 pl-3">
-          <h4 className="text-sm font-medium text-rose-300">Красный угол</h4>
-          <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" />
+        <div role="group" aria-label="Красный угол" className="studio-corner space-y-2 border-l-2 border-rose-900 pl-3">
+          <h4 className="text-sm font-medium text-studio-red">Красный угол{bout?.redLabel && ' · ' + bout.redLabel}</h4>
+          <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" label={bout?.redLabel} />
         </div>
-        <div className="space-y-2 border-l-2 border-sky-900 pl-3">
-          <h4 className="text-sm font-medium text-sky-300">Синий угол</h4>
-          <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" />
+        <div role="group" aria-label="Синий угол" className="studio-corner space-y-2 border-l-2 border-sky-900 pl-3">
+          <h4 className="text-sm font-medium text-studio-blue">Синий угол{bout?.blueLabel && ' · ' + bout.blueLabel}</h4>
+          <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" label={bout?.blueLabel} />
         </div>
       </fieldset>
       <ErrorMessage error={error} />
@@ -184,10 +201,10 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <details className="rounded-lg border border-zinc-800 p-4">
-    <summary className="cursor-pointer font-medium text-zinc-100">Импорт из таблицы</summary>
+  return <details className="studio-import rounded-lg border border-studio-line p-4">
+    <summary className="cursor-pointer font-medium text-studio-title">Импорт из таблицы</summary>
     <form onSubmit={submit} className="mt-3 space-y-3">
-      <p className="text-sm text-zinc-400">Заполните до 100 строк по шаблону и вставьте их вместе с заголовком или загрузите TSV в UTF-8. Укажите номер ковра и местное время в формате ГГГГ-ММ-ДД ЧЧ:ММ. Для очереди без времени оставьте ячейку пустой.</p>
+      <p className="text-sm text-studio-muted">Заполните до 100 строк по шаблону и вставьте их вместе с заголовком или загрузите TSV в UTF-8. Укажите номер ковра и местное время в формате ГГГГ-ММ-ДД ЧЧ:ММ. Для очереди без времени оставьте ячейку пустой.</p>
       <button type="button" className={buttonClass} onClick={download}>Скачать шаблон TSV</button>
       <Field label="Файл расписания"><input type="file" accept=".tsv,.txt,text/tab-separated-values" className={inputClass}
         disabled={busy} onChange={async (selection) => {
@@ -204,7 +221,7 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
       <Field label="Таблица с заголовком"><textarea rows={5} value={text} disabled={busy} required maxLength={256_000} className={`${inputClass} font-mono`}
         onChange={(e) => change(e.target.value)} /></Field>
       <ErrorMessage error={error} />
-      {imported > 0 && <p role="status" className="text-sm text-emerald-300">Добавлено схваток: {imported}</p>}
+      {imported > 0 && <p role="status" className="text-sm text-studio-success">Добавлено схваток: {imported}</p>}
       <button type="submit" className={primaryClass} disabled={busy || !text.trim()}>{busy ? 'Импортируем…' : 'Импортировать схватки'}</button>
     </form>
   </details>;
@@ -213,13 +230,13 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
 const athleteName = (athlete: Athlete | null) => athlete ? `${athlete.lastName} ${athlete.firstName}` : 'Участник не указан';
 
 function EmptySchedule({ event }: { event: StudioEvent }) {
-  if (event.endedAt) return <p className="text-sm text-zinc-400">Схваток нет.</p>;
-  if (!event.secretaryEnabled) return <p className="text-sm text-zinc-300">
+  if (event.endedAt) return <p className="text-sm text-studio-muted">Схваток нет.</p>;
+  if (!event.secretaryEnabled) return <p className="text-sm text-studio-label">
     Добавьте схватки вручную или из таблицы. Чтобы вести турнир по борьбе без расписания,{' '}
     <Link href={secretaryUrl(event.id)} className="underline">включите профиль борьбы в разделе «Секретарь»</Link>.
   </p>;
-  return <div className="space-y-3 rounded-lg border border-zinc-700 p-4 text-sm text-zinc-300">
-    <h3 className="font-semibold text-white">Турнир без расписания</h3>
+  return <div className="space-y-3 rounded-lg border border-studio-control p-4 text-sm text-studio-label">
+    <h3 className="font-semibold max-lg:text-white lg:text-studio-title">Турнир без расписания</h3>
     <p>{!event.publishedAt && 'Можно опубликовать турнир без списка схваток. '}
       Секретарь сможет начать схватку на ковре и вписать имена или номера участников позже.
     </p>
@@ -266,16 +283,16 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
     }
   }
 
-  return <section className={`${panelClass} space-y-4`}>
-    {!event.publishedAt && <div className="space-y-2 border-b border-zinc-800 pb-4">
-      <p className="text-sm text-zinc-300">{hint || 'После публикации зрители увидят турнир. Запустить его можно будет отдельно.'}</p>
+  return <section className={`${panelClass} studio-schedule space-y-4`}>
+    {!event.publishedAt && <div className="space-y-2 border-b border-studio-line pb-4">
+      <p className="text-sm text-studio-label">{hint || 'После публикации зрители увидят турнир. Запустить его можно будет отдельно.'}</p>
       <button type="button" className={primaryClass} disabled={!!hint || publishing || !!editing || busy} onClick={() => void publish()}>
         {publishing ? 'Публикуем…' : 'Опубликовать премьеру'}
       </button>
       <ErrorMessage error={publishError} />
     </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-zinc-100">Схватки</h2>
+      <h2 className="text-xl font-semibold text-studio-title">Схватки <span className="studio-count hidden">{event.bouts.length}</span></h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
     </div>
     {editing && <BoutForm key={editing} event={event} bout={selected} refresh={refresh} cancel={() => setEditing(undefined)}
@@ -285,23 +302,30 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
     {event.venues.map((venue) => {
       const bouts = event.bouts.filter(({ venueId }) => venueId === venue.id);
       if (!bouts.length) return null;
-      return <div key={venue.id} className="space-y-1">
-        <h3 className="text-sm font-semibold text-zinc-300">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
-        <ul className="divide-y divide-zinc-800">
+      return <div key={venue.id} className="studio-venue-bouts space-y-1">
+        <h3 className="text-sm font-semibold text-studio-label">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
+        <ul className="divide-y divide-studio-line">
           {bouts.map((bout) => <li key={bout.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
             <div className="min-w-0 break-words">
-              <p className="text-zinc-100">{bout.quickStart
+              <p className="text-studio-title">{bout.quickStart
                 ? `${bout.redLabel || cornerLabel.red} — ${bout.blueLabel || cornerLabel.blue}`
-                : `${athleteName(bout.red)} — ${athleteName(bout.blue)}`}</p>
-              <p className="text-sm text-zinc-400">
+                : <>
+                  <span className="text-studio-blue">Синий</span> {bout.blueLabel || athleteName(bout.blue)}
+                  {' · '}<span className="text-studio-red">Красный</span> {bout.redLabel || athleteName(bout.red)}
+                </>}</p>
+              {!bout.quickStart && (bout.redLabel || bout.blueLabel) && <p className="text-sm text-studio-warning">
+                Уточните имена до публикации.
+              </p>}
+              <p className="text-sm text-studio-muted">
                 {[bout.sequence && `№ ${bout.sequence}`, bout.localTime?.replace('T', ' '), bout.weightClass, BOUT_STATUS_LABELS[bout.status]].filter(Boolean).join(' · ')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {bout.quickStart
                 ? <Link className={buttonClass} href={secretaryUrl(event.id)}>На пульт «Секретарь»</Link>
-                : <button type="button" className={buttonClass} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
-              {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
+                : <button type="button" className={buttonClass} aria-label={`Изменить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
+              {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={`${buttonClass} studio-remove`}
+                aria-label={`Удалить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} disabled={editing !== undefined || busy}
                 onClick={() => void remove(bout)}>Удалить</button>}
             </div>
             {bout.status === 'finished' && <BoutHighlights eventId={event.id} boutId={bout.id} timeZone={event.timeZone} />}

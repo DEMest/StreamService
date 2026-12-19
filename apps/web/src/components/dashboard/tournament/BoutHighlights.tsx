@@ -42,14 +42,14 @@ function Editor({ eventId, boutId, timeZone }: Props) {
       await client.invalidateQueries({ queryKey: ['bout-highlights', eventId, boutId] });
     },
   });
-  if (query.isPending || query.isFetching) return <p role="status" className="py-3 text-sm text-zinc-400">Загружаем моменты…</p>;
+  if (query.isPending || query.isFetching) return <p role="status" className="py-3 text-sm text-studio-muted">Загружаем моменты…</p>;
   if (query.isError) return <div className="mt-2 space-y-2">
-    <p role="alert" className="text-sm text-rose-300">Не удалось загрузить моменты.</p>
+    <p role="alert" className="text-sm text-studio-red">Не удалось загрузить моменты.</p>
     <button type="button" className={buttonClass} onClick={() => void query.refetch()}>Повторить</button>
   </div>;
 
   const { candidates, highlights, actionIds } = query.data;
-  if (!candidates.length) return <p className="py-3 text-sm text-zinc-400">
+  if (!candidates.length) return <p className="py-3 text-sm text-studio-muted">
     На табло нет оценённых действий. Когда запись будет доступна, зрители смогут посмотреть её целиком.
   </p>;
   const auto = (draft === undefined ? actionIds : draft) === null;
@@ -62,34 +62,34 @@ function Editor({ eventId, boutId, timeZone }: Props) {
     setDraft(ids);
   }
 
-  return <div className="mt-3 space-y-3 rounded-xl border border-zinc-700 p-3 text-sm text-zinc-200">
+  return <div className="mt-3 space-y-3 rounded-xl border border-studio-control p-3 text-sm text-studio-body">
     <p className="font-medium">{auto ? 'Автовыбор по баллам' : 'Ручной выбор'} · {selected.length} из {limit}</p>
-    <p className="text-zinc-400">{!selected.length ? 'Зрители увидят запись целиком.'
+    <p className="text-studio-muted">{!selected.length ? 'Зрители увидят запись целиком.'
       : selected.length === limit ? 'Чтобы заменить момент, снимите отметку и выберите другой.'
       : 'Отмечайте моменты в том порядке, в котором их увидят зрители.'}</p>
     <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={save.isPending}>
-      <legend className="mb-1 text-xs text-zinc-400">{timeZone ? 'Время турнира' : 'Ваше местное время'}</legend>
+      <legend className="mb-1 text-xs text-studio-muted">{timeZone ? 'Время турнира' : 'Ваше местное время'}</legend>
       {candidates.map(item => {
         const { actionId, corner, points } = item;
         const index = selected.indexOf(actionId);
         const disabled = index < 0 && selected.length >= limit;
         return <label key={actionId} className={`flex min-h-12 items-center gap-3 rounded-lg border p-2
-          ${index >= 0 ? 'border-brand bg-brand/5' : 'border-zinc-700'} ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
-          <input type="checkbox" className="size-5 shrink-0 accent-brand" checked={index >= 0} disabled={disabled}
+          ${index >= 0 ? 'border-studio-primary bg-brand/5' : 'border-studio-control'} ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+          <input type="checkbox" className="size-5 shrink-0 accent-studio-primary" checked={index >= 0} disabled={disabled}
             onChange={() => change(index >= 0 ? selected.filter(id => id !== actionId) : [...selected, actionId])} />
           <span>
-            <span className={corner === 'red' ? 'text-rose-300' : 'text-sky-300'}>
+            <span className={corner === 'red' ? 'text-studio-red' : 'text-studio-blue'}>
               {corner === 'red' ? 'Красный' : 'Синий'} +{points}
             </span>
-            <span className="block text-xs tabular-nums text-zinc-300">
+            <span className="block text-xs tabular-nums text-studio-label">
               {clock.format(new Date(item.startsAt))} – {clock.format(new Date(item.endsAt))}
             </span>
           </span>
-          {index >= 0 && <span className="ml-auto text-zinc-300">№{index + 1}</span>}
+          {index >= 0 && <span className="ml-auto text-studio-label">№{index + 1}</span>}
         </label>;
       })}
     </fieldset>
-    {selected.length > 0 && <p className="text-xs text-zinc-400">
+    {selected.length > 0 && <p className="text-xs text-studio-muted">
       Моменты видны зрителям только при наличии публичной записи схватки.
     </p>}
     <div className="flex flex-wrap gap-2">
@@ -102,7 +102,7 @@ function Editor({ eventId, boutId, timeZone }: Props) {
         {save.isPending ? 'Сохраняем…' : 'Сохранить моменты'}
       </button>
     </div>
-    {save.isSuccess && <p role="status" className="text-emerald-300">Подборка сохранена</p>}
+    {save.isSuccess && <p role="status" className="text-studio-success">Подборка сохранена</p>}
     <ErrorMessage error={save.error} />
     {save.isError && <button type="button" className={buttonClass}
       onClick={() => { save.reset(); setDraft(undefined); void query.refetch(); }}>Загрузить заново</button>}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Broadcast, Play } from '@phosphor-icons/react';
+import { watchPath } from '@/lib/watch-path';
 import { api, type ApiSchemas } from '@/lib/api';
 
 type LivePage = ApiSchemas['LiveStreamPageDto'];
@@ -12,8 +13,7 @@ export function LiveCard({ stream, updatedAt }: { stream: ApiSchemas['LiveStream
   const { orgName, orgSlug, streamName, streamSlug, thumbnailUrl } = stream;
   // В начале эфира первый кадр может ещё не быть готов. Повторяем при обновлении списка.
   const [failedAt, setFailedAt] = useState<number>();
-  const org = `/watch/${encodeURIComponent(orgSlug)}`;
-  const href = streamSlug ? `${org}/${encodeURIComponent(streamSlug)}` : org;
+  const href = watchPath(orgSlug, streamSlug);
   const title = streamName || streamSlug || orgName;
 
   return (

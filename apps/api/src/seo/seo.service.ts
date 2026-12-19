@@ -60,6 +60,7 @@ const STATIC_URLS: Array<Omit<SitemapUrl, 'lastModified'>> = [
   { path: '/', changeFrequency: 'daily', priority: 1.0 },
   { path: '/events', changeFrequency: 'hourly', priority: 0.9 },
   { path: '/map', changeFrequency: 'daily', priority: 0.7 },
+  { path: '/athletes', changeFrequency: 'daily', priority: 0.7 },
   { path: '/streams', changeFrequency: 'hourly', priority: 0.9 },
   { path: '/organizations', changeFrequency: 'daily', priority: 0.7 },
   { path: '/archive', changeFrequency: 'daily', priority: 0.7 },

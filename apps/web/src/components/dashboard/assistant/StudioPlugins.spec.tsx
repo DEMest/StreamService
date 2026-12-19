@@ -84,12 +84,19 @@ it('после перехода закрытие панели возвращае
   await render();
   const workspace = () => tree.root.findByProps({ className: 'studio-workspace' });
   expect(workspace().props['data-assistant-open']).toBe(true);
+  const panel = tree.root.findByType('dialog');
+  expect(panel.props.id).toBeTruthy();
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBe(panel.props.id);
+  const notice = field().props['aria-describedby'];
+  expect(notice).toBeTruthy();
+  expect(panel.findByProps({ id: notice }).children.join('')).toContain('Не отправляйте пароли');
   mockPath = '/dashboard/events';
   act(() => tree.update(layout()));
   act(() => tree.root.findByProps({ 'aria-label': 'Свернуть ИИ-помощника' }).props.onClick());
   expect(workspace().props['data-assistant-open']).toBeUndefined();
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
   expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-expanded']).toBe(false);
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBeUndefined();
 });
 
 it('прячет плагин и не читает историю при выключенном доступе', async () => {
@@ -149,6 +156,25 @@ it('открывает новый черновик, не закрывая диа
   act(() => tree.update(layout()));
   expect(text()).toContain('Сколько ковров?');
   expect(field().props.value).toBe('');
+});
+
+it('подтверждает показанный список для связанного черновика и ведёт к схваткам', async () => {
+  history = { ...empty, eventId: 'cup', version: 3, topic: 'bouts', canConfirmBouts: true,
+    messages: [{ role: 'assistant', content: 'Ковёр 1 · синий 1 · красный 2' }] };
+  await render();
+  const confirmBouts = () => tree.root.findAllByType('button').find(node => node.children.includes('Добавить схватки'))!;
+  expect(confirmBouts().props.disabled).toBe(false);
+  type('Поправка');
+  expect(confirmBouts().props.disabled).toBe(true);
+  type('');
+  post.mockResolvedValueOnce({ ...history, canConfirmBouts: undefined, version: 4, action: 'update' });
+  act(() => confirmBouts().props.onClick());
+  await advance();
+  expect(post).toHaveBeenCalledWith(sessions + '/one', expect.objectContaining({
+    prompt: 'Добавить схватки', eventId: 'cup', version: 3,
+  }));
+  expect(confirmBouts()).toBeUndefined();
+  expect(text()).toContain('/dashboard/events/cup?step=3');
 });
 
 it('защищает ручные правки связанного черновика', async () => {

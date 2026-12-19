@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Providers } from '../providers';
 import EventsPage from '../events/page';
+import { renderTournamentFeed } from '../events/renderTournamentFeed';
 import HomePage from './page';
 
 const mockHeaders = new Headers();
@@ -12,6 +13,10 @@ jest.mock('next/headers', () => ({
 }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('next/link', () => 'a');
+jest.mock('@/components/catalog/useCatalog', () => ({
+  ...jest.requireActual('@/components/catalog/useCatalog'),
+  useCatalogDesktop: () => !/iPad|Tablet/.test(mockHeaders.get('user-agent') ?? ''),
+}));
 jest.mock('../events/TournamentNavigation', () => ({ TournamentNavigation: () => <nav /> }));
 jest.mock('@/components/Header', () => ({ Header: () => <header /> }));
 jest.mock('@/components/ContactForm', () => ({ ContactForm: () => <form /> }));
@@ -19,6 +24,7 @@ jest.mock('./Landing', () => ({ children }: { children: React.ReactNode }) => <>
 jest.mock('@phosphor-icons/react', () => ({
   MagnifyingGlass: 'svg', SlidersHorizontal: 'svg', CalendarBlank: 'svg', ArrowUpRight: 'svg',
   Broadcast: 'svg', Play: 'svg', ArrowRight: 'svg', MapTrifold: 'svg', Archive: 'svg',
+  UsersThree: 'svg', VideoCamera: 'svg',
 }));
 
 const cup = { id: 'cup', title: 'Кубок', startsOn: '2026-12-14', endsOn: '2026-12-14' };
@@ -121,6 +127,16 @@ it('восстанавливает выбранную афишу после за
   }
 });
 
+it('для десктопа загружает с сессией первую страницу Афиши сразу со всеми статусами', async () => {
+  mockHeaders.set('sec-ch-ua-mobile', '?0');
+  mockCookies.set('access_token', { value: 'test-session' });
+  const page = await EventsPage({ searchParams: {} });
+  expect(page.props.initial.items).toEqual([cup]);
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/events\?catalog=world&limit=16$/), expect.objectContaining({
+    cache: 'no-store', headers: { Cookie: 'access_token=test-session' },
+  }));
+});
+
 it('возвращает к выбранному турниру в сетке и удерживает его при смене числа колонок', async () => {
   const items = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map(id => ({ ...cup, id }));
   const resize = mockResize();
@@ -136,7 +152,7 @@ it('возвращает к выбранному турниру в сетке и
   try {
     fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }))
       .mockResolvedValueOnce(Response.json({ ...items[4], status: 'live' }));
-    await renderPage(EventsPage, scroller);
+    await renderPage(renderTournamentFeed, scroller);
     await act(async () => { await jest.advanceTimersByTimeAsync(1); });
     expect(scroller.scrollTop).toBe(420);
     scroller.clientWidth = 1050;
@@ -227,7 +243,7 @@ it('показывает путь в архив и на карту, когда �
 
 it.each([
   ['/', HomePage, '?1'],
-  ['/events', EventsPage, '?0'],
+  ['/events', renderTournamentFeed, '?0'],
 ] as const)('на %s загружает ближайшие турниры с текущей сессией, если нет эфиров', async (_, page, mobile) => {
   mockHeaders.set('sec-ch-ua-mobile', mobile);
   mockCookies.set('access_token', { value: 'test-session' });
@@ -238,4 +254,16 @@ it.each([
   expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/events\?mode=upcoming$/), expect.objectContaining({
     cache: 'no-store', headers: { Cookie: 'access_token=test-session' },
   }));
+});
+
+it('на десктопе сразу открывает эфир с первой обложки и даёт прямой путь к спортсменам', async () => {
+  const mat = { orgSlug: 'club', orgName: 'Клуб', streamName: 'Финал', streamSlug: 'mat', thumbnailUrl: '/mat.jpg' };
+  fetchMock.mockImplementation(async url => Response.json({
+    items: String(url).includes('streams/live') ? [mat] : [cup], nextCursor: null,
+  }));
+  const root = await renderPage();
+  const cover = root.findByProps({ href: '/watch/club/mat' });
+  expect(cover.findByType('img').props.src).toBe(mat.thumbnailUrl);
+  expect(root.findByProps({ href: '/athletes' })).toBeDefined();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

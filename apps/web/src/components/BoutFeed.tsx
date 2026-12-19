@@ -294,8 +294,9 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   }
 
   return (
-    <main data-bout-expanded={expanded || undefined}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <main aria-label="Схватки турнира" data-bout-expanded={expanded || undefined}
+      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${wide && !expanded
+        ? 'viewer-page viewer-fights' : 'bg-zinc-950 text-zinc-100'}`}>
       <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950" hidden={expanded}
         onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
@@ -404,7 +405,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             </div>}
             {hasBouts && (showResults || sidePanel) && (
               <div className={sidePanel
-                ? 'my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
+                ? 'bout-results my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
                 : 'contents'}>
                 {sidePanel && (
                   <>
