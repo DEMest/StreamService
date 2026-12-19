@@ -71,6 +71,7 @@ export function InteractiveDemo() {
   const [hasInteracted, setHasInteracted] = useState(false);
   // Без URL спиннер не показываем вовсе — иначе он крутился бы вечно.
   const [videoReady, setVideoReady] = useState(!hasVideo);
+  const [placeholder, setPlaceholder] = useState(!hasVideo);
   /*
    * Грузим не на маунте, а когда блок доехал до экрана. На мобильном hero-
    * текст занимает первый экран целиком, демо уходит под сгиб — и его трафик
@@ -80,10 +81,16 @@ export function InteractiveDemo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const handleCanPlay = useCallback(() => setVideoReady(true), []);
+  const handleCanPlay = useCallback(() => {
+    setPlaceholder(false);
+    setVideoReady(true);
+  }, []);
   // Хранилище недоступно или URL битый — гасим спиннер и оставляем тёмную
   // подложку с сеткой вместо бесконечной «Загрузки видео».
-  const handleVideoError = useCallback(() => setVideoReady(true), []);
+  const handleVideoError = useCallback(() => {
+    setPlaceholder(true);
+    setVideoReady(true);
+  }, []);
 
   useEffect(() => {
     if (!hasVideo) return;
@@ -119,7 +126,7 @@ export function InteractiveDemo() {
     const play = () => video.play().catch(() => {});
     // Хранилище недоступно или плейлист битый — гасим спиннер и оставляем
     // тёмную подложку с сеткой вместо бесконечной «Загрузки видео».
-    const giveUp = () => setVideoReady(true);
+    const giveUp = handleVideoError;
 
     if (!IS_HLS) {
       video.src = DEMO_VIDEO_URL;
@@ -183,7 +190,7 @@ export function InteractiveDemo() {
     });
 
     return () => hls.destroy();
-  }, [hasVideo, inView]);
+  }, [hasVideo, inView, handleVideoError]);
 
   function selectCam(cam: CamId) {
     setMode(cam);
@@ -195,7 +202,7 @@ export function InteractiveDemo() {
   }
 
   return (
-    <div>
+    <div className="viewer-demo">
       {/* ── Video container ───────────────────────── */}
       <div
         ref={containerRef}
@@ -240,6 +247,10 @@ export function InteractiveDemo() {
           </div>
         )}
 
+        {placeholder && <div aria-hidden className="viewer-camera-grid hidden" style={{ transform: getTransform(mode) }}>
+          {CAMERAS.map(cam => <div key={cam.id}><VideoCamera weight="light" />{cam.shortLabel}</div>)}
+        </div>}
+
         {/* Loading state */}
         <AnimatePresence>
           {!videoReady && (
@@ -274,7 +285,7 @@ export function InteractiveDemo() {
                 }}
                 aria-label={`Развернуть ${cam.label}`}
               >
-                <span className="absolute bottom-2.5 left-2.5 text-[11px] text-white/40 group-hover/quad:text-white/70 transition-colors bg-black/30 backdrop-blur-sm px-2 py-0.5 rounded">
+                <span className="viewer-camera-name absolute bottom-2.5 left-2.5 text-[11px] text-white/40 group-hover/quad:text-white/70 transition-colors bg-black/30 backdrop-blur-sm px-2 py-0.5 rounded">
                   {cam.label}
                 </span>
 
@@ -351,9 +362,10 @@ export function InteractiveDemo() {
       </div>
 
       {/* ── Camera buttons ────────────────────────── */}
-      <div className="flex items-center gap-1.5 mt-3 justify-center flex-wrap">
+      <div className="viewer-cameras flex items-center gap-1.5 mt-3 justify-center flex-wrap">
         <button
           onClick={() => setMode('multicam')}
+          aria-pressed={mode === 'multicam'}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 cursor-pointer border ${
             mode === 'multicam'
               ? 'bg-brand/12 text-brand border-brand/25'
@@ -368,6 +380,7 @@ export function InteractiveDemo() {
           <button
             key={cam.id}
             onClick={() => selectCam(cam.id)}
+            aria-pressed={mode === cam.id}
             className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 cursor-pointer border ${
               mode === cam.id
                 ? 'bg-brand/12 text-brand border-brand/25'

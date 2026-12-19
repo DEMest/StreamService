@@ -49,40 +49,40 @@ export function ContactForm() {
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+        <label htmlFor="contact-org" className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
           <Buildings size={12} /> Организация
         </label>
-        <input value={form.org} onChange={(e) => setForm((f) => ({ ...f, org: e.target.value }))}
+        <input id="contact-org" value={form.org} onChange={(e) => setForm((f) => ({ ...f, org: e.target.value }))}
           placeholder="Название организации" className={inputClasses} required />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+        <label htmlFor="contact-name" className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
           <User size={12} /> Контактное лицо
         </label>
-        <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+        <input id="contact-name" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           placeholder="Имя и фамилия" className={inputClasses} required />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+        <label htmlFor="contact-email" className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
           <Envelope size={12} /> Email
         </label>
-        <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+        <input type="email" id="contact-email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
           placeholder="email@example.com" className={inputClasses} required />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+        <label htmlFor="contact-phone" className="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
           <Phone size={12} /> Телефон
         </label>
-        <input type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+        <input type="tel" id="contact-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
           placeholder="+7 (___) ___-__-__" className={inputClasses} />
       </div>
 
       <div className="flex flex-col gap-1.5 md:col-span-2">
-        <label className="text-xs font-medium text-zinc-400">Сообщение</label>
-        <textarea value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
+        <label htmlFor="contact-message" className="text-xs font-medium text-zinc-400">Сообщение</label>
+        <textarea id="contact-message" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
           placeholder="Расскажите о вашем мероприятии или задайте вопрос"
           rows={3} className={`${inputClasses} resize-y min-h-[80px]`} />
       </div>
@@ -119,7 +119,7 @@ export function ContactForm() {
 
       <div className="md:col-span-2">
         <button type="submit" disabled={submitting || !consent}
-          className="flex items-center justify-center gap-2 w-full md:w-auto px-8 py-3 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+          className="viewer-primary flex items-center justify-center gap-2 w-full md:w-auto px-8 py-3 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
           <PaperPlaneTilt size={18} weight="fill" />
           {submitting ? 'Отправляем...' : 'Отправить заявку'}
         </button>
