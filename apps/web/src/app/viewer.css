@@ -54,8 +54,8 @@
     box-shadow: none;
   }
   :is(.viewer-dialog, .viewer-page) .viewer-form :is(input[type=checkbox], input[type=radio]) { accent-color: var(--copper); }
-  :is(.viewer-dialog, .viewer-page) .viewer-form a { color: var(--copper); }
-  :is(.viewer-dialog, .viewer-page) .viewer-form a:hover { color: var(--hover); text-decoration: underline; }
+  :is(.viewer-dialog, .viewer-page) .viewer-form a:where(:not(.viewer-primary, .viewer-secondary)) { color: var(--copper); }
+  :is(.viewer-dialog, .viewer-page) .viewer-form a:where(:not(.viewer-primary, .viewer-secondary)):hover { color: var(--hover); text-decoration: underline; }
   :is(.viewer-dialog, .viewer-page) .viewer-form .text-red-400 { color: #ad2431; }
   :is(.viewer-dialog, .viewer-page) .viewer-primary {
     border-radius: 10px;
@@ -66,7 +66,7 @@
     min-height: 2.9em;
     box-shadow: none;
   }
-  :is(.viewer-dialog, .viewer-page) .viewer-primary:enabled:hover { background: var(--hover); }
+  :is(.viewer-dialog, .viewer-page) .viewer-primary:not(:disabled):hover { background: var(--hover); }
 }
 
 @media (min-width: 1024px) {
@@ -158,7 +158,6 @@
   .home-intro p, .home-contact p { font-size: 1em; }
   .home-intro a:last-child { color: var(--ink); font-size: 1rem; }
   .home-intro a:last-child:hover { color: var(--hover); }
-  .home-intro .viewer-primary:hover { background: var(--hover); }
   .viewer-demo > div:first-child {
     background: #232b2e;
     border: 0;
@@ -212,4 +211,163 @@
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .viewer-camera-grid { transition: transform .6s cubic-bezier(.16, 1, .3, 1); }
+}
+
+/* Аккаунт зрителя и вход с публичного домена. */
+@media (min-width: 1024px) {
+  .viewer-login .login-content, .viewer-profile, .viewer-document > div {
+    width: 100%;
+    max-width: 1780px;
+    margin-inline: auto;
+    padding: clamp(24px, 3.3vw, 56px) var(--pad) 3em;
+  }
+  .viewer-login .login-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 46%;
+    align-items: center;
+    gap: 7%;
+  }
+  .viewer-login .login-intro, .viewer-login .login-panel { background: transparent; width: auto; }
+  .viewer-login .login-intro > .absolute { display: none; }
+  .viewer-login .login-intro > .relative { max-width: 35em; padding: 0; margin: 0; gap: 1.4em; }
+  .viewer-login .login-intro > div > a {
+    color: var(--copper);
+    font-size: .84em;
+    font-weight: 650;
+    letter-spacing: .065em;
+    text-transform: uppercase;
+    width: fit-content;
+  }
+  .viewer-login h1, .viewer-profile h1, .viewer-document h1 {
+    font: 680 clamp(34px, 3.5vw, 60px)/1.12 var(--display);
+    color: var(--ink);
+    text-transform: uppercase;
+    text-wrap: balance;
+    letter-spacing: -.025em;
+  }
+  .viewer-login .login-intro p, .viewer-login .login-intro span { color: var(--low); max-width: 33em; }
+  .viewer-login .login-intro span { font-size: .94em; }
+  .viewer-login .login-intro .text-xs { font-size: .83em; }
+  .viewer-login .login-intro p a { color: var(--copper); }
+  .viewer-login .login-intro p a:hover { text-decoration: underline; }
+  .viewer-login .login-intro .bg-surface-elevated {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+  .viewer-login .login-intro svg { color: var(--copper); }
+  .viewer-login .login-panel > div:last-child { padding: 0; }
+  .viewer-login .viewer-form, .profile-account {
+    padding: clamp(1.5rem, 3.2vw, 3rem);
+    border: 1px solid var(--line);
+    background: var(--wash);
+    border-radius: 12px;
+  }
+  .viewer-login .viewer-form { max-width: 31rem; }
+  .viewer-login .viewer-form h2, .profile-form-title, .viewer-profile h2 {
+    color: var(--ink);
+    letter-spacing: -.025em;
+    font-size: 1.38em;
+    font-weight: 680;
+    line-height: 1.2;
+  }
+  .viewer-login .viewer-form :is(p, button[aria-label]) { color: var(--low); }
+  .viewer-login .viewer-form label { color: var(--ink); font-size: .9rem; }
+  .viewer-login .viewer-form p { font-size: .95rem; line-height: 1.5; }
+  .viewer-login .viewer-form input, .profile-account input:not([type=checkbox]) { min-height: 3em; }
+  .viewer-login .viewer-form button[aria-label]:hover { color: var(--copper); }
+
+  .viewer-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2em 5%;
+    align-items: start;
+  }
+  .viewer-profile > * { min-width: 0; }
+  .profile-heading { grid-column: 1 / -1; }
+  .profile-heading > div { display: none; }
+  .profile-account { grid-row: 2 / span 2; padding: 2em; }
+  .profile-account :is(p, h2, h3).text-white { color: var(--ink); }
+  .profile-account :is(.text-zinc-400, .text-zinc-300) { color: var(--low); }
+  .profile-account :is([role=alert], .text-red-300, .text-rose-300) { color: #aa2434; }
+  .profile-account :is(.underline, a:hover) { text-underline-offset: .18em; }
+  .profile-account button.underline { color: var(--copper); }
+  .profile-account :is(.viewer-secondary, [aria-pressed]:not(.viewer-primary)) {
+    background: white;
+    color: var(--ink);
+    border: 1px solid #d4d5d6;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 550;
+  }
+  .profile-account .viewer-secondary:hover, .profile-account [aria-pressed]:enabled:hover {
+    color: var(--copper);
+    border-color: currentColor;
+  }
+  .profile-account .viewer-primary[aria-pressed=true] { opacity: 1; background: var(--ink); }
+  .profile-account .viewer-primary { color: white; }
+  .profile-account dialog { color: var(--ink); background: white; }
+  .profile-account input[type=file]::file-selector-button {
+    padding: .7em 1em;
+    background: var(--wash);
+    color: var(--ink);
+    border: 0;
+    margin-right: .65em;
+  }
+  .profile-watch a, .profile-help > div { background: var(--wash); color: var(--ink); border-radius: 10px; }
+  .profile-watch a, .profile-help :is(a, button) { font-size: .94em; color: var(--ink); line-height: 1.4; }
+  .profile-help > div { overflow: hidden; }
+  .viewer-profile .profile-help > div > :is(a, button) { border-color: var(--line); }
+  .profile-watch a:hover, .profile-help :is(a,button):hover { color: var(--hover); background: #f7eeea; }
+  .profile-help :is(a, button):focus-visible { outline-offset: -3px; }
+}
+
+/* Справка и документы. Длинные строки остаются в пределах колонки для чтения. */
+@media (min-width: 1024px) {
+  .viewer-document :is(header p, article p, article li, details p, details li, section p) {
+    font-size: clamp(16px, 1.18vw, 18px);
+    line-height: 1.65;
+    color: #414447;
+  }
+  .viewer-document > div > header { margin-bottom: 2em; }
+  .viewer-document header p { color: var(--low); }
+  .viewer-document header .text-xs { font-size: .88em; }
+  .viewer-document h2 { color: var(--ink); font-size: 1.3em; font-weight: 650; letter-spacing: -.025em; }
+  .viewer-document a { color: var(--copper); text-underline-offset: .2em; }
+  .viewer-document a:hover { color: var(--hover); text-decoration: underline; }
+  .viewer-document > div > .grid, .viewer-faq > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 29%);
+    gap: 0 6%;
+    align-items: start;
+  }
+  .viewer-document article { max-width: 72ch; }
+  .viewer-document article li::marker { color: var(--copper); }
+  .viewer-document nav, .viewer-faq > div > section {
+    border: 0;
+    border-radius: 10px;
+    background: var(--wash);
+    padding: 1.4em;
+    margin: 0;
+  }
+  .viewer-document nav p { color: var(--low); font-size: .78em; font-weight: 650; }
+  .viewer-document nav li { font-size: .93em; line-height: 1.4; }
+  .viewer-document nav a { display: block; color: var(--ink); font-size: .95em; padding-block: .22em; }
+  .viewer-document article section:target h2 { color: var(--copper); }
+  .viewer-faq header { grid-column: 1 / -1; }
+  .viewer-faq details { border-color: var(--line); background: var(--paper); border-radius: 10px; }
+  .viewer-faq summary {
+    color: var(--ink);
+    font-size: 1.02em;
+    line-height: 1.4;
+    font-weight: 600;
+    padding: 1.12em 1.25em;
+  }
+  .viewer-faq summary:hover, .viewer-faq details[open] summary { color: var(--hover); background: var(--wash); }
+  .viewer-faq summary:focus-visible { outline-offset: -3px; }
+  .viewer-faq summary svg { color: var(--copper); }
+  .viewer-faq details > div { border-color: var(--line); padding-inline: 1.3em; }
+  .viewer-faq > div > section p { font-size: .93em; line-height: 1.55; }
+  .viewer-faq a[href^="mailto:"] { white-space: nowrap; }
+  .viewer-faq section p button { padding: 0; background: none; font: inherit; color: var(--copper); text-decoration: underline; }
+  .viewer-faq section p button:hover { color: var(--hover); }
 }

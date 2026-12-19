@@ -5,6 +5,8 @@ import LoginPage from './page';
 const mockHeaders = new Headers();
 jest.mock('next/headers', () => ({ headers: () => mockHeaders }));
 jest.mock('next/link', () => 'a');
+jest.mock('@/components/Header', () => ({ Header: () => <header /> }));
+jest.mock('@/components/catalog/useCatalog', () => ({ useCatalogDesktop: () => true }));
 jest.mock('@phosphor-icons/react', () => ({
   Eye: 'svg', EyeSlash: 'svg', Warning: 'svg', Broadcast: 'svg', VideoCamera: 'svg', ChatCircle: 'svg', Archive: 'svg',
 }));
@@ -76,4 +78,16 @@ it.each([
   window.location.search = `?next=${encodeURIComponent(next)}`;
   await login('example.test', 'account');
   expect(replace).toHaveBeenCalledWith(expected);
+});
+
+it.each([
+  ['example.test', 'Desktop', 1],
+  ['example.test', 'iPhone', 0],
+  ['admin.example.test', 'Desktop', 0],
+  ['ads.example.test', 'Desktop', 0],
+] as const)('показывает зрительскую навигацию только на публичном десктопе (%s, %s)', (host, agent, count) => {
+  mockHeaders.set('host', host);
+  mockHeaders.set('user-agent', agent);
+  act(() => { tree = create(<LoginPage />); });
+  expect(tree.root.findAllByType('header')).toHaveLength(count);
 });
