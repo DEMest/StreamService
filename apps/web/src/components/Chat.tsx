@@ -191,13 +191,13 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             aria-label="Сообщение в чат"
             placeholder="Сообщение..."
             maxLength={500}
-            className="flex-1 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
+            className="flex-1 max-lg:w-0 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
           />
           <button
             type="submit"
             aria-label="Отправить сообщение"
             disabled={!joinedSocket}
-            className="p-2 disabled:opacity-40 bg-brand hover:bg-brand-hover text-white rounded-lg transition-all duration-200 active:scale-95"
+            className="p-2 grid place-items-center disabled:opacity-40 bg-brand hover:bg-brand-hover text-white rounded-lg transition-all duration-200 active:scale-95"
           >
             <PaperPlaneRight size={16} weight="fill" />
           </button>

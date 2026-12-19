@@ -94,6 +94,32 @@ it('открывает готовую запись по ссылке из общ
   expect(root.findByType('video').props.streamUrl).toBe('/recording.m3u8');
 });
 
+it('после автоскрытия возвращает управление записью по движению мыши без смены камеры', () => {
+  jest.useFakeTimers();
+  try {
+    mockParams.set('broadcast', 'final');
+    client.setQueryData(['broadcasts', 'club', 'mat', undefined], [{
+      id: 'final', title: 'Финал', startedAt: '2026-03-04T10:00:00Z',
+      hlsUrl: '/recording.m3u8', recording: { status: 'ready' },
+    }]);
+    const root = render(<ArchiveView orgSlug="club" streamSlug="mat" />);
+    const video = root.findByType('video');
+    const controls = root.findByProps({ className: 'player-controls' });
+    act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
+    act(() => { jest.advanceTimersByTime(1500); });
+    expect(controls.props['data-visible']).toBe(false);
+    act(() => root.findByProps({ 'data-player-full': true }).props.onMouseMove());
+    expect(controls.props['data-visible']).toBe(true);
+    expect(root.findByType('video')).toBe(video);
+    expect(video.props.viewMode).toBe('multicam');
+    act(() => root.findByProps({ 'aria-label': 'Пауза' }).props.onClick());
+    act(() => { jest.advanceTimersByTime(1500); });
+    expect(controls.props['data-visible']).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('вне эфира показывает архив этой трансляции, позволяет свернуть чат и сохранить ключ приглашения', () => {
   mockParams.set('key', 'test-key');
   client.setQueryData(['watch', 'club', 'mat', 'test-key'], {

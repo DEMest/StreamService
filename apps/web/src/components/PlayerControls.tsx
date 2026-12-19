@@ -71,6 +71,7 @@ export function usePlayback(url: string | null | undefined, full: boolean, compa
 
   return {
     player, compact, full, visible, show, tap, buffering, time, atLive, volume, paused,
+    onMouseMove: full && !compact ? show : undefined,
     setVolume, toggleMute, togglePause, setAtLive, quality, active, changeQuality, menu, setMenu,
     media: { ref: player, volume, onTimeUpdate: update, onQualityChange: setActive,
       onBuffering: setBuffering, onMutedFallback: () => setVolume(0) },

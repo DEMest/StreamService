@@ -169,6 +169,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
           <div
             ref={playerContainerRef}
             data-player-full={screen.full || undefined}
+            onMouseMove={playback.onMouseMove}
             tabIndex={-1}
             role="region"
             aria-label={selected?.title || 'Плеер записи'}

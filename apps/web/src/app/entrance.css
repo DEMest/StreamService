@@ -18,7 +18,7 @@
   .viewer-watch .watch-bar, .recording-links, .viewer-fights > header,
   .viewer-scoreboard > header, .viewer-page[role=main] > div > nav,
   .studio-back, .studio-heading, .studio-tournament > h1, .studio-scoreboard > div:first-of-type,
-  .studio-desk-links, #studio-chat-title, .viewer-dialog [role=dialog], .studio-ingest {
+  .studio-desk-links, #studio-chat-title, .viewer-dialog > .viewer-form, .studio-ingest {
     animation: var(--liga-enter);
   }
 

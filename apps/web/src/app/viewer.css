@@ -24,7 +24,7 @@
 .viewer-footer a:hover, .viewer-page > footer a:hover { color: var(--hover); text-decoration: underline; }
 
 .viewer-dialog { background: #191a1c80; }
-.viewer-dialog [role=dialog] {
+.viewer-dialog > .viewer-form {
   background: var(--paper);
   border-color: transparent;
   max-width: 32rem;

@@ -18,7 +18,7 @@ export function useMobileViewport() {
       root.style.removeProperty('--keyboard-inset');
     }
     function update() {
-      if (viewport.scale !== 1 || window.innerWidth >= 1024 ||
+      if (viewport.scale !== 1 ||
         !document.activeElement?.matches('input,textarea,[contenteditable=true]') ||
         window.innerHeight - viewport.height < 80) {
         if (root.hasAttribute('data-keyboard')) reset();

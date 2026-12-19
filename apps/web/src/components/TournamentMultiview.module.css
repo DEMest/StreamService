@@ -6,6 +6,8 @@
   color: #fafafa;
 }
 
+:global([data-keyboard]) .screen { margin-bottom: var(--keyboard-inset); }
+
 .phone {
   position: fixed;
   inset: var(--mobile-top, 70px) env(safe-area-inset-right) var(--mobile-bottom, 0px) env(safe-area-inset-left);
@@ -489,8 +491,6 @@
   .screen .details { padding: .8em; }
   .screen .details a { background: var(--wash); flex: 1; padding-inline: .45em; text-align: center; }
   .screen .bar { min-height: 44px; }
-  .screen .chat { bottom: var(--keyboard-inset, 0px); max-height: var(--visible-height, 100dvh); }
-  .screen .chat input { width: 0; }
   .screen .tile .corner { display: none; }
   .screen .tile .bar h2 { font-size: 14px; }
   .screen .tile .score { font-size: 13px; }

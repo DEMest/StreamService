@@ -282,7 +282,7 @@ export function BoutCard({
 
       <dialog
         ref={chatDialog}
-        className={`bout-chat max-h-none max-w-none bg-surface-elevated text-zinc-100 backdrop:bg-black/70 [&_input]:min-w-0 [&_input]:text-base ${expanded
+        className={`viewer-page bout-chat max-h-none max-w-none backdrop:bg-black/70 ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
           : 'w-[min(calc(100%-2rem),30rem)] rounded-2xl'}`}
         aria-label="Чат ковра"

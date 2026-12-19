@@ -4,6 +4,17 @@ nav[data-phone-tabs] { display: none; }
 .catalog-filter-checks, .catalog-filter-submit { display: contents; }
 html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
 
+/* При повороте планшет получает широкую сетку, но клавиатура по-прежнему
+   занимает часть окна. Подстраиваем панели по фактически видимой области. */
+[data-keyboard] .viewer-watch { position: fixed; inset-inline: 0; }
+[data-keyboard] :is(.viewer-dialog, .viewer-watch, .watch-stage[data-player-full]) {
+  top: auto;
+  bottom: var(--keyboard-inset);
+  height: var(--visible-height);
+}
+[data-keyboard] dialog.bout-chat { bottom: var(--keyboard-inset); }
+[data-keyboard] dialog.bout-chat, [data-keyboard] dialog.bout-chat > div { max-height: var(--visible-height); }
+
 @media (width < 1024px) {
   :root {
     --mobile-top: calc(52px + env(safe-area-inset-top));
@@ -93,21 +104,20 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
   .viewer-dialog {
     align-items: end;
     padding: 0;
-    bottom: var(--keyboard-inset, 0px);
     top: auto;
-    height: var(--visible-height, 100dvh);
+    height: 100dvh;
   }
-  .viewer-dialog [role=dialog] {
+  .viewer-dialog > .viewer-form {
     max-height: calc(100% - 1em - env(safe-area-inset-top));
     overflow: auto;
     overscroll-behavior: contain;
     border-radius: 18px 18px 0 0;
     padding: 1.1em var(--pad) max(var(--gutter), env(safe-area-inset-bottom));
   }
-  .viewer-dialog [role=dialog] [aria-label="Закрыть"] { display: grid; place-items: center; }
-  .viewer-dialog [role=dialog] button[type=submit] { min-height: 46px; }
-  .viewer-dialog [role=dialog] > form { padding: .5em .35em; }
-  .viewer-dialog [role=dialog] textarea { resize: vertical; }
+  .viewer-dialog > .viewer-form [aria-label="Закрыть"] { display: grid; place-items: center; }
+  .viewer-dialog > .viewer-form button[type=submit] { min-height: 46px; }
+  .viewer-dialog > .viewer-form > form { padding: .5em .35em; }
+  .viewer-dialog > .viewer-form textarea { resize: vertical; }
   .catalog-main { padding-block: 18px 1.55em; }
   .catalog-main:has(> .catalog-breadcrumb, > .catalog-link:first-child) { padding-top: 6px; }
   .catalog-strip, .catalog-controls, .catalog-tools, .catalog-heading, .catalog-list-header { min-width: 0; gap: .65em; }
@@ -272,7 +282,7 @@ dialog.mobile-sheet {
   from { transform: translateY(28px); opacity: .1; }
 }
 @media (width < 1024px) and (prefers-reduced-motion: no-preference) {
-  .mobile-sheet[open], .viewer-dialog [role=dialog] { animation: liga-sheet-in .2s cubic-bezier(.2,.75,.25,1); }
+  .mobile-sheet[open], .viewer-dialog > .viewer-form { animation: liga-sheet-in .2s cubic-bezier(.2,.75,.25,1); }
   :is(.liga-catalog, .viewer-page, .studio-workspace, nav[data-phone-tabs])
     :where(button, .catalog-poster > a, .catalog-chips a, .catalog-action, .catalog-outline, a:has(> svg)):active {
     opacity: .78;
@@ -428,7 +438,6 @@ dialog.mobile-sheet {
   .viewer-fights > header a { min-width: 44px; justify-content: center; }
   .viewer-fights > header a:first-child { margin-left: -.75em; }
   .viewer-fights .bout-results button { text-align: left; }
-  .viewer-fights .bout-chat { bottom: var(--keyboard-inset, 0px); max-height: var(--visible-height, 100dvh); }
   .viewer-competitor > div { padding: .75em var(--pad) 1.25em; }
   .viewer-competitor > div a { min-height: 44px; }
   .viewer-scoreboard > header { padding-top: 0; }
@@ -521,8 +530,6 @@ dialog.mobile-sheet {
   .viewer-fights > header .bout-filter-sheet .catalog-action { color: white; background: var(--copper); }
   .viewer-fights .bout-actions { gap: .6em; }
   .viewer-fights .bout-summary .grid > a { min-height: 44px; }
-  .viewer-fights .bout-chat input { width: 0; }
-  [data-keyboard] .viewer-fights .bout-chat > div { max-height: var(--visible-height); }
 }
 @media (width < 1024px) and (orientation: portrait) {
   @container (height < 390px) {

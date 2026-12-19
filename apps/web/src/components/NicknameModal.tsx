@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChatCircle, X } from '@phosphor-icons/react';
 
 interface Props {
@@ -10,12 +10,15 @@ interface Props {
 export function NicknameModal({ onConfirm, onCancel }: Props) {
   const [value, setValue] = useState('');
 
+  // Чат может сам быть открытым dialog или находиться под фиксированной навигацией.
+  const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!onCancel) return;
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onCancel?.(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+    const node = panel.current;
+    if (!node) return;
+    node.showModal();
+    node.querySelector('input')?.focus();
+    return () => node.close();
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,17 +27,17 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
   }
 
   return (
-    <div
-      className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50"
-      onClick={onCancel ? () => onCancel() : undefined}
+    <dialog
+      ref={panel}
+      aria-label="Никнейм в чате"
+      className="viewer-dialog fixed inset-0 m-0 h-full w-full max-h-none max-w-none border-0 p-0 backdrop:bg-transparent backdrop-blur-sm open:flex items-center justify-center"
+      onCancel={event => { event.preventDefault(); onCancel?.(); }}
+      onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
+      onClick={event => { if (event.target === event.currentTarget) onCancel?.(); }}
     >
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Никнейм в чате"
-        className="nickname-form relative bg-surface-elevated border border-zinc-800 rounded-xl p-6 flex flex-col gap-4 w-80 shadow-2xl shadow-black/50"
+        className="viewer-form nickname-form relative rounded-xl p-6 flex flex-col gap-4 w-80 max-lg:w-full"
       >
         {onCancel && (
           <button
@@ -46,12 +49,11 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
             <X size={16} />
           </button>
         )}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 max-lg:pr-10">
           <ChatCircle size={20} className="text-brand" weight="fill" />
           <h2 className="text-base font-semibold text-zinc-100">Введите никнейм для чата</h2>
         </div>
         <input
-          autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
           maxLength={32}
@@ -62,11 +64,11 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
         />
         <button
           type="submit"
-          className="py-2.5 bg-brand hover:bg-brand-hover text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98]"
+          className="viewer-primary py-2.5 transition-colors active:scale-[0.98]"
         >
           Войти в чат
         </button>
       </form>
-    </div>
+    </dialog>
   );
 }

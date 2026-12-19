@@ -5,7 +5,6 @@ import { Chat } from './Chat';
 import { NicknameModal } from './NicknameModal';
 
 jest.mock('socket.io-client', () => ({ io: jest.fn() }));
-jest.mock('./NicknameModal', () => ({ NicknameModal: () => null }));
 jest.mock('@phosphor-icons/react', () => ({
   ChatCircle: 'svg', PaperPlaneRight: 'svg', Lock: 'svg', X: 'svg',
 }));
@@ -123,6 +122,21 @@ it('проверяет приватную ссылку заново при см�
   expect(retry.emit).toHaveBeenCalledWith('join', expect.objectContaining({ key: 'private' }));
   retry.receive('error', { message: 'Stream not found' });
   expect(tree.root.findByType('button').props.disabled).toBe(true);
+});
+
+it('позволяет ввести ник отдельно от сообщения и вернуться к черновику без отправки', () => {
+  act(() => tree.update(<Chat orgSlug="cup" streamSlug="guest" />));
+  const socket = sockets[1];
+  socket.receive('history', []);
+  act(() => input().onChange({ target: { value: 'Черновик' } }));
+  submit();
+  const nickname = tree.root.findByProps({ 'aria-label': 'Ваш никнейм' });
+  act(() => nickname.props.onChange({ target: { value: 'Анна' } }));
+  expect(nickname.props.value).toBe('Анна');
+  expect(tree.root.findByProps({ 'aria-label': 'Сообщение в чат' }).props.value).toBe('Черновик');
+  act(() => tree.root.findByProps({ 'aria-label': 'Закрыть' }).props.onClick());
+  expect(input().value).toBe('Черновик');
+  expect(socket.emit).toHaveBeenCalledTimes(1);
 });
 
 it('не ставит анонимное сообщение в очередь при обрыве связи в окне никнейма', () => {

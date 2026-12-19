@@ -182,7 +182,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
     <div className="watch-stage flex-1 flex overflow-hidden" ref={screen.frame}
       data-player-full={screen.full || undefined}>
-      <div className="watch-video flex-1 relative overflow-hidden bg-black" onMouseMove={desktop && screen.full ? playback.show : undefined}>
+      <div className="watch-video flex-1 relative overflow-hidden bg-black" onMouseMove={playback.onMouseMove}>
         {compositeUrl ? <>
           <div className="absolute inset-0 cursor-pointer" onClick={handleVideoClick}
             onTouchStart={event => {
