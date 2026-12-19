@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 import {
@@ -65,6 +65,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenu = useRef<HTMLDivElement>(null);
   const moreToggle = useRef<HTMLButtonElement>(null);
   const catalog = !isAdminPath(pathname);
   const watch = pathname.startsWith('/watch/');
@@ -84,6 +85,18 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
   const executorStudio = me?.role === 'account' && studioHref(me);
   const HomeIcon = home?.icon;
+
+  useEffect(() => {
+    const menu = moreMenu.current;
+    if (!moreOpen || !menu) return;
+    // В Safari при нажатии на ссылку blur приходит с relatedTarget=null до click.
+    // Нажатия снаружи определяем по их цели, даже если она не получает фокус.
+    const closeOutside = (event: PointerEvent) => {
+      if (!menu.contains(event.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => document.removeEventListener('pointerdown', closeOutside, true);
+  }, [moreOpen]);
 
   async function handleLogout() {
     await api.post('/v1/auth/logout', {});
@@ -153,8 +166,8 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               {link.label}
             </Link>
           ))}
-          {catalog ? <div className="catalog-nav-more" data-current={inMore || undefined} onBlur={event => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          {catalog ? <div ref={moreMenu} className="catalog-nav-more" data-current={inMore || undefined} onBlur={event => {
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
           }}>
             <button type="button" ref={moreToggle} aria-expanded={moreOpen} aria-controls={moreOpen ? 'catalog-more-links' : undefined}
               onClick={() => { moreToggle.current?.focus({ preventScroll: true }); setMoreOpen(!moreOpen); }}>
