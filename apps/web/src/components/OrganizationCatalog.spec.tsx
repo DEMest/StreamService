@@ -123,3 +123,24 @@ it('при отсутствии эфиров на десктопе даёт го
     client.clear();
   }
 });
+
+it('в общем архиве не выдаёт сбой обработки за продолжающуюся подготовку', () => {
+  const client = new QueryClient();
+  const item = {
+    id: 'one', title: 'Финал', startedAt: '2026-03-04T10:00:00Z', endedAt: null, description: null,
+    orgSlug: 'club', orgName: 'Клуб', streamSlug: 'mat', streamName: 'Ковёр', hasPreview: false,
+    recording: { id: 'recording', status: 'failed', duration: null, fileSize: null },
+  };
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}>
+      <ArchiveFeed initialItems={[item]} />
+    </QueryClientProvider>); });
+    expect(tree.root.findByProps({ className: 'catalog-stamp' }).children).toContain('Запись недоступна');
+    expect(tree.root.findAllByProps({ className: 'catalog-play' })).toHaveLength(0);
+    expect(JSON.stringify(tree.toJSON())).not.toContain('Подготовка');
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});

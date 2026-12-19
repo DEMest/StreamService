@@ -4,21 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { api, retryRateLimitedRead } from '@/lib/api';
 import { API_BASE, type ArchiveFeedItem } from '@/lib/types';
+import { formatTime, formatRecordingDate, recordingStatus } from '@/lib/playback';
 import { watchPath } from '@/lib/watch-path';
 import { VideoCover } from './VideoCover';
-
-export function formatTime(seconds: number): string {
-  if (!isFinite(seconds) || seconds <= 0) return '0:00';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-export function formatDate(iso: string, timeZone: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone });
-}
 
 export function useRecordings({ initialItems, refresh = false }: {
   initialItems?: ArchiveFeedItem[];
@@ -38,7 +26,7 @@ export function useRecordings({ initialItems, refresh = false }: {
 type RecordingItem = Omit<ArchiveFeedItem, 'description'>;
 
 export function recordingDetails(item: RecordingItem) {
-  const isReady = item.recording?.status === 'ready';
+  const status = recordingStatus(item.recording?.status);
   // Дефолтный Stream орги (slug='') не несёт собственного названия — подпись
   // сокращается до одной орги, чтобы не показывать пустую вторую строку.
   const streamLabel = item.streamSlug !== '' ? (item.streamName || item.streamSlug) : null;
@@ -47,28 +35,29 @@ export function recordingDetails(item: RecordingItem) {
     ? `${API_BASE}/v1/public/orgs/${item.orgSlug}/broadcasts/${item.id}/preview`
     : `${API_BASE}/v1/public/orgs/${item.orgSlug}/streams/${item.streamSlug}/broadcasts/${item.id}/preview`;
 
-  return { isReady, streamLabel, archiveHref, previewSrc };
+  return { status, streamLabel, archiveHref, previewSrc };
 }
 
 export function RecordingPoster({ item, timeZone, lead = false }: {
   item: RecordingItem; timeZone?: string; lead?: boolean;
 }) {
-  const { isReady, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
+  const { status, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
   const duration = item.recording?.duration;
   const title = item.title || streamLabel || item.orgName;
   const cover = <VideoCover src={item.hasPreview ? previewSrc : null}
-    status={isReady ? 'ready' : 'processing'} prominent={lead}
-    duration={isReady && duration && duration > 0 ? formatTime(duration) : undefined}
+    status={status} prominent={lead}
+    duration={status === 'ready' && duration && duration > 0 ? formatTime(duration) : undefined}
     caption={lead ? [item.orgName, title !== item.orgName && title].filter(Boolean).join(' · ') : undefined} />;
 
   if (lead) return <Link className="catalog-media-link" prefetch={false} href={archiveHref}>{cover}</Link>;
+  const content = <>
+    {cover}
+    <strong>{title}</strong>
+    <span>{[item.orgName, streamLabel !== title && streamLabel].filter(Boolean).join(' · ')}</span>
+    {timeZone && <time dateTime={item.startedAt}>{formatRecordingDate(item.startedAt, timeZone)}</time>}
+  </>;
   return <article className="catalog-poster">
-    <Link href={archiveHref} prefetch={false}>
-      {cover}
-      <strong>{title}</strong>
-      <span>{[item.orgName, streamLabel !== title && streamLabel].filter(Boolean).join(' · ')}</span>
-      {timeZone && <time dateTime={item.startedAt}>{formatDate(item.startedAt, timeZone)}</time>}
-    </Link>
+    {status === 'failed' ? content : <Link href={archiveHref} prefetch={false}>{content}</Link>}
   </article>;
 }
 

@@ -64,13 +64,17 @@ it('выбор записи доступен с клавиатуры, сохра
   };
   client.setQueryData(['broadcasts', 'club', 'mat', 'test-key'], [
     first, { ...first, id: 'second', title: 'Награждение', recording: { status: 'processing' } },
+    { ...first, id: 'third', title: 'Архив', recording: { status: 'failed' } },
   ]);
   const root = render(<ArchiveView orgSlug="club" streamSlug="mat" />);
   expect(root.findByProps({ href: '/watch/club/mat?key=test-key' })).toBeDefined();
   expect(root.findAllByType('video')).toHaveLength(0);
-  const [ready, processing] = root.findAllByType('article').map(article => article.findByType('button'));
+  const [ready, processing, failed] = root.findAllByType('article').map(article => article.findByType('button'));
   expect(ready.findByType('img').props.src).toContain('/broadcasts/first/preview?key=test-key');
   expect(processing.props.disabled).toBe(true);
+  expect(processing.findByProps({ className: 'catalog-stamp' }).children).toContain('Подготовка');
+  expect(failed.props.disabled).toBe(true);
+  expect(failed.findByProps({ className: 'catalog-stamp' }).children).toContain('Запись недоступна');
   act(() => ready.props.onClick());
   expect(root.findByType('video').props.streamUrl).toBe(first.hlsUrl);
   expect(ready.props['aria-pressed']).toBe(true);
@@ -114,4 +118,22 @@ it('при ограниченном доступе не раскрывает а�
   expect(root.findAllByProps({ href: '/watch/club/mat/archive' })).toHaveLength(0);
   expect(root.findAllByType('aside')).toHaveLength(0);
   expect(root.findAllByType('video')).toHaveLength(0);
+});
+
+it('после завершения эфира скрывает закэшированный плеер и даёт ссылку на архив', async () => {
+  const org = { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
+  const key = ['watch', 'club', 'mat', undefined];
+  client.setQueryData(key, org);
+  client.setQueryData(['stream', 'club', 'mat', undefined, true], {
+    hlsUrl: '/live.m3u8', feedMode: 'single',
+  });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+  expect(root.findAllByType('video')).toHaveLength(1);
+  await act(async () => {
+    client.setQueryData(key, { ...org, isLive: false });
+    await new Promise(resolve => setTimeout(resolve, 5));
+  });
+  expect(root.findAllByType('video')).toHaveLength(0);
+  expect(root.findByProps({ children: 'Нет активной трансляции' })).toBeDefined();
+  expect(root.findByProps({ href: '/watch/club/mat/archive' })).toBeDefined();
 });

@@ -19,14 +19,15 @@ export function CoverPhoto({ src, prominent, fallback }: {
 
 export function VideoCover({ src, status, caption, duration, prominent }: {
   src?: string | null;
-  status: 'live' | 'ready' | 'processing' | 'offline' | 'archive';
+  status: 'live' | 'ready' | 'processing' | 'failed' | 'offline' | 'archive';
   caption?: string;
   duration?: string;
   prominent?: boolean;
 }) {
   const live = status === 'live';
   const label = {
-    live: 'В эфире', ready: 'Запись', processing: 'Подготовка', offline: 'Вне эфира', archive: 'Архив',
+    live: 'В эфире', ready: 'Запись', processing: 'Подготовка', failed: 'Запись недоступна',
+    offline: 'Вне эфира', archive: 'Архив',
   };
   return <span className="catalog-media viewer-cover">
     <CoverPhoto src={src} prominent={prominent} fallback={

@@ -2,9 +2,10 @@
 import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { ViewerCollection } from '@/components/catalog/ViewerCollection';
 import {
-  formatDate, formatTime, recordingDetails, RecordingPoster, useRecordings,
+  recordingDetails, RecordingPoster, useRecordings,
 } from '@/components/catalog/RecordingPoster';
 import Link from 'next/link';
+import { formatTime, formatRecordingDate } from '@/lib/playback';
 import { useEffect, useState } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -94,7 +95,8 @@ export function ArchiveFeed({ initialItems, phone = false }: { initialItems?: Ar
 }
 
 function VideoCard({ item, timeZone }: { item: ArchiveFeedItem; timeZone: string }) {
-  const { isReady, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
+  const { status, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
+  const isReady = status === 'ready';
 
   return (
     <Link
@@ -130,8 +132,8 @@ function VideoCard({ item, timeZone }: { item: ArchiveFeedItem; timeZone: string
           ) : (
             <div className="absolute inset-0 flex items-center justify-center bg-black/70">
               <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900/90 border border-zinc-700/50 rounded-full">
-                <div className="w-3 h-3 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />
-                <span className="text-zinc-300 text-xs">Подготовка</span>
+                {status === 'processing' && <div className="w-3 h-3 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />}
+                <span className="text-zinc-300 text-xs">{status === 'processing' ? 'Подготовка' : 'Запись недоступна'}</span>
               </div>
             </div>
           )}
@@ -141,7 +143,7 @@ function VideoCard({ item, timeZone }: { item: ArchiveFeedItem; timeZone: string
           <div className={`font-semibold text-sm transition-colors ${isReady ? 'text-zinc-100 group-hover:text-white' : 'text-zinc-400'}`}>
             {item.title}
           </div>
-          <div className="text-zinc-500 text-xs mt-0.5">{formatDate(item.startedAt, timeZone)}</div>
+          <div className="text-zinc-500 text-xs mt-0.5">{formatRecordingDate(item.startedAt, timeZone)}</div>
           <div className="flex items-center gap-1.5 mt-2.5">
             <OrgAvatar orgSlug={item.orgSlug} orgName={item.orgName} size={18} />
             <span className="text-zinc-400 text-xs truncate">

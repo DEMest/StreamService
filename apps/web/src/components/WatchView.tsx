@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
+import { formatTime } from '@/lib/playback';
 import MatPlayer, { type MatPlayerHandle } from '@/components/MatPlayer';
 import ViewSwitcher, {
   type CompositeViewMode,
@@ -189,10 +190,11 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   //    `access_changed` из чата (handleAccessChanged), опрос — страховка на
   //    случай, если сокет это событие пропустил.
   const accessDenied = org?.accessDenied === true;
+  const canWatch = org?.isLive === true && !accessDenied;
   const { data: streamData, isError: streamFailed, refetch: reloadStream } = useQuery({
     queryKey: ['stream', orgSlug, streamSlug, previewKey, org?.streamIsPublic],
     queryFn: () => api.get<StreamInfo>(`${apiBasePath}/stream${previewKey ? `?key=${previewKey}` : ''}`),
-    enabled: org?.isLive === true && !accessDenied,
+    enabled: canWatch,
     retry: false,
   });
 
@@ -207,15 +209,14 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
     qc.invalidateQueries({ queryKey: ['watch', orgSlug, streamSlug] });
   }
 
-  // Отрезанному зрителю молча обнуляем всё, что было от эфира: react-query
-  // держит прошлый ответ `stream` и после выключения запроса, и без этого
-  // плеер тянул бы закрытый адрес, а панель управления висела бы без плеера.
+  // Отключение запроса не удаляет кэш React Query. После конца эфира
+  // или отзыва доступа сразу убираем старый HLS и счётчик зрителей.
   useEffect(() => {
-    if (accessDenied) setViewerCount(null);
-  }, [accessDenied]);
+    if (!canWatch) setViewerCount(null);
+  }, [canWatch]);
 
   // ── Derived state ───────────────────────────────────────────────────────
-  const stream = accessDenied ? undefined : streamData;
+  const stream = canWatch ? streamData : undefined;
   const compositeUrl = stream?.hlsUrl;
 
   // Camera-row entries for portrait mobile (composite: multicam + cam1..4).
@@ -265,15 +266,6 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   function goToLive() {
     matRef.current?.seekToLive();
     setIsAtLive(true);
-  }
-
-  function formatTime(seconds: number): string {
-    if (!isFinite(seconds)) return '0:00';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-    return `${m}:${s.toString().padStart(2, '0')}`;
   }
 
   function VolumeIcon() {

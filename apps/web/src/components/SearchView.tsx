@@ -45,7 +45,7 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
   }, [input, router]);
 
   const trimmed = query.trim();
-  const { data, isFetching, isError, refetch } = useQuery({
+  const { data, isFetching, isPaused, isError, refetch } = useQuery({
     queryKey: ['search', trimmed, desktop],
     queryFn: ({ signal }) => api.get<SearchResults>(
       `/v1/public/search?q=${encodeURIComponent(trimmed)}${desktop ? '&catalog=world' : ''}`, { signal },
@@ -99,11 +99,12 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
             </motion.p>
           )}
 
-          {desktop && (isError && !data ? <CatalogError retry={() => void refetch()} />
+          {desktop && (isPaused && !data ? <p role="status" className="catalog-note">Ждём подключения к сети…</p>
+            : isError && !data ? <CatalogError retry={() => void refetch()} />
             : isFetching && !data ? <CatalogLoading compact label="Ищем совпадения…" />
             : data && <CatalogGroups data={data} />)}
 
-          {trimmed.length >= 2 && !isFetching && !(desktop && isError) && total === 0 && (
+          {trimmed.length >= 2 && !isFetching && (!desktop || (data && !isError)) && total === 0 && (
             <motion.div
               variants={fadeUp}
               role="status" className={desktop ? 'catalog-empty' : 'flex flex-col items-center justify-center py-16 gap-3 rounded-xl bg-surface-elevated border border-zinc-800/50'}
@@ -212,7 +213,7 @@ function RecordingResults({ broadcasts }: Pick<SearchResults, 'broadcasts'>) {
         href={`${watchPath(item.orgSlug, item.streamSlug)}/archive`}
         title={item.title || item.streamName}
         subtitle={`${item.orgName} · ${new Date(item.startedAt).toLocaleDateString('ru-RU')}`}
-        note={item.recording?.status === 'processing' ? 'Запись готовится' : 'Записи нет'} />)}
+        note={!item.recording ? 'Записи нет' : item.recording.status === 'processing' ? 'Запись готовится' : 'Запись недоступна'} />)}
     </Group>}
   </>;
 }

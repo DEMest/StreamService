@@ -10,7 +10,7 @@ import ViewSwitcher, { type ViewMode } from '@/components/ViewSwitcher';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { CatalogError, CatalogLoading } from './catalog/CatalogStates';
 import { VideoCover } from './catalog/VideoCover';
-import { formatTime } from './catalog/RecordingPoster';
+import { formatTime, formatRecordingDate, recordingStatus } from '@/lib/playback';
 import { Header } from '@/components/Header';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import {
@@ -38,10 +38,6 @@ interface BroadcastItem {
    * играет только адрес с ключом в пути, и только сервер знает текущий режим.
    */
   hlsUrl: string;
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
@@ -110,10 +106,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     queryFn: () => api.get<BroadcastItem[]>(url),
     // Пока есть хоть одна processing-запись — поллим каждые 5 сек, чтобы карточка
     // обновилась как только конвертация завершится.
-    refetchInterval: (query) => {
-      const data = query.state.data as BroadcastItem[] | undefined;
-      return data?.some((b) => b.recording && b.recording.status !== 'ready') ? 5000 : false;
-    },
+    refetchInterval: query => query.state.data?.some(b => b.recording?.status === 'processing') ? 5000 : false,
   });
 
   useEffect(() => {
@@ -213,7 +206,6 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   }
 
   // Показываем все broadcasts, у которых есть Recording-объект (даже processing).
-  // Карточки с status !== 'ready' рендерятся как disabled c индикатором «Подготовка».
   const visibleBroadcasts = broadcasts?.filter(b => !!b.recording) ?? [];
 
   return (
@@ -355,7 +347,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             {selected && !isFullscreen && (
               <div className="absolute top-0 inset-x-0 px-4 py-3 z-[15]" style={{ background: 'linear-gradient(rgba(0,0,0,0.7), transparent)' }}>
                 <div className="font-semibold text-sm text-zinc-100">{selected.title}</div>
-                <div className="text-zinc-500 text-xs mt-0.5">{formatDate(selected.startedAt)}</div>
+                <div className="text-zinc-500 text-xs mt-0.5">{formatRecordingDate(selected.startedAt)}</div>
               </div>
             )}
           </div>
@@ -390,7 +382,8 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
 
         <div className={desktop ? 'catalog-grid' : 'grid grid-cols-1 sm:grid-cols-2 gap-5'}>
           {visibleBroadcasts.map((b) => {
-            const isReady = b.recording?.status === 'ready';
+            const status = recordingStatus(b.recording?.status);
+            const isReady = status === 'ready';
             const preview = b.hasPreview
               ? `${API_BASE}${apiBasePath}/broadcasts/${b.id}/preview${previewKey ? `?key=${previewKey}` : ''}`
               : null;
@@ -398,10 +391,10 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             if (desktop) return <article className="catalog-poster" key={b.id}>
               <button type="button" disabled={!isReady} aria-pressed={selectedId === b.id}
                 ref={selectedId === b.id ? selectedCard : undefined} onClick={selectedId === b.id ? closePlayer : choose}>
-                <VideoCover status={isReady ? 'ready' : 'processing'} src={preview}
+                <VideoCover status={status} src={preview}
                   duration={isReady && b.recording?.duration ? formatTime(b.recording.duration) : undefined} />
-                <strong>{b.title || formatDate(b.startedAt)}</strong>
-                {b.title && <span>{formatDate(b.startedAt)}</span>}
+                <strong>{b.title || formatRecordingDate(b.startedAt)}</strong>
+                {b.title && <span>{formatRecordingDate(b.startedAt)}</span>}
                 {b.description && <small className="line-clamp-2">{b.description}</small>}
               </button>
             </article>;
@@ -440,8 +433,8 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/70">
                       <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900/90 border border-zinc-700/50 rounded-full">
-                        <div className="w-3 h-3 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />
-                        <span className="text-zinc-300 text-xs">Подготовка</span>
+                        {status === 'processing' && <div className="w-3 h-3 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />}
+                        <span className="text-zinc-300 text-xs">{status === 'processing' ? 'Подготовка' : 'Запись недоступна'}</span>
                       </div>
                     </div>
                   )}
@@ -450,7 +443,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
                 {/* Info */}
                 <div className="p-4">
                   <div className={`font-semibold text-sm transition-colors ${isReady ? 'text-zinc-100 group-hover:text-white' : 'text-zinc-400'}`}>{b.title}</div>
-                  <div className="text-zinc-500 text-xs mt-0.5">{formatDate(b.startedAt)}</div>
+                  <div className="text-zinc-500 text-xs mt-0.5">{formatRecordingDate(b.startedAt)}</div>
                   {b.description && <div className="text-zinc-600 text-xs mt-1 line-clamp-2">{b.description}</div>}
                 </div>
               </article>

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api } from '@/lib/api';
 import { SearchView } from './SearchView';
@@ -84,4 +84,17 @@ it('открывает найденную запись по id и не пред�
   expect(tree.root.findAllByProps({ className: 'catalog-play' })).toHaveLength(2);
   expect(JSON.stringify(tree.toJSON())).toContain('Записи нет');
   expect(JSON.stringify(tree.toJSON())).toContain('Запись готовится');
+});
+
+it('без сети не показывает пустой результат до ответа сервера', async () => {
+  onlineManager.setOnline(false);
+  try {
+    await search();
+    expect(get).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({ role: 'status' }).children).toContain('Ждём подключения к сети…');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('ничего не нашлось');
+  } finally {
+    client.clear();
+    onlineManager.setOnline(true);
+  }
 });
