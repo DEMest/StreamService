@@ -96,6 +96,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
     <header className="studio-heading flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 className="break-words text-2xl font-semibold text-studio-title">{title}</h1>
+        {event.delegated && <p className="mt-1 text-sm text-studio-accent">Передан в исполнение</p>}
         <p data-published={!!event.publishedAt} className={`studio-publication mt-1 text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>
           {event.publishedAt ? 'Опубликован' : 'Черновик · скрыт от зрителей'}
         </p>
@@ -134,7 +135,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
         setDirty(false);
       }} />}
     </fieldset>}
-    {step === 0 && (!event.startedAt || event.endedAt) && <div className="space-y-2">
+    {!event.delegated && step === 0 && (!event.startedAt || event.endedAt) && <div className="space-y-2">
       <button type="button" className="min-h-10 text-sm text-studio-red hover:underline disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
         {deleting ? 'Удаляем турнир…' : 'Удалить турнир'}
       </button>
@@ -179,10 +180,10 @@ export default function StudioEventPage({ params, searchParams }: {
   const query = useQuery({
     queryKey: ['studio-event', eventId],
     queryFn: () => api.get<StudioEvent>(`${studioEventsUrl}/${encodeURIComponent(eventId)}`),
-    enabled: !isNew, retry: false,
+    enabled: !isNew, retry: false, gcTime: 0,
   });
 
-  return <DashboardLayout section="events" eventId={query.data?.id} containerClassName="max-w-4xl px-4 sm:px-6">
+  return <DashboardLayout section={isNew || query.isSuccess ? 'events' : undefined} delegated={query.data?.delegated} containerClassName="max-w-4xl px-4 sm:px-6">
     <div className="studio-tournament space-y-5 py-8">
       <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Турниры</Link>
       {isNew ? <NewTournament /> : <>
@@ -192,7 +193,7 @@ export default function StudioEventPage({ params, searchParams }: {
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
           </>}
         </p>}
-        {query.data && <TournamentWizard key={`${eventId}:${revision}`} event={query.data} refresh={() => query.refetch()}
+        {query.isSuccess && <TournamentWizard key={`${eventId}:${revision}`} event={query.data} refresh={() => query.refetch()}
           requestedStep={searchParams.step} />}
       </>}
     </div>

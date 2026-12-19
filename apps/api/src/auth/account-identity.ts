@@ -30,6 +30,15 @@ export function requireAccountSession(req: AccountRequest): AccountSessionRecord
   return req.accountSession;
 }
 
+export function verifiedAccount(req: AccountRequest) {
+  const { account } = requireAccountSession(req);
+  assertCurrentConsent(account);
+  if (!account.emailVerifiedAt) {
+    throw new ApiException(HttpStatus.FORBIDDEN, 'EMAIL_VERIFICATION_REQUIRED', 'Подтвердите адрес электронной почты');
+  }
+  return account;
+}
+
 export function assertCurrentConsent(account: { consentAt: Date | null; consentVersion: string | null }): void {
   if (needsConsent(account)) {
     throw new ApiException(HttpStatus.FORBIDDEN, 'CONSENT_REQUIRED', 'Подтвердите актуальную редакцию документов');

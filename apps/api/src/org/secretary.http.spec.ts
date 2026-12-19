@@ -22,6 +22,7 @@ import { SecretaryAccessService } from './secretary-access.service';
 import { SecretaryController } from './secretary.controller';
 import type { SecretaryActionDto } from './secretary.dto';
 import { SecretaryService } from './secretary.service';
+import { StudioEventAccess } from './studio-event-access';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -77,7 +78,7 @@ describePostgres('Закрытый пульт секретаря через HTTP
       imports: [AuthModule, NotifyModule],
       controllers: [SecretaryController, SecretaryAccessController, StudioScoreboardController, ScoreboardController],
       providers: [
-        SecretaryService, SecretaryAccessService, StudioScoreboardService, EventLifecycleService, ScoreboardService,
+        SecretaryService, SecretaryAccessService, StudioEventAccess, StudioScoreboardService, EventLifecycleService, ScoreboardService,
         { provide: ScoreboardGateway, useValue: { publishBoutUpdate } },
       ],
     }).overrideProvider(MailService).useValue(mail)
@@ -227,11 +228,79 @@ describePostgres('Закрытый пульт секретаря через HTTP
     const premature = await apply(first, start, anna.cookie);
     expect(premature.status).toBe(409);
     expect(await premature.json()).toMatchObject({ code: 'EVENT_NOT_STARTED' });
-    expect((await request(`/org/scoreboard/events/${eventId}/start`, anna.cookie, 'POST')).status).toBe(403);
+    expect((await request(`/org/scoreboard/events/${eventId}/start`, anna.cookie, 'POST')).status).toBe(404);
     expect(await event()).toMatchObject({ startedAt: null, secretaryStartedAt: null });
     expect(await prisma.tournamentStarted.count({ where: { eventId } })).toBe(0);
     expect((await read(first)).scoreboardRevision).toBe(0);
     expect(publishBoutUpdate).not.toHaveBeenCalled();
+  });
+
+  it('исполнитель видит все ковры, соблюдает назначения и теряет доступ к пульту при отзыве', async () => {
+    const executor = await delegate('Исполнитель');
+    await delegate('Секретарь', first);
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: executor.id } });
+    const other = await prisma.event.create({ data: { ...tournament, orgId } });
+    expect((await request('/secretary/events/' + other.id, executor.cookie)).status).toBe(404);
+    const data = await (await request(board(), executor.cookie)).json();
+    expect(data).toMatchObject({
+      organizer: true,
+      venues: [{ id: first.venueId, canWrite: false }, { id: second.venueId, canWrite: true }],
+    });
+    expect((await apply(first, command('start', 0, { assignmentVersion: 1 }), executor.cookie)).status).toBe(409);
+    expect((await apply(second, command('start', 0), executor.cookie)).status).toBe(200);
+    expect(await history(second, '', executor.cookie)).toMatchObject({ items: [{ revision: 1 }] });
+    expect(await prisma.boutScoreAction.findFirst({ where: { boutId: second.id } })).toMatchObject({
+      actorId: executor.id, source: 'secretary_account',
+    });
+    expect(await (await request(`/public/events/${eventId}/scoreboard`, '')).text()).not.toContain(executor.id);
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    expect((await request(board(), executor.cookie)).status).toBe(404);
+    expect((await request(actions(second), executor.cookie)).status).toBe(404);
+    expect((await apply(second, command('undo', 1), executor.cookie)).status).toBe(404);
+  });
+
+  it('передаёт управление обычным табло и статусом только назначенного турнира', async () => {
+    const executor = await delegate('Исполнитель');
+    const path = '/org/scoreboard/events';
+    const url = path + '/' + eventId;
+    const other = await prisma.event.create({ data: { ...tournament, orgId } });
+    await prisma.event.update({
+      where: { id: eventId }, data: { executorAccountId: executor.id, startedAt: null, secretaryProfile: null },
+    });
+    const call = (path: string, method = 'GET', body?: object) => request(path, executor.cookie, method, body);
+    expect(await (await call(path)).json()).toMatchObject({ items: [{ id: eventId }] });
+    expect((await call(path + '/' + other.id)).status).toBe(404);
+    expect((await call(path + '/' + other.id + '/finish', 'POST')).status).toBe(404);
+    expect((await call(url)).status).toBe(200);
+    expect((await call(url + '/start', 'POST')).status).toBe(200);
+    const commandUrl = url + '/bouts/' + first.id + '/actions';
+    expect((await call(commandUrl, 'POST', { kind: 'start', revision: 0 })).status).toBe(200);
+    expect((await call(commandUrl, 'POST', { kind: 'finish', revision: 1 })).status).toBe(200);
+    expect((await call(url + '/finish', 'POST')).status).toBe(200);
+    expect(await prisma.boutScoreAction.findFirst({ where: { boutId: first.id } })).toMatchObject({
+      actorId: executor.id, source: 'studio',
+    });
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    expect(await (await call(path)).json()).toMatchObject({ items: [] });
+    expect((await call(url)).status).toBe(404);
+    expect((await call(commandUrl, 'POST', { kind: 'undo', revision: 2 })).status).toBe(404);
+    expect((await request(url, owner)).status).toBe(200);
+  });
+
+  it('проверяет исполнителя повторно, если доступ отозван между контроллером и записью', async () => {
+    const executor = await delegate('Исполнитель');
+    const studio = app.get(StudioScoreboardService);
+    const access = { orgId, delegated: true, executorAccountId: executor.id };
+    await prisma.event.update({
+      where: { id: eventId }, data: { executorAccountId: executor.id, secretaryProfile: null },
+    });
+    expect((await studio.getEvent(access, eventId)).id).toBe(eventId);
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    await expect(studio.changeEventStatus(access, eventId, 'finish')).rejects.toMatchObject({ status: 404 });
+    await expect(studio.applyAction(access, eventId, first.id, { kind: 'start', revision: 0 }))
+      .rejects.toMatchObject({ status: 404 });
+    expect((await event()).endedAt).toBeNull();
+    expect((await read(first)).startedAt).toBeNull();
   });
 
   it('сохраняет 3:3 на третьем ковре один раз, возвращает историю по ID и курсору', async () => {

@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { publicEventWhere } from './event-visibility';
@@ -10,7 +10,7 @@ export const eventStateSelect = {
 } satisfies Prisma.EventSelect;
 
 type EventState = Prisma.EventGetPayload<{ select: typeof eventStateSelect }>;
-type OwnedEvent = { eventId: string; orgId: string };
+type OwnedEvent = { eventId: string; orgId: string; executorAccountId?: string };
 
 // Если пульт уже использовали, итог последней пары нужен даже после истечения подписки.
 const canFinish = {
@@ -56,9 +56,9 @@ export class EventLifecycleService {
   }
 
   async startWithBout(
-    tx: Prisma.TransactionClient, { eventId, orgId, startedAt }: OwnedEvent & { startedAt: Date },
+    tx: Prisma.TransactionClient, { startedAt, ...scope }: OwnedEvent & { startedAt: Date },
   ): Promise<void> {
-    await this.start(tx, { eventId, orgId }, startedAt);
+    await this.start(tx, scope, startedAt);
   }
 
   changeStatus(scope: OwnedEvent, action: 'start' | 'finish'): Promise<EventState> {
@@ -94,7 +94,7 @@ export class EventLifecycleService {
   }
 
   private async lockEvent(
-    tx: Prisma.TransactionClient, { eventId, orgId }: OwnedEvent,
+    tx: Prisma.TransactionClient, { eventId, orgId, executorAccountId }: OwnedEvent,
   ): Promise<EventState | undefined> {
     // Проверяем схватки отдельным запросом после блокировки. Пока ждали Event,
     // пульт мог записать старт пары, который ещё не виден в снимке этого SELECT.
@@ -102,6 +102,7 @@ export class EventLifecycleService {
       SELECT e.id, e.title, e."publishedAt", e."startedAt", e."endedAt"
       FROM "Event" e JOIN "Organization" o ON o.id = e."orgId"
       WHERE e.id = ${eventId} AND e."orgId" = ${orgId} AND o."isActive"
+        ${executorAccountId ? Prisma.sql`AND e."executorAccountId" = ${executorAccountId}` : Prisma.empty}
       FOR NO KEY UPDATE OF e
     `;
     return event;

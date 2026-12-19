@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { studioHref } from '@/components/studioHref';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
@@ -11,6 +13,7 @@ import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
 import { EventSubscriptions } from './EventSubscriptions';
 import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
+import { useInvitationLink } from './useInvitationLink';
 
 function Retry({ retry }: { retry: () => void }) {
   return (
@@ -113,6 +116,7 @@ export function ProfileAccount() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [access, setAccess] = useState<Access>({ action: 'login' });
+  const executor = useInvitationLink('executorInvitation');
 
   function changeAccess(next: Access) {
     setError('');
@@ -145,6 +149,29 @@ export function ProfileAccount() {
   const account = me?.account;
   const orgs = account?.organizations ?? [];
   const home = me && homeForRole(me.role);
+  const studio = studioHref(me);
+  const personal = me?.role === 'account' && account && !account.needsContextSelection && !account.needsConsent;
+
+  async function acceptTournament() {
+    if (!personal || !executor.token || progress.current?.open) return;
+    progress.current?.showModal();
+    executor.setError('');
+    try {
+      const body: ApiSchemas['StudioExecutorAcceptDto'] = { token: executor.token };
+      const { id } = await api.post<ApiSchemas['StudioSavedDto']>('/v1/me/executor-invitations/accept', body);
+      executor.close();
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['me'] }),
+        client.invalidateQueries({ queryKey: ['studio-events'] }),
+      ]);
+      router.push(organizerUrl(id));
+    } catch (reason) {
+      if (reason instanceof ApiRequestError && reason.status === 401) await session.refetch();
+      executor.setError(reason instanceof ApiRequestError ? reason.message : 'Нет связи. Попробуйте ещё раз.');
+    } finally {
+      progress.current?.close();
+    }
+  }
 
   async function submit(action: Access['action'] | 'logout' | 'consent' | 'context', body: unknown) {
     if (progress.current?.open) return;
@@ -187,10 +214,33 @@ export function ProfileAccount() {
         Подождите…
       </dialog>
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      {(executor.token || executor.error) && !('token' in access) && (
+        <section className="space-y-2 border-b border-white/10 pb-3 text-sm">
+          <h2 className="break-words font-semibold text-white">
+            Приглашение исполнителя{executor.nickname && ` · ${executor.nickname}`}
+          </h2>
+          {executor.token && <>
+            <p>Вам предлагают подготовить и провести турнир. Зрители увидят только организатора.</p>
+            {personal ? (
+              <button type="button" className={primary} onClick={() => void acceptTournament()}>
+                Принять турнир
+              </button>
+            ) : guest ? (
+              <p>Войдите или создайте аккаунт. После подтверждения почты вернитесь в эту вкладку.</p>
+            ) : me && !account?.needsConsent && <p>{account
+              ? 'Чтобы принять турнир, выберите «Личный профиль» ниже.'
+              : 'Выйдите и войдите в личный аккаунт с подтверждённой почтой.'}</p>}
+          </>}
+          {executor.error && <p role="alert" className="text-rose-300">{executor.error}</p>}
+          <button type="button" className="min-h-11 text-zinc-300 underline" onClick={executor.close}>
+            Закрыть приглашение
+          </button>
+        </section>
+      )}
       <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
       {session.isPending ? <p role="status">Проверяем сессию…</p> : guest || 'token' in access ? (
-        <AccountAccess access={access} submit={submit} change={changeAccess} />
+        <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
         <>
           {account?.needsConsent ? (
@@ -219,10 +269,10 @@ export function ProfileAccount() {
                   })}
                 </div>
               )}
-              {home && me.role === 'org_admin' && !account?.needsContextSelection && (
+              {studio && (
                 <div className="space-y-3">
                   {!account && <p className="break-words font-semibold text-white">Организация {me.orgSlug && `@${me.orgSlug}`}</p>}
-                  <Link prefetch={false} href={home} className={`${primary} flex items-center justify-center`}>
+                  <Link prefetch={false} href={studio} className={`${primary} flex items-center justify-center`}>
                     Студия
                   </Link>
                 </div>

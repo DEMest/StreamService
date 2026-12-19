@@ -147,5 +147,5 @@ export async function middleware(req: NextRequest) {
 // matcher статически на сборке, вычислить его из SECTION_ROLE не выйдет.
 // Добавляя раздел туда, добавь и сюда — иначе middleware для него просто не
 // запустится, молча и без ошибки сборки.
-// /dashboard/:path* включает и пульт секретаря.
+// /dashboard/:path* включает турниры исполнителя, табло и пульт секретаря.
 export const config = { matcher: ['/dashboard/:path*', '/admin/:path*'] };

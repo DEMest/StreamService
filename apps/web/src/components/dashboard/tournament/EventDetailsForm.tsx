@@ -149,7 +149,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
       <fieldset disabled={busy} className="studio-map-settings min-w-0 space-y-3">
         <legend className="mb-2 text-sm font-medium text-studio-title">Точка на карте · по желанию</legend>
         {/* Смена адреса размонтирует старый поиск вместе с его запросом и результатами. */}
-        <StudioAddressSearch key={query} query={query} onPick={location => {
+        <StudioAddressSearch key={query} eventId={event?.delegated ? event.id : undefined} query={query} onPick={location => {
           onEdit?.();
           setPointAddress(addressKey);
           setLat(String(location[0]));
