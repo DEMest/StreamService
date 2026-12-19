@@ -72,14 +72,14 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   const chooseLabel = editor?.editable ? 'Выбрать канал или турнир' : 'Выбрать канал';
   return <>
     <button type="button" ref={toggle} aria-label="Открыть ИИ-помощника" aria-haspopup="dialog"
-      aria-expanded={open} hidden={open} onClick={() => changeOpen(true)}
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 rounded-full max-lg:bg-[#f7d155] lg:bg-studio-primary p-3 max-lg:text-zinc-950 lg:text-white shadow-lg shadow-black/30 max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover focus-visible:outline focus-visible:outline-white sm:right-6 lg:bottom-6 lg:px-4">
+      aria-expanded={open} aria-controls={open ? 'studio-chat' : undefined} hidden={open} onClick={() => changeOpen(true)}
+      className="studio-chat-toggle fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 rounded-full max-lg:bg-[#f7d155] lg:bg-studio-primary p-3 max-lg:text-zinc-950 lg:text-white shadow-lg shadow-black/30 max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover focus-visible:outline focus-visible:outline-white sm:right-6 lg:bottom-6 lg:px-4">
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Sparkle size={22} weight="fill" aria-hidden />
         <span className="hidden lg:inline">{title}</span>
       </span>
     </button>
-    {open && <dialog data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
+    {open && <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
       onCancel={event => { event.preventDefault(); changeOpen(false); }}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); changeOpen(false); } }}
       onClick={event => { if (event.target === event.currentTarget) changeOpen(false); }}
@@ -118,7 +118,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
 
           <div ref={scroll} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 text-sm leading-relaxed">
             {!chat && !error && <p role="status" className="text-studio-muted">Загружаем диалог…</p>}
-            {chat && !messages.length && !sending && <div className="space-y-4 pt-3">
+            {chat && !messages.length && !sending && <div className="studio-chat-welcome space-y-4 pt-3">
               <h3 className="text-xl font-semibold tracking-tight">Чем помочь?</h3>
               <p className="text-studio-label">{channel
                 ? 'Подскажу, как подключить трансляцию, включить запись и настроить доступ к каналу.'
@@ -183,7 +183,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
               <textarea name="prompt" ref={input} rows={2} maxLength={2000} required disabled={blocked}
                 value={sending ? '' : prompt} onChange={event => setPrompt(event.target.value)}
                 placeholder={channel ? 'Спросите о канале…' : 'Спросите или опишите турнир…'}
-                aria-label="Ваше сообщение"
+                aria-label="Ваше сообщение" aria-describedby="studio-chat-privacy"
                 className="min-w-0 flex-1 resize-none bg-transparent p-2 text-base outline-none placeholder:text-studio-meta sm:text-sm"
                 onKeyDown={event => {
                   if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
@@ -196,7 +196,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
                 <ArrowUp size={21} weight="bold" aria-hidden />
               </button>
             </div>
-            <p className="mt-2 px-1 text-xs leading-4 text-studio-muted">Храним 12 последних пар реплик. Внешний ИИ может видеть переписку{channel ? ' и название канала' : target ? ', афишу и номера ковров' : ''}. Не отправляйте пароли, ключи и закрытые данные.</p>
+            <p id="studio-chat-privacy" className="mt-2 px-1 text-xs leading-4 text-studio-muted">Храним 12 последних пар реплик. Внешний ИИ может видеть переписку{channel ? ' и название канала' : target ? ', афишу и номера ковров' : ''}. Не отправляйте пароли, ключи и закрытые данные.</p>
           </form>
         </>}
       </div>

@@ -25,7 +25,7 @@ type Props = {
 };
 
 export function StudioSessionPicker(props: Props) {
-  return <div key={props.mode} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 text-sm">
+  return <div key={props.mode} className="studio-chat-picker scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 text-sm">
     {!!props.error && <div className="sticky top-0 z-10 bg-studio-panel pt-4">
       <ErrorMessage error={props.error} />
       {props.onRetry && <button type="button" className="min-h-11 underline" onClick={props.onRetry}>
@@ -58,7 +58,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
         const subject = item.streamName || item.title;
         const context = subject && subject !== item.name ? `${type} · ${subject}` : type;
         return <li key={item.id} className={`rounded-xl border ${active
-          ? 'border-[#f7d155]/40 bg-[#f7d155]/5' : 'border-transparent max-lg:hover:bg-white/5 lg:hover:bg-studio-soft'}`}>
+          ? 'max-lg:border-[#f7d155]/40 max-lg:bg-[#f7d155]/5 lg:border-studio-primary lg:bg-studio-soft' : 'border-transparent max-lg:hover:bg-white/5 lg:hover:bg-studio-soft'}`}>
           <div className="flex items-center">
             <button type="button" disabled={busy} aria-current={active || undefined} onClick={() => onSelect(item.id)}
               className="min-w-0 flex-1 space-y-1 rounded-xl p-3 pr-1 text-left disabled:opacity-50">

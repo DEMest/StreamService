@@ -84,12 +84,19 @@ it('после перехода закрытие панели возвращае
   await render();
   const workspace = () => tree.root.findByProps({ className: 'studio-workspace' });
   expect(workspace().props['data-assistant-open']).toBe(true);
+  const panel = tree.root.findByType('dialog');
+  expect(panel.props.id).toBeTruthy();
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBe(panel.props.id);
+  const notice = field().props['aria-describedby'];
+  expect(notice).toBeTruthy();
+  expect(panel.findByProps({ id: notice }).children.join('')).toContain('Не отправляйте пароли');
   mockPath = '/dashboard/events';
   act(() => tree.update(layout()));
   act(() => tree.root.findByProps({ 'aria-label': 'Свернуть ИИ-помощника' }).props.onClick());
   expect(workspace().props['data-assistant-open']).toBeUndefined();
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
   expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-expanded']).toBe(false);
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBeUndefined();
 });
 
 it('прячет плагин и не читает историю при выключенном доступе', async () => {

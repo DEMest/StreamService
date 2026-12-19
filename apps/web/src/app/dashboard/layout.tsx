@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './studio.css';
+import './assistant.css';
 import { StudioPlugins } from '@/components/dashboard/assistant/StudioPlugins';
 
 /**

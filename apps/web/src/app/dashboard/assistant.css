@@ -1,0 +1,49 @@
+@media (min-width: 1024px) {
+  .studio-workspace :is([data-studio-chat], .studio-chat-toggle) {
+    font-family: var(--font-catalog), Arial, sans-serif;
+    color-scheme: light;
+  }
+  .studio-workspace .studio-chat-toggle {
+    border-radius: 12px;
+    box-shadow: 0 5px 16px #191a1c33;
+    min-height: 48px;
+  }
+  .studio-chat-toggle > span { font-size: .96rem; }
+  .studio-workspace .studio-chat-toggle:focus-visible,
+  [data-studio-chat] :is(button, a):focus-visible {
+    outline: 3px solid var(--copper);
+    outline-offset: 3px;
+  }
+  [data-studio-chat] header {
+    min-height: 76px;
+    background: #515d61;
+    color: white;
+    padding-block: .55rem;
+  }
+  [data-studio-chat] header :is(button, p, a) { color: white; }
+  [data-studio-chat] header :is(button, a):focus-visible { outline-color: white; }
+  [data-studio-chat] header button:enabled:hover { background: #ffffff20; color: white; }
+  [data-studio-chat] .text-xs { font-size: .815rem; line-height: 1.4; }
+  [data-studio-chat] .text-sm { font-size: .96rem; line-height: 1.48; }
+  [data-studio-chat] .studio-chat-welcome h3 {
+    font: 700 1.85rem/1.16 var(--display);
+    text-transform: uppercase;
+    letter-spacing: -.025em;
+  }
+  [data-studio-chat] .studio-chat-welcome button,
+  [data-studio-chat] .studio-chat-picker .min-h-12 {
+    border-radius: 10px;
+    padding-block: .7rem;
+    font-weight: 550;
+  }
+  [data-studio-chat] .studio-chat-welcome button:hover,
+  [data-studio-chat] .studio-chat-picker .min-h-12:hover { border-color: var(--copper); }
+  [data-studio-chat] .studio-chat-picker h3 { font-weight: 650; font-size: 1.18rem; }
+  [data-studio-chat] form { padding-top: 1em; border-top: 1px solid var(--line); }
+  [data-studio-chat] form > div:focus-within { box-shadow: 0 0 0 1px var(--copper); }
+  [data-studio-chat] button:disabled { cursor: not-allowed; }
+}
+
+@media (min-width: 1280px) {
+  [data-studio-chat] header { min-height: clamp(62px, calc((100vw - 24rem) * .0685), 102px); }
+}
