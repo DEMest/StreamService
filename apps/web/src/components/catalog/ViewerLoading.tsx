@@ -12,15 +12,15 @@ const titles: Record<Section, string> = {
 // Первый модуль главной и её обзор могут загружаться независимо.
 // Во вложенном состоянии шапка и main уже присутствуют в Landing.
 export function OverviewLoading() {
-  return <div data-route-loading="overview" className="liga-catalog catalog-main hidden lg:block">
+  return <div data-route-loading="overview" className="liga-catalog catalog-main">
     <CatalogLoading label="Загружаем обзор…" />
   </div>;
 }
 
 export function ViewerLoading({ section }: { section: Section }) {
   const title = titles[section];
-  return <div data-route-loading={section} className="viewer-page hidden min-h-dvh flex-col lg:flex">
-    <Header phone={false} />
+  return <div data-route-loading={section} className="viewer-page flex min-h-dvh flex-col">
+    <Header />
     <main className="liga-catalog catalog-main w-full flex-1">
       {section !== 'home' && <div aria-hidden className="catalog-skeleton viewer-loading-title" />}
       <CatalogLoading compact={section !== 'home'} label={`Загрузка раздела «${title}»…`} />
@@ -29,7 +29,7 @@ export function ViewerLoading({ section }: { section: Section }) {
 }
 
 export function TournamentLoading() {
-  return <main data-route-loading="events" className="liga-catalog catalog-scroll hidden lg:block">
+  return <main data-route-loading="events" className="liga-catalog catalog-scroll">
     <div className="catalog-main"><CatalogLoading /></div>
   </main>;
 }

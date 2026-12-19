@@ -397,6 +397,22 @@ it('показывает панель при расширении окна и с
   expect(current().findByType('video')).toBe(recording);
 });
 
+it('из ленты можно вернуться к обзору турнира или к выбранной афише', async () => {
+  await mount(live);
+  expect(tree.root.findByProps({ 'aria-label': 'К турниру' }).props.href).toBe('/events/cup');
+  act(() => tree.update(page('feed=1&from=posters')));
+  const back = tree.root.findByProps({ 'aria-label': 'К афишам' });
+  expect(back.props.href).toBe('/events?feed=1');
+  const setItem = jest.fn();
+  Object.assign(globalThis, { sessionStorage: { setItem } });
+  try {
+    act(() => back.props.onClick());
+    expect(setItem).toHaveBeenCalledWith('tournament-feed:selected-event', 'cup');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+  }
+});
+
 it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {
   Object.assign(navigator, { userAgent: 'Desktop' });
   const storage = { getItem: jest.fn(() => 'venueNumber=2'), setItem: jest.fn() };
@@ -411,7 +427,7 @@ it('для ссылки на схватку игнорирует фильтры 
     await advance();
     expect(current().props['data-bout-id']).toBe('one');
     expect(get).toHaveBeenCalledWith(url + '/bouts?boutId=one', expect.anything());
-    expect(tree.root.findByProps({ href: '/events/cup' }).props['aria-label']).toBe('К ленте турнира');
+    expect(tree.root.findByProps({ href: '/events/cup?feed=1' }).props['aria-label']).toBe('К ленте турнира');
     expect(tree.root.findAllByProps({ 'aria-label': 'Список схваток' })).toHaveLength(0);
     expect(storage.setItem).not.toHaveBeenCalled();
   } finally {

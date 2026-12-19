@@ -1,13 +1,13 @@
 /* Новые области входят сверху. Шапка остаётся на месте, плееры, значения
    счёта и строки обновляемых списков не получают собственных анимаций. */
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   @keyframes liga-enter {
-    from { opacity: 0; translate: 0 -12px; }
+    from { opacity: 0; translate: 0 var(--liga-distance, -12px); }
   }
 
   /* backwards действует только до старта. После входа у панелей не остаётся
      отдельного контекста наложения для меню и всплывающих подсказок. */
-  :root { --liga-enter: liga-enter 370ms cubic-bezier(.2, .75, .25, 1) backwards; }
+  :root { --liga-enter: liga-enter var(--liga-duration, 370ms) cubic-bezier(.2, .75, .25, 1) backwards; }
 
   /* Навигация внутри страницы и заголовки. */
   .catalog-main > :is(.catalog-controls, .catalog-breadcrumb, .catalog-link, .org-toolbar),

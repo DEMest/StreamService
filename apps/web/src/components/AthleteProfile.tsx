@@ -84,7 +84,7 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
           <CaretLeft aria-hidden /> К схватке
         </button>
       ) : (
-        <Link prefetch={false} className={backClass} href={eventPath}>
+        <Link prefetch={false} className={backClass} href={`${eventPath}?feed=1`}>
           <CaretLeft aria-hidden /> К ленте турнира
         </Link>
       )}
@@ -96,7 +96,7 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
           <div className="min-w-0 space-y-1 break-words">
             <h1 className="text-2xl font-semibold tracking-tight">{athlete.firstName} {athlete.lastName}</h1>
             <p className="text-sm text-zinc-300">{athlete.school || 'Школа не указана'}</p>
-            <Link prefetch={false} className="hidden text-sm font-medium underline underline-offset-4 lg:inline-flex"
+            <Link prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
               href={athletePath(athleteId)}>Полный профиль</Link>
           </div>
         </header>

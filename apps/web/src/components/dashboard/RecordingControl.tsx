@@ -33,7 +33,7 @@ export function RecordingControl({
   const settings = useRef<HTMLButtonElement>(null);
   const recording = isLive && enabled;
   const tone = recording
-    ? 'bg-red-500/15 hover:bg-red-500/25 max-lg:text-red-300 lg:text-studio-danger max-lg:hover:text-red-200 lg:hover:text-red-800'
+    ? 'bg-red-500/15 hover:bg-red-500/25 text-studio-danger hover:text-red-800'
     : 'bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body';
 
   useEffect(() => {
@@ -82,7 +82,7 @@ export function RecordingControl({
         onClick={() => available && setOpen((v) => !v)}
         disabled={pending || !available}
         title={!available ? 'Нет активного стрима' : 'Настройки записи'}
-        className={`flex items-center gap-1 px-2 py-1.5 border-l max-lg:border-zinc-900 lg:border-studio-control rounded-r-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 ${tone}`}
+        className={`flex items-center gap-1 px-2 py-1.5 border-l border-studio-control rounded-r-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 ${tone}`}
       >
         <span
           className={`text-[10px] font-semibold tracking-wide ${
@@ -138,7 +138,7 @@ function ModeOption({
       className={`w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-md border transition-colors cursor-pointer ${
         selected
           ? 'bg-emerald-500/10 border-emerald-500/40'
-          : 'bg-transparent border-transparent max-lg:hover:bg-zinc-800/60 lg:hover:bg-studio-hover'
+          : 'bg-transparent border-transparent hover:bg-studio-hover'
       }`}
     >
       <span
@@ -153,7 +153,7 @@ function ModeOption({
       <span className="flex-1 min-w-0">
         <span
           className={`block text-sm font-medium ${
-            selected ? 'max-lg:text-emerald-200 lg:text-studio-success' : 'text-studio-title'
+            selected ? 'text-studio-success' : 'text-studio-title'
           }`}
         >
           {label}

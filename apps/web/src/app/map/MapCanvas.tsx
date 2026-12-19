@@ -193,9 +193,9 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
   return <>
     <div className="relative min-h-0 min-w-0 flex-1">
       <div ref={element} aria-label="Турниры на карте" className="isolate size-full" />
-      <div className={world ? 'catalog-map-buttons' : 'absolute right-2 top-2 flex gap-1'}>
+      <div className="catalog-map-buttons">
         {!!points?.length && <label title="Турниры в видимой области"
-          className={`relative grid size-11 place-items-center rounded-xl bg-zinc-950/90 text-white focus-within:ring-2 ${phone ? '' : 'lg:hidden'}`}>
+          className={`relative grid size-11 place-items-center rounded-xl focus-within:ring-2 ${phone ? '' : 'lg:hidden'}`}>
           <ListBullets size={20} aria-hidden />
           <select aria-label="Турниры в видимой области" value=""
             className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
@@ -204,7 +204,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
             {points.map(point => <option key={point.id} value={point.id}>{point.title}</option>)}
           </select>
         </label>}
-        <button type="button" className="rounded-xl bg-zinc-950/90 px-3 text-xs font-medium text-white"
+        <button type="button" className="font-medium"
           onClick={() => {
             request.current++;
             setGeo('idle');
@@ -223,7 +223,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
           else showRussia(current.current);
         }}>Мой регион</button>}
         <button type="button" onClick={locate} disabled={geo === 'pending'}
-          className="flex min-h-11 items-center gap-1 rounded-xl bg-zinc-950/90 px-3 text-xs font-medium text-white">
+          className="flex min-h-11 items-center gap-1 font-medium">
           <NavigationArrow size={16} aria-hidden />{geo === 'pending' ? 'Определяем…' : world ? 'Где я' : 'Мой регион'}
         </button>
       </div>
@@ -248,7 +248,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
         </p>}
       </div>
     </div>
-    <div className={world ? 'catalog-map-panel' : phone ? 'contents' : 'contents lg:flex lg:w-[clamp(20rem,26vw,25rem)] lg:shrink-0 lg:flex-col lg:bg-surface-primary'}>
+    <div className="catalog-map-panel">
       {!phone && <section aria-label="Список турниров на карте" className="hidden min-h-0 flex-1 flex-col lg:flex">
         <h2 className="px-4 py-3 font-semibold">В этой области
           {world && query.data && <span className="catalog-count">{query.data.clusters.reduce((sum, item) => sum + item.count, query.data.points.length)}</span>}

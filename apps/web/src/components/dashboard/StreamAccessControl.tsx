@@ -129,7 +129,7 @@ export function StreamAccessControl({
       </div>
 
       {!isPublic && privateLink && (
-        <div className="flex flex-col gap-2.5 border-t max-lg:border-zinc-800/70 lg:border-studio-line p-3.5">
+        <div className="flex flex-col gap-2.5 border-t border-studio-line p-3.5">
           <label className="text-xs text-studio-meta" htmlFor="private-link">
             Ссылка-приглашение
           </label>

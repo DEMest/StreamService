@@ -2,10 +2,12 @@
 
 import { MagnifyingGlass, MapTrifold, SlidersHorizontal, X } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { revealItem } from '@/components/catalog/revealItem';
 import { useState, type FormEvent } from 'react';
 import { catalogParams, catalogPath, paramsFromForm, type CatalogKind } from '@/lib/catalog';
 import { levels } from '@/lib/tournament';
-import type { CatalogControls } from './useCatalog';
+import { MobileSheet } from '@/components/MobileSheet';
+import { useCatalogDesktop, type CatalogControls } from './useCatalog';
 
 const quick = {
   events: [['', 'Все'], ['broadcast', 'В эфире'], ['upcoming', 'Предстоящие'], ['past', 'Прошедшие']],
@@ -90,31 +92,37 @@ function FilterForm({ controls }: { controls: CatalogControls }) {
     {kind === 'map' && <>{number('birthYearFrom')}{number('birthYearTo')}</>}
     {select('source', kind === 'athletes' ? { local: sources.local, uww: sources.uww } : sources)}
     <div className="catalog-filter-actions">
-      {kind !== 'athletes' && checkbox('broadcast')}
-      {checkbox('recordings')}
-      {kind === 'events' && checkbox('subscriptions')}
-      <button type="submit" className="catalog-action">Показать</button>
-      <button type="button" className="catalog-link" onClick={reset}>Сбросить фильтры</button>
+      <div className="catalog-filter-checks">
+        {kind !== 'athletes' && checkbox('broadcast')}
+        {checkbox('recordings')}
+        {kind === 'events' && checkbox('subscriptions')}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="catalog-filter-submit">
+        <button type="submit" className="catalog-action">Показать</button>
+        <button type="button" className="catalog-link" onClick={reset}>Сбросить фильтры</button>
+      </div>
       {kind === 'events' && <Link prefetch={false} href={catalogPath('/map', catalogParams(params, 'map'))} className="catalog-link">
         <MapTrifold aria-hidden />На карту
       </Link>}
     </div>
-    {error && <p role="alert">{error}</p>}
   </form>;
 }
 
 export function CatalogFilters({ controls, hasBroadcast }: { controls: CatalogControls; hasBroadcast?: boolean }) {
   const { kind, params, apply, expanded, setExpanded, query, setQuery } = controls;
+  const compact = !useCatalogDesktop(false);
+  const form = expanded && <FilterForm key={params.toString()} controls={controls} />;
   const selected = category(kind, params);
   const placeholder = kind === 'athletes' ? 'Фамилия или имя' : 'Турнир или город';
   const options = quick[kind];
   const tags = Array.from(params.entries()).filter(([key, value]) => key !== 'q' &&
     !((key === selected || ['period', 'source'].includes(key) && value === selected) && options.some(([k]) => k === selected)));
-  return <div className="catalog-controls" onKeyDown={e => { if (e.key === 'Escape') setExpanded(false); }}>
+  return <div className="catalog-controls" onKeyDown={e => { if (!compact && e.key === 'Escape') setExpanded(false); }}>
     <div className="catalog-strip">
       <div role="group" aria-label={kind === 'athletes' ? 'Категории спортсменов' : 'Период'} className="catalog-chips">
         {options.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={selected === key}
+          <button key={key} type="button" ref={selected === key ? revealItem : undefined} aria-pressed={selected === key}
             onClick={() => apply(quickFilter(kind, params, key))}>
             {key === 'broadcast' && hasBroadcast && <span className="catalog-air-dot" aria-hidden />}{label}
           </button>
@@ -133,7 +141,7 @@ export function CatalogFilters({ controls, hasBroadcast }: { controls: CatalogCo
       </div>
     </div>
     <div id="catalog-more" hidden={!expanded}>
-      {expanded && <FilterForm key={params.toString()} controls={controls} />}
+      {compact && expanded ? <MobileSheet title="Фильтры" onClose={() => setExpanded(false)}>{form}</MobileSheet> : form}
     </div>
     {!expanded && tags.length > 0 && <div className="catalog-tags">
       {tags.map(([key, value]) => <button key={key} type="button" onClick={() => {

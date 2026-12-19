@@ -203,7 +203,7 @@ export function BoutCard({
       pl-[env(safe-area-inset-left)] pr-[calc(4rem+env(safe-area-inset-right))]`;
     const frame = (
       <div className={back ? 'hidden' : expanded ? 'h-full' : showVideo && !sidePanel
-        ? 'flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
+        ? 'bout-frame flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
         : ''}>
         {showVideo && !expanded && !sidePanel && (
           <BoutVideoScore eventId={eventId} bout={bout} active={active} />

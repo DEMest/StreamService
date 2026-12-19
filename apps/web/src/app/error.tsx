@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { isPhoneBrowser } from '@/lib/phone';
 
 const retryKey = 'last-chunk-reload';
-const tabPaths = ['/', '/events', '/map', '/streams', '/profile'];
+const tabPaths = ['/', '/events', '/map', '/streams', '/archive', '/profile'];
 
 export default function PageError({ error }: { error: Error }) {
   const [retrying, setRetrying] = useState(false);
@@ -41,11 +41,11 @@ export default function PageError({ error }: { error: Error }) {
   }, [error]);
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-5 text-center">
+    <main className="liga-catalog flex min-h-dvh flex-col items-center justify-center gap-4 px-5 text-center">
       {retrying ? <p role="status">Загружаем страницу ещё раз…</p> : (
         <>
-          <h1 className="text-xl font-semibold text-white" role="alert">Не удалось загрузить страницу</h1>
-          <button type="button" className="min-h-11 rounded-xl bg-[#f7d155] px-4 font-semibold text-zinc-950"
+          <h1 className="text-xl font-semibold" role="alert">Не удалось загрузить страницу</h1>
+          <button type="button" className="catalog-action min-h-11"
             onClick={() => window.location.reload()}>
             Обновить страницу
           </button>

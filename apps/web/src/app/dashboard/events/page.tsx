@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { StudioLoading } from '@/components/dashboard/StudioLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -53,13 +54,12 @@ export default function StudioEventsPage() {
   return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
     containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="studio-events space-y-5 py-4 sm:py-8">
-      {organizer && <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary lg:hidden">← Студия</Link>}
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className={delegated ? 'catalog-kicker text-studio-muted' : 'catalog-kicker hidden lg:block'}>Студия</p>
+          <p className="catalog-kicker">Студия</p>
           <h1 className="text-2xl font-semibold text-studio-title">Турниры</h1>
         </div>
-        {organizer && <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
+        {organizer && <div className="studio-event-actions flex flex-wrap gap-2">
           <button type="button" className={primaryClass} disabled={busy} onClick={createDraft}>
             {draft.isPending || draft.isSuccess ? 'Создаём черновик…' : 'Создать турнир'}
           </button>
@@ -71,7 +71,7 @@ export default function StudioEventsPage() {
       {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку и проведение турнира исполнителю. Зрители увидят турнир после публикации премьеры.</p>}
       <ErrorMessage error={draft.error} />
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
-        {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
+        {events.isPending && <StudioLoading>Загружаем турниры…</StudioLoading>}
         {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>
         </p>}
@@ -79,19 +79,17 @@ export default function StudioEventsPage() {
           {delegated ? 'Вам пока не передали ни одного турнира.' : 'У организации пока нет турниров.'}
         </p>}
         <ul className="divide-y divide-studio-line">
-          {items.map((event) => <li key={event.id} className="studio-event-row flex flex-wrap items-center gap-x-6 max-lg:pb-3">
+          {items.map((event) => <li key={event.id} className="studio-event-row flex flex-wrap items-center gap-x-6">
             <Link href={organizerUrl(event.id)} prefetch={false}
-              className="group flex min-w-0 flex-auto basis-80 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 max-lg:hover:text-white lg:hover:text-studio-primary lg:flex-nowrap">
+              className="group flex min-w-0 flex-auto basis-80 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-studio-primary lg:flex-nowrap">
               <div className="min-w-0">
                 <h2 className="break-words font-medium text-studio-title group-hover:underline">{event.title || 'Турнир без названия'}</h2>
-                <p className={`text-sm text-studio-muted ${
-                  event.datesPending && !event.plannedStartTime && !event.plannedEndTime ? 'hidden lg:block' : ''
-                }`}>{tournamentDates(event)}</p>
+                <p className="text-sm text-studio-muted">{tournamentDates(event)}</p>
                 <ExecutionStatus event={event} delegated={delegated} />
               </div>
               <span data-published={!!event.publishedAt} className={`studio-publication text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
             </Link>
-            <div className="flex flex-wrap gap-2">
+            <div className="studio-event-links flex flex-wrap gap-2">
               {organizer && <button type="button" className={buttonClass} aria-haspopup="dialog"
                 aria-label={`${event.execution ? 'Исполнитель' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
                 disabled={busy} onClick={() => setAssignment({ event })}>

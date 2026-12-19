@@ -21,7 +21,7 @@ export function MapEventCard({ eventId, onClose, world }: { eventId: string; onC
   const missing = detail.error instanceof ApiRequestError && detail.error.status === 404;
 
   return (
-    <section aria-label="Турнир на карте" className="max-h-[45%] shrink-0 overflow-auto bg-surface-elevated">
+    <section aria-label="Турнир на карте" className="max-h-[45%] shrink-0 overflow-auto bg-white">
       <div className="relative mx-auto max-w-2xl space-y-2 break-words p-4 text-sm">
         <button type="button" aria-label="Закрыть карточку турнира" onClick={onClose}
           className="absolute right-1 top-1 grid size-11 place-items-center rounded-full hover:bg-zinc-800">
@@ -55,10 +55,10 @@ export function MapEventCard({ eventId, onClose, world }: { eventId: string; onC
           </div>
         </> : event && <>
           <div className="pr-8">
-            <p className="text-xs font-medium text-[#f7d155]">
+            <p className="catalog-kicker">
               {[levels[event.level], event.sport].filter(Boolean).join(' · ')}
             </p>
-            <h2 className="text-lg font-bold text-white">{event.title}</h2>
+            <h2 className="text-lg font-bold">{event.title}</h2>
           </div>
           <p>{tournamentDates(event)}<br />{[event.city, event.address].filter(Boolean).join(', ') || 'Место не указано'}</p>
           <p className="text-zinc-400">
@@ -67,11 +67,11 @@ export function MapEventCard({ eventId, onClose, world }: { eventId: string; onC
           <div className="flex flex-wrap items-center gap-2">
             {event.isLive ? (
               <Link href={`${href}/multiview`} prefetch={false}
-                className="rounded-xl bg-[#f7d155] px-4 py-3 font-semibold text-zinc-950">Смотреть</Link>
+                className="catalog-action">Смотреть</Link>
             ) : event.status === 'waiting' && (
               <TournamentSubscription key={event.id} eventId={event.id} subscribed={event.subscribed} />
             )}
-            <Link href={href} prefetch={false} className="rounded-xl bg-zinc-800 px-4 py-3 font-semibold text-white">
+            <Link href={href} prefetch={false} className="catalog-outline">
               Лента турнира
             </Link>
           </div>

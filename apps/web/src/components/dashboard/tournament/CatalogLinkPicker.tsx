@@ -133,7 +133,7 @@ export function CatalogLinkPicker({ kind, initial, name, onEdit, prefill }: {
     </div>
     {selected && <Link prefetch={false} target="_blank" rel="noopener noreferrer" className="block break-words underline"
       href={path(selected)}>{label || selected.split(':').pop()?.replaceAll('-', ' ') || 'Открыть'}</Link>}
-    {changed && <p role="status" className="max-lg:text-amber-200 lg:text-studio-warning">
+    {changed && <p role="status" className="text-studio-warning">
       {selected ? 'Привязка вступит в силу после сохранения формы.' : 'При сохранении связь будет снята. Данные и видео останутся.'}
       <button className="ml-2 underline" type="button" onClick={() => edit(initial)}>Отменить изменение связи</button>
     </p>}

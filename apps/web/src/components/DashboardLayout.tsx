@@ -15,9 +15,9 @@ export function DashboardLayout({ children, section, delegated, containerClassNa
     { id: 'events', href: '/dashboard/events', title: 'Турниры' },
   ].filter(link => !delegated || link.id === 'events');
   return (
-    <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
+    <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-studio-panel text-studio-body">
       <Header />
-      {section && <nav aria-label="Разделы Студии" className="studio-container hidden lg:block">
+      {section && <nav aria-label="Разделы Студии" className="studio-container studio-sections">
         <div className="catalog-tabs">
           {links.map(({ id, href, title }) => <Link key={id} href={href} prefetch={false}
             aria-current={section === id ? 'page' : undefined}>

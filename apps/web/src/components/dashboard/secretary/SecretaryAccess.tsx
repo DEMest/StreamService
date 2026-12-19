@@ -49,7 +49,7 @@ export function SecretaryProfile({ data, change }: Props) {
   const activate = (profile: 'greco-roman-v1' | null) => change(() =>
     api.put(path, { profile } satisfies ApiSchemas['SecretaryProfileInputDto']));
   return <section className={`${panelClass} space-y-3 text-sm text-studio-label`}>
-    <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Спортивная борьба · Греко-римская</h2>
+    <h2 className="text-lg font-semibold text-studio-title">Спортивная борьба · Греко-римская</h2>
     {!ended && !enabled && !canActivate && !locked && <>
       <p>Подписка на «Секретарь» действует для всех турниров организации. Подключите её, чтобы назначать секретарей и вести счёт по правилам борьбы.</p>
       <Link href="/#contact" className={buttonClass}>Обсудить подключение</Link>
@@ -96,7 +96,7 @@ function Invite({ data, change }: Props) {
     }
   }
   return <form method="post" aria-label="Приглашение секретаря" className={`${panelClass} space-y-4`} onSubmit={submit}>
-    <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Добавить секретаря</h2>
+    <h2 className="text-lg font-semibold text-studio-title">Добавить секретаря</h2>
     <Field label="Почта получателя">
       <input type="email" name="email" autoComplete="off" maxLength={254} required className={inputClass} />
     </Field>
@@ -175,7 +175,7 @@ export function SecretaryAccess({ data, change }: Props) {
   return <div className="studio-assignments space-y-4">
     {data.enabled && <Invite data={data} change={change} />}
     {data.invitations.length > 0 && <section className={panelClass}>
-      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Приглашения</h2>
+      <h2 className="text-lg font-semibold text-studio-title">Приглашения</h2>
       <ul className="divide-y divide-studio-line">
         {data.invitations.map(invite => <li key={invite.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 text-sm">
@@ -193,13 +193,13 @@ export function SecretaryAccess({ data, change }: Props) {
       </ul>
     </section>}
     <section className={panelClass}>
-      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Кто ведёт ковры</h2>
+      <h2 className="text-lg font-semibold text-studio-title">Кто ведёт ковры</h2>
       <ul className="divide-y divide-studio-line">
         {data.venues.map(venue => <Assignment key={`${venue.id}:${venue.assignmentVersion}`} data={data} change={change} venue={venue} />)}
       </ul>
     </section>
     {data.secretaries.length > 0 && <section className={panelClass}>
-      <h2 className="text-lg font-semibold max-lg:text-white lg:text-studio-title">Секретари турнира</h2>
+      <h2 className="text-lg font-semibold text-studio-title">Секретари турнира</h2>
       <ul className="divide-y divide-studio-line">
         {data.secretaries.map(person => <li key={person.accountId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
           <div className="min-w-0">{person.displayName}<p className="text-studio-muted">{person.email}</p></div>

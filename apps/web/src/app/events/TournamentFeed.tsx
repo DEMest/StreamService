@@ -94,7 +94,7 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
     let next = settings;
     if (restoreIndex >= 0) {
       const feedElement = scroller.current;
-      // Якорь #contact скрывает ленту. Сохраняем номер даже при нулевой высоте.
+      // Сохраняем номер даже до первого измерения высоты ленты.
       posterIndex.current = restoreIndex;
       if (feedElement) feedElement.scrollTop = posterTop(feedElement, restoreIndex, phone);
       if (settings.mode !== activeMode) {
@@ -170,14 +170,14 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
 
   const emptyMessage = hasCriteria ? 'Турниры не найдены'
     : activeMode === 'archive' ? 'В архиве пока нет турниров' : 'Сейчас эфиров нет';
-  const boutFilters = new URLSearchParams();
+  const boutFilters = new URLSearchParams({ feed: '1', from: 'posters' });
   if (filters.weightClass) boutFilters.set('weightClass', filters.weightClass);
   if (filters.birthYear) boutFilters.set('birthYear', filters.birthYear);
   if (filters.lastName) boutFilters.set('q', filters.lastName);
-  const boutQuery = boutFilters.size ? `?${boutFilters}` : '';
+  const boutQuery = `?${boutFilters}`;
 
   return (
-    <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col
+    <main className="liga-catalog poster-feed mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col
       md:gap-4 md:px-6 md:py-6">
       <TournamentControls
         ready={ready}
@@ -189,23 +189,22 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
         onFilters={(next) => updateSettings({ filters: next })}
       />
       {showUpcoming && showCards && (
-        <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6" role="status">
-          <p className="text-sm font-semibold text-white">Сейчас эфиров нет</p>
-          <p className="text-xs text-zinc-300">Ближайшие предстоящие турниры</p>
+        <div className="shrink-0 border-b border-[var(--line)] px-4 py-2 sm:px-6" role="status">
+          <p className="text-sm font-semibold text-[var(--ink)]">Сейчас эфиров нет</p>
+          <p className="text-xs text-[var(--low)]">Ближайшие предстоящие турниры</p>
         </div>
       )}
       {isFetchNextPageError && showCards && (
         <button
           type="button"
           onClick={() => void fetchNextPage()}
-          className="shrink-0 border-b border-white/10 px-4 py-2 text-sm text-orange-100 underline"
+          className="shrink-0 border-b border-[var(--line)] px-4 py-2 text-sm text-[var(--copper)] underline"
         >
           Не удалось загрузить ещё турниры. Повторить
         </button>
       )}
 
-      <div className={`relative min-h-0 flex-1 overflow-hidden md:rounded-2xl md:border md:border-white/10 md:bg-surface-elevated
-        ${phone ? '' : 'lg:rounded-none lg:border-0 lg:bg-transparent'}`}>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <div
           ref={scroller}
           tabIndex={showCards ? 0 : undefined}
@@ -232,26 +231,26 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
           <div className="absolute inset-0 flex flex-col items-center overflow-y-auto p-5 text-center sm:p-8">
             <div className="my-auto grid max-w-lg justify-items-center gap-3">
               {busy ? (
-                <p role="status" className="text-zinc-400">Загружаем турниры…</p>
+                <p role="status" className="text-[var(--low)]">Загружаем турниры…</p>
               ) : showError ? (
                 <>
-                  <p role="alert" className="text-zinc-300">Не удалось загрузить турниры</p>
+                  <p role="alert" className="text-[var(--low)]">Не удалось загрузить турниры</p>
                   <button
                     type="button"
                     onClick={() => void (isFetchNextPageError ? fetchNextPage() : feed.refetch())}
-                    className="mx-auto rounded-lg bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950"
+                    className="mx-auto catalog-action"
                   >
                     Повторить
                   </button>
                 </>
               ) : (
                 <>
-                  <Trophy aria-hidden="true" size={36} className="mb-1 text-brand" />
-                  <p role="status" className="text-xl font-semibold tracking-tight text-white sm:text-3xl">{emptyMessage}</p>
-                  {showUpcoming && !hasCriteria && <p className="text-sm text-zinc-400">Предстоящих турниров нет</p>}
+                  <Trophy aria-hidden="true" size={36} className="mb-1 text-[var(--copper)]" />
+                  <p role="status" className="text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-3xl">{emptyMessage}</p>
+                  {showUpcoming && !hasCriteria && <p className="text-sm text-[var(--low)]">Предстоящих турниров нет</p>}
                   <button
                     type="button"
-                    className="mt-1 min-h-11 rounded-xl border border-white/20 px-4 text-sm font-semibold text-white hover:bg-white/10"
+                    className="catalog-outline"
                     onClick={() => updateSettings(hasCriteria ? { q: '', filters: {} } : { mode: activeMode === 'live' ? 'archive' : 'live' })}
                   >
                     {hasCriteria ? 'Сбросить поиск и фильтры' : activeMode === 'live' ? 'Открыть архив' : 'Перейти к эфирам'}

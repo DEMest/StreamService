@@ -5,6 +5,7 @@ import '../tournaments.css';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { StudioLoading } from '@/components/dashboard/StudioLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -20,11 +21,18 @@ type StudioEvent = ApiSchemas['StudioTournamentDto'];
 const steps = ['Событие', 'Ковры', 'Схватки'] as const;
 
 function Steps({ step, available, select, disabled }: { step: number; available: number; select: (step: number) => void; disabled?: boolean }) {
-  return <nav className="studio-steps" aria-label="Шаги мастера">
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // После сохранения длинной формы следующий шаг должен начинаться с заголовка.
+    const node = tabs.current;
+    if (node && node.getBoundingClientRect().top < 0) node.scrollIntoView({ block: 'start' });
+  }, [step]);
+
+  return <nav ref={tabs} className="studio-steps" aria-label="Шаги мастера">
     <ol className="grid grid-cols-3 gap-2">
       {steps.map((label, index) => <li key={label}>
         <button type="button" onClick={() => select(index)} disabled={disabled || index > available} aria-current={index === step ? 'step' : undefined}
-          className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary max-lg:aria-[current=step]:bg-brand/10 lg:aria-[current=step]:bg-studio-soft max-lg:aria-[current=step]:text-white lg:aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
+          className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary aria-[current=step]:bg-studio-soft aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
           {index + 1}. {label}
         </button>
       </li>)}
@@ -185,9 +193,9 @@ export default function StudioEventPage({ params, searchParams }: {
 
   return <DashboardLayout section={isNew || query.isSuccess ? 'events' : undefined} delegated={query.data?.delegated} containerClassName="max-w-4xl px-4 sm:px-6">
     <div className="studio-tournament space-y-5 py-8">
-      <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Турниры</Link>
+      <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted hover:text-studio-primary">← Турниры</Link>
       {isNew ? <NewTournament /> : <>
-        {query.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турнир…</p>}
+        {query.isPending && <StudioLoading>Загружаем турнир…</StudioLoading>}
         {query.isError && <p role="alert" className="text-sm text-studio-red">
           {query.error instanceof ApiRequestError && query.error.status === 404 ? 'Турнир не найден.' : <>
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>

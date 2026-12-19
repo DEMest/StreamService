@@ -2,16 +2,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 import {
-  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
+  Broadcast, SignIn, SignOut, Monitor, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
 import { FeedbackModal } from '@/components/FeedbackModal';
-import { isPhoneBrowser } from '@/lib/phone';
 import { useMe } from '@/hooks/useMe';
 import { TournamentNavigation } from '@/app/events/TournamentNavigation';
 import { studioHref } from './studioHref';
@@ -43,27 +42,10 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
   org_admin: { label: 'Студия', icon: Broadcast },
 };
 
-// Статические страницы отдаются всем устройствам из одного HTML. До гидратации
-// оставляем ссылки для поисковиков и не показываем кнопку меню.
-const subscribe = () => () => {};
-
-export function Header({ phone }: { phone?: boolean }) {
-  const onPhone = useSyncExternalStore(subscribe, () => phone ?? isPhoneBrowser(), () => phone);
-  const pathname = usePathname();
-  if (onPhone) return (
-    <>
-      {isAdminPath(pathname) && <SiteHeader compact />}
-      <TournamentNavigation fixed />
-    </>
-  );
-  return <SiteHeader compact={onPhone} />;
-}
-
-function SiteHeader({ compact }: { compact?: boolean }) {
+export function Header() {
   const qc = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenu = useRef<HTMLDivElement>(null);
   const moreToggle = useRef<HTMLButtonElement>(null);
@@ -73,17 +55,15 @@ function SiteHeader({ compact }: { compact?: boolean }) {
     : pathname.endsWith('/archive') ? '/archive'
     : pathname.split('/').length === 3 ? '/organizations' : '/streams';
   const inMore = current === '/organizations' || current === '/faq' || current.startsWith('/legal/');
-  // Состояние формы держит именно Header: кнопка в мобильном меню исчезает
-  // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  const me = useMe(compact !== undefined);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const me = useMe();
   // Роль без своего раздела кнопку не получает вовсе: показать её со ссылкой
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
   const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
-  const executorStudio = me?.role === 'account' && studioHref(me);
+  const studio = studioHref(me);
+  const executorStudio = me?.role === 'account' && studio;
   const HomeIcon = home?.icon;
 
   useEffect(() => {
@@ -108,43 +88,26 @@ function SiteHeader({ compact }: { compact?: boolean }) {
     return page === href || (href !== '/' && page.startsWith(`${href}/`));
   }
 
-  // У служебных доменов собственные cookies. Выход должен остаться на этом хосте.
-  if (compact) {
-    return (
-      <header className="flex items-center justify-between gap-2 bg-surface-elevated px-4">
-        <a href="/events" className="py-3 font-semibold text-white">Liga Live</a>
-        <button type="button" className="min-h-11 text-sm" onClick={handleLogout}>Выйти</button>
-      </header>
-    );
-  }
+  const management = studio || (home && isAdminPath(homeHref) ? homeHref : undefined);
+  const ManagementIcon = studio ? Broadcast : HomeIcon;
 
-  return (
+  return <>
     <header
       data-catalog-header={catalog || undefined}
       className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40
         [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2
         [&_:focus-visible]:outline-[#f7d155]
         pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-      onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          setMenuOpen(false);
-          setMoreOpen(false);
-        }
-      }}
       onKeyDown={event => {
         if (moreOpen && event.key === 'Escape') {
           setMoreOpen(false);
           moreToggle.current?.focus();
         }
-        if (menuOpen && event.key === 'Escape') {
-          setMenuOpen(false);
-          toggle.current?.focus();
-        }
       }}
     >
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center">
         {/* Logo — left */}
-        <Link prefetch={false} href="/" onClick={() => setMenuOpen(false)} className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
+        <Link prefetch={false} href="/" className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
           Liga Live
         </Link>
 
@@ -156,7 +119,6 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               key={link.href}
               href={link.href}
               aria-current={isActive(link.href, current) ? 'page' : undefined}
-              onClick={() => setMenuOpen(false)}
               className={`px-2 xl:px-3 py-2 rounded-lg text-sm no-underline transition-colors ${
                 isActive(link.href, current)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
@@ -254,103 +216,24 @@ function SiteHeader({ compact }: { compact?: boolean }) {
           )}
         </div>
 
-        {compact === false && <button
-          ref={toggle}
-          aria-controls={menuOpen ? 'site-menu' : undefined}
-          aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
-          aria-expanded={menuOpen}
-          onClick={() => {
-            // В WebKit нажатие само по себе не переводит фокус на кнопку.
-            toggle.current?.focus({ preventScroll: true });
-            setMenuOpen((v) => !v);
-          }}
-          className="lg:hidden ml-auto flex items-center justify-center w-11 h-11 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
-        >
-          {menuOpen ? <X size={20} /> : <List size={20} />}
-        </button>}
-      </div>
-
-      {menuOpen && (
-        <div className="lg:hidden absolute inset-x-0 top-full h-[calc(100dvh-100%)] bg-black/50"
-          onClick={event => { if (event.target === event.currentTarget) setMenuOpen(false); }}>
-          <nav id="site-menu" aria-label="Разделы сайта"
-            className="flex max-h-full flex-col overflow-y-auto overscroll-contain border-t border-zinc-800/60
-              bg-surface-elevated pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-0.5 shadow-xl shadow-black/30
-              pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))]">
-            {NAV_LINKS.filter(link => link.href !== '/athletes').map((link) => (
-              <Link
-                prefetch={false}
-                key={link.href}
-                href={link.href}
-                aria-current={isActive(link.href) ? 'page' : undefined}
-                onClick={() => setMenuOpen(false)}
-                className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
-                  isActive(link.href)
-                    ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
-            <Link
-              prefetch={false}
-              href="/search"
-              aria-current={isActive('/search') ? 'page' : undefined}
-              onClick={() => setMenuOpen(false)}
-              className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
-                isActive('/search')
-                  ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-              }`}
-            >
-              Поиск
+        <div className="mobile-actions lg:hidden">
+          {management && ManagementIcon && <Link prefetch={false} href={management}
+            aria-current={(studio ? isActive('/dashboard') : !catalog) ? 'page' : undefined}>
+            <ManagementIcon size={18} aria-hidden />{studio ? 'Студия' : home?.label}
+          </Link>}
+          {catalog ? <>
+            <Link href="/search" prefetch={false} aria-label="Поиск" aria-current={current === '/search' ? 'page' : undefined}>
+              <MagnifyingGlass size={21} aria-hidden />
             </Link>
-
-            <FeedbackTrigger
-              variant="menu"
-              onClick={() => { setMenuOpen(false); setFeedbackOpen(true); }}
-            />
-
-            <div className="border-t border-zinc-800/40 mt-2 pt-2 flex flex-col gap-0.5">
-              {me ? (
-                <>
-                  {me.orgSlug && (
-                    <Link prefetch={false} href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40 transition-colors">
-                      <Monitor size={16} /> Моя страница
-                    </Link>
-                  )}
-                  {executorStudio && (
-                    <Link prefetch={false} href={executorStudio} onClick={() => setMenuOpen(false)}
-                      aria-current={isActive('/dashboard') ? 'page' : undefined}
-                      className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40">
-                      <Broadcast size={16} /> Студия
-                    </Link>
-                  )}
-                  {home && HomeIcon && (
-                    <Link prefetch={false} href={homeHref} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-4 py-3 text-red-400 no-underline text-sm font-medium rounded-lg hover:bg-brand/10 transition-colors">
-                      <HomeIcon size={16} weight="fill" /> {home.label}
-                    </Link>
-                  )}
-                  <button onClick={() => { handleLogout(); setMenuOpen(false); }}
-                    className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 bg-transparent border-none text-sm rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer text-left w-full">
-                    <SignOut size={16} /> Выйти
-                  </button>
-                </>
-              ) : (
-                <Link prefetch={false} href="/login" onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2 px-4 py-3 text-zinc-300 no-underline text-sm font-medium rounded-lg hover:bg-zinc-800/40 transition-colors">
-                  <SignIn size={16} /> Войти
-                </Link>
-              )}
-            </div>
-          </nav>
+            <Link href="/profile" prefetch={false} aria-label="Профиль" aria-current={current === '/profile' ? 'page' : undefined}>
+              <User size={21} weight={me ? 'fill' : 'regular'} aria-hidden />
+            </Link>
+          </> : <a href="/profile" aria-label="Профиль"><User size={21} aria-hidden /></a>}
         </div>
-      )}
-
-      {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
+      </div>
     </header>
-  );
+    <TournamentNavigation pathname={pathname} current={current} orgSlug={me?.orgSlug}
+      signedIn={!!me} logout={handleLogout} feedback={() => setFeedbackOpen(true)} />
+    {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
+  </>;
 }

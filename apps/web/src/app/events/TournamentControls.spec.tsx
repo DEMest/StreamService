@@ -1,7 +1,8 @@
 import { act, create } from 'react-test-renderer';
 import { TournamentControls } from './TournamentControls';
 
-jest.mock('@phosphor-icons/react', () => ({ MagnifyingGlass: 'svg', SlidersHorizontal: 'svg', X: 'svg' }));
+jest.mock('next/link', () => 'a');
+jest.mock('@phosphor-icons/react', () => ({ ArrowLeft: 'svg', MagnifyingGlass: 'svg', SlidersHorizontal: 'svg', X: 'svg' }));
 
 it('отправляет вес и фамилию вместе только по кнопке «Показать»', () => {
   const onFilters = jest.fn();

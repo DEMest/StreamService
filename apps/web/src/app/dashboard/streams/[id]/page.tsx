@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
 import { channelName } from '@/components/dashboard/channel';
+import { StudioLoading } from '@/components/dashboard/StudioLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { RecordingControl, type RecordingMode } from '@/components/dashboard/RecordingControl';
 import { StreamStats } from '@/components/dashboard/StreamStats';
@@ -86,9 +87,9 @@ interface BroadcastItem {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const inputClasses =
-  'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 max-lg:focus:ring-brand/30 lg:focus:ring-transparent outline-none transition-colors';
+  'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 focus:ring-transparent outline-none transition-colors';
 
-const ingestRow = 'grid grid-cols-[1fr_auto] items-center gap-1 py-3 border-b max-lg:border-zinc-800/40 lg:border-studio-line sm:flex sm:gap-3';
+const ingestRow = 'grid grid-cols-[1fr_auto] items-center gap-1 py-3 border-b border-studio-line sm:flex sm:gap-3';
 const ingestValue = 'col-span-2 row-start-2 flex-1 font-mono text-sm text-studio-label break-all';
 
 function copyText(text: string) {
@@ -321,9 +322,8 @@ export default function StreamDetailPage() {
   if (streamLoading || profileLoading) {
     return (
       <DashboardLayout section="streams">
-        <div role="status" className="max-w-[920px] mx-auto px-6 py-8 text-studio-meta text-sm">
-          {streamPaused || profilePaused ? 'Ждём подключения к сети…' : 'Загрузка...'}
-        </div>
+        {streamPaused || profilePaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
+          : <StudioLoading>Загружаем канал…</StudioLoading>}
       </DashboardLayout>
     );
   }
@@ -356,18 +356,18 @@ export default function StreamDetailPage() {
               <CaretLeft size={12} weight="bold" />
               Студия
             </Link>
-            <h1 className="col-span-2 text-xl font-semibold max-lg:text-zinc-50 lg:text-studio-title tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
+            <h1 className="col-span-2 text-xl font-semibold text-studio-title tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
               {channelName(stream)}
               {stream.isLive && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
                   <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE
+                  В эфире
                 </span>
               )}
             </h1>
             <span className="col-span-2 text-xs text-studio-meta font-mono">/{stream.slug}</span>
           </div>
-          <div className="hidden lg:flex flex-wrap items-center gap-2">
+          <div className="studio-shortcuts col-span-2 flex flex-wrap items-center gap-2">
             <a href="#access" className="catalog-outline">Доступ</a>
             <a href="#archive" className="catalog-outline"><Archive aria-hidden /> Записи канала</a>
           </div>
@@ -386,7 +386,7 @@ export default function StreamDetailPage() {
         {/* Живые метрики эфира: битрейт, транскодер, пропуск кадров, графики */}
         <StreamStats streamId={id} />
 
-        <section id="broadcast" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section id="broadcast" className="scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
           <div className="flex items-center justify-between mb-4 gap-3 flex-wrap max-sm:[&>div]:ml-auto">
             <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
               <Broadcast size={18} className="text-studio-primary" weight="fill" />
@@ -567,9 +567,9 @@ export default function StreamDetailPage() {
 
             {/* Full URL hint */}
             {protocol === 'srt' && (
-              <div className="pt-3 border-t max-lg:border-zinc-800/40 lg:border-studio-line">
+              <div className="pt-3 border-t border-studio-line">
                 <p className="text-xs text-studio-meta mb-1.5">Полная ссылка для OBS (поле «Сервер»):</p>
-                <div className="flex items-center gap-2 max-lg:bg-zinc-900 lg:bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
+                <div className="flex items-center gap-2 bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
                   <code className="flex-1 text-xs text-studio-label font-mono break-all">
                     {srtFullUrl ||
                       `srt://${serverHost || 'сервер'}:${srtPort || 'порт'}?streamid=${srtStreamId}&passphrase=•••`}
@@ -590,7 +590,7 @@ export default function StreamDetailPage() {
               </div>
             )}
             {protocol === 'rtmp' && (
-              <div className="pt-3 border-t max-lg:border-zinc-800/40 lg:border-studio-line">
+              <div className="pt-3 border-t border-studio-line">
                 <p className="text-xs text-studio-meta mb-1.5">
                   vMix / OBS: в поле «URL» («Сервер») вставьте Сервер, в поле «Stream Name or
                   Key» («Ключ потока») — Ключ потока. Не вставляйте полную ссылку в поле «URL»
@@ -599,7 +599,7 @@ export default function StreamDetailPage() {
                 <p className="text-xs text-studio-meta mb-1.5">
                   Полная ссылка (для клиентов с одним полем адреса, например ffmpeg):
                 </p>
-                <div className="flex items-center gap-2 max-lg:bg-zinc-900 lg:bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
+                <div className="flex items-center gap-2 bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
                   <code className="flex-1 text-xs text-studio-label font-mono break-all">
                     {rtmpFullUrl ||
                       `rtmp://${serverHost || 'сервер'}:${rtmpPort || 'порт'}/live/${orgSlug}/${streamSlug}?key=•••`}
@@ -623,7 +623,7 @@ export default function StreamDetailPage() {
         </section>
 
         {/* Section: Stream Settings */}
-        <section className="studio-stream-settings bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section className="studio-stream-settings bg-studio-panel border border-studio-line rounded-xl p-5">
           <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
             <Gear size={18} className="text-studio-muted" />
             Настройки стрима
@@ -705,7 +705,7 @@ export default function StreamDetailPage() {
                   disabled={updateFormat.isPending}
                   onClick={() => updateFormat.mutate({ feedMode: 'composite' })}
                   className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
-                    stream.feedMode === 'composite' ? 'border-studio-primary max-lg:bg-brand/10 lg:bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
+                    stream.feedMode === 'composite' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
                   }`}
                 >
                   <span className="text-sm text-studio-body font-medium">Composite</span>
@@ -717,7 +717,7 @@ export default function StreamDetailPage() {
                   disabled={updateFormat.isPending}
                   onClick={() => updateFormat.mutate({ feedMode: 'single' })}
                   className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
-                    stream.feedMode === 'single' ? 'border-studio-primary max-lg:bg-brand/10 lg:bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
+                    stream.feedMode === 'single' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
                   }`}
                 >
                   <span className="text-sm text-studio-body font-medium">Single</span>
@@ -726,7 +726,7 @@ export default function StreamDetailPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-3 border-t max-lg:border-zinc-800/40 lg:border-studio-line">
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-studio-line">
               <span className="text-xs text-studio-meta">Удалить все сообщения чата этого стрима</span>
               <button
                 onClick={() => {
@@ -744,7 +744,7 @@ export default function StreamDetailPage() {
         </section>
 
         {/* Section: Preview image */}
-        <section className="studio-preview bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section className="studio-preview bg-studio-panel border border-studio-line rounded-xl p-5">
           <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
             <ImageSquare size={18} className="text-studio-muted" />
             Статичное превью (когда стрим не идёт)
@@ -759,7 +759,7 @@ export default function StreamDetailPage() {
                 />
                 <button
                   onClick={() => { if (confirm('Удалить превью?')) deletePreview.mutate(); }}
-                  className="flex items-center gap-1 px-3 py-1.5 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <Trash size={12} /> Удалить
                 </button>
@@ -786,7 +786,7 @@ export default function StreamDetailPage() {
         </section>
 
         {/* Section: Broadcasts Archive */}
-        <section id="archive" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section id="archive" className="scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
           <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
             <Archive size={18} className="text-studio-muted" />
             Архив трансляций
@@ -803,7 +803,7 @@ export default function StreamDetailPage() {
             </div>
           )}
           {!loadingArchive && !archiveError && visibleBroadcasts.length === 0 && (
-            <div className="flex flex-col items-center py-8 gap-2 max-lg:opacity-40">
+            <div className="flex flex-col items-center py-8 gap-2">
               <VideoCamera size={32} className="text-studio-hint" weight="thin" />
               <p className="text-studio-meta text-sm">Записей пока нет</p>
             </div>
@@ -831,7 +831,7 @@ export default function StreamDetailPage() {
                       bulkDeleteBroadcasts.mutate(Array.from(selectedBroadcasts));
                   }}
                   disabled={bulkDeleteBroadcasts.isPending}
-                  className="flex items-center gap-1 px-2.5 py-1 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <Trash size={12} />
                   {bulkDeleteBroadcasts.isPending
@@ -846,21 +846,23 @@ export default function StreamDetailPage() {
             {visibleBroadcasts.map((b) => (
               <div key={b.id} className="bg-studio-inset rounded-lg p-3.5">
                 <div className="flex max-sm:flex-wrap items-center gap-3">
-                  <input
-                    type="checkbox"
-                    className="accent-studio-primary shrink-0"
-                    aria-label={`Выбрать запись «${b.title}»`}
-                    checked={selectedBroadcasts.has(b.id)}
-                    onChange={(e) =>
-                      setSelectedBroadcasts((prev) => {
-                        const next = new Set(prev);
-                        if (e.target.checked) next.add(b.id);
-                        else next.delete(b.id);
-                        return next;
-                      })
-                    }
-                  />
-                  <div className="relative w-28 shrink-0 aspect-video max-lg:bg-zinc-900 lg:bg-studio-soft rounded-md overflow-hidden hidden sm:block">
+                  <label className="grid shrink-0 place-items-center max-lg:size-11">
+                    <input
+                      type="checkbox"
+                      className="accent-studio-primary shrink-0"
+                      aria-label={`Выбрать запись «${b.title}»`}
+                      checked={selectedBroadcasts.has(b.id)}
+                      onChange={(e) =>
+                        setSelectedBroadcasts((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(b.id);
+                          else next.delete(b.id);
+                          return next;
+                        })
+                      }
+                    />
+                  </label>
+                  <div className="relative w-28 shrink-0 aspect-video bg-studio-soft rounded-md overflow-hidden hidden sm:block">
                     {b.hasPreview ? (
                       <img
                         src={broadcastPreviewUrl(b.id)}
@@ -869,7 +871,7 @@ export default function StreamDetailPage() {
                       />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <VideoCamera size={20} className="max-lg:text-zinc-700 lg:text-studio-muted" weight="thin" />
+                        <VideoCamera size={20} className="text-studio-muted" weight="thin" />
                       </div>
                     )}
                   </div>
@@ -925,7 +927,7 @@ export default function StreamDetailPage() {
                         if (confirm(`Удалить запись "${b.title}"?`))
                           deleteBroadcast.mutate(b.id);
                       }}
-                      className="flex items-center gap-1 px-2.5 py-1 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
                     >
                       <Trash size={12} /> Удалить
                     </button>

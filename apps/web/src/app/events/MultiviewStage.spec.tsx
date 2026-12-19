@@ -35,7 +35,7 @@ it('после двух отказов модуля даёт выйти к сх�
     const Fallback = await result;
     expect(mockPlayer).toHaveBeenCalledTimes(2);
     act(() => tree.update(<Fallback eventId="cup" />));
-    expect(tree.root.findByType('a').props.href).toBe('/events/cup');
+    expect(tree.root.findByType('a').props.href).toBe('/events/cup?feed=1');
     expect(tree.root.findByType('button').children).toContain('Обновить страницу');
     act(() => tree.update(<Fallback eventId="cup" mini="bouts" />));
     expect(tree.toJSON()).toBeNull();
