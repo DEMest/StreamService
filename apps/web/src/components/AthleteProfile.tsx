@@ -6,28 +6,38 @@ import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
+import { athletePath } from '@/lib/catalog';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
 import { BoutResult, boutScoreText } from './BoutResult';
 
-function AthleteBout({ bout }: { bout: ApiSchemas['AthleteBoutDto'] }) {
+export function AthleteBout({ bout, catalog = false }: { bout: ApiSchemas['AthleteBoutDto']; catalog?: boolean }) {
   const date = bout.startedAt ?? bout.scheduledAt;
+  const red = bout.redAthlete?.lastName || (catalog && bout.redLabel);
+  const blue = bout.blueAthlete?.lastName || (catalog && bout.blueLabel);
   return (
     <li>
       <Link href={`/events/${encodeURIComponent(bout.eventId)}?boutId=${encodeURIComponent(bout.id)}`}
         prefetch={false} className="flex items-center gap-2 rounded-xl bg-zinc-900 p-4 hover:bg-zinc-800">
         <div className="min-w-0 flex-1 space-y-2 break-words">
-          <p className="text-sm text-zinc-300">{bout.eventTitle}</p>
+          {!catalog && <p className="text-sm text-zinc-300">{bout.eventTitle}</p>}
           <div className="flex items-center gap-2 font-semibold">
-            <span className="min-w-0 flex-1 text-rose-200">{bout.redAthlete?.lastName || 'Красный угол'}</span>
+            <span className="min-w-0 flex-1 text-rose-200">
+              {red && <small className={catalog ? 'block' : 'hidden lg:block'}>Красный угол</small>}
+              {red || 'Красный угол'}
+            </span>
             <span className="whitespace-nowrap text-lg tabular-nums">
               {bout.status === 'waiting' ? '—' : boutScoreText(bout)}
             </span>
-            <span className="min-w-0 flex-1 text-right text-sky-200">{bout.blueAthlete?.lastName || 'Синий угол'}</span>
+            <span className="min-w-0 flex-1 text-right text-sky-200">
+              {blue && <small className={catalog ? 'block' : 'hidden lg:block'}>Синий угол</small>}
+              {blue || 'Синий угол'}
+            </span>
           </div>
           <BoutResult bout={bout} />
           <p className="text-xs text-zinc-400">
             {[BOUT_STATUS_LABELS[bout.status], `Ковёр ${bout.venueNumber}`,
+              catalog && bout.weightClass, catalog && bout.hasRecording && 'Смотреть запись',
               date && new Date(date).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ')}
           </p>
         </div>
@@ -86,6 +96,8 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
           <div className="min-w-0 space-y-1 break-words">
             <h1 className="text-2xl font-semibold tracking-tight">{athlete.firstName} {athlete.lastName}</h1>
             <p className="text-sm text-zinc-300">{athlete.school || 'Школа не указана'}</p>
+            <Link prefetch={false} className="hidden text-sm font-medium underline underline-offset-4 lg:inline-flex"
+              href={athletePath(athleteId)}>Полный профиль</Link>
           </div>
         </header>
         <h2 className="text-lg font-semibold">Схватки</h2>
@@ -108,9 +120,9 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
 
   return modal ? (
     <dialog ref={dialog} aria-label="Спортсмен" onCancel={event => { event.preventDefault(); router.back(); }}
-      className="h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
+      className="viewer-page viewer-competitor h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
         pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {content}
     </dialog>
-  ) : <main className="min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
+  ) : <main aria-label="Спортсмен" className="viewer-page viewer-competitor min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
 }

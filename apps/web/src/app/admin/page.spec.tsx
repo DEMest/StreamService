@@ -14,7 +14,7 @@ const flush = () => act(async () => { await jest.advanceTimersByTimeAsync(10); }
 const toggle = (slug: string) => tree.root.findByProps({ 'aria-label': `Подписка на «Секретарь» для @${slug}` });
 const input = () => tree.root.findByProps({ 'aria-label': 'Последний день подписки' });
 const forever = () => tree.root.findByProps({ children: 'Навсегда' });
-const assistant = (slug: string) => tree.root.findByProps({ role: 'switch', 'aria-label': `Помощник турниров для @${slug}` });
+const assistant = (slug: string) => tree.root.findByProps({ role: 'switch', 'aria-label': `ИИ-помощник Студии для @${slug}` });
 const assistantInfo = () => tree.root.findByProps({ id: assistant('club').props['aria-describedby'] });
 
 beforeEach(async () => {
@@ -49,8 +49,9 @@ it('после ошибки загрузки организаций позвол
   expect(assistant('school').props['aria-checked']).toBe(true);
 });
 
-it('показывает условия DeepSeek и меняет только доступ выбранной организации к помощнику', async () => {
-  expect(assistantInfo().children.join('')).toMatch(/DeepSeek.*платные.*без лимита/i);
+it('показывает условия плагина и меняет только доступ выбранной организации к помощнику', async () => {
+  expect(assistantInfo().children.join('')).toMatch(/Плагин.*оплачивает владелец ключа.*Лимита запросов для организации нет/);
+  expect(JSON.stringify(tree.toJSON())).not.toMatch(/DeepSeek/i);
   expect(assistant('club').props['aria-checked']).toBe(false);
   patch.mockResolvedValueOnce({ studioAssistantEnabled: true, studioAssistantConfigured: true });
   act(() => assistant('club').props.onClick());
@@ -82,12 +83,12 @@ it('блокирует переключатель на время запроса
   expect(assistant('club').props.disabled).toBe(false);
 });
 
-it('без ключа DeepSeek позволяет только отключить доступ', async () => {
+it('без ключа внешнего сервиса позволяет только отключить доступ', async () => {
   act(() => {
     client.setQueryData<object[]>(['admin-orgs'], rows => rows?.map(row => ({ ...row, studioAssistantConfigured: false })));
   });
   await flush();
-  expect(assistantInfo().findByType('span').children.join('')).toContain('не задан ключ DeepSeek');
+  expect(assistantInfo().findByType('span').children.join('')).toContain('не задан ключ внешнего сервиса');
   expect(assistant('club').props.disabled).toBe(true);
   expect(assistant('school').props.disabled).toBe(false);
   patch.mockResolvedValueOnce({ studioAssistantEnabled: false, studioAssistantConfigured: false });

@@ -13,7 +13,7 @@ export function EngagementError({ error, close }: { error: Error; close: () => v
   const consent = error instanceof ApiRequestError && error.code === 'CONSENT_REQUIRED';
   return (
     <dialog ref={dialog} onClose={close} aria-label="Действие с аккаунтом"
-      className="w-[min(22rem,90vw)] space-y-4 rounded-2xl bg-surface-elevated p-5 text-center text-base text-white backdrop:bg-black/70">
+      className="viewer-engagement w-[min(22rem,90vw)] space-y-4 rounded-2xl bg-surface-elevated p-5 text-center text-base text-white backdrop:bg-black/70">
       <p role="alert">{accountRequired
         ? consent ? 'Подтвердите согласие в профиле.' : 'Чтобы ставить лайки и подписываться на турниры, войдите в личный аккаунт.'
         : 'Не удалось сохранить. Попробуйте ещё раз.'}</p>
@@ -34,11 +34,20 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
 }) {
   const client = useQueryClient();
   const url = `/v1/public/events/${encodeURIComponent(eventId)}/subscription`;
-  const detailKey = ['public-event', eventId];
+  const detailKeys = [['public-event', eventId]];
+  // Старая ссылка федерации хранится под внешним ключом даже после
+  // подтверждения связи. Для подписки важен локальный ID в ответе API.
+  for (const [key, event] of client.getQueriesData<ApiSchemas['EventDetailDto']>({ queryKey: ['public-event'] })) {
+    const id = key[1];
+    if (typeof id === 'string' && id !== eventId && event?.id === eventId) detailKeys.push(['public-event', id]);
+  }
   const lists = [['public-event-feed'], ['event-subscriptions'], ['public-live-streams']];
   const mutation = useEngagementMutation<ApiSchemas['TournamentSubscriptionDto']>(
-    url, subscribed, [detailKey, ...lists], async result => {
-      client.setQueryData<ApiSchemas['EventDetailDto']>(detailKey, data => data && { ...data, ...result });
+    url, subscribed, [...detailKeys, ...lists], async result => {
+      for (const queryKey of detailKeys) {
+        client.setQueriesData<ApiSchemas['EventDetailDto']>({ queryKey }, data =>
+          data && (queryKey[1] === eventId || data.id === eventId) ? { ...data, ...result } : data);
+      }
       client.setQueriesData<InfiniteData<ApiSchemas['EventFeedPageDto']>>({ queryKey: ['public-event-feed'] }, data =>
         data && {
           ...data,

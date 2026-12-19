@@ -1,4 +1,4 @@
-import { ApiProperty, IntersectionType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { Equals, IsEmail, IsString, Length, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { CONSENT_VERSION_MAX } from '../common/consent';
@@ -71,6 +71,9 @@ export class AccountOrganizationDto {
 }
 
 export class AccountStateDto {
+  @ApiPropertyOptional()
+  hasDelegatedEvents?: boolean;
+
   @ApiProperty()
   id: string;
 

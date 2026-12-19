@@ -1,0 +1,66 @@
+/* Новые области входят сверху. Шапка остаётся на месте, плееры, значения
+   счёта и строки обновляемых списков не получают собственных анимаций. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  @keyframes liga-enter {
+    from { opacity: 0; translate: 0 -12px; }
+  }
+
+  /* backwards действует только до старта. После входа у панелей не остаётся
+     отдельного контекста наложения для меню и всплывающих подсказок. */
+  :root { --liga-enter: liga-enter 370ms cubic-bezier(.2, .75, .25, 1) backwards; }
+
+  /* Навигация внутри страницы и заголовки. */
+  .catalog-main > :is(.catalog-controls, .catalog-breadcrumb, .catalog-link, .org-toolbar),
+  .catalog-people > .catalog-controls, .catalog-map-tools,
+  .viewer-heading, .viewer-home > .viewer-lead,
+  .viewer-profile > :first-child, .viewer-login .login-intro,
+  .viewer-document > div > header, .viewer-competitor > div > :first-child,
+  .viewer-watch .watch-bar, .recording-links, .viewer-fights > header,
+  .viewer-scoreboard > header, .viewer-page[role=main] > div > nav,
+  .studio-back, .studio-heading, .studio-tournament > h1, .studio-scoreboard > div:first-of-type,
+  .studio-desk-links, #studio-chat-title, .viewer-dialog [role=dialog], .studio-ingest {
+    animation: var(--liga-enter);
+  }
+
+  /* Следующий уровень — фильтры, пояснения и выбор раздела. */
+  .catalog-main > :is(.catalog-note, .catalog-heading:not(.viewer-heading)),
+  .catalog-people > h1, .viewer-org > .org-toolbar + div,
+  .catalog-site-search .catalog-buttons, .viewer-profile > .viewer-form,
+  .viewer-login .login-panel, .viewer-competitor > div > header,
+  .viewer-page[role=main] > div > header,
+  .studio-steps, .studio-event-picker, .studio-channels > div:first-child, .studio-channel-tools,
+  .studio-events > p, .studio-desk-title, .studio-chat-welcome, .studio-chat-picker {
+    animation: var(--liga-enter) 45ms;
+  }
+
+  /* Пустые контейнеры не расходуют анимацию, пока ждём API.
+     Опрос и дозагрузка в уже заполненный список не меняют :empty. */
+  .catalog-main:not(.viewer-home) > .catalog-lead,
+  .catalog-main > :is(.catalog-tabs, .catalog-records, .catalog-coverage, .catalog-empty, .catalog-welcome),
+  .catalog-people > :is(.catalog-empty, .catalog-welcome),
+  .catalog-profile-content > section > :is(h2, .catalog-tabs),
+  .catalog-map-body, .viewer-home > section:not(.viewer-lead),
+  .viewer-profile > section, .viewer-document > div > header + div,
+  .viewer-competitor > div > h2, .viewer-fights > header + div,
+  .viewer-scoreboard > .grid:not(:empty), .viewer-watch :is(.watch-idle, .watch-chat),
+  :is(.viewer-org, .viewer-recordings) > .opacity-50,
+  .studio-channel-grid, .studio-stream > section, .studio-events > .studio-panel > ul:not(:empty),
+  .studio-tournament > fieldset > .studio-panel,
+  .studio-score-links, .studio-score-controls, .studio-desk-tabs {
+    animation: var(--liga-enter) 90ms;
+  }
+
+  /* Задержка ограничена даже на длинных страницах. */
+  .catalog-main > :is(.catalog-grid:not(:empty), .catalog-section, .catalog-notice),
+  .catalog-tab-content > :is(.catalog-summary, .catalog-categories, .catalog-partner, [role=status]),
+  .catalog-tab-content > .catalog-tv > aside,
+  .catalog-tab-content > section > :is(h2, .catalog-list-header, .catalog-grid, .catalog-bracket, .catalog-table),
+  .catalog-tab-content > section > :is(.catalog-bout-list, .catalog-note, .catalog-welcome, .catalog-empty),
+  .catalog-people > .catalog-grid, .catalog-profile-content > section > :is(.catalog-history, .catalog-note),
+  .catalog-site-search main > section > :is(.search-group, section), .viewer-competitor > div > ul,
+  .studio-overview > :is(.studio-storage, #organization),
+  .studio-stream > section + section, .studio-score-mats, .studio-score-desk,
+  .studio-desk-access, .studio-desk-mats, .studio-desk-selected {
+    animation: var(--liga-enter) 135ms;
+  }
+}

@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
+import { UWW_ATHLETE, UWW_EVENT } from '../catalog/catalog-source';
+import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage } from '../common/api/cursor';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
@@ -15,6 +17,16 @@ const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export class StudioEventInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: UWW_EVENT.source,
+    description: 'Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её.' })
+  @IsOptional() @Matches(UWW_EVENT) catalogRef?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 80 })
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(80) discipline?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 40 })
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(40) ageGroup?: string | null;
+
   @ApiPropertyOptional({ type: String, maxLength: 160, nullable: true })
   @IsOptional() @IsString() @Matches(/\S/) @MaxLength(160)
   title?: string | null;
@@ -110,6 +122,13 @@ export class StudioVenueInputDto {
 }
 
 export class StudioAthleteInputDto {
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: UWW_ATHLETE.source,
+    description: 'Подтверждённый выбор при создании пары или правке профиля. Отвязка — null в профиле.' })
+  @IsOptional() @Matches(UWW_ATHLETE) catalogRef?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: '^[A-Z]{2}$' })
+  @IsOptional() @Matches(/^[A-Z]{2}$/) countryCode?: string | null;
+
   @ApiProperty({ maxLength: 100 }) @IsString() @Matches(/\S/) @MaxLength(100)
   lastName: string;
 
@@ -209,7 +228,57 @@ export class StudioEventSummaryDto extends StudioSavedDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) publishedAt: string | null;
 }
 
-export class StudioEventPageDto extends CursorPage(StudioEventSummaryDto) {}
+export class StudioEventQueryDto {
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обязательно для исполнителя.' })
+  @IsOptional() @Matches(EVENT_ID_PATTERN)
+  eventId?: string;
+}
+
+export class StudioExecutorInputDto {
+  @ApiProperty({ maxLength: 80 })
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString() @Matches(/^[^\x00-\x1f\x7f]+$/u) @MaxLength(80)
+  nickname: string;
+
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Без ID создаётся новый черновик.' })
+  @ValidateIf((_body, value) => value !== undefined) @Matches(EVENT_ID_PATTERN)
+  eventId?: string;
+}
+
+export class StudioExecutorAcceptDto {
+  @ApiProperty({ minLength: 43, maxLength: 43, writeOnly: true })
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token: string;
+}
+
+export class StudioExecutorLinkDto extends StudioSavedDto {
+  @ApiProperty({ format: 'uri' }) link: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt: string;
+}
+
+export class StudioExecutionDto {
+  @ApiProperty() nickname: string;
+  @ApiProperty() pending: boolean;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt: string | null;
+}
+
+export class StudioEventListItemDto extends StudioEventSummaryDto {
+  @ApiProperty() orgName: string;
+  @ApiProperty({ type: StudioExecutionDto, nullable: true }) execution: StudioExecutionDto | null;
+}
+
+export class StudioEventPageDto extends CursorPage(StudioEventListItemDto) {
+  @ApiProperty() delegated: boolean;
+}
+
+export class StudioVenueStreamDto extends StudioSavedDto {
+  @ApiProperty() name: string;
+  @ApiProperty() slug: string;
+  @ApiProperty() feedMode: string;
+  @ApiProperty() isPublic: boolean;
+  @ApiProperty() isLive: boolean;
+  @ApiProperty() hasPreview: boolean;
+}
 
 export class StudioTournamentVenueDto extends StudioSavedDto {
   @ApiProperty({ type: 'integer' }) number: number;
@@ -219,6 +288,8 @@ export class StudioTournamentVenueDto extends StudioSavedDto {
 }
 
 export class StudioAthleteDto extends StudioSavedDto {
+  @ApiPropertyOptional() catalogRef?: string;
+  @ApiPropertyOptional() countryCode?: string;
   @ApiProperty() lastName: string;
   @ApiProperty() firstName: string;
   @ApiProperty({ type: String, nullable: true }) school: string | null;
@@ -240,6 +311,11 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
 }
 
 export class StudioTournamentDto extends StudioEventSummaryDto {
+  @ApiPropertyOptional() delegated?: boolean;
+  @ApiPropertyOptional() catalogRef?: string;
+  @ApiPropertyOptional() discipline?: string;
+  @ApiPropertyOptional() ageGroup?: string;
+  @ApiPropertyOptional({ type: MultiviewLayoutDto }) multiviewLayout?: MultiviewLayoutDto;
   @ApiProperty() sport: string;
   @ApiProperty() level: string;
   @ApiPropertyOptional({ type: [StudioAssistantMessageDto] }) assistantMessages?: StudioAssistantMessageDto[];

@@ -73,21 +73,21 @@ export function StreamAccessControl({
   }
 
   return (
-    <div className="flex flex-col rounded-lg border border-zinc-800 bg-surface-primary">
+    <div className="flex flex-col rounded-lg border border-studio-line bg-studio-inset">
       <div className="flex items-center justify-between gap-4 p-3.5">
         <div className="flex items-start gap-3 min-w-0">
           <span
             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
-              isPublic ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-300'
+              isPublic ? 'bg-emerald-500/15 text-studio-success' : 'bg-studio-soft text-studio-label'
             }`}
           >
             {isPublic ? <GlobeSimple size={16} weight="bold" /> : <LockSimple size={16} weight="bold" />}
           </span>
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-sm font-medium text-zinc-200">
+            <span className="text-sm font-medium text-studio-body">
               {isPublic ? 'Публичная трансляция' : 'Приватная трансляция'}
             </span>
-            <span className="text-xs leading-snug text-zinc-500">
+            <span className="text-xs leading-snug text-studio-meta">
               {isPublic
                 ? 'Видна всем: в каталоге, поиске и архиве.'
                 : 'Только по ссылке-приглашению. Обычный адрес закрыт, в каталоге и поиске стрима нет.'}
@@ -97,7 +97,7 @@ export function StreamAccessControl({
 
         <div className="flex shrink-0 items-center gap-2.5">
           <span
-            className={`hidden text-xs transition-colors sm:inline ${isPublic ? 'text-zinc-600' : 'font-medium text-zinc-200'}`}
+            className={`hidden text-xs transition-colors sm:inline ${isPublic ? 'text-studio-hint' : 'font-medium text-studio-body'}`}
             aria-hidden
           >
             Приватная
@@ -110,7 +110,7 @@ export function StreamAccessControl({
             onClick={toggle}
             aria-disabled={pending}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-primary aria-disabled:cursor-wait aria-disabled:opacity-60 ${
-              isPublic ? 'bg-emerald-500' : 'bg-zinc-700'
+              isPublic ? 'bg-emerald-500' : 'bg-studio-hover'
             }`}
           >
             <span
@@ -120,7 +120,7 @@ export function StreamAccessControl({
             />
           </button>
           <span
-            className={`hidden text-xs transition-colors sm:inline ${isPublic ? 'font-medium text-zinc-200' : 'text-zinc-600'}`}
+            className={`hidden text-xs transition-colors sm:inline ${isPublic ? 'font-medium text-studio-body' : 'text-studio-hint'}`}
             aria-hidden
           >
             Публичная
@@ -129,8 +129,8 @@ export function StreamAccessControl({
       </div>
 
       {!isPublic && privateLink && (
-        <div className="flex flex-col gap-2.5 border-t border-zinc-800/70 p-3.5">
-          <label className="text-xs text-zinc-500" htmlFor="private-link">
+        <div className="flex flex-col gap-2.5 border-t max-lg:border-zinc-800/70 lg:border-studio-line p-3.5">
+          <label className="text-xs text-studio-meta" htmlFor="private-link">
             Ссылка-приглашение
           </label>
           <div className="flex gap-2">
@@ -139,26 +139,26 @@ export function StreamAccessControl({
               readOnly
               value={privateLink}
               onFocus={(e) => e.currentTarget.select()}
-              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-surface-elevated px-3 py-2 font-mono text-xs text-zinc-300 outline-none focus:border-zinc-500"
+              className="min-w-0 flex-1 rounded-lg border border-studio-control bg-studio-panel px-3 py-2 font-mono text-xs text-studio-label outline-none focus:border-zinc-500"
             />
             <button
               type="button"
               onClick={copy}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 transition-all hover:bg-zinc-700 hover:text-zinc-100 active:scale-[0.98]"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-studio-soft px-3 py-1.5 text-xs text-studio-label transition-all hover:bg-studio-hover hover:text-studio-title active:scale-[0.98]"
             >
-              {copied ? <Check size={12} weight="bold" className="text-emerald-300" /> : <Copy size={12} />}
+              {copied ? <Check size={12} weight="bold" className="text-studio-success" /> : <Copy size={12} />}
               {copied ? 'Скопировано' : 'Копировать'}
             </button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] leading-snug text-zinc-600">
+            <span className="text-[11px] leading-snug text-studio-hint">
               Ссылка попала не тем людям — смените её: старая сразу перестанет работать.
             </span>
             <button
               type="button"
               onClick={rotate}
               aria-disabled={rotatePending}
-              className="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 aria-disabled:cursor-wait aria-disabled:opacity-50"
+              className="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs text-studio-muted transition-colors hover:bg-studio-soft hover:text-studio-body aria-disabled:cursor-wait aria-disabled:opacity-50"
             >
               <ArrowsClockwise size={12} className={rotatePending ? 'animate-spin' : ''} />
               Сменить ссылку

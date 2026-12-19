@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { catalogRouteId } from '@/lib/catalog';
+import { readBoutFilters } from '@/lib/bout-filters';
+import { isPhoneRequest } from '@/lib/phone-request';
+import { TournamentPage } from './TournamentPage';
 import { BoutFeed } from '@/components/BoutFeed';
 import type { ApiSchemas } from '@/lib/api';
 import { fetchPublicPageData } from '@/lib/server-api';
@@ -9,12 +13,12 @@ import { tournamentDates } from '@/lib/tournament';
 // Метаданные и заголовок делят один гостевой ответ в пределах запроса.
 // Подписку читает сам клиент, в том числе при возврате после смены аккаунта.
 const readEvent = cache(async (id: string) => {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return;
-  return fetchPublicPageData<ApiSchemas['EventDetailDto']>(`events/${id}`);
+  if (!/^(?:[A-Za-z0-9_-]{1,128}|(?:uww|historical):[a-zA-Z0-9-]{1,40}:[a-z0-9_-]{1,180})$/.test(id)) return;
+  return fetchPublicPageData<ApiSchemas['EventDetailDto']>(`events/${encodeURIComponent(id)}`);
 });
 
 export async function generateMetadata({ params }: { params: { eventId: string } }): Promise<Metadata> {
-  const event = await readEvent(params.eventId);
+  const event = await readEvent(catalogRouteId(params.eventId));
   if (!event) return { title: 'Схватки турнира', robots: { index: false, follow: true } };
 
   const url = `/events/${encodeURIComponent(event.id)}`;
@@ -38,6 +42,11 @@ export default async function EventPage({ params, searchParams }: {
     if (typeof value === 'string') incoming.set(name, value);
   }
   const query = incoming.toString();
-  return <BoutFeed key={`${params.eventId}:${query}`} eventId={params.eventId} incomingQuery={query}
-    initialTitle={(await readEvent(params.eventId))?.title} />;
+  const eventId = catalogRouteId(params.eventId);
+  const initialTitle = (await readEvent(eventId))?.title;
+  if (!eventId.includes(':') && (incoming.has('boutId') || incoming.has('feed') ||
+      !incoming.has('tab') && Object.keys(readBoutFilters(incoming)).length > 0)) {
+    return <BoutFeed key={`${eventId}:${query}`} eventId={eventId} incomingQuery={query} initialTitle={initialTitle} />;
+  }
+  return <TournamentPage key={eventId} eventId={eventId} phone={isPhoneRequest()} initialTitle={initialTitle} incomingQuery={query} />;
 }

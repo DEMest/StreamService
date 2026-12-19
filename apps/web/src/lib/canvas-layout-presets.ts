@@ -1,7 +1,8 @@
+import type { Preset } from './viewer-layout';
+
 /**
  * Раскладка N независимых Stream'ов орги на холсте (org overview →
- * «Смотреть все вместе»). Backend НЕ хранит и не валидирует эту раскладку —
- * чисто viewer-side UI state.
+ * «Смотреть все вместе»). Размеры вычисляются у зрителя.
  *
  * Модель: каждый тайл считается 16:9 (обычное соотношение камеры) — раскладки
  * НИКОГДА не растягивают/не сжимают видео под чужие пропорции, контейнер сам
@@ -82,6 +83,33 @@ function stackLayout(tileCount: number): CanvasLayout {
   return { tiles, aspect: 1 / (tileCount * h + GAP * (tileCount - 1)) };
 }
 
-export function computeCanvasLayout(tileCount: number, opts: { isMobile: boolean }): CanvasLayout {
-  return opts.isMobile ? stackLayout(tileCount) : gridLayout(tileCount);
+export function computeCanvasLayout(tileCount: number, opts: { isMobile: boolean; preset?: Preset }): CanvasLayout {
+  if (tileCount < 2) return gridLayout(tileCount);
+  if (opts.isMobile || opts.preset === 'stack') return stackLayout(tileCount);
+  if (opts.preset === 'row') {
+    const w = (1 - GAP * (tileCount - 1)) / tileCount;
+    const h = w / TILE_ASPECT;
+    return {
+      aspect: 1 / h,
+      tiles: Array.from({ length: tileCount }, (_, i) => ({ x: i * (w + GAP), y: 0, w, h })),
+    };
+  }
+  if (opts.preset === 'lead') {
+    const count = tileCount - 1;
+    // Высота большой камеры равна высоте правой колонки с зазорами.
+    const w = count === 1 ? (1 - GAP) / 3 : (1 - GAP - (count - 1) * GAP * TILE_ASPECT) / tileCount;
+    const width = 1 - GAP - w;
+    const height = width / TILE_ASPECT;
+    const h = w / TILE_ASPECT;
+    return {
+      aspect: 1 / height,
+      tiles: [
+        { x: 0, y: 0, w: width, h: height },
+        ...Array.from({ length: count }, (_, i) => ({
+          x: width + GAP, y: count === 1 ? (height - h) / 2 : i * (h + GAP), w, h,
+        })),
+      ],
+    };
+  }
+  return gridLayout(tileCount);
 }

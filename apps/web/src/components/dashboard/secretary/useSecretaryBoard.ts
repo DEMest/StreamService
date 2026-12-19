@@ -168,6 +168,8 @@ export function useSecretaryBoard(eventId: string) {
       setSaving(false);
     }
   };
-  const status = pending ? 'Нет подтверждения' : saving ? 'Сохраняем…' : saved ? 'Сохранено' : 'На связи';
-  return { board, noConnection, blocked, send, status, notice };
+  const warning = noConnection || !!pending;
+  const status = noConnection ? 'Нет связи' : pending ? 'Нет подтверждения'
+    : saving ? 'Сохраняем…' : saved ? 'Сохранено' : 'На связи';
+  return { board, noConnection, blocked, send, status, warning, notice };
 }

@@ -19,6 +19,7 @@ import { StreamService } from '../stream/stream.service';
 import { S3Service } from '../storage/s3.service';
 import { SecretaryController } from './secretary.controller';
 import { SecretaryService } from './secretary.service';
+import { StudioEventAccess } from './studio-event-access';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -53,7 +54,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-scoreboard-test' }), ScoreboardModule],
-      providers: [SecretaryService, StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
+      providers: [SecretaryService, StudioEventAccess, StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
       controllers: [SecretaryController, StudioScoreboardController, EventFeedController],
     }).useMocker((token) => {
       if (token === PrismaService) return prisma;

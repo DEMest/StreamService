@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
+import { ordered } from '@/lib/viewer-layout';
+import { venueBout } from '@/lib/venue-bout';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 import { Chat } from './Chat';
@@ -30,22 +32,6 @@ function videoSources(venues: Venue[]) {
   return sources;
 }
 
-function venueBout({ liveBout }: Venue, bouts: Bout[]) {
-  // Между снимками турнира табло уже может сообщить о смене пары на ковре.
-  const live = bouts.reduce<Bout | undefined>((prev, bout) =>
-    bout.status === 'live' && (!prev || (bout.startedAt ?? '') > (prev.startedAt ?? '')) ? bout : prev, undefined);
-  if (liveBout && (!live || live.id === liveBout.id || (liveBout.startedAt ?? '') > (live.startedAt ?? ''))) {
-    const known = bouts.find(bout => bout.id === liveBout.id);
-    if (!known || (liveBout.revision ?? -1) > known.revision) return liveBout;
-  }
-  if (live) return live;
-
-  // Пока не началась следующая пара, оставляем последний подтверждённый итог.
-  const last = bouts.reduce<Bout | undefined>((prev, bout) =>
-    bout.endedAt && bout.endedAt > (prev?.endedAt ?? '') ? bout : prev, undefined);
-  return last?.winner ? last : null;
-}
-
 function venueInfo(venue: Venue, bouts: Bout[]) {
   const bout = venueBout(venue, bouts);
   const names = bout && boutLastNames(bout);
@@ -53,8 +39,8 @@ function venueInfo(venue: Venue, bouts: Bout[]) {
     bout,
     id: bout?.id,
     score: bout && boutScoreText(bout),
-    red: names?.red ?? 'Красный',
-    blue: names?.blue ?? 'Синий',
+    red: names?.red,
+    blue: names?.blue,
     waiting: bouts.filter(item => item.status === 'waiting' && item.id !== bout?.id),
   };
 }
@@ -63,10 +49,14 @@ function VenueScore({ info, loading }: { info: ReturnType<typeof venueInfo>; loa
   const { bout, score, red, blue } = info;
   return bout ? (
     <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 text-center">
-      <span className="break-words font-semibold text-rose-200">{red}</span>
+      <span className="break-words font-semibold text-rose-200">
+        {red && <small className={styles.corner}>Красный угол</small>}<span>{red || 'Красный'}</span>
+      </span>
       <strong className="whitespace-nowrap tabular-nums"
         aria-label={bout.victoryMethod === 'walkover' ? undefined : `Счёт ${score}`}>{score}</strong>
-      <span className="break-words font-semibold text-sky-200">{blue}</span>
+      <span className="break-words font-semibold text-sky-200">
+        {blue && <small className={styles.corner}>Синий угол</small>}<span>{blue || 'Синий'}</span>
+      </span>
       <BoutResult bout={bout} className="col-span-3" />
     </div>
   ) : <p className="text-center text-sm text-zinc-400">{loading ? 'Загружаем счёт…' : 'Сейчас схватки нет'}</p>;
@@ -95,7 +85,9 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   const [chatOpen, setChatOpen] = useState(false);
   const [atBottom, setAtBottom] = useState(false);
   const missing = unavailable(event.error) || unavailable(snapshot.error);
-  const venues = missing ? [] : event.data?.venues ?? [];
+  const layout = event.data?.multiviewLayout;
+  const venues = ordered(missing ? [] : event.data?.venues ?? [], layout?.tiles.map(tile => tile.id), venue => venue.id);
+  const positions = new Map(layout?.tiles.map(tile => [tile.id, tile.score]));
   const active = venues.find(v => v.id === selected) ?? venues.find(v => v.hlsUrl) ?? venues[0];
   const activeChannel = active && channel(active);
   const focus = expanded && active?.id === selected;
@@ -146,8 +138,9 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   return (
     <div role={mini ? 'complementary' : 'main'} aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'}
       data-multiview={!mini && phone ? '' : undefined} data-bottom={mini && atBottom ? '' : undefined}
-      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : ''}`}>
-      <div className={styles.content} data-split={!phone && !mini && !showChat && active ? '' : undefined}>
+      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : 'viewer-page'}`}>
+      <div className={styles.content} data-panel={mini ? undefined : layout?.panel}
+        data-split={!phone && !mini && !showChat && active ? '' : undefined}>
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
           <Link prefetch={false} href={parent} className={control}><CaretLeft size={16} /> К схваткам</Link>
           <Link prefetch={false} href={`${parent}/scoreboard`} className={control}>Табло</Link>
@@ -169,7 +162,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
           : !event.data ? <p role="status">{event.isError ? 'Не удалось загрузить ковры. Пробуем снова…' : 'Загружаем ковры…'}</p>
           : !venues.length ? <p role="status">У турнира пока нет ковров.</p> : null}
         {!mini && !missing && (snapshot.isError || (event.isError && event.data)) && <p role="status" className="text-sm text-zinc-400">Восстанавливаем связь с турниром…</p>}
-        <div className={styles.grid} data-count={visible.length}>
+        <div className={styles.grid} data-count={visible.length} data-preset={visible.length > 1 ? layout?.preset : undefined}>
           {visible.map(venue => {
             const name = venueName(venue);
             const sound = audible === channel(venue) && Boolean(venue.hlsUrl) && !silent;
@@ -177,10 +170,12 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             const primary = source?.first === venue.id;
             const playSound = !silent && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
             const score = info(venue);
+            const position = positions.get(venue.id);
             const label = `${focus ? 'К сетке ковров' : canExpand(venue) ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
             // При развороте любой четверти React сохраняет плеер по ключу потока.
             const key = primary ? `player:${venue.hlsUrl}` : JSON.stringify([venue.id, venue.hlsUrl]);
-            return <section key={key} aria-label={name}
+            return <section key={key} aria-label={name} aria-current={active === venue || undefined}
+              data-score={mini || !venue.hlsUrl ? undefined : position}
               className={`${styles.tile} ${active === venue ? 'border-white' : 'border-zinc-800'}`}>
               <div className={styles.bar}>
                 {mini ? <button className="mr-auto min-h-11 min-w-0 truncate pl-2 text-sm font-semibold"
@@ -211,7 +206,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                 <VenueScore info={score} loading={snapshot.isPending} />
                 <button className="absolute inset-0 w-full" aria-label={label} onClick={() => select(venue)} />
               </div>}
-              {!mini && venue.hlsUrl && <div className={styles.score}><VenueScore info={score} loading={snapshot.isPending} /></div>}
+              {!mini && venue.hlsUrl && position !== 'hidden' && <div className={styles.score}><VenueScore info={score} loading={snapshot.isPending} /></div>}
             </section>;
           })}
         </div>

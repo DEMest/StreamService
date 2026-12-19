@@ -1,0 +1,75 @@
+@media (min-width: 1024px) {
+  .studio-scoreboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 42%);
+    align-items: end;
+    gap: clamp(20px, 2vw, 36px);
+    container: scoreboard / inline-size;
+  }
+  .studio-page main .studio-scoreboard > * { grid-column: 1 / -1; margin: 0; min-width: 0; }
+  .studio-page main .studio-scoreboard > div:first-of-type { grid-column: 1; }
+  .studio-page main .studio-scoreboard .studio-event-picker { grid-area: 1 / 2; font-weight: 550; }
+  .studio-scoreboard .catalog-kicker { margin-bottom: .65em; }
+  .studio-scoreboard > button { justify-self: end; }
+  .studio-score-event { border-top: 1px solid var(--line); padding-top: 1.6em; }
+  .studio-score-links h2 { min-width: 0; flex: 1 1 45%; }
+  .studio-score-links a { font-weight: 550; color: var(--copper); }
+  .studio-score-links a:hover { color: var(--hover); text-decoration: underline; }
+  .studio-score-controls [role=status] {
+    padding: .5em .8em;
+    border-radius: 9px;
+    background: var(--wash);
+    font-weight: 550;
+  }
+  .studio-score-mats { padding-top: 1em; }
+  .studio-score-queue { border-radius: 16px; }
+  .studio-page main .studio-score-queue h3 {
+    padding: 1.15em;
+    font-weight: 650;
+    font-size: 1.1rem;
+    color: var(--ink);
+  }
+  .studio-score-queue ol { border-top: 1px solid var(--line); }
+  .studio-score-queue button { padding: 1.1em 1.2em; border-left-width: 4px; }
+  .studio-score-queue button > span:first-child { font-size: 1.1em; font-weight: 600; margin-bottom: .22em; }
+  .studio-score-queue .text-zinc-200 { color: var(--ink); }
+  .studio-score-queue .text-rose-200 { color: var(--studio-danger); }
+  .studio-score-queue .text-sky-200 { color: var(--studio-blue); }
+  .studio-score-form { min-width: 0; }
+  .studio-score-form h2 { min-width: 0; flex: 1 1 60%; }
+  .studio-score-form .studio-score-inputs { gap: 1em; }
+  .studio-score-inputs label {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: .25em;
+    font-weight: 650;
+  }
+  .studio-page main .studio-score-inputs input[inputmode=numeric]:not([type=hidden]) {
+    background: #fff3f4;
+    border-color: #e4a4b0;
+    color: var(--studio-danger);
+    min-height: 1.9em;
+    font: 650 clamp(32px, 3.4vw, 58px)/1.16 var(--display);
+    padding: .25em;
+  }
+  .studio-page main .studio-score-inputs label:last-child input[inputmode=numeric] {
+    background: #eff6ff;
+    border-color: #a7c7ec;
+    color: var(--studio-blue);
+  }
+  .studio-page main .studio-score-inputs input[aria-invalid=true][inputmode=numeric] {
+    box-shadow: inset 0 0 0 2px var(--studio-danger);
+  }
+  .studio-score-form fieldset > [role=status] {
+    border-radius: 10px;
+    background-color: var(--wash);
+    padding: .85em 1em;
+  }
+  .studio-score-form fieldset > .text-studio-warning { background-color: #fff6e8; }
+  .studio-page main .studio-score-form button { font-size: .95rem; }
+}
+
+@container scoreboard (max-width: 1020px) {
+  .studio-score-desk { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}

@@ -9,17 +9,18 @@ import { basicDeskUrl, organizerUrl, subscriptionEnd } from '@/components/dashbo
 import { useSecretaryBoard } from '@/components/dashboard/secretary/useSecretaryBoard';
 import { buttonClass, ErrorMessage } from '@/components/dashboard/tournament/StudioFields';
 import { scoreboardUrl } from '@/lib/scoreboard';
+import './secretary.css';
 
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
-  const { board, noConnection, blocked, send, status, notice } = useSecretaryBoard(eventId);
+  const { board, noConnection, blocked, send, status, warning, notice } = useSecretaryBoard(eventId);
   const admin = useSecretaryAccess(eventId, !!board.data?.organizer);
   const data = board.data;
   const access = admin.query.isSuccess && data?.organizer ? admin.query.data : undefined;
   if (!data) return <>
-    <Link href="/profile" className="text-sm text-zinc-400 hover:text-white">← Профиль</Link>
+    <Link href="/profile" className="text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Профиль</Link>
     <h1 className="text-2xl font-semibold">Секретарь</h1>
-    {noConnection ? <p role="alert" className="text-sm text-rose-300">
+    {noConnection ? <p role="alert" className="text-sm text-studio-red">
       Нет связи с пультом. <button className="underline" onClick={() => void board.refetch()}>Повторить</button>
     </p> : board.isPending ? <p role="status">Загружаем ковры…</p>
       : <p role="alert">Пульт недоступен. Проверьте назначение в профиле.</p>}
@@ -27,21 +28,21 @@ function Secretary({ eventId }: { eventId: string }) {
 
   const accessTab = data.organizer && tab === 'access';
   return <>
-    <nav className="flex flex-wrap justify-between gap-2 text-sm text-zinc-400">
+    <nav aria-label="Навигация секретаря" className="studio-desk-links flex flex-wrap justify-between gap-2 text-sm text-studio-muted">
       {data.organizer
-        ? <Link className="hover:text-white" href={organizerUrl(data.id)}>← К турниру</Link>
-        : <Link className="hover:text-white" href="/profile">← Профиль</Link>}
-      {data.isPublished && <Link className="hover:text-white" target="_blank" rel="noopener" href={scoreboardUrl(data.id)}>
+        ? <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href={organizerUrl(data.id)}>← К турниру</Link>
+        : <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href="/profile">← Профиль</Link>}
+      {data.isPublished && <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" target="_blank" rel="noopener" href={scoreboardUrl(data.id)}>
         Табло для зрителей
       </Link>}
     </nav>
-    <header className="space-y-2">
+    <header className="studio-desk-title space-y-2">
       <div className="flex items-center justify-between gap-2 text-sm">
-        <p className="font-semibold text-amber-200">Секретарь</p>
-        <p role="status" className="text-zinc-300">{noConnection ? 'Нет связи' : accessTab ? 'Доступ' : status}</p>
+        <p className="font-semibold max-lg:text-amber-200 lg:text-studio-warning">Секретарь</p>
+        <p role="status" data-warning={warning} className="text-studio-label">{accessTab && !noConnection ? 'Доступ' : status}</p>
       </div>
-      <h1 className="text-xl font-semibold text-white sm:text-2xl">{data.title}</h1>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-300">
+      <h1 className="text-xl font-semibold max-lg:text-white lg:text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
         <p>{!data.isPublished ? 'Черновик' : data.status === 'live' ? 'Турнир идёт'
           : data.status === 'finished' ? 'Турнир завершён' : 'Турнир ещё не начался'}</p>
         {data.organizer && data.enabled && !data.isPublished && data.venues.length > 0 &&
@@ -54,34 +55,34 @@ function Secretary({ eventId }: { eventId: string }) {
         </p>}
       </div>
     </header>
-    {data.organizer && <div className="flex gap-2">
-      <button className={`${buttonClass} aria-pressed:border-brand aria-pressed:bg-brand/10`}
+    {data.organizer && <div role="group" aria-label="Разделы пульта" className="studio-desk-tabs flex gap-2">
+      <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
         aria-pressed={!accessTab} onClick={() => setTab('venues')}>Ковры</button>
-      <button className={`${buttonClass} aria-pressed:border-brand aria-pressed:bg-brand/10`}
+      <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
         aria-pressed={accessTab} onClick={() => setTab('access')}>Доступ</button>
     </div>}
     {data.organizer && admin.query.isPending && <p role="status">Загружаем настройки…</p>}
-    {data.organizer && admin.query.isError && <p role="alert" className="text-sm text-rose-300">
+    {data.organizer && admin.query.isError && <p role="alert" className="text-sm text-studio-red">
       Не удалось загрузить настройки. <button className="underline" onClick={() => void admin.query.refetch()}>Повторить</button>
     </p>}
-    {noConnection && <p role="alert" className="text-sm text-amber-300">
+    {noConnection && <p role="alert" className="text-sm text-studio-warning">
       Нет связи. Ввод заблокирован. <button className="underline" onClick={() => void board.refetch()}>Обновить</button>
     </p>}
-    {notice && <p role="alert" className="text-sm text-amber-300">{notice}</p>}
+    {notice && <p role="alert" className="text-sm text-studio-warning">{notice}</p>}
     {admin.busy && <p role="status">Сохраняем настройки…</p>}
     <ErrorMessage error={admin.error} />
-    {access && (accessTab || !data.enabled) && <fieldset className="min-w-0 space-y-4" disabled={admin.busy || blocked}>
+    {access && (accessTab || !data.enabled) && <fieldset className="studio-desk-access min-w-0 space-y-4" disabled={admin.busy || blocked}>
       {(!data.enabled || !access.locked) && <SecretaryProfile data={access} change={admin.change} />}
       {accessTab && <SecretaryAccess data={access} change={admin.change} />}
     </fieldset>}
     {data.enabled && !accessTab && <SecretaryDesk board={data} access={access} blocked={blocked || admin.busy}
-      noConnection={noConnection} status={status} send={send} />}
+      warning={warning} status={status} send={send} />}
   </>;
 }
 
 export default function SecretaryPage({ params }: { params: { eventId: string } }) {
   return <DashboardLayout containerClassName="max-w-4xl px-3 sm:px-6">
-    <div className="space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
+    <div className="studio-secretary space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
       <Secretary key={params.eventId} eventId={params.eventId} />
     </div>
   </DashboardLayout>;

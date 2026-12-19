@@ -23,7 +23,8 @@ const eventSelect = {
 
 type Tx = Prisma.TransactionClient;
 type Actor = { actorId: string; byAccount: boolean };
-type Organizer = Actor & { orgId: string };
+type EventScope = { orgId: string; executorAccountId?: string };
+type Organizer = Actor & EventScope;
 type Venue = { id: string; number: number; secretaryAccountId: string | null; assignmentVersion: number };
 type InvitationVenue = { id: string; version: number };
 
@@ -82,7 +83,7 @@ async function profileLocked(tx: Tx, eventId: string, orgId: string, secretarySt
 
 // Порядок блокировок совпадает с записью счёта. Для нескольких ковров
 // сортировка по ID одинакова даже у приглашений с пересекающимися списками.
-async function lock(tx: Tx, orgId: string, eventId: string, ids?: string[]) {
+async function lock(tx: Tx, { orgId, executorAccountId }: EventScope, eventId: string, ids?: string[]) {
   const venues: Venue[] = ids?.length === 0 ? [] : await tx.$queryRaw<Venue[]>`
     SELECT v.id, v.number, v."secretaryAccountId", v."assignmentVersion"
     FROM "Venue" v JOIN "Event" e ON e.id = v."eventId"
@@ -97,7 +98,7 @@ async function lock(tx: Tx, orgId: string, eventId: string, ids?: string[]) {
   `;
   if (!locked) throw new NotFoundException('Турнир недоступен');
   const event = await tx.event.findUnique({
-    where: { id: eventId, orgId, org: { isActive: true } }, select: eventSelect,
+    where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: eventSelect,
   });
   if (!event) throw new NotFoundException('Турнир недоступен');
   return { event, venues };
@@ -123,10 +124,10 @@ export class SecretaryAccessService {
 
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
 
-  async list({ orgId }: Organizer, eventId: string): Promise<SecretaryAccessDto> {
+  async list({ orgId, executorAccountId }: Organizer, eventId: string): Promise<SecretaryAccessDto> {
     return this.prisma.$transaction(async tx => {
       const event = await tx.event.findUnique({
-        where: { id: eventId, orgId, org: { isActive: true } },
+        where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
         select: {
           ...eventSelect,
           venues: {
@@ -196,7 +197,7 @@ export class SecretaryAccessService {
   async setProfile(actor: Organizer, eventId: string, profile: 'greco-roman-v1' | null) {
     const { orgId } = actor;
     await this.prisma.$transaction(async tx => {
-      const { event, venues } = await lock(tx, orgId, eventId);
+      const { event, venues } = await lock(tx, actor, eventId);
       if (profile && (!event.org.secretaryUntil || event.org.secretaryUntil <= new Date())) {
         throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_SUBSCRIPTION_REQUIRED',
           'Для подключения профиля нужна действующая подписка.');
@@ -216,16 +217,23 @@ export class SecretaryAccessService {
   }
 
   private async confirm(actor: Organizer, eventId: string, password: string) {
+    const owner = actor.byAccount && !actor.executorAccountId;
     const event = await this.prisma.event.findUnique({
       where: {
-        id: eventId, orgId: actor.orgId, endedAt: null,
-        org: { isActive: true, ownerAccountId: actor.byAccount ? actor.actorId : undefined },
+        id: eventId, orgId: actor.orgId, endedAt: null, executorAccountId: actor.executorAccountId,
+        org: { isActive: true, ownerAccountId: owner ? actor.actorId : undefined },
       },
-      select: { org: { select: { passwordHash: true, ownerAccount: { select: { passwordHash: true } } } } },
+      select: {
+        executorAccount: actor.executorAccountId ? { select: { passwordHash: true } } : false,
+        org: { select: {
+          id: true, passwordHash: !actor.byAccount, ownerAccount: owner ? { select: { passwordHash: true } } : false,
+        } },
+      },
     });
     if (!event) throw new NotFoundException('Турнир недоступен');
     limit(this.reauth, actor.actorId);
-    const hash = actor.byAccount ? event.org.ownerAccount?.passwordHash : event.org.passwordHash;
+    const hash = actor.executorAccountId ? event.executorAccount?.passwordHash
+      : actor.byAccount ? event.org.ownerAccount?.passwordHash : event.org.passwordHash;
     if (!hash || !await bcrypt.compare(password, hash)) {
       throw new ApiException(HttpStatus.FORBIDDEN, 'REAUTH_REQUIRED', 'Проверьте пароль, с которым вы вошли.');
     }
@@ -241,7 +249,7 @@ export class SecretaryAccessService {
     const link = new URL('/profile', process.env.SITE_URL?.trim() || 'https://liga-live.ru');
     link.hash = new URLSearchParams({ secretaryInvitation: token }).toString();
     const { id, numbers, title } = await this.prisma.$transaction(async tx => {
-      const { event, venues } = await lock(tx, orgId, eventId, input.venueIds);
+      const { event, venues } = await lock(tx, actor, eventId, input.venueIds);
       if (venues.length !== input.venueIds.length) throw new NotFoundException('Ковёр не найден');
       requireModule(event);
       limit(this.deliveries, email);
@@ -281,7 +289,7 @@ export class SecretaryAccessService {
 
   async cancel(actor: Organizer, eventId: string, id: string) {
     await this.prisma.$transaction(async tx => {
-      await lock(tx, actor.orgId, eventId, []);
+      await lock(tx, actor, eventId, []);
       const [row] = await tx.secretaryInvitation.updateManyAndReturn({
         where: { id, eventId, event: { orgId: actor.orgId }, ...pending() },
         data: { revokedAt: new Date() }, select: { venues: true },
@@ -302,7 +310,7 @@ export class SecretaryAccessService {
       if (!row) invitationMissing();
       const { eventId, event: { orgId } } = row;
       const targets = row.venues as InvitationVenue[];
-      const { event, venues } = await lock(tx, orgId, eventId, targets.map(v => v.id));
+      const { event, venues } = await lock(tx, { orgId }, eventId, targets.map(v => v.id));
       const result = await tx.secretaryInvitation.updateMany({
         where: { id: row.id, eventId, event: { orgId }, ...identity, ...pending() },
         data: { acceptedAt: new Date(), acceptedById: account.id },
@@ -323,7 +331,7 @@ export class SecretaryAccessService {
     const { accountId, assignmentVersion, password } = input;
     if (accountId) await this.confirm(actor, eventId, password);
     await this.prisma.$transaction(async tx => {
-      const { event, venues } = await lock(tx, orgId, eventId, [venueId]);
+      const { event, venues } = await lock(tx, actor, eventId, [venueId]);
       if (!venues.length) throw new NotFoundException('Ковёр не найден');
       if (accountId) {
         requireModule(event);
@@ -345,7 +353,7 @@ export class SecretaryAccessService {
   async revoke(actor: Organizer, eventId: string, accountId: string) {
     const { orgId } = actor;
     await this.prisma.$transaction(async tx => {
-      const { venues } = await lock(tx, orgId, eventId);
+      const { venues } = await lock(tx, actor, eventId);
       const accepted = await tx.secretaryInvitation.findFirst({
         where: { eventId, event: { orgId }, acceptedById: accountId, acceptedAt: { not: null }, revokedAt: null },
         select: { email: true },

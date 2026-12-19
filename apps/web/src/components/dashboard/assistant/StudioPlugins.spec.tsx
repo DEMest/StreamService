@@ -1,0 +1,377 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { StudioPlugins } from './StudioPlugins';
+import { useStudioDraft } from './StudioAssistantContext';
+
+const mockPush = jest.fn();
+let mockPath: string;
+let mockUser: Partial<ApiSchemas['CurrentUserDto']>;
+jest.mock('@/hooks/useMe', () => ({ useMe: () => mockUser }));
+jest.mock('next/link', () => 'a');
+jest.mock('next/navigation', () => ({ usePathname: () => mockPath, useRouter: () => ({ push: mockPush }) }));
+
+const get = jest.spyOn(api, 'get');
+const post = jest.spyOn(api, 'post');
+const remove = jest.spyOn(api, 'delete');
+const confirm = jest.fn();
+const apiUrl = '/v1/org/events/assistant';
+const sessions = apiUrl + '/chat/sessions';
+const empty = { orgId: 'club', sessionId: 'one', version: 0, messages: [] };
+let items: ApiSchemas['StudioChatSessionDto'][];
+let client: QueryClient;
+let tree: ReactTestRenderer;
+let history: ApiSchemas['StudioChatDto'];
+
+function Editor({ dirty, editable }: { dirty: boolean; editable: boolean }) {
+  useStudioDraft({ id: 'cup', title: 'Кубок', editable, dirty, busy: false });
+  return <h1>Кубок</h1>;
+}
+
+const layout = (dirty = false, editable = true) => <QueryClientProvider client={client}>
+  <StudioPlugins>{mockPath === '/dashboard/events/cup'
+    ? <Editor dirty={dirty} editable={editable} /> : <h1>Студия</h1>}</StudioPlugins>
+</QueryClientProvider>;
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  Object.assign(globalThis, { window: { confirm } });
+  client = new QueryClient();
+  mockUser = { role: 'org_admin', orgId: 'club' };
+  mockPath = '/dashboard';
+  history = empty;
+  items = [{ id: 'one', version: 0, name: 'Открытый чат', updatedAt: '2026-12-16T04:30:00Z' }];
+  get.mockReset().mockImplementation(async path => {
+    if (path === apiUrl + '/status') return { enabled: true };
+    if (path === sessions) return items;
+    if (path === sessions + '/one') return history;
+    if (path === sessions + '/two') return { ...empty, sessionId: 'two', streamId: 'north',
+      streamName: 'Север', version: 2, topic: 'recording', messages: [{ role: 'user', content: 'Второй вопрос' }] };
+    if (path === '/v1/org/streams') return [{ id: 'north', name: 'Север', slug: 'north' }];
+    throw new Error(path);
+  });
+  post.mockReset();
+  remove.mockReset();
+});
+
+afterEach(() => {
+  act(() => tree.unmount());
+  client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
+  jest.useRealTimers();
+});
+afterAll(() => jest.restoreAllMocks());
+
+const advance = async () => act(async () => { await jest.advanceTimersByTimeAsync(30); });
+const text = () => JSON.stringify(tree.toJSON());
+const toggle = 'Открыть ИИ-помощника';
+const field = () => tree.root.findByType('textarea');
+const type = (value: string) => act(() => field().props.onChange({ target: { value } }));
+const submit = () => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+
+async function render(open = true) {
+  act(() => { tree = create(layout()); });
+  await advance();
+  if (open) {
+    act(() => tree.root.findByProps({ 'aria-label': toggle }).props.onClick());
+    await advance();
+    await advance();
+  }
+}
+
+it('после перехода закрытие панели возвращает странице всю ширину', async () => {
+  await render();
+  const workspace = () => tree.root.findByProps({ className: 'studio-workspace' });
+  expect(workspace().props['data-assistant-open']).toBe(true);
+  const panel = tree.root.findByType('dialog');
+  expect(panel.props.id).toBeTruthy();
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBe(panel.props.id);
+  const notice = field().props['aria-describedby'];
+  expect(notice).toBeTruthy();
+  expect(panel.findByProps({ id: notice }).children.join('')).toContain('Не отправляйте пароли');
+  mockPath = '/dashboard/events';
+  act(() => tree.update(layout()));
+  act(() => tree.root.findByProps({ 'aria-label': 'Свернуть ИИ-помощника' }).props.onClick());
+  expect(workspace().props['data-assistant-open']).toBeUndefined();
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-expanded']).toBe(false);
+  expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBeUndefined();
+});
+
+it('прячет плагин и не читает историю при выключенном доступе', async () => {
+  get.mockResolvedValueOnce({ enabled: false });
+  await render(false);
+  expect(text()).not.toContain(toggle);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('не запрашивает доступ у личного аккаунта на пульте', async () => {
+  mockUser = { role: 'account' };
+  mockPath = '/dashboard/events/cup/secretary';
+  await render(false);
+  expect(text()).not.toContain(toggle);
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('отвечает до создания турнира и сохраняет вопрос, ответ и набранный текст при переходе', async () => {
+  await render();
+  expect(post).not.toHaveBeenCalled();
+  expect(text()).not.toMatch(/DeepSeek/i);
+  const prompt = 'Как подключить OBS?';
+  type(prompt);
+  post.mockResolvedValueOnce({ ...empty, version: 1, action: 'reply', topic: 'broadcast',
+    messages: [{ role: 'user', content: prompt }, { role: 'assistant', content: 'Откройте канал' }] });
+  act(() => { submit(); submit(); });
+  await advance();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith(sessions + '/one', {
+    expectedOrgId: 'club', section: 'studio', version: 0, prompt, timeZone: expect.any(String),
+  });
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(text()).toContain('/dashboard#channels');
+  type('ещё вопрос');
+  mockPath = '/dashboard/events';
+  act(() => tree.update(layout()));
+  expect(text()).toContain('Откройте канал');
+  expect(field().props.value).toBe('ещё вопрос');
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it('открывает новый черновик, не закрывая диалог, и не теряет текст после ошибки', async () => {
+  await render();
+  const prompt = 'Создай Кубок';
+  type(prompt);
+  post.mockRejectedValueOnce(new Error('Ошибка отправки'));
+  act(submit);
+  await advance();
+  expect(text()).toContain('Ошибка отправки');
+  expect(field().props.value).toBe(prompt);
+  post.mockResolvedValueOnce({ ...empty, action: 'create', eventId: 'cup', title: 'Кубок', version: 1,
+    messages: [{ role: 'user', content: prompt }, { role: 'assistant', content: 'Сколько ковров?' }] });
+  act(submit);
+  await advance();
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/events/cup?step=1');
+  mockPath = '/dashboard/events/cup';
+  act(() => tree.update(layout()));
+  expect(text()).toContain('Сколько ковров?');
+  expect(field().props.value).toBe('');
+});
+
+it('подтверждает показанный список для связанного черновика и ведёт к схваткам', async () => {
+  history = { ...empty, eventId: 'cup', version: 3, topic: 'bouts', canConfirmBouts: true,
+    messages: [{ role: 'assistant', content: 'Ковёр 1 · синий 1 · красный 2' }] };
+  await render();
+  const confirmBouts = () => tree.root.findAllByType('button').find(node => node.children.includes('Добавить схватки'))!;
+  expect(confirmBouts().props.disabled).toBe(false);
+  type('Поправка');
+  expect(confirmBouts().props.disabled).toBe(true);
+  type('');
+  post.mockResolvedValueOnce({ ...history, canConfirmBouts: undefined, version: 4, action: 'update' });
+  act(() => confirmBouts().props.onClick());
+  await advance();
+  expect(post).toHaveBeenCalledWith(sessions + '/one', expect.objectContaining({
+    prompt: 'Добавить схватки', eventId: 'cup', version: 3,
+  }));
+  expect(confirmBouts()).toBeUndefined();
+  expect(text()).toContain('/dashboard/events/cup?step=3');
+});
+
+it('защищает ручные правки связанного черновика', async () => {
+  history = { ...empty, eventId: 'cup', version: 3 };
+  mockPath = '/dashboard/events/cup';
+  await render();
+  act(() => tree.update(layout(true)));
+  type('Добавь два ковра');
+  confirm.mockReturnValueOnce(false);
+  act(submit);
+  expect(post).not.toHaveBeenCalled();
+  confirm.mockReturnValueOnce(true);
+  post.mockResolvedValueOnce({ ...history, action: 'update', eventId: 'cup', version: 4 });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledWith(sessions + '/one', expect.objectContaining({ eventId: 'cup', version: 3 }));
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+it('у опубликованного турнира даёт справку без доступа к старому черновику', async () => {
+  history = { ...empty, eventId: 'old' };
+  mockPath = '/dashboard/events/cup';
+  await render();
+  act(() => tree.update(layout(false, false)));
+  type('Как подключить табло?');
+  post.mockResolvedValueOnce({ ...empty, action: 'reply', topic: 'scoreboard', version: 1 });
+  act(submit);
+  await advance();
+  expect(post.mock.calls[0][1]).not.toHaveProperty('eventId');
+  expect(text()).toContain('/dashboard/scoreboard?eventId=cup');
+});
+
+it('убирает чат при отзыве доступа, включая уже загруженную историю', async () => {
+  history = { ...empty, messages: [{ role: 'assistant', content: 'Текст для клуба' }] };
+  await render();
+  expect(text()).toContain('Текст для клуба');
+  type('продолжай');
+  post.mockRejectedValueOnce(new ApiRequestError(403, undefined, 'Доступ отозван'));
+  act(submit);
+  await advance();
+  expect(text()).not.toContain('Текст для клуба');
+  expect(text()).not.toContain(toggle);
+});
+
+it('не открывает другой турнир поверх страницы, на которую организатор уже перешёл', async () => {
+  await render();
+  let resolve!: (value: ApiSchemas['StudioChatDto']) => void;
+  post.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  type('Создай турнир');
+  act(submit);
+  mockPath = '/dashboard/scoreboard';
+  act(() => tree.update(layout()));
+  await act(async () => resolve({ ...empty, version: 1, action: 'create', eventId: 'cup' }));
+  await advance();
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(text()).toContain('/dashboard/events/cup?step=1');
+});
+
+const click = (name: string) => act(() => {
+  const button = tree.root.findAllByType('button').find(b => b.props['aria-label'] === name
+    || (!b.props['aria-label'] && b.findAll(n => n.children.includes(name)).length));
+  if (!button) throw new Error('Нет кнопки ' + name);
+  button.props.onClick();
+});
+
+it('открывает пустую беседу без платного запроса и передаёт только новый контекст при отправке', async () => {
+  history = { ...empty, eventId: 'cup', messages: [{ role: 'user', content: 'Первый вопрос' }] };
+  await render();
+  expect(text()).toContain('Первый вопрос');
+  click('Новый чат');
+  await advance();
+  expect(text()).not.toContain('Первый вопрос');
+  expect(post).not.toHaveBeenCalled();
+  type('Новый вопрос');
+  const next = { ...empty, sessionId: 'new-id' };
+  post.mockResolvedValueOnce(next).mockResolvedValueOnce({ ...next, action: 'reply', version: 1 });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(1, sessions, { expectedOrgId: 'club' });
+  expect(post).toHaveBeenNthCalledWith(2, sessions + '/new-id', {
+    expectedOrgId: 'club', version: 0, section: 'studio', prompt: 'Новый вопрос', timeZone: expect.any(String),
+  });
+});
+
+it('возвращает текст своего чата, держит ссылку на его канал и удаляет только после подтверждения', async () => {
+  items.push({ id: 'two', name: 'Северный чат', streamId: 'north', version: 2, updatedAt: '2026-12-16T02:00:00Z' });
+  history = { ...empty, messages: [{ role: 'user', content: 'Первый вопрос' }] };
+  mockPath = '/dashboard/streams/south';
+  await render();
+  type('Мой черновик');
+  click('Чаты');
+  await advance();
+  click('Северный чат');
+  await advance();
+  expect(text()).not.toContain('Первый вопрос');
+  expect(text()).toContain('Второй вопрос');
+  expect(field().props.value).toBe('');
+  expect(text()).toContain('/dashboard/streams/north#broadcast');
+  click('Чаты');
+  await advance();
+  click('Удалить чат Северный чат');
+  click('Отмена');
+  expect(remove).not.toHaveBeenCalled();
+  click('Удалить чат Северный чат');
+  items = items.slice(0, 1);
+  remove.mockResolvedValueOnce(undefined);
+  click('Удалить');
+  await advance();
+  expect(remove).toHaveBeenCalledWith(sessions + '/two?version=2&expectedOrgId=club');
+  expect(text()).not.toContain('Северный чат');
+  click('Открытый чат');
+  await advance();
+  expect(field().props.value).toBe('Мой черновик');
+  expect(text()).toContain('Первый вопрос');
+});
+
+it('после ошибки первой отправки использует тот же чат выбранного канала', async () => {
+  items = [];
+  await render();
+  type('Как подключить OBS?');
+  click('Выбрать канал');
+  await advance();
+  click('Север');
+  expect(post).not.toHaveBeenCalled();
+  expect(field().props.value).toBe('Как подключить OBS?');
+  expect(field().props.placeholder).toContain('канал');
+  expect(text()).not.toContain('Создать турнир');
+  const created = { ...empty, streamId: 'north', streamName: 'Север' };
+  post.mockResolvedValueOnce(created).mockRejectedValueOnce(new Error('Ошибка отправки'));
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(1, sessions, { expectedOrgId: 'club', streamId: 'north' });
+  expect(field().props.value).toBe('Как подключить OBS?');
+  expect(text()).toContain('Ошибка отправки');
+  post.mockResolvedValueOnce({ ...created, version: 1, action: 'reply', topic: 'broadcast' });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenCalledTimes(3);
+  expect(post.mock.calls[2]).toEqual(post.mock.calls[1]);
+  expect(text()).toContain('/dashboard/streams/north#broadcast');
+});
+
+it('открытие другого черновика не переадресует изменения ни одному из них', async () => {
+  history = { ...empty, eventId: 'old', title: 'Прежний кубок' };
+  mockPath = '/dashboard/events/cup';
+  await render();
+  type('Добавь два ковра');
+  post.mockResolvedValueOnce({ ...history, action: 'reply', version: 1 });
+  act(submit);
+  await advance();
+  expect(post.mock.calls[0][1]).not.toHaveProperty('eventId');
+  expect(text()).toContain('/dashboard/events/old?step=1');
+  click('Новый чат');
+  click('Выбрать канал или турнир');
+  await advance();
+  click('Кубок');
+  type('Поменяй город на Томск');
+  const second = { ...empty, sessionId: 'two', eventId: 'cup' };
+  post.mockResolvedValueOnce(second).mockResolvedValueOnce({ ...second, action: 'update', version: 1 });
+  act(submit);
+  await advance();
+  expect(post).toHaveBeenNthCalledWith(2, sessions, { expectedOrgId: 'club', eventId: 'cup' });
+  expect(post).toHaveBeenNthCalledWith(3, sessions + '/two', expect.objectContaining({ eventId: 'cup' }));
+});
+
+it('при конфликте удаления перечитывает список и повторно просит подтверждение для новой версии', async () => {
+  await render();
+  click('Чаты');
+  await advance();
+  click('Удалить чат Открытый чат');
+  items = [{ ...items[0], version: 3 }];
+  remove.mockRejectedValueOnce(new ApiRequestError(409, undefined, 'Чат изменился'));
+  click('Удалить');
+  await advance();
+  expect(text()).toContain('Чат изменился');
+  expect(text()).not.toContain('Отмена');
+  expect(remove).toHaveBeenCalledTimes(1);
+  click('Удалить чат Открытый чат');
+  items = [];
+  remove.mockResolvedValueOnce(undefined);
+  click('Удалить');
+  await advance();
+  expect(remove).toHaveBeenLastCalledWith(sessions + '/one?version=3&expectedOrgId=club');
+  click('Назад к диалогу');
+  expect(field().props.value).toBe('');
+  expect(text()).not.toContain('Открытый чат');
+});
+
+it('можно повторить загрузку списка, не обращаясь к модели', async () => {
+  await render();
+  get.mockRejectedValueOnce(new Error('Ошибка чтения'));
+  click('Чаты');
+  await advance();
+  expect(text()).toContain('Ошибка чтения');
+  click('Обновить список');
+  await advance();
+  expect(text()).not.toContain('Ошибка чтения');
+  expect(text()).toContain('Открытый чат');
+  expect(post).not.toHaveBeenCalled();
+});

@@ -25,6 +25,12 @@
 }
 
 @layer components {
+  @media (min-width: 1280px) {
+    .studio-workspace[data-assistant-open] {
+      padding-right: 24rem;
+    }
+  }
+
   /* На обычных страницах нижняя панель фиксирована. В ленте высоту распределяет flex. */
   :has(> nav[data-phone-tabs="fixed"]) {
     padding-top: env(safe-area-inset-top);

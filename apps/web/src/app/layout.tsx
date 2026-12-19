@@ -1,8 +1,13 @@
 import { MultiviewStage } from './events/MultiviewStage';
 import type { Metadata, Viewport } from 'next';
+import { Golos_Text, Oswald } from 'next/font/google';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import './globals.css';
+import './catalog.css';
+import './viewer.css';
+import './viewer-media.css';
+import './entrance.css';
 import { Providers } from './providers';
 import { JsonLd } from '@/components/JsonLd';
 import { websiteJsonLd } from '@/lib/json-ld';
@@ -20,6 +25,8 @@ import { siteUrlFromEnv } from '@/lib/seo';
  * абсолютные canonical и og:url.
  */
 const site = siteUrlFromEnv();
+const catalogBody = Golos_Text({ variable: '--font-catalog', subsets: ['latin', 'cyrillic'], preload: false });
+const catalogDisplay = Oswald({ variable: '--font-display', subsets: ['latin', 'cyrillic'], preload: false });
 
 export const metadata: Metadata = {
   ...(site ? { metadataBase: new URL(site) } : {}),
@@ -87,7 +94,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="ru" className={`${GeistSans.variable} ${GeistMono.variable} ${catalogBody.variable} ${catalogDisplay.variable}`}>
       <body className="min-h-[100dvh] font-sans antialiased">
         {site && <JsonLd data={websiteJsonLd(site)} />}
         <Providers><MultiviewStage>{children}</MultiviewStage></Providers>

@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import './studio.css';
+import './assistant.css';
+import { StudioPlugins } from '@/components/dashboard/assistant/StudioPlugins';
 
 /**
  * Кабинет организации за авторизацией — в индексе ему делать нечего.
@@ -11,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <StudioPlugins>{children}</StudioPlugins>;
 }

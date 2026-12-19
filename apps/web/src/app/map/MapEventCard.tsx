@@ -5,13 +5,15 @@ import { X } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { levels, tournamentDates } from '@/lib/tournament';
+import { EventStatus } from '@/components/catalog/CatalogStatus';
+import { eventPath, flag, noun, videoLink } from '@/lib/catalog';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 
-export function MapEventCard({ eventId, onClose }: { eventId: string; onClose: () => void }) {
+export function MapEventCard({ eventId, onClose, world }: { eventId: string; onClose: () => void; world?: boolean }) {
   const href = `/events/${encodeURIComponent(eventId)}`;
   const detail = useQuery({
-    queryKey: ['public-event', eventId],
-    queryFn: ({ signal }) => api.get<ApiSchemas['EventDetailDto']>(`/v1/public${href}`, { signal }),
+    queryKey: world ? ['public-event', eventId, 'world'] : ['public-event', eventId],
+    queryFn: ({ signal }) => api.get<ApiSchemas['EventDetailDto']>(`/v1/public${href}${world ? '?catalog=world' : ''}`, { signal }),
     retry: retryRateLimitedRead,
     refetchInterval: 15_000,
   });
@@ -30,7 +32,28 @@ export function MapEventCard({ eventId, onClose }: { eventId: string; onClose: (
           <p role="status" className="pr-10">Не удалось загрузить турнир.{' '}
             <button type="button" className="underline" onClick={() => void detail.refetch()}>Повторить</button>
           </p>
-        ) : event && <>
+        ) : event && world && event.catalog ? <>
+          <EventStatus info={event.catalog} />
+          <h2 className="pr-8 text-lg font-bold">{event.title}</h2>
+          <p>{tournamentDates(event)}</p>
+          <p>{flag(event.catalog.countryCode)} {[event.catalog.country, event.city, event.address].filter(Boolean).join(', ') || 'Место уточняется'}</p>
+          {event.catalog.cityLevel && <p className="text-xs text-zinc-400">На карте показан город. Точное положение площадки неизвестно.</p>}
+          <p>{[event.catalog.disciplines.join(' · ') || event.sport, event.catalog.ageGroups?.join(', ')].filter(Boolean).join(' · ')}</p>
+          <p>{[
+            event.catalog.participantCount && noun(event.catalog.participantCount, ['участник', 'участника', 'участников']),
+            noun(event.catalog.liveCount, ['эфир', 'эфира', 'эфиров']),
+            noun(event.catalog.recordingCount, ['запись', 'записи', 'записей']),
+          ].filter(Boolean).join(' · ')}</p>
+          {event.catalog.unavailable && <p role="status">Часть данных временно недоступна.</p>}
+          <div className="catalog-buttons">
+            <Link prefetch={false} href={eventPath(event.id)} className="catalog-action">О турнире</Link>
+            {videoLink(event) && <Link prefetch={false} href={videoLink(event)!} className="catalog-outline">
+              {event.catalog.liveCount ? 'Смотреть эфир' : 'Смотреть запись'}
+            </Link>}
+            {event.catalog.source === 'local' && event.status === 'waiting' &&
+              <TournamentSubscription compact eventId={event.id} subscribed={event.subscribed} />}
+          </div>
+        </> : event && <>
           <div className="pr-8">
             <p className="text-xs font-medium text-[#f7d155]">
               {[levels[event.level], event.sport].filter(Boolean).join(' · ')}

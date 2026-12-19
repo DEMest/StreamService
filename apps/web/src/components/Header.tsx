@@ -2,11 +2,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 import {
-  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User,
+  Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { FeedbackTrigger } from '@/components/FeedbackButton';
@@ -14,12 +14,14 @@ import { FeedbackModal } from '@/components/FeedbackModal';
 import { isPhoneBrowser } from '@/lib/phone';
 import { useMe } from '@/hooks/useMe';
 import { TournamentNavigation } from '@/app/events/TournamentNavigation';
+import { studioHref } from './studioHref';
 
 // Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/events', label: 'Турниры' },
   { href: '/map', label: 'Карта' },
+  { href: '/athletes', label: 'Спортсмены' },
   { href: '/streams', label: 'Трансляции' },
   { href: '/archive', label: 'Архив' },
   { href: '/organizations', label: 'Организации' },
@@ -62,6 +64,15 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenu = useRef<HTMLDivElement>(null);
+  const moreToggle = useRef<HTMLButtonElement>(null);
+  const catalog = !isAdminPath(pathname);
+  const watch = pathname.startsWith('/watch/');
+  const current = !watch ? pathname
+    : pathname.endsWith('/archive') ? '/archive'
+    : pathname.split('/').length === 3 ? '/organizations' : '/streams';
+  const inMore = current === '/organizations' || current === '/faq' || current.startsWith('/legal/');
   // Состояние формы держит именно Header: кнопка в мобильном меню исчезает
   // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -72,7 +83,20 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
   const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
+  const executorStudio = me?.role === 'account' && studioHref(me);
   const HomeIcon = home?.icon;
+
+  useEffect(() => {
+    const menu = moreMenu.current;
+    if (!moreOpen || !menu) return;
+    // В Safari при нажатии на ссылку blur приходит с relatedTarget=null до click.
+    // Нажатия снаружи определяем по их цели, даже если она не получает фокус.
+    const closeOutside = (event: PointerEvent) => {
+      if (!menu.contains(event.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => document.removeEventListener('pointerdown', closeOutside, true);
+  }, [moreOpen]);
 
   async function handleLogout() {
     await api.post('/v1/auth/logout', {});
@@ -80,9 +104,8 @@ function SiteHeader({ compact }: { compact?: boolean }) {
     router.push('/login');
   }
 
-  function isActive(href: string) {
-    if (href === '/') return pathname === '/';
-    return pathname === href || pathname.startsWith(`${href}/`);
+  function isActive(href: string, page = pathname) {
+    return page === href || (href !== '/' && page.startsWith(`${href}/`));
   }
 
   // У служебных доменов собственные cookies. Выход должен остаться на этом хосте.
@@ -97,14 +120,22 @@ function SiteHeader({ compact }: { compact?: boolean }) {
 
   return (
     <header
+      data-catalog-header={catalog || undefined}
       className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40
         [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2
         [&_:focus-visible]:outline-[#f7d155]
         pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setMenuOpen(false);
+          setMoreOpen(false);
+        }
       }}
       onKeyDown={event => {
+        if (moreOpen && event.key === 'Escape') {
+          setMoreOpen(false);
+          moreToggle.current?.focus();
+        }
         if (menuOpen && event.key === 'Escape') {
           setMenuOpen(false);
           toggle.current?.focus();
@@ -118,16 +149,16 @@ function SiteHeader({ compact }: { compact?: boolean }) {
         </Link>
 
         {/* Desktop nav — centered */}
-        <nav aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
-          {NAV_LINKS.map((link) => (
+        <nav data-site-links aria-label="Основные разделы" className="hidden lg:flex items-center xl:gap-1 flex-1 justify-center">
+          {NAV_LINKS.filter(link => !catalog || link.href !== '/organizations').map((link) => (
             <Link
               prefetch={false}
               key={link.href}
               href={link.href}
-              aria-current={isActive(link.href) ? 'page' : undefined}
+              aria-current={isActive(link.href, current) ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
               className={`px-2 xl:px-3 py-2 rounded-lg text-sm no-underline transition-colors ${
-                isActive(link.href)
+                isActive(link.href, current)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
                   : 'text-zinc-400 hover:text-white hover:bg-zinc-800/50'
               }`}
@@ -135,7 +166,21 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               {link.label}
             </Link>
           ))}
-          <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />
+          {catalog ? <div ref={moreMenu} className="catalog-nav-more" data-current={inMore || undefined} onBlur={event => {
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
+          }}>
+            <button type="button" ref={moreToggle} aria-expanded={moreOpen} aria-controls={moreOpen ? 'catalog-more-links' : undefined}
+              onClick={() => { moreToggle.current?.focus({ preventScroll: true }); setMoreOpen(!moreOpen); }}>
+              Ещё <CaretDown size={14} aria-hidden />
+            </button>
+            {moreOpen && <div id="catalog-more-links">
+              <Link prefetch={false} href="/organizations" aria-current={current === '/organizations' ? 'page' : undefined}
+                onClick={() => setMoreOpen(false)}>Организации</Link>
+              <Link prefetch={false} href="/faq" aria-current={current === '/faq' ? 'page' : undefined}
+                onClick={() => setMoreOpen(false)}>Вопросы и ответы</Link>
+              <FeedbackTrigger variant="menu" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }} />
+            </div>}
+          </div> : <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />}
           <Link
             prefetch={false}
             href="/search"
@@ -165,18 +210,26 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                     transition-colors px-2 py-2 rounded-lg hover:bg-zinc-800/50"
                 >
                   <Monitor size={16} />
-                  <span className="sr-only xl:not-sr-only">Моя страница</span>
+                  <span data-site-label className="sr-only xl:not-sr-only">Моя страница</span>
+                </Link>
+              )}
+              {executorStudio && (
+                <Link prefetch={false} href={executorStudio} aria-current={isActive('/dashboard') ? 'page' : undefined}
+                  className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-zinc-300 no-underline hover:text-white hover:bg-zinc-800/50">
+                  <Broadcast size={16} /> Студия
                 </Link>
               )}
               {home && HomeIcon && (
                 <Link
                   prefetch={false}
                   href={homeHref}
+                  title={executorStudio ? home.label : undefined}
+                  aria-current={pathname === homeHref || (me.role === 'org_admin' && isActive(homeHref)) ? 'page' : undefined}
                   className="flex items-center gap-1.5 rounded-lg bg-brand-hover px-3 py-2 text-sm font-medium
                     text-white no-underline transition-colors hover:bg-red-700 active:scale-[0.98]"
                 >
                   <HomeIcon size={16} weight="fill" />
-                  {home.label}
+                  {executorStudio ? <span data-site-label>{home.label}</span> : home.label}
                 </Link>
               )}
               <button
@@ -186,7 +239,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                   rounded-lg text-sm transition-colors hover:border-zinc-700 hover:bg-zinc-800/50"
               >
                 <SignOut size={16} />
-                <span className="sr-only xl:not-sr-only">Выйти</span>
+                <span data-site-label className="sr-only xl:not-sr-only">Выйти</span>
               </button>
             </>
           ) : (
@@ -224,7 +277,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
             className="flex max-h-full flex-col overflow-y-auto overscroll-contain border-t border-zinc-800/60
               bg-surface-elevated pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-0.5 shadow-xl shadow-black/30
               pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))]">
-            {NAV_LINKS.map((link) => (
+            {NAV_LINKS.filter(link => link.href !== '/athletes').map((link) => (
               <Link
                 prefetch={false}
                 key={link.href}
@@ -266,6 +319,13 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                     <Link prefetch={false} href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40 transition-colors">
                       <Monitor size={16} /> Моя страница
+                    </Link>
+                  )}
+                  {executorStudio && (
+                    <Link prefetch={false} href={executorStudio} onClick={() => setMenuOpen(false)}
+                      aria-current={isActive('/dashboard') ? 'page' : undefined}
+                      className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40">
+                      <Broadcast size={16} /> Студия
                     </Link>
                   )}
                   {home && HomeIcon && (

@@ -3,13 +3,14 @@ import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiForbiddenResponse,
   ApiNotFoundResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { AccountRequest } from '../auth/account-identity';
+import { verifiedAccount, type AccountRequest } from '../auth/account-identity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApiErrorDto } from '../common/api/api-error';
 import { EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
-import { secretaryAccount, SecretaryActor, SecretaryOriginGuard } from './secretary-access-policy';
+import type { SecretaryActor } from './secretary-access-policy';
+import { StudioOriginGuard } from './studio-event-access';
 import {
   SecretaryActionDto, SecretaryBoardDto, SecretaryBoutDto, SecretaryBoutParamsDto,
   SecretaryHistoryDto, SecretaryHistoryQueryDto, SecretaryParticipantsDto, SecretaryQuickStartDto,
@@ -19,7 +20,7 @@ import { StudioScoreboardService } from './studio-scoreboard.service';
 
 function actor(req: AccountRequest): SecretaryActor {
   const { user } = req;
-  const accountId = user.accountId || user.role === 'account' ? secretaryAccount(req).id : undefined;
+  const accountId = user.accountId || user.role === 'account' ? verifiedAccount(req).id : undefined;
   return { orgId: user.role === 'org_admin' ? user.orgId : undefined, accountId, actorId: accountId ?? user.sub };
 }
 
@@ -47,7 +48,7 @@ export class SecretaryController {
   }
 
   @Post(bouts)
-  @UseGuards(SecretaryOriginGuard)
+  @UseGuards(StudioOriginGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: SecretaryBoutDto })
@@ -59,7 +60,7 @@ export class SecretaryController {
   }
 
   @Put(bouts + '/:boutId/participants')
-  @UseGuards(SecretaryOriginGuard)
+  @UseGuards(StudioOriginGuard)
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: SecretaryBoutDto })
   @ApiConflictResponse({ type: ApiErrorDto })
@@ -79,7 +80,7 @@ export class SecretaryController {
   }
 
   @Post(actions)
-  @UseGuards(SecretaryOriginGuard)
+  @UseGuards(StudioOriginGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: SecretaryBoutDto })

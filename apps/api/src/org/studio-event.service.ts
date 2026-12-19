@@ -1,16 +1,19 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException,
+  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, Optional,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
+import { confirmedLink, linkId, saveLink, StoredLink } from '../catalog/catalog-links';
+import { UwwSource } from '../catalog/uww.source';
+import { multiviewLayout, MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
-import { athleteIdentityKey } from '../event/athlete-identity';
 import { calendarSelect, eventCalendar } from '../event/event-calendar';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 import { toEventPartner } from '../event/event-partner';
+import { publicEventWhere } from '../event/event-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOUT_RECORDINGS_PREFIX } from '../recording/bout-recording-path';
 import { ImageService } from '../storage/image.service';
@@ -20,18 +23,24 @@ import {
   StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
-import { eventTimeFormatter, fromLocalTime, toLocalTime, validateEventTimeZone } from './studio-event-time';
-import { studioAssistantConfigured } from './studio-assistant.config';
+import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
+import { assistantStatus, requireAssistant } from './studio-assistant.config';
 import { runStudioAssistant } from './studio-assistant.mcp';
-import { assistantContext, assistantMessages, assistantReply, eventData, newVenues } from './studio-draft';
+import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
+import { athleteData, boutSequence, saveStudioAthlete } from './studio-schedule';
+import type { EventAccess, ParticipantAccess, StudioScope } from './studio-event-access';
+import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
-// Двенадцать последних пар вопрос/ответ и актуальные поля турнира составляют контекст.
-const CHAT_MESSAGES = 24;
 const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
+}
+
+// Закрытый канал можно использовать только после привязки организатором.
+function venueStreamScope({ orgId, delegated }: EventAccess, eventId: string) {
+  return { orgId, ...(delegated && { OR: [{ isPublic: true }, { venues: { some: { eventId } } }] }) };
 }
 
 function partnerLink(input: string): string {
@@ -48,22 +57,12 @@ function toSummary(event: Pick<Event, keyof typeof eventSummarySelect>): StudioE
   return { id: event.id, title: event.title, ...eventCalendar(event), publishedAt: event.publishedAt?.toISOString() ?? null };
 }
 
-function athleteData(input: StudioAthleteInputDto) {
-  const data = {
-    lastName: input.lastName.trim(), firstName: input.firstName.trim(),
-    school: input.school?.trim() || null, birthYear: input.birthYear ?? null,
-  };
-  try {
-    return { ...data, identityKey: athleteIdentityKey(data) };
-  } catch {
-    throw new BadRequestException('В фамилии спортсмена должна быть хотя бы одна буква');
-  }
-}
-
-function toAthlete(athlete: Athlete | null) {
+function toAthlete(athlete: (Athlete & { catalogLink: StoredLink | null }) | null, eventId?: string) {
   if (!athlete) return null;
   const { id, lastName, firstName, school, birthYear, photoPath } = athlete;
-  return { id, lastName, firstName, school, birthYear, photoUrl: photoPath ? `${STUDIO_URL}/athletes/${id}/photo` : null };
+  return { id, lastName, firstName, school, birthYear,
+    countryCode: athlete.countryCode ?? undefined, catalogRef: linkId(athlete.catalogLink),
+    photoUrl: photoPath ? `${STUDIO_URL}/athletes/${id}/photo${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ''}` : null };
 }
 
 @Injectable()
@@ -72,29 +71,45 @@ export class StudioEventService {
     private readonly prisma: PrismaService,
     private readonly images: ImageService,
     private readonly s3: S3Service,
+    @Optional() private readonly uww?: UwwSource,
   ) {}
 
-  async list(orgId: string, query: CursorQueryDto): Promise<StudioEventPageDto> {
+  async list(scope: StudioScope, query: CursorQueryDto): Promise<StudioEventPageDto> {
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is { id: string } =>
       !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' && EVENT_ID_PATTERN.test(value.id),
     );
     const rows = await this.prisma.event.findMany({
-      where: { orgId, org: { isActive: true }, id: after && { lt: after.id } },
-      select: eventSummarySelect, orderBy: { id: 'desc' }, take: query.limit + 1,
+      where: { ...scope, org: { isActive: true }, id: after && { lt: after.id } },
+      select: {
+        ...eventSummarySelect, org: { select: { name: true } },
+        executorAccountId: true, executorNickname: true, executorExpiresAt: true,
+      },
+      orderBy: { id: 'desc' }, take: query.limit + 1,
     });
-    return toCursorPage(rows.map(toSummary), query.limit, ({ id }) => ({ id }));
+    const now = new Date();
+    const items = rows.map(row => ({
+      ...toSummary(row), orgName: row.org.name,
+      execution: row.executorAccountId || row.executorExpiresAt > now ? {
+        nickname: row.executorNickname, pending: !row.executorAccountId,
+        expiresAt: row.executorExpiresAt?.toISOString() ?? null,
+      } : null,
+    }));
+    return { delegated: 'executorAccountId' in scope, ...toCursorPage(items, query.limit, ({ id }) => ({ id })) };
   }
 
-  async get(orgId: string, eventId: string): Promise<StudioTournamentDto> {
+  async get({ orgId, executorAccountId, delegated }: EventAccess, eventId: string): Promise<StudioTournamentDto> {
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, org: { isActive: true } },
+      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
       include: {
         org: secretarySelect.org,
-        draftChat: { select: { messages: true } },
+        catalogLink: true,
+        draftChat: !delegated && { select: { messages: true } },
         venues: { orderBy: { number: 'asc' }, include: { stream: { select: { orgId: true } } } },
         bouts: {
           where: { venue: { eventId } },
-          include: { redAthlete: true, blueAthlete: true },
+          include: {
+            redAthlete: { include: { catalogLink: true } }, blueAthlete: { include: { catalogLink: true } },
+          },
           orderBy: [{ venue: { number: 'asc' } }, { sequence: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
         },
       },
@@ -103,12 +118,15 @@ export class StudioEventService {
     const { sport, level, timeZone, city, address, lat, lng, regionCode, posterPath, startedAt, endedAt } = event;
     const formatter = eventTimeFormatter(timeZone ?? 'UTC');
     return {
+      ...(delegated && { delegated: true }),
+      multiviewLayout: multiviewLayout(event.multiviewLayout, event.venues),
       ...toSummary(event), sport, level, city, address, lat, lng, regionCode,
+      catalogRef: linkId(event.catalogLink), discipline: event.discipline ?? undefined, ageGroup: event.ageGroup ?? undefined,
       posterUrl: posterPath ? `${STUDIO_URL}/${eventId}/poster` : null,
       partner: toEventPartner(event, `${STUDIO_URL}/${eventId}`),
       startedAt: startedAt?.toISOString() ?? null, endedAt: endedAt?.toISOString() ?? null,
       ...(secretaryEnabled(event) && { secretaryEnabled: true }),
-      ...(!event.publishedAt && event.draftChat && { assistantMessages: assistantMessages(event.draftChat.messages) }),
+      ...(!delegated && !event.publishedAt && event.draftChat && { assistantMessages: assistantMessages(event.draftChat.messages) }),
       venues: event.venues.map(({ id, number, name, streamId, quad, stream }) => {
         const ownedStream = stream?.orgId === orgId;
         return { id, number, name, streamId: ownedStream ? streamId : null, quad: ownedStream ? quad : null };
@@ -116,96 +134,72 @@ export class StudioEventService {
       bouts: event.bouts.map((bout) => ({
         id: bout.id, venueId: bout.venueId, sequence: bout.sequence, weightClass: bout.weightClass,
         localTime: bout.scheduledAt ? toLocalTime(bout.scheduledAt, formatter) : null,
-        red: bout.redAthlete?.orgId === orgId ? toAthlete(bout.redAthlete) : null,
-        blue: bout.blueAthlete?.orgId === orgId ? toAthlete(bout.blueAthlete) : null,
-        ...(bout.quickStart && { quickStart: true, redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
+        red: bout.redAthlete?.orgId === orgId ? toAthlete(bout.redAthlete, delegated ? eventId : undefined) : null,
+        blue: bout.blueAthlete?.orgId === orgId ? toAthlete(bout.blueAthlete, delegated ? eventId : undefined) : null,
+        ...(bout.quickStart && { quickStart: true }),
+        ...((bout.quickStart || bout.redLabel || bout.blueLabel) && { redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
         status: boutStatus(bout),
       })),
     };
   }
 
-  create(orgId: string, input: StudioEventInputDto) {
-    return this.inOrg(orgId, (tx) => tx.event.create({
-      data: { ...eventData(input), orgId }, select: { id: true },
-    }));
+  async create(orgId: string, input: StudioEventInputDto) {
+    const link = await confirmedLink(this.uww, 'event', input.catalogRef);
+    return this.inOrg(orgId, async (tx) => {
+      const saved = await tx.event.create({ data: { ...eventData(input), orgId }, select: { id: true } });
+      await saveLink(tx, orgId, { eventId: saved.id }, link);
+      return saved;
+    });
   }
 
   createDraft(orgId: string) {
     return this.create(orgId, {});
   }
 
-  update(orgId: string, eventId: string, input: StudioEventInputDto) {
-    return this.inEvent(orgId, eventId, (tx, event) => tx.event.update({
-      where: { id: eventId, orgId }, data: eventData(input, event), select: { id: true },
-    }));
+  async update(access: EventAccess, eventId: string, input: StudioEventInputDto) {
+    const { orgId } = access;
+    if (input.catalogRef) await this.checkEventOwner(access, eventId);
+    const link = await confirmedLink(this.uww, 'event', input.catalogRef);
+    return this.inEvent(access, eventId, async (tx, event) => {
+      await saveLink(tx, orgId, { eventId }, link);
+      return tx.event.update({
+        where: { id: eventId, orgId }, data: eventData(input, event), select: { id: true },
+      });
+    });
   }
 
-  async assistantStatus(orgId: string) {
-    const org = await this.prisma.organization.findUnique({
-      where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+  private async checkEventOwner(access: EventAccess, eventId: string) {
+    const { orgId, executorAccountId } = access;
+    const event = await this.prisma.event.findUnique({
+      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: { id: true },
     });
-    if (!org) throw new NotFoundException('Организация не найдена');
-    return { enabled: org.studioAssistantEnabled && studioAssistantConfigured() };
+    if (!event) throw eventNotFound();
+  }
+
+  assistantStatus(orgId: string) {
+    return assistantStatus(this.prisma, orgId);
   }
 
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
-    const denied = () => new ForbiddenException('Помощник не подключён для этой организации');
-    if (!(await this.assistantStatus(orgId)).enabled) throw denied();
-    if (timeZone) validateEventTimeZone(timeZone);
-    const draft = eventId ? await assistantContext(this.prisma, orgId, eventId) : null;
-    const zone = draft?.event.timeZone || timeZone || 'UTC';
-    const today = toLocalTime(new Date(), eventTimeFormatter(zone)).slice(0, 10);
-    const history = draft?.history ?? [];
-
-    // Сеть и модель работают без открытой транзакции. Инструмент получает
-    // только замыкание с организацией из сессии и заранее проверенным турниром.
-    return runStudioAssistant({
-      key: process.env.DEEPSEEK_API_KEY.trim(), mode: eventId ? 'update' : 'create',
-      prompt: prompt.trim(), today, timeZone: zone, history, summary: draft?.summary,
-    }, (changes, question) => this.inOrg(orgId, async (tx) => {
-      const org = await tx.organization.findUnique({
-        where: { id: orgId, isActive: true }, select: { studioAssistantEnabled: true },
+    await requireAssistant(this.prisma, orgId);
+    const draft = await assistantContext(this.prisma, orgId, eventId);
+    const input = assistantInput(prompt, timeZone, draft?.history ?? [], draft);
+    return runStudioAssistant(input, (changes, question) => this.inOrg(orgId, async (tx) => {
+      await requireAssistant(tx, orgId);
+      const current = await assistantContext(tx, orgId, eventId, draft?.revision);
+      const plan = draftChanges(changes, question, timeZone, current?.event);
+      const { id } = await saveDraft(tx, orgId, eventId, plan);
+      const messages = appendTurn(input.history, input.prompt, plan.content);
+      await tx.studioDraftChat.upsert({
+        where: { eventId: id }, create: { eventId: id, messages }, update: { messages, version: { increment: 1 } },
       });
-      if (!org?.studioAssistantEnabled) throw denied();
-      const current = eventId ? await assistantContext(tx, orgId, eventId) : null;
-      if (current?.revision !== draft?.revision) {
-        throw new ConflictException('Турнир изменился во время ответа. Обновите страницу и повторите запрос.');
-      }
-
-      const { venueCount, ...fields } = changes;
-      const event = current?.event;
-      if ((fields.plannedStartTime || fields.plannedEndTime) && !fields.timeZone && !event?.timeZone) {
-        if (timeZone) {
-          fields.timeZone = timeZone;
-        } else {
-          delete fields.plannedStartTime;
-          delete fields.plannedEndTime;
-          question = 'В каком часовом поясе указано время турнира?';
-        }
-      }
-      const data = eventData(fields, event);
-      const venues = newVenues(venueCount, event?.venues ?? []);
-      const messages = [
-        ...history,
-        { role: 'user', content: prompt.trim() },
-        { role: 'assistant', content: assistantReply({ ...fields, venueCount }, question, venues.length, data.timeZone) },
-      ].slice(-CHAT_MESSAGES);
-      const saved = event
-        ? await tx.event.update({
-          where: { id: event.id, orgId, publishedAt: null },
-          data: { ...data, draftChat: { upsert: { create: { messages }, update: { messages, version: { increment: 1 } } } } },
-          select: { id: true },
-        })
-        : await tx.event.create({
-          data: { ...data, orgId, draftChat: { create: { messages } } }, select: { id: true },
-        });
-      if (venues.length) await tx.venue.createMany({ data: venues.map(number => ({ eventId: saved.id, number })) });
-      return saved;
+      return { id };
     }));
   }
 
-  publish(orgId: string, eventId: string) {
-    return this.inEvent(orgId, eventId, async (tx, event) => {
+  publish(access: EventAccess, eventId: string) {
+    const { orgId } = access;
+    return this.inEvent(access, eventId, async (tx, event) => {
       if (event.publishedAt) return { id: eventId };
       if (!event.title.trim()) throw new ConflictException('Укажите название турнира');
       const venues = await tx.venue.findMany({ where: { eventId }, include: { stream: { select: { orgId: true } } } });
@@ -250,14 +244,40 @@ export class StudioEventService {
     if (logoPath) await this.images.delete(logoPath);
   }
 
-  saveVenue(orgId: string, eventId: string, input: StudioVenueInputDto, venueId?: string) {
-    return this.inEvent(orgId, eventId, async (tx) => {
+  saveLayout(access: EventAccess, eventId: string, { preset, panel, tiles }: MultiviewLayoutDto) {
+    const { orgId } = access;
+    return this.inEvent(access, eventId, async (tx) => {
+      const ids = tiles.map(tile => tile.id);
+      const count = await tx.venue.count({ where: { eventId, event: { orgId }, id: { in: ids } } });
+      if (count !== ids.length) throw new NotFoundException('Ковёр не найден');
+      await tx.event.update({
+        where: { id: eventId, orgId },
+        data: { multiviewLayout: { preset, panel, tiles: tiles.map(({ id, score }) => ({ id, score })) } },
+      });
+    });
+  }
+
+  async venueStreams(access: EventAccess, eventId: string) {
+    await this.checkEventOwner(access, eventId);
+    const streams = await this.prisma.stream.findMany({
+      where: venueStreamScope(access, eventId),
+      select: { id: true, slug: true, name: true, feedMode: true, isPublic: true, isLive: true, previewImagePath: true },
+      orderBy: { slug: 'asc' },
+    });
+    return streams.map(({ previewImagePath, ...stream }) => ({ ...stream, hasPreview: !!previewImagePath }));
+  }
+
+  saveVenue(access: EventAccess, eventId: string, input: StudioVenueInputDto, venueId?: string) {
+    return this.inEvent(access, eventId, async (tx) => {
       if (venueId) await this.venue(tx, eventId, venueId);
       const streamId = input.streamId ?? null;
       const quad = input.quad ?? null;
       if (quad !== null && !streamId) throw new BadRequestException('Для четверти кадра выберите поток');
       if (streamId) {
-        const stream = await tx.stream.findUnique({ where: { id: streamId, orgId }, select: { feedMode: true } });
+        const stream = await tx.stream.findUnique({
+          where: { id: streamId, ...venueStreamScope(access, eventId) },
+          select: { feedMode: true },
+        });
         if (!stream) throw new NotFoundException('Поток не найден');
         if (quad !== null && stream.feedMode !== 'composite') {
           throw new BadRequestException('Четверть кадра доступна для композитного потока');
@@ -272,8 +292,8 @@ export class StudioEventService {
     });
   }
 
-  deleteVenue(orgId: string, eventId: string, venueId: string) {
-    return this.inEvent(orgId, eventId, async (tx) => {
+  deleteVenue(access: EventAccess, eventId: string, venueId: string) {
+    return this.inEvent(access, eventId, async (tx) => {
       await this.venue(tx, eventId, venueId);
       if (await tx.bout.findFirst({ where: { venueId }, select: { id: true } })) {
         throw new ConflictException('Перенесите или удалите схватки этого ковра');
@@ -282,28 +302,45 @@ export class StudioEventService {
     });
   }
 
-  saveBout(orgId: string, eventId: string, input: StudioBoutInputDto, boutId?: string) {
-    return this.inEvent(orgId, eventId, async (tx, event) => {
+  async saveBout(access: EventAccess, eventId: string, input: StudioBoutInputDto, boutId?: string) {
+    const { orgId } = access;
+    const refs = [input.red.athlete?.catalogRef, input.blue.athlete?.catalogRef];
+    if (refs.some(Boolean)) await this.checkEventOwner(access, eventId);
+    const [red, blue] = await Promise.all(refs.map(value => confirmedLink(this.uww, 'athlete', value)));
+    return this.inEvent(access, eventId, async (tx, event) => {
       const bout = boutId ? await this.boutForUpdate(tx, orgId, eventId, boutId) : null;
       if (bout?.quickStart) throw new ConflictException('Уточните участников быстрой схватки на пульте «Секретарь»');
       const started = bout && boutStatus(bout) !== 'waiting';
       if (started && bout.venueId !== input.venueId) {
         throw new ConflictException('Ковёр начавшейся схватки изменить нельзя');
       }
-      const data = await this.boutData(tx, event, input);
+      const data = await this.boutData(tx, event, input, access);
+      await this.checkRoster(tx, access, [data.redAthleteId, data.blueAthleteId]);
       if (started && bout.secretaryProfile !== null &&
         (bout.redAthleteId !== data.redAthleteId || bout.blueAthleteId !== data.blueAthleteId)) {
         throw new ConflictException('После старта или записи результата менять участников схватки нельзя');
       }
+      if (access.delegated) {
+        if (red) await this.ensureExclusive(tx, orgId, eventId, data.redAthleteId);
+        if (blue) await this.ensureExclusive(tx, orgId, eventId, data.blueAthleteId);
+      }
+      await saveLink(tx, orgId, { athleteId: data.redAthleteId }, red, true);
+      await saveLink(tx, orgId, { athleteId: data.blueAthleteId }, blue, true);
       const next = bout?.venueId === data.venueId ? bout.sequence : await this.nextSequence(tx, eventId, data.venueId);
       return boutId
-        ? tx.bout.update({ where: { id: boutId, eventId }, data: { ...data, sequence: next }, select: { id: true } })
+        ? tx.bout.update({
+          where: { id: boutId, eventId }, data: { ...data, sequence: next, redLabel: null, blueLabel: null },
+          select: { id: true },
+        })
         : tx.bout.create({ data: { ...data, eventId, sequence: next }, select: { id: true } });
     });
   }
 
-  importBouts(orgId: string, eventId: string, input: StudioImportDto) {
-    return this.inEvent(orgId, eventId, async (tx, event) => {
+  importBouts(access: EventAccess, eventId: string, input: StudioImportDto) {
+    return this.inEvent(access, eventId, async (tx, event) => {
+      if (input.bouts.some(b => b.red.athlete?.catalogRef || b.blue.athlete?.catalogRef)) {
+        throw new BadRequestException('Подтвердите привязку каждого спортсмена отдельно в профиле');
+      }
       const ids = input.bouts.map((_, index) =>
         createHash('sha256').update(`${eventId}/${input.importId}/${index}`).digest('hex'),
       );
@@ -311,26 +348,26 @@ export class StudioEventService {
       if (count === ids.length) return { count };
       if (count) throw new ConflictException('Часть этого импорта уже есть в расписании. Загрузите только недостающие строки');
 
-      const groups = await tx.bout.groupBy({ by: ['venueId'], where: { eventId }, _max: { sequence: true } });
-      const sequenceByVenue = new Map(groups.map(({ venueId, _max }) => [venueId, _max.sequence ?? 0]));
+      const nextSequence = await boutSequence(tx, eventId);
       const rows: Prisma.BoutCreateManyInput[] = [];
       for (const [index, bout] of input.bouts.entries()) {
         try {
-          const data = await this.boutData(tx, event, bout);
-          const sequence = (sequenceByVenue.get(data.venueId) ?? 0) + 1;
-          sequenceByVenue.set(data.venueId, sequence);
+          const data = await this.boutData(tx, event, bout, access);
+          const sequence = nextSequence(data.venueId);
           rows.push({ ...data, id: ids[index], eventId, sequence });
         } catch (error) {
           if (!(error instanceof HttpException)) throw error;
           throw new ApiException(error.getStatus(), 'STUDIO_IMPORT_ROW_INVALID', `Строка ${index + 2}: ${error.message}`);
         }
       }
+      await this.checkRoster(tx, access, rows.flatMap(row => [row.redAthleteId, row.blueAthleteId]));
       return tx.bout.createMany({ data: rows });
     });
   }
 
-  deleteBout(orgId: string, eventId: string, boutId: string) {
-    return this.inEvent(orgId, eventId, async (tx) => {
+  deleteBout(access: EventAccess, eventId: string, boutId: string) {
+    const { orgId } = access;
+    return this.inEvent(access, eventId, async (tx) => {
       const bout = await this.boutForUpdate(tx, orgId, eventId, boutId);
       if (bout.quickStart || bout.startedAt || bout.endedAt) throw new ConflictException('Начавшуюся схватку удалить нельзя');
       await this.deleteBoutMedia(tx, eventId, boutId);
@@ -338,14 +375,18 @@ export class StudioEventService {
     });
   }
 
-  updateAthlete(orgId: string, athleteId: string, input: StudioAthleteInputDto) {
+  async updateAthlete(access: ParticipantAccess, athleteId: string, input: StudioAthleteInputDto) {
+    const { orgId } = access;
+    if (input.catalogRef) await this.participant(this.prisma, access, athleteId);
+    const link = await confirmedLink(this.uww, 'athlete', input.catalogRef);
     return this.inOrg(orgId, async (tx) => {
-      await this.athlete(tx, orgId, athleteId);
+      await this.participant(tx, access, athleteId, true);
       const data = athleteData(input);
       const existing = await tx.athlete.findUnique({
         where: { orgId_identityKey: { orgId, identityKey: data.identityKey } }, select: { id: true },
       });
       if (existing && existing.id !== athleteId) throw new ConflictException('Спортсмен с такими данными уже есть');
+      await saveLink(tx, orgId, { athleteId }, link);
       return tx.athlete.update({ where: { id: athleteId, orgId }, data, select: { id: true } });
     });
   }
@@ -361,30 +402,34 @@ export class StudioEventService {
     });
   }
 
-  async getPoster(orgId: string, eventId: string) {
-    const event = await this.prisma.event.findUnique({ where: { id: eventId, orgId, org: { isActive: true } } });
+  async getPoster(access: EventAccess, eventId: string) {
+    const { orgId, executorAccountId } = access;
+    const event = await this.prisma.event.findUnique({ where: { id: eventId, orgId, executorAccountId, org: { isActive: true } } });
     if (!event) throw eventNotFound();
     return this.readImage(event.posterPath);
   }
 
-  changePoster(orgId: string, eventId: string, file?: Express.Multer.File) {
-    return this.inEvent(orgId, eventId, async (tx, event) => {
+  changePoster(access: EventAccess, eventId: string, file?: Express.Multer.File) {
+    const { orgId } = access;
+    return this.inEvent(access, eventId, async (tx, event) => {
       const posterPath = await this.changeImage(event.posterPath, `images/event/${eventId}.jpg`, [720, 960], file);
       return tx.event.update({ where: { id: eventId, orgId }, data: { posterPath }, select: { id: true } });
     });
   }
 
-  async getPartnerLogo(orgId: string, eventId: string) {
+  async getPartnerLogo(access: EventAccess, eventId: string) {
+    const { orgId, executorAccountId } = access;
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, org: { isActive: true } }, select: { partnerLogoPath: true },
+      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: { partnerLogoPath: true },
     });
     if (!event) throw eventNotFound();
     return this.readImage(event.partnerLogoPath);
   }
 
-  async savePartner(orgId: string, eventId: string, input: StudioPartnerInputDto, file?: Express.Multer.File) {
+  async savePartner(access: EventAccess, eventId: string, input: StudioPartnerInputDto, file?: Express.Multer.File) {
+    const { orgId } = access;
     let uploadedPath: string | null = null;
-    const { partner, oldPath } = await this.inEvent(orgId, eventId, async (tx, event) => {
+    const { partner, oldPath } = await this.inEvent(access, eventId, async (tx, event) => {
       const text = input.text.trim();
       const link = partnerLink(input.link);
       if (file) {
@@ -411,8 +456,9 @@ export class StudioEventService {
     return partner;
   }
 
-  async deletePartner(orgId: string, eventId: string): Promise<void> {
-    const path = await this.inEvent(orgId, eventId, async (tx, event) => {
+  async deletePartner(access: EventAccess, eventId: string): Promise<void> {
+    const { orgId } = access;
+    const path = await this.inEvent(access, eventId, async (tx, event) => {
       await tx.event.update({
         where: { id: eventId, orgId },
         data: { partnerText: null, partnerLink: null, partnerLogoPath: null },
@@ -422,14 +468,15 @@ export class StudioEventService {
     if (path) await this.images.delete(path);
   }
 
-  async getPhoto(orgId: string, athleteId: string) {
-    const athlete = await this.athlete(this.prisma, orgId, athleteId);
+  async getPhoto(access: ParticipantAccess, athleteId: string) {
+    const athlete = await this.participant(this.prisma, access, athleteId);
     return this.readImage(athlete.photoPath);
   }
 
-  changePhoto(orgId: string, athleteId: string, file?: Express.Multer.File) {
+  changePhoto(access: ParticipantAccess, athleteId: string, file?: Express.Multer.File) {
+    const { orgId } = access;
     return this.inOrg(orgId, async (tx) => {
-      const athlete = await this.athlete(tx, orgId, athleteId);
+      const athlete = await this.participant(tx, access, athleteId, true);
       const photoPath = await this.changeImage(athlete.photoPath, `images/athlete/${athleteId}.jpg`, [400, 400], file);
       return tx.athlete.update({ where: { id: athleteId, orgId }, data: { photoPath }, select: { id: true } });
     });
@@ -466,19 +513,13 @@ export class StudioEventService {
   }
 
   private inOrg<T>(orgId: string, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      // Сериализует правки расписания и справочника спортсменов с удалением организации.
-      const [org] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Organization" WHERE id = ${orgId} AND "isActive" FOR NO KEY UPDATE
-      `;
-      if (!org) throw new NotFoundException('Организация не найдена');
-      return run(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
+    return inStudioOrg(this.prisma, orgId, run);
   }
 
-  private inEvent<T>(orgId: string, eventId: string, run: (tx: Prisma.TransactionClient, event: Event) => Promise<T>) {
+  private inEvent<T>(access: EventAccess, eventId: string, run: (tx: Prisma.TransactionClient, event: Event) => Promise<T>) {
+    const { orgId, executorAccountId } = access;
     return this.inOrg(orgId, async (tx) => {
-      const event = await tx.event.findUnique({ where: { id: eventId, orgId } });
+      const event = await tx.event.findUnique({ where: { id: eventId, orgId, executorAccountId } });
       if (!event) throw eventNotFound();
       return run(tx, event);
     });
@@ -488,6 +529,49 @@ export class StudioEventService {
     const venue = await tx.venue.findUnique({ where: { id: venueId, eventId }, select: { id: true } });
     if (!venue) throw new NotFoundException('Ковёр не найден');
     return venue;
+  }
+
+  private async participant(tx: Prisma.TransactionClient, access: ParticipantAccess, athleteId: string, edit = false) {
+    const { orgId, eventId, executorAccountId } = access;
+    if (access.delegated) {
+      const bout = await tx.bout.findFirst({
+        where: {
+          eventId, event: { orgId, executorAccountId, org: { isActive: true } },
+          OR: [{ redAthleteId: athleteId }, { blueAthleteId: athleteId }],
+        },
+        select: { id: true },
+      });
+      if (!bout) throw new NotFoundException('Спортсмен не найден');
+      if (edit) await this.ensureExclusive(tx, orgId, eventId, athleteId);
+    }
+    return this.athlete(tx, orgId, athleteId);
+  }
+
+  // При совпадении ФИО и года upsert может вернуть чужого участника из
+  // закрытого черновика. Проверяем всю заявку до создания первой схватки.
+  private async checkRoster(tx: Prisma.TransactionClient, access: EventAccess, athleteIds: string[]) {
+    if (!access.delegated) return;
+    const visible = { event: { orgId: access.orgId, OR: [publicEventWhere, { executorAccountId: access.executorAccountId }] } };
+    const hidden = await tx.athlete.findFirst({
+      where: {
+        orgId: access.orgId, id: { in: [...new Set(athleteIds)] },
+        OR: [{ redBouts: { some: {} } }, { blueBouts: { some: {} } }],
+        redBouts: { none: visible }, blueBouts: { none: visible },
+      },
+      select: { id: true },
+    });
+    if (hidden) throw new ConflictException('Попросите организатора подтвердить состав участников');
+  }
+
+  private async ensureExclusive(tx: Prisma.TransactionClient, orgId: string, eventId: string, athleteId: string) {
+    const shared = await tx.bout.findFirst({
+      where: {
+        event: { orgId }, eventId: { not: eventId },
+        OR: [{ redAthleteId: athleteId }, { blueAthleteId: athleteId }],
+      },
+      select: { id: true },
+    });
+    if (shared) throw new ConflictException('Общий профиль спортсмена может изменить только организатор');
   }
 
   private async athlete(tx: Prisma.TransactionClient, orgId: string, athleteId: string) {
@@ -520,23 +604,18 @@ export class StudioEventService {
     return (_max.sequence ?? 0) + 1;
   }
 
-  private async boutData(tx: Prisma.TransactionClient, event: Event, input: StudioBoutInputDto) {
+  private async boutData(tx: Prisma.TransactionClient, event: Event, input: StudioBoutInputDto, access: EventAccess) {
     const { id: venueId } = await this.venue(tx, event.id, input.venueId);
     const scheduledAt = input.localTime ? fromLocalTime(input.localTime, eventTimeFormatter(event.timeZone ?? 'UTC')) : null;
-    const redAthleteId = await this.resolveCorner(tx, event.orgId, input.red);
-    const blueAthleteId = await this.resolveCorner(tx, event.orgId, input.blue);
+    const redAthleteId = await this.resolveCorner(tx, { ...access, eventId: event.id }, input.red);
+    const blueAthleteId = await this.resolveCorner(tx, { ...access, eventId: event.id }, input.blue);
     if (redAthleteId === blueAthleteId) throw new BadRequestException('В красном и синем углах должны быть разные спортсмены');
     return { venueId, scheduledAt, redAthleteId, blueAthleteId, weightClass: input.weightClass?.trim() || null };
   }
 
-  private async resolveCorner(tx: Prisma.TransactionClient, orgId: string, { athleteId, athlete }: StudioCornerInputDto) {
-    if (athleteId && !athlete) return (await this.athlete(tx, orgId, athleteId)).id;
+  private async resolveCorner(tx: Prisma.TransactionClient, access: ParticipantAccess, { athleteId, athlete }: StudioCornerInputDto) {
+    if (athleteId && !athlete) return (await this.participant(tx, access, athleteId)).id;
     if (!athlete || athleteId) throw new BadRequestException('Выберите спортсмена или введите его данные');
-    const data = athleteData(athlete);
-    const saved = await tx.athlete.upsert({
-      where: { orgId_identityKey: { orgId, identityKey: data.identityKey } },
-      create: { ...data, orgId }, update: {}, select: { id: true },
-    });
-    return saved.id;
+    return saveStudioAthlete(tx, access.orgId, athlete);
   }
 }

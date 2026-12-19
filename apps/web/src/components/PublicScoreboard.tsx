@@ -30,7 +30,7 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   }
 
   return (
-    <main className="mx-auto min-h-0 w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-4 pb-8 pt-3 text-zinc-100 sm:px-6">
+    <main className="viewer-page viewer-scoreboard mx-auto min-h-0 w-full max-w-5xl flex-1 space-y-5 overflow-y-auto px-4 pb-8 pt-3 text-zinc-100 sm:px-6">
       <header className="space-y-1.5">
         <Link
           prefetch={false}
@@ -60,11 +60,17 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
                 <span className={bout.status === 'live' ? 'col-span-3 text-xs font-semibold text-emerald-400' : 'col-span-3 text-xs text-zinc-400'}>
                   {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
                 </span>
-                <span className="break-words text-sm text-rose-300">{bout.redLastName ?? 'Красный'}</span>
+                <span className="break-words text-sm text-rose-300">
+                  {bout.redLastName && <span className="hidden lg:block">Красный угол</span>}
+                  <span>{bout.redLastName ?? 'Красный'}</span>
+                </span>
                 <span className="whitespace-nowrap text-xl font-semibold tabular-nums">
                   {boutScoreText(bout)}
                 </span>
-                <span className="break-words text-sm text-sky-300">{bout.blueLastName ?? 'Синий'}</span>
+                <span className="break-words text-sm text-sky-300">
+                  {bout.blueLastName && <span className="hidden lg:block">Синий угол</span>}
+                  <span>{bout.blueLastName ?? 'Синий'}</span>
+                </span>
                 <BoutResult bout={bout} className="col-span-3" />
               </li>)}
             </ul>

@@ -43,7 +43,7 @@ it('без доступа к модели можно искать инструк
   expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('Ничего не найдено');
 });
 
-it('открывает статью по ссылке из чата и переключается на другую инструкцию', async () => {
+it('открывает статью по прямой ссылке и переключается на другую инструкцию', async () => {
   await render('multiview');
   expect(tree.root.findByType('h2').children).toEqual(['Мультивью']);
   act(() => tree.root.findByProps({ children: 'Начало' }).props.onClick());

@@ -94,7 +94,7 @@ function StudioAssistantSwitch({ org }: { org: Org }) {
   return (
     <div className="text-xs text-zinc-300">
       <button type="button" role="switch" aria-checked={enabled}
-        aria-label={`Помощник турниров для @${org.slug}`} aria-describedby="studio-assistant-info"
+        aria-label={`ИИ-помощник Студии для @${org.slug}`} aria-describedby="studio-assistant-info"
         disabled={save.isPending || (!enabled && !org.studioAssistantConfigured)}
         onClick={() => save.mutate()}
         className="flex items-center gap-2 rounded py-1 text-left enabled:hover:text-white disabled:opacity-60">
@@ -102,7 +102,7 @@ function StudioAssistantSwitch({ org }: { org: Org }) {
           ${enabled ? 'bg-emerald-600' : 'bg-zinc-600'}`}>
           <span className={`h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-4' : ''}`} />
         </span>
-        Помощник турниров
+        ИИ-помощник Студии
       </button>
       {save.isPending && <p role="status">Сохраняем…</p>}
       {save.isError && <p role="alert" className="text-rose-300">{save.error.message}</p>}
@@ -229,10 +229,11 @@ export default function AdminPage() {
         </p>}
         {orgs?.length ? (
           <p id="studio-assistant-info" className="mb-3 text-sm text-zinc-300">
-            Помощник турниров заполняет черновики в Студии. Запросы к DeepSeek платные, без лимита для организации.
+            Плагин «ИИ-помощник Студии» можно подключить отдельно для каждой организации.
+            Запросы к внешнему сервису оплачивает владелец ключа. Лимита запросов для организации нет.
             {!orgs[0].studioAssistantConfigured && (
               <span className="block text-amber-200">
-                На сервере не задан ключ DeepSeek. Помощник недоступен. Выданный доступ можно отозвать.
+                На сервере не задан ключ внешнего сервиса. Помощник недоступен. Выданный доступ можно отозвать.
               </span>
             )}
           </p>

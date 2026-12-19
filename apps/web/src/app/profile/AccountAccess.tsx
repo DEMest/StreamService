@@ -5,8 +5,8 @@ export type Access =
   | { action: 'login' | 'register' | 'forgot-password' }
   | { action: 'verify-email' | 'reset-password'; token: string };
 
-export const primary = 'w-full min-h-11 rounded-xl bg-[#f7d155] px-4 py-2 font-semibold text-zinc-950 disabled:opacity-60';
-export const secondary = 'block w-full min-h-11 rounded-xl bg-white/10 px-4 py-3 text-center text-sm font-medium text-white';
+export const primary = 'viewer-primary w-full min-h-11 rounded-xl bg-[#f7d155] px-4 py-2 font-semibold text-zinc-950 disabled:opacity-60';
+export const secondary = 'viewer-secondary block w-full min-h-11 rounded-xl bg-white/10 px-4 py-3 text-center text-sm font-medium text-white';
 export const field = 'w-full min-h-11 rounded-xl border border-white/15 bg-surface-primary px-3 text-base text-white';
 
 export function Consent() {
@@ -30,8 +30,9 @@ const labels = {
   'reset-password': ['Новый пароль', 'Сменить пароль'],
 };
 
-export function AccountAccess({ access, change, submit }: {
+export function AccountAccess({ access, change, submit, nickname }: {
   access: Access;
+  nickname?: string;
   change: (next: Access) => void;
   submit: (action: Access['action'], body: unknown) => void;
 }) {
@@ -61,10 +62,10 @@ export function AccountAccess({ access, change, submit }: {
       event.preventDefault();
       send(new FormData(event.currentTarget));
     }}>
-      <p className="font-semibold text-white">{title}</p>
+      <p className="profile-form-title font-semibold text-white">{title}</p>
       {action === 'register' && (
         <input required name="displayName" autoComplete="name" aria-label="Имя" placeholder="Имя" maxLength={80}
-          pattern=".*\S.*" className={field} />
+          defaultValue={nickname} pattern=".*\S.*" className={field} />
       )}
       {action === 'login' ? (
         <input required name="login" autoComplete="username" autoCapitalize="none" aria-label="Почта или логин"

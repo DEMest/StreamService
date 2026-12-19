@@ -3,10 +3,17 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { homeForRole, isAdminPath, secretarySection } from '@/lib/sections';
+import { Header } from '@/components/Header';
+import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { Footer } from '@/components/Footer';
 import { Eye, EyeSlash, Warning, Broadcast, VideoCamera, ChatCircle, Archive } from '@phosphor-icons/react';
 
-export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
+function LoginHeader() {
+  const desktop = useCatalogDesktop(false);
+  return desktop ? <div className="hidden lg:block"><Header phone={false} /></div> : null;
+}
+
+export function LoginView({ panel, phone }: { panel: 'admin' | 'ads' | null; phone: boolean }) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -47,10 +54,11 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
-      <div className="flex-1 flex">
+    <div className={`min-h-[100dvh] flex flex-col ${!panel && !phone ? 'viewer-page viewer-login' : ''}`}>
+      {!panel && !phone && <LoginHeader />}
+      <main className="login-content flex-1 flex">
         {/* Left panel — branding */}
-        <div className="hidden lg:flex lg:w-1/2 bg-surface-primary relative overflow-hidden">
+        <div className="login-intro hidden lg:flex lg:w-1/2 bg-surface-primary relative overflow-hidden">
           {/* Decorative gradient blobs */}
           <div className="absolute -top-40 -left-40 w-96 h-96 bg-brand/8 rounded-full blur-3xl" />
           <div className="absolute -bottom-32 -right-32 w-80 h-80 bg-brand/5 rounded-full blur-3xl" />
@@ -105,7 +113,7 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
         </div>
 
         {/* Right panel — login form */}
-        <div className="flex-1 flex flex-col bg-surface-elevated lg:bg-surface-card">
+        <div className="login-panel flex-1 flex flex-col bg-surface-elevated lg:bg-surface-card">
           {/* Mobile header */}
           <div className="lg:hidden flex items-center justify-between p-4 border-b border-zinc-800/40">
             <a href={panel ? '/events' : '/'} className="text-zinc-50 no-underline font-semibold text-lg tracking-tight">
@@ -114,7 +122,7 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
           </div>
 
           <div className="flex-1 flex items-center justify-center px-6 py-12">
-            <div className="w-full max-w-sm">
+            <div className="viewer-form w-full max-w-sm">
               <div className="mb-8">
                 <h2 className="text-2xl font-bold text-zinc-50 tracking-tight">
                   {panel === 'admin' ? 'Вход в админку' : panel === 'ads' ? 'Вход в кабинет рекламы' : 'Вход в аккаунт'}
@@ -179,7 +187,7 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="py-3 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer mt-1"
+                  className="viewer-primary py-3 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer mt-1"
                 >
                   {loading ? 'Вход...' : 'Войти'}
                 </button>
@@ -194,7 +202,7 @@ export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
             </div>
           </div>
         </div>
-      </div>
+      </main>
       <Footer variant="compact" />
     </div>
   );

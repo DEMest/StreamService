@@ -67,6 +67,6 @@ export default function StudioMap({ point, focus, onPick }: {
 
   return <>
     <div ref={element} aria-label="Карта места проведения" className="relative isolate h-60 w-full rounded-lg" />
-    {tileError && <p role="status" className="text-sm text-zinc-400">Карта загружается с ошибкой. Координаты можно ввести вручную.</p>}
+    {tileError && <p role="status" className="text-sm text-studio-muted">Карта загружается с ошибкой. Координаты можно ввести вручную.</p>}
   </>;
 }

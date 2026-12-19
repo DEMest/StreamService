@@ -6,7 +6,11 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
 import * as sharp from 'sharp';
+import { AccountSessionsService } from '../auth/account-sessions.service';
+import { UwwSource } from '../catalog/uww.source';
+import { sourceId, type Reference } from '../catalog/catalog-source';
 import { configureApi } from '../common/api/configure-api';
+import { version as consentVersion } from '../common/legal-version.json';
 import { athleteIdentityKey } from '../event/athlete-identity';
 import { PublicBoutHighlightsController, StudioBoutHighlightsController } from '../event/bout-highlights.controller';
 import { BoutHighlightsService } from '../event/bout-highlights.service';
@@ -17,6 +21,15 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { StudioChatController } from '../studio-assistant/studio-chat.controller';
+import { StudioChatService } from '../studio-assistant/studio-chat.service';
+import { StudioEventAccess } from './studio-event-access';
+import { StudioExecutorController } from './studio-executor.controller';
+import { StudioExecutorService } from './studio-executor.service';
+import { OrgController } from './org.controller';
+import { OrgService } from './org.service';
+import { RecordingService } from '../recording/recording.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { StudioEventController } from './studio-event.controller';
 import { StudioEventService } from './studio-event.service';
 
@@ -33,6 +46,11 @@ const blue = { athlete: { lastName: 'Петров', firstName: 'Пётр', schoo
 
 describePostgres('мастер турниров через HTTP и PostgreSQL', () => {
   const schema = `studio_event_${randomUUID().replaceAll('-', '')}`;
+  const source = {
+    enabled: true,
+    event: jest.fn(async (ref: Reference) => ref),
+    athlete: jest.fn(async (ref: Reference) => ({ id: sourceId(ref) })),
+  };
   const images = new Map<string, Buffer>();
   const s3 = {
     putObject: jest.fn(async (key: string, value: Buffer) => { images.set(key, value); }),
@@ -60,9 +78,15 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-event-test' })],
-      controllers: [StudioEventController, EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController],
+      controllers: [
+        OrgController, StudioChatController, StudioExecutorController, StudioEventController,
+        EventFeedController, PublicBoutHighlightsController, StudioBoutHighlightsController,
+      ],
       providers: [
-        StudioEventService, EventFeedService, ImageService, BoutHighlightsService,
+        OrgService, { provide: RecordingService, useValue: {} }, { provide: ChatGateway, useValue: {} },
+        StudioEventAccess, StudioExecutorService, StudioEventService, StudioChatService, AccountSessionsService,
+        EventFeedService, ImageService, BoutHighlightsService,
+        { provide: UwwSource, useValue: source },
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3 },
         { provide: ThumbnailService, useValue: {} },
@@ -124,6 +148,44 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect(response.status).toBe(200);
     return response.json();
   }
+
+  it('проверяет и атомарно снимает соответствия только своей организации, даже при отключении UWW', async () => {
+    const eventRef = `uww:${randomUUID()}:cup`;
+    const athleteRef = 'uww:1234:sample';
+    const athlete = { ...red.athlete, lastName: 'Тестовый', countryCode: 'RU' };
+    const id = await create(studioUrl, { ...input, catalogRef: eventRef, discipline: 'FS', ageGroup: 'U17' });
+    const path = `${studioUrl}/${id}`;
+    const venueId = await create(path + '/venues', { number: 1 });
+    await create(path + '/bouts', { venueId, red: { athlete: { ...athlete, catalogRef: athleteRef } }, blue });
+    const get = () => send(path, 'GET').then(res => res.json());
+    const detail = await get();
+    expect(detail).toMatchObject({
+      title: input.title, catalogRef: eventRef, discipline: 'FS', ageGroup: 'U17',
+      bouts: [{ red: { countryCode: 'RU', catalogRef: athleteRef } }],
+    });
+    const profile = `${studioUrl}/athletes/${detail.bouts[0].red.id}`;
+    expect((await send(path, 'PATCH', { catalogRef: eventRef }, outsider)).status).toBe(404);
+    expect((await send(profile, 'PATCH', { ...athlete, catalogRef: athleteRef }, outsider)).status).toBe(404);
+    expect(source.event).toHaveBeenCalledTimes(1);
+    expect(source.athlete).toHaveBeenCalledTimes(1);
+    expect((await send(path, 'PATCH', { catalogRef: athleteRef })).status).toBe(400);
+    expect((await send(studioUrl, 'POST', { ...input, catalogRef: eventRef })).status).toBe(409);
+    expect(await prisma.event.count({ where: { title: input.title } })).toBe(1);
+    source.enabled = false;
+    try {
+      expect((await send(path, 'PATCH', { catalogRef: eventRef })).status).toBe(503);
+      expect((await send(path, 'PATCH', { title: 'Кубок' })).status).toBe(200);
+      expect((await get()).catalogRef).toBe(eventRef);
+      expect((await send(path, 'PATCH', { catalogRef: null })).status).toBe(200);
+      expect((await send(profile, 'PATCH', { ...athlete, catalogRef: null })).status).toBe(200);
+      const after = await get();
+      expect(after.catalogRef).toBeUndefined();
+      expect(after.bouts[0].red).toMatchObject(athlete);
+      expect(after.bouts[0].red.catalogRef).toBeUndefined();
+    } finally {
+      source.enabled = true;
+    }
+  });
 
   it('листает результаты по режиму, дате и id, сохраняя поиск на следующих порциях', async () => {
     const day = new Date('2026-12-15');
@@ -250,11 +312,12 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     const path = studioUrl + '/assistant';
     const prompt = 'Кубок Студии в Новосибирске, четыре ковра';
     const status = async (token = organizer) => (await send(path + '/status', 'GET', undefined, token)).json();
-    const reply = (fields: object, mode = 'create') => ({ data: { choices: [{
+    const tool = (name: string, fields: object) => ({ data: { choices: [{
       finish_reason: 'tool_calls', message: { tool_calls: [{ type: 'function', function: {
-        name: mode + '_tournament_draft', arguments: JSON.stringify(fields),
+        name, arguments: JSON.stringify(fields),
       } }] },
     }] } });
+    const reply = (fields: object, mode = 'create') => tool(mode + '_tournament_draft', fields);
 
     beforeEach(async () => {
       jest.replaceProperty(process, 'env', { ...process.env, DEEPSEEK_API_KEY: 'test-only' });
@@ -264,6 +327,489 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     afterEach(async () => {
       jest.restoreAllMocks();
       await prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled: false } });
+    });
+
+    describe('сессии чата Студии', () => {
+      const chat = path + '/chat';
+      const url = chat + '/sessions';
+      const list = async (token = organizer) => (await send(url, 'GET', undefined, token)).json();
+      const read = async (id: string) => (await send(url + '/' + id, 'GET')).json();
+      const start = async (binding: object = {}) => {
+        const response = await send(url, 'POST', { expectedOrgId: orgId, ...binding });
+        expect(response.status).toBe(201);
+        const session = await response.json();
+        expect(session).toMatchObject({ orgId, sessionId: expect.any(String), version: 0, messages: [], ...binding });
+        return session;
+      };
+      const ask = (id: string, version: number, prompt: string, extra: object = {}, token = organizer) =>
+        send(url + '/' + id, 'POST', { expectedOrgId: orgId, section: 'studio', version, prompt, ...extra }, token);
+      const remove = (id: string, version: number, expectedOrgId = orgId, token = organizer) =>
+        send(`${url}/${id}?version=${version}&expectedOrgId=${expectedOrgId}`, 'DELETE', undefined, token);
+      const eventIds: string[] = [];
+      const draft = async (title: string, token = organizer) => {
+        const id = await create(studioUrl, { ...input, title }, token);
+        eventIds.push(id);
+        return id;
+      };
+
+      afterEach(async () => {
+        await prisma.studioAssistantSession.deleteMany({ where: { orgId } });
+        await prisma.studioAssistantChat.deleteMany({ where: { orgId } });
+        await prisma.event.deleteMany({ where: { id: { in: eventIds.splice(0) } } });
+      });
+
+      describe('схватки из чата', () => {
+        const listPrompt = 'Можешь добавить в схватке первыми на 3 коврах будут выступать\nСидоров - Козлов\nСмолин - Мельников\n1 - 2\nслева синий справа красный';
+        const prompt = 'Добавь первыми на все ковры пары Сидоров и Козлов, Смолин и Мельников, 1 и 2. Синие слева';
+        const bouts = [
+          { venueNumber: 1, blue: 'Сидоров', red: 'Козлов' },
+          { venueNumber: 2, blue: 'Смолин', red: 'Мельников' },
+          { venueNumber: 3, blue: '1', red: '2' },
+        ];
+
+        async function setup(numbers = [1, 2, 3]) {
+          const eventId = await draft('Кубок трёх ковров');
+          const path = studioUrl + '/' + eventId;
+          const venues: string[] = [];
+          for (const number of numbers) venues.push(await create(path + '/venues', { number }));
+          const { sessionId } = await start({ eventId });
+          const get = async () => (await send(path, 'GET')).json();
+          return { sessionId, path, venues, eventId, get };
+        }
+
+        it('по уточнению создаёт обычные схватки с участниками, временем и общей с ручным вводом очередью', async () => {
+          const { eventId, sessionId, venues, path, get } = await setup([7]);
+          await create(path + '/bouts', { venueId: venues[0], red, blue });
+          const pair = { venueNumber: 7, blue: 'Сидоров', red: 'Козлов' };
+          const model = jest.mocked(axios.post).mockResolvedValueOnce(tool('add_tournament_bouts', { bouts: [pair] }))
+            .mockResolvedValueOnce(tool('add_tournament_bouts', { bouts: [
+              { venueNumber: 7, blue: { lastName: 'Сидоров', firstName: 'Ян' }, red: { lastName: 'Козлов', firstName: 'Лев' },
+                localTime: '2026-12-10T14:00', weightClass: '60 кг' },
+              { venueNumber: 7, blue: { lastName: 'Козлов', firstName: 'Лев' }, red: { lastName: 'Орлов', firstName: 'Иван' } },
+            ] }));
+          expect((await ask(sessionId, 0, 'Ковёр 7, добавь синий Сидоров, красный Козлов', { eventId })).status).toBe(200);
+          const correction = 'Сидоров Ян, Козлов Лев. В 14:00 первого дня, 60 кг. Следом синий Козлов Лев и красный Орлов Иван';
+          const proposed = await (await ask(sessionId, 1, correction, { eventId })).json();
+          expect(proposed).toMatchObject({ version: 2, canConfirmBouts: true });
+          expect(proposed.messages.at(-1).content).toMatch(/14:00.*60 кг/);
+          const context = JSON.stringify(model.mock.calls[1][1]);
+          for (const secret of [orgId, venues[0], eventId, 'Иванов', 'Петров', 'pendingBouts']) expect(context).not.toContain(secret);
+          expect((await ask(sessionId, 2, 'Да', { eventId })).status).toBe(200);
+          const { bouts: schedule } = await get();
+          expect(schedule).toMatchObject([
+            { sequence: 1, red: red.athlete },
+            { sequence: 2, venueId: venues[0], blue: { lastName: 'Сидоров', firstName: 'Ян' },
+              red: { lastName: 'Козлов', firstName: 'Лев' }, localTime: '2026-12-10T14:00', weightClass: '60 кг' },
+            { sequence: 3, red: { lastName: 'Орлов' }, localTime: null },
+          ]);
+          expect(schedule[1].red.id).toBe(schedule[2].blue.id);
+          expect((await send(path + '/publish', 'POST')).status).toBe(200);
+          expect((await ask(sessionId, 3, prompt, { eventId })).status).toBe(409);
+        });
+
+        it('отклоняет чужую привязку, устаревшие очереди, занятое первое место и отмену', async () => {
+          const { eventId, sessionId, get, path, venues } = await setup();
+          const other = await draft('Другой турнир');
+          const model = jest.mocked(axios.post).mockResolvedValue(tool('add_tournament_bouts', { bouts, first: true }));
+          expect((await (await ask(sessionId, 0, prompt, { eventId })).json()).canConfirmBouts).toBe(true);
+          expect((await ask(sessionId, 1, 'Да', { eventId: other })).status).toBe(409);
+          expect((await ask(sessionId, 1, 'Да')).status).toBe(409);
+          await create(path + '/bouts', { venueId: venues[2], red, blue });
+          const stale = await (await ask(sessionId, 1, 'Да', { eventId })).json();
+          expect(stale.action).toBe('reply');
+          expect(stale.messages.at(-1).content).toContain('изменился');
+          expect(stale.canConfirmBouts).toBeFalsy();
+          const occupied = await (await ask(sessionId, 2, prompt, { eventId })).json();
+          expect(occupied.messages.at(-1).content).toContain('уже есть первая пара');
+          expect(occupied.canConfirmBouts).toBeFalsy();
+          model.mockResolvedValueOnce(tool('add_tournament_bouts', { bouts }));
+          expect((await (await ask(sessionId, 3, 'Тогда в конец', { eventId })).json()).canConfirmBouts).toBe(true);
+          expect((await (await ask(sessionId, 4, 'Отмена', { eventId })).json()).canConfirmBouts).toBeFalsy();
+          expect(model).toHaveBeenCalledTimes(3);
+          expect((await get()).bouts).toHaveLength(1);
+        });
+
+        it('переспрашивает про неизвестный ковёр, придуманное имя или одинаковых участников без частичной записи', async () => {
+          const { sessionId, eventId, get } = await setup();
+          const model = jest.mocked(axios.post);
+          const invalid = [
+            { ...bouts[2], venueNumber: 10 },
+            { ...bouts[2], red: { lastName: 'Козлов', firstName: 'Роман' } },
+            { ...bouts[2], blue: '№ 2' },
+          ];
+          for (const [version, row] of invalid.entries()) {
+            model.mockResolvedValueOnce(tool('add_tournament_bouts', { bouts: [bouts[0], row] }));
+            const response = await (await ask(sessionId, version, prompt, { eventId })).json();
+            expect(response).toMatchObject({ action: 'reply', topic: 'bouts' });
+            expect(response.canConfirmBouts).toBeFalsy();
+            expect(response.messages.at(-1).content).toContain('?');
+          }
+          expect((await get()).bouts).toEqual([]);
+        });
+
+        it('даёт сверить углы и номера, запоминает предложение и ставит пары первыми без вымышленных профилей', async () => {
+          const { eventId, sessionId, venues, get, path } = await setup();
+          const preview = await (await ask(sessionId, 0, listPrompt, { eventId })).json();
+          expect(preview).toMatchObject({ version: 1, topic: 'bouts', action: 'reply', canConfirmBouts: true });
+          const summary = preview.messages.at(-1).content;
+          expect(summary).toMatch(/Ковёр 1.*синий Сидоров.*красный Козлов/);
+          expect(summary).toMatch(/Ковёр 3.*синий 1.*красный 2/);
+          expect(summary).toContain('подписи');
+          expect((await get()).bouts).toEqual([]);
+          expect(await read(sessionId)).toMatchObject({ canConfirmBouts: true, messages: preview.messages });
+          expect(JSON.stringify(preview)).not.toContain(venues[0]);
+          const saved = await (await ask(sessionId, 1, 'Добавить схватки', { eventId })).json();
+          expect(saved).toMatchObject({ version: 2, action: 'update', topic: 'bouts' });
+          expect(saved.canConfirmBouts).toBeFalsy();
+          expect(axios.post).not.toHaveBeenCalled();
+          expect((await ask(sessionId, 1, 'Да', { eventId })).status).toBe(409);
+          expect((await get()).bouts).toMatchObject(bouts.map(({ blue, red }, i) => ({
+            venueId: venues[i], sequence: 1, status: 'waiting', blue: null, red: null, blueLabel: blue, redLabel: red,
+          })));
+          expect((await send(path + '/publish', 'POST')).status).toBe(409);
+          const [planned] = (await get()).bouts;
+          const edited = await send(path + '/bouts/' + planned.id, 'PATCH', { venueId: venues[0], red, blue });
+          expect(edited.status).toBe(200);
+          const [completed] = (await get()).bouts;
+          expect(completed).toMatchObject({ id: planned.id, red: red.athlete, blue: blue.athlete });
+          expect(completed.redLabel).toBeUndefined();
+          expect(completed.blueLabel).toBeUndefined();
+        });
+      });
+
+      it('после переключения продолжает переписку выбранного канала и передаёт модели только его название', async () => {
+        const [north, south] = await Promise.all(['Северная арена', 'Южная арена'].map(name =>
+          prisma.stream.create({ data: {
+            orgId, name, slug: randomUUID(), ingestKey: randomUUID(), previewKey: randomUUID(), isPublic: false,
+          } }),
+        ));
+        try {
+          const first = await start({ streamId: north.id });
+          const second = await start({ streamId: south.id });
+          const northId = first.sessionId;
+          const southId = second.sessionId;
+          const model = jest.mocked(axios.post);
+          const connect = 'Как подключить OBS по SRT?';
+          const record = 'Как записать финал?';
+          model.mockResolvedValueOnce(tool('studio_guide', { topic: 'broadcast' }))
+            .mockResolvedValueOnce(tool('studio_guide', { topic: 'recording' }))
+            .mockResolvedValueOnce(tool('studio_guide', { topic: 'access' }));
+          expect((await ask(northId, 0, connect)).status).toBe(200);
+          const recorded = await (await ask(southId, 0, record)).json();
+          expect(recorded).toMatchObject({ sessionId: southId, streamName: south.name, version: 1 });
+          expect(recorded.messages).toHaveLength(2);
+          const resumed = await (await ask(northId, 1, 'Как скрыть эфир?')).json();
+          expect(resumed.messages).toHaveLength(4);
+          expect(resumed.messages[0]).toEqual({ role: 'user', content: connect });
+          const sent = JSON.stringify(model.mock.calls[2][1]);
+          for (const known of [connect, north.name]) expect(sent).toContain(known);
+          for (const secret of [record, south.name, orgId, northId, north.id, north.ingestKey, north.previewKey, north.slug]) {
+            expect(sent).not.toContain(secret);
+          }
+          const sessions = await list();
+          expect(sessions).toMatchObject([
+            { id: northId, streamId: north.id, streamName: north.name, version: 2 },
+            { id: southId, streamId: south.id, streamName: south.name, version: 1 },
+          ]);
+          for (const item of sessions) {
+            expect(item.name).toMatch(/\S/);
+            expect(new Date(item.updatedAt).toISOString()).toBe(item.updatedAt);
+            expect(item).not.toHaveProperty('messages');
+          }
+          expect((await remove(northId, 1)).status).toBe(409);
+          const restored = await read(northId);
+          expect(restored).toMatchObject({ messages: resumed.messages, streamId: north.id, version: 2 });
+          const responses = JSON.stringify([first, second, sessions, recorded, resumed, restored]);
+          for (const key of [north.ingestKey, north.previewKey, south.ingestKey, south.previewKey]) {
+            expect(responses).not.toContain(key);
+          }
+          expect((await remove(northId, 2)).status).toBe(204);
+          expect(await list()).toEqual([sessions[1]]);
+          expect(await read(southId)).toMatchObject({ messages: recorded.messages, streamId: south.id, version: 1 });
+          expect(await prisma.stream.findUnique({ where: { id: north.id, orgId } })).toMatchObject({ name: north.name });
+        } finally {
+          await prisma.stream.deleteMany({ where: { orgId, id: { in: [north.id, south.id] } } });
+        }
+      });
+
+      it('хранит последние 12 пар выбранного чата и сохраняет его название', async () => {
+        const { sessionId } = await start();
+        const model = jest.mocked(axios.post).mockResolvedValue(tool('studio_guide', { topic: 'recording' }));
+        for (let i = 0; i < 14; i++) {
+          expect((await ask(sessionId, i, 'Как записать финал №' + i + '?')).status).toBe(200);
+        }
+        const { messages } = await read(sessionId);
+        expect(messages).toHaveLength(24);
+        expect(messages[0].content).toBe('Как записать финал №2?');
+        const sent = JSON.stringify(model.mock.calls[13][1]);
+        expect(sent).not.toContain('Как записать финал №0?');
+        expect(sent).toContain('Как записать финал №1?');
+        expect(await list()).toMatchObject([{ id: sessionId, name: 'Как записать финал №0?' }]);
+      });
+
+      it('показывает короткий адрес безымянного канала только организатору', async () => {
+        const stream = await prisma.stream.create({ data: {
+          orgId, slug: randomUUID(), ingestKey: randomUUID(), previewKey: randomUUID(), isPublic: false,
+        } });
+        try {
+          const chat = await start({ streamId: stream.id });
+          expect(chat.streamName).toBe(stream.slug);
+          const model = jest.mocked(axios.post).mockResolvedValueOnce(tool('studio_guide', { topic: 'recording' }));
+          expect((await ask(chat.sessionId, 0, 'Как настроить запись?')).status).toBe(200);
+          expect(JSON.stringify(model.mock.calls[0][1])).not.toContain(stream.slug);
+        } finally {
+          await prisma.stream.deleteMany({ where: { orgId, id: stream.id } });
+        }
+      });
+
+      it('правит только явно указанный черновик своего чата и сохраняет его после удаления переписки', async () => {
+        const { sessionId } = await start();
+        const model = jest.mocked(axios.post);
+        model.mockResolvedValueOnce(reply({ title: 'Кубок Урала' }));
+        const created = await (await ask(sessionId, 0, 'Создай Кубок Урала')).json();
+        expect(created).toMatchObject({ version: 1, action: 'create', eventId: expect.any(String) });
+        const { eventId } = created;
+        eventIds.push(eventId);
+        const other = await draft('Кубок Сибири');
+        const second = await start({ eventId: other });
+        const edit = 'Поменяй город на Томск';
+        expect((await ask(sessionId, 1, edit, { eventId: other })).status).toBe(409);
+        expect(model).toHaveBeenCalledTimes(1);
+        const update = reply({ city: 'Томск' }, 'update');
+        model.mockResolvedValueOnce(update).mockResolvedValueOnce(update);
+        expect((await ask(sessionId, 1, edit)).status).toBe(422);
+        const saved = await (await ask(sessionId, 1, edit, { eventId })).json();
+        expect(saved).toMatchObject({ version: 2, action: 'update', eventId, title: 'Кубок Урала' });
+        expect(JSON.stringify(model.mock.calls[2][1])).not.toContain('Кубок Сибири');
+        expect(await list()).toMatchObject([
+          { id: sessionId, eventId, title: 'Кубок Урала' },
+          { id: second.sessionId, eventId: other, title: 'Кубок Сибири' },
+        ]);
+        expect((await remove(sessionId, 2)).status).toBe(204);
+        expect(await (await send(studioUrl + '/' + eventId, 'GET')).json()).toMatchObject({ city: 'Томск' });
+        expect(await (await send(studioUrl + '/' + other, 'GET')).json()).toMatchObject({ city: input.city });
+        expect(await read(second.sessionId)).toEqual(second);
+      });
+
+      it('отказывает без доступа и скрывает чужие сессии, каналы и черновики до вызова модели', async () => {
+        const foreign = await draft('Чужой турнир', outsider);
+        const { sessionId } = await start();
+        const other = { expectedOrgId: outsiderOrgId };
+        expect((await send(url, 'POST', other)).status).toBe(409);
+        expect((await remove(sessionId, 0, outsiderOrgId)).status).toBe(409);
+        for (const binding of [{ streamId: foreignStreamId }, { eventId: foreign }]) {
+          expect((await send(url, 'POST', { expectedOrgId: orgId, ...binding })).status).toBe(404);
+        }
+        expect((await send(url, 'GET', undefined, outsider)).status).toBe(403);
+        expect((await send(url, 'POST', other, outsider)).status).toBe(403);
+        expect((await remove(sessionId, 0, outsiderOrgId, outsider)).status).toBe(403);
+        await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
+        try {
+          expect(await list(outsider)).toEqual([]);
+          expect((await send(url + '/' + sessionId, 'GET', undefined, outsider)).status).toBe(404);
+          expect((await ask(sessionId, 0, prompt, other, outsider)).status).toBe(404);
+          expect((await remove(sessionId, 0, outsiderOrgId, outsider)).status).toBe(404);
+          expect(axios.post).not.toHaveBeenCalled();
+        } finally {
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: false } });
+        }
+      });
+
+      it('показывает прежнюю переписку и позволяет удалить её из списка', async () => {
+        expect(await list()).toEqual([]);
+        jest.mocked(axios.post).mockResolvedValueOnce(tool('studio_guide', { topic: 'broadcast' }));
+        const old = await (await send(chat, 'POST', {
+          expectedOrgId: orgId, version: 0, section: 'studio', prompt: 'Как подключить OBS?',
+        })).json();
+        expect(await list()).toMatchObject([{ id: 'legacy', version: 1 }]);
+        expect(await read('legacy')).toMatchObject({ sessionId: 'legacy', messages: old.messages, version: 1 });
+        expect((await remove('legacy', 1)).status).toBe(204);
+        expect(await list()).toEqual([]);
+        expect((await send(url + '/legacy', 'GET')).status).toBe(404);
+        expect(await (await send(chat, 'GET')).json()).toEqual({ orgId, version: 2, messages: [] });
+      });
+
+      it('не восстанавливает удалённую сессию и не создаёт турнир по запоздалому ответу', async () => {
+        const session = await start();
+        const id = session.sessionId;
+        expect(await read(id)).toEqual(session);
+        const count = await prisma.event.count({ where: { orgId } });
+        jest.mocked(axios.post).mockImplementationOnce(async () => {
+          expect((await remove(id, 0)).status).toBe(204);
+          return reply({ title: 'Запоздалый турнир' });
+        });
+        expect((await ask(id, 0, 'Создай турнир')).status).toBe(404);
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+        expect(await list()).toEqual([]);
+        expect((await send(url + '/' + id, 'GET')).status).toBe(404);
+        expect((await ask(id, 0, 'Где турнир?')).status).toBe(404);
+        expect(axios.post).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('общий чат Студии', () => {
+      const url = path + '/chat';
+      const ask = (version: number, extra: object = {}, token = organizer) => send(url, 'POST', {
+        expectedOrgId: orgId, version, section: 'studio', prompt: 'Создай турнир Кубок Студии', ...extra,
+      }, token);
+      const read = async (token = organizer) => (await send(url, 'GET', undefined, token)).json();
+      const guide = tool('studio_guide', { topic: 'broadcast' });
+      afterEach(async () => {
+        await prisma.studioAssistantChat.deleteMany({ where: { orgId } });
+      });
+
+      it('даёт справку и уточняет до создания, продолжает диалог между разделами без копии в турнире', async () => {
+        const model = jest.mocked(axios.post);
+        const count = await prisma.event.count({ where: { orgId } });
+        expect(await read()).toEqual({ orgId, version: 0, messages: [] });
+        model.mockResolvedValueOnce(guide);
+        const help = await (await ask(0, { prompt: 'Как подключить OBS?' })).json();
+        expect(help).toMatchObject({ orgId, version: 1, action: 'reply', topic: 'broadcast' });
+        expect(await read()).toMatchObject({ orgId, version: 1, topic: 'broadcast' });
+        const question = 'Сколько будет ковров?';
+        model.mockResolvedValueOnce(tool('ask_clarification', { question }));
+        const detail = await (await ask(1, { section: 'events', prompt: 'Готовим турнир' })).json();
+        expect(detail).toMatchObject({ action: 'reply', version: 2 });
+        expect(detail.messages.at(-1)).toEqual({ role: 'assistant', content: question });
+        expect(await read()).toEqual({ orgId, version: 2, messages: detail.messages });
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+
+        model.mockResolvedValueOnce(reply({ title: input.title, venueCount: 2 }));
+        const created = await (await ask(2, { section: 'events', prompt: 'Создай турнир Кубок Студии, два ковра' })).json();
+        expect(created).toMatchObject({ orgId, version: 3, action: 'create', title: input.title, eventId: expect.any(String) });
+        const { eventId } = created;
+        const studio = studioUrl + '/' + eventId;
+        const event = await (await send(studio, 'GET')).json();
+        expect(event).toMatchObject({ publishedAt: null, venues: [{ number: 1 }, { number: 2 }] });
+        expect(event).not.toHaveProperty('assistantMessages');
+        const venueId = await create(studio + '/venues', { number: 3, streamId: fullStreamId });
+        await create(studio + '/bouts', { venueId, red, blue });
+        model.mockResolvedValueOnce(reply({ city: 'Томск' }, 'update'));
+        const updated = await (await ask(3, { section: 'event', prompt: 'Поменяй город на Томск', eventId })).json();
+        expect(updated).toMatchObject({ version: 4, action: 'update', eventId, title: input.title });
+        expect(await read()).toEqual({ orgId, version: 4, messages: updated.messages, eventId, title: input.title });
+        const sent = JSON.stringify(model.mock.calls[3][1]);
+        for (const known of ['Как подключить OBS?', question, input.title]) expect(sent).toContain(known);
+        for (const secret of [orgId, eventId, venueId, fullStreamId, red.athlete.lastName]) expect(sent).not.toContain(secret);
+        const saved = await (await send(studio, 'GET')).json();
+        expect(saved.city).toBe('Томск');
+        expect(saved).not.toHaveProperty('assistantMessages');
+        model.mockResolvedValueOnce(guide);
+        const info = await (await ask(4, { section: 'stream', prompt: 'Как подключить OBS?', eventId })).json();
+        expect(info).toMatchObject({ version: 5, action: 'reply', eventId, title: input.title });
+        expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+        expect(await read()).toEqual({ orgId, version: 5, messages: info.messages, topic: 'broadcast' });
+        expect((await ask(5, { eventId })).status).toBe(409);
+        model.mockResolvedValueOnce(guide);
+        expect((await ask(5, { section: 'stream', prompt: 'Как подключить OBS?' })).status).toBe(200);
+      });
+
+      it('не создаёт пустой турнир, когда для единственного изменения не хватает часового пояса', async () => {
+        const count = await prisma.event.count({ where: { orgId } });
+        jest.mocked(axios.post).mockResolvedValueOnce(reply({ plannedStartTime: '15:00' }));
+        const result = await (await ask(0, { prompt: 'Создай турнир с началом в 15:00' })).json();
+        expect(result).toMatchObject({ version: 1, action: 'reply' });
+        expect(result.messages.at(-1).content).toContain('часовом поясе');
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+      });
+
+      it('создаёт новый черновик при выбранном старом, забывает удалённый и не выбирает неявно', async () => {
+        const first = await create(studioUrl, input);
+        const model = jest.mocked(axios.post);
+        model.mockResolvedValueOnce(reply({}));
+        const next = await (await ask(0, { eventId: first, prompt: 'Создай новый пустой турнир' })).json();
+        expect(next).toMatchObject({ version: 1, title: '', action: 'create', eventId: expect.any(String) });
+        expect(next.eventId).not.toBe(first);
+        expect((await (await send(studioUrl + '/' + first, 'GET')).json()).title).toBe(input.title);
+        model.mockResolvedValueOnce(reply({ title: 'Не менять' }, 'update'));
+        expect((await ask(1, { prompt: 'Поменяй название' })).status).toBe(422);
+        expect(await read()).toMatchObject({ version: 1, eventId: next.eventId, title: '' });
+        expect((await send(studioUrl + '/' + next.eventId, 'DELETE')).status).toBe(204);
+        expect(await read()).toEqual({ orgId, version: 1, messages: next.messages });
+        model.mockResolvedValueOnce(reply({ title: input.title }));
+        expect((await ask(1)).status).toBe(200);
+      });
+
+      it('проверяет доступ, организацию, версию и раздел до отправки и не раскрывает чужой чат', async () => {
+        expect((await fetch(base + url)).status).toBe(401);
+        for (const token of [viewer, outsider]) {
+          expect((await send(url, 'GET', undefined, token)).status).toBe(403);
+          expect((await ask(0, { expectedOrgId: outsiderOrgId }, token)).status).toBe(403);
+        }
+        expect((await ask(0, { expectedOrgId: outsiderOrgId })).status).toBe(409);
+        expect((await ask(1)).status).toBe(409);
+        for (const invalid of [{ version: -1 }, { eventId: null }, { section: fullStreamId }, { prompt: ' ' }]) {
+          expect((await ask(0, invalid)).status).toBe(400);
+        }
+        const foreign = await create(studioUrl, input, outsider);
+        try {
+          expect((await ask(0, { eventId: foreign })).status).toBe(404);
+          expect(axios.post).not.toHaveBeenCalled();
+          await prisma.studioAssistantChat.create({ data: {
+            orgId, eventId: foreign, messages: [{ role: 'user', content: 'Только для владельца' }],
+          } });
+          expect(await read()).not.toHaveProperty('eventId');
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: true } });
+          expect(await read(outsider)).toEqual({ orgId: outsiderOrgId, version: 0, messages: [] });
+        } finally {
+          await prisma.event.delete({ where: { id: foreign, orgId: outsiderOrgId } });
+          await prisma.organization.update({ where: { id: outsiderOrgId }, data: { studioAssistantEnabled: false } });
+        }
+      });
+
+      it('оставляет 12 последних пар реплик и не применяет запоздалый ответ из другой вкладки', async () => {
+        const model = jest.mocked(axios.post);
+        const count = await prisma.event.count({ where: { orgId } });
+        const messages = Array.from({ length: 12 }, (_, i) => [
+          { role: 'user', content: 'Вопрос ' + i }, { role: 'assistant', content: 'Ответ ' + i },
+        ]).flat();
+        await prisma.studioAssistantChat.create({ data: { orgId, version: 12, messages } });
+        model.mockImplementationOnce(async () => {
+          const concurrent = await ask(12, { prompt: 'Как подключить OBS?' });
+          expect(concurrent.status).toBe(200);
+          return reply({ title: 'Поздний ответ' });
+        }).mockResolvedValueOnce(guide);
+        expect((await ask(12)).status).toBe(409);
+        const chat = await read();
+        expect(chat.version).toBe(13);
+        expect(chat.messages).toHaveLength(24);
+        expect(chat.messages[0]).toEqual(messages[2]);
+        expect(chat.messages.at(-2).content).toBe('Как подключить OBS?');
+        expect(await prisma.event.count({ where: { orgId } })).toBe(count);
+      });
+
+      it('отклоняет ответ после ручной правки, отключения помощника или смены сессии', async () => {
+        const eventId = await create(studioUrl, input);
+        const studio = studioUrl + '/' + eventId;
+        const model = jest.mocked(axios.post);
+        const delayed = async (during: () => Promise<unknown>, token = organizer) => {
+          model.mockImplementationOnce(async () => {
+            await during();
+            return reply({ city: 'Томск' }, 'update');
+          });
+          return (await ask(0, { eventId, prompt: 'Поменяй город на Томск' }, token)).status;
+        };
+        expect(await delayed(() => send(studio, 'PATCH', { title: 'Вручную' }))).toBe(409);
+        const access = (studioAssistantEnabled: boolean) =>
+          prisma.organization.update({ where: { id: orgId }, data: { studioAssistantEnabled } });
+        expect(await delayed(() => access(false))).toBe(403);
+        await access(true);
+        const account = await prisma.account.create({ data: {
+          email: 'studio-chat@example.test', passwordHash: 'fixture', displayName: 'Клуб',
+          emailVerifiedAt: new Date(), consentAt: new Date(), consentVersion, preferredOrgId: orgId,
+          organizations: { connect: { id: orgId } },
+        } });
+        try {
+          const sessions = app.get(AccountSessionsService);
+          const { accessToken } = await sessions.open(account.id, account.credentialVersion);
+          expect(await delayed(() => prisma.accountSession.deleteMany({ where: { accountId: account.id } }), accessToken)).toBe(401);
+          expect(model).toHaveBeenCalledTimes(3);
+        } finally {
+          await prisma.account.delete({ where: { id: account.id } });
+        }
+        expect(await read()).toEqual({ orgId, version: 0, messages: [] });
+        expect(await (await send(studio, 'GET')).json()).toMatchObject({ title: 'Вручную', city: input.city });
+      });
     });
 
     it('только для подключённых организаций, проверяет доступ до вызова модели', async () => {
@@ -826,5 +1372,199 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: true } });
     await prisma.bout.update({ where: { id: boutId }, data: { endedAt: time(59) } });
     expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
+  });
+
+  it('сохраняет только свои публичные потоки в общем виде', async () => {
+    const path = '/v1/org/overview-layout';
+    const layout = { preset: 'lead', order: [compositeStreamId, fullStreamId] };
+    expect((await send(path, 'PUT', layout, viewer)).status).toBe(403);
+    expect((await send(path, 'PUT', layout, outsider)).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, order: [fullStreamId, fullStreamId] })).status).toBe(400);
+    expect((await send(path, 'PUT', { ...layout, preset: 'other' })).status).toBe(400);
+    expect((await send(path, 'PUT', layout)).status).toBe(204);
+    expect((await (await send('/v1/org/me', 'GET')).json()).overviewLayout).toEqual(layout);
+  });
+
+  it('раскладка турнира сохраняет номера ковров и исключает чужие и удалённые ковры', async () => {
+    const id = await create(studioUrl, input);
+    const studio = studioUrl + '/' + id;
+    const one = await create(studio + '/venues', { number: 1, streamId: fullStreamId });
+    const two = await create(studio + '/venues', { number: 2 });
+    const otherEvent = await create(studioUrl, input);
+    const other = await create(studioUrl + '/' + otherEvent + '/venues', { number: 3 });
+    await create(studio + '/bouts', { venueId: one, red, blue });
+    expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+    const path = studio + '/multiview-layout';
+    const tiles = [{ id: two, score: 'hidden' }, { id: one, score: 'overlayTop' }];
+    const layout = { preset: 'row', panel: 'left', tiles };
+    expect((await send(path, 'PUT', layout, outsider)).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, tiles: [{ id: other, score: 'above' }] })).status).toBe(404);
+    expect((await send(path, 'PUT', { ...layout, tiles: [tiles[0], tiles[0]] })).status).toBe(400);
+    expect((await send(path, 'PUT', { ...layout, tiles: [{ id: one, score: 'oops' }] })).status).toBe(400);
+    expect((await send(path, 'PUT', layout)).status).toBe(204);
+    const event = await (await send(studio, 'GET')).json();
+    expect(event.multiviewLayout).toEqual(layout);
+    expect(event.venues).toMatchObject([{ id: one, number: 1, streamId: fullStreamId }, { id: two, number: 2 }]);
+    const read = async () => (await (await fetch(base + publicUrl + '/' + id)).json()).multiviewLayout;
+    expect(await read()).toEqual(layout);
+    expect((await send(studio + '/venues/' + two, 'DELETE')).status).toBe(204);
+    expect(await read()).toEqual({ ...layout, tiles: [tiles[1]] });
+  });
+
+  describe('передача турнира в исполнение', () => {
+    const invitations = studioUrl + '/executor-invitations';
+    const nickname = 'Тренер & помощник';
+    const accept = (session: string, token: string) =>
+      send('/v1/me/executor-invitations/accept', 'POST', { token }, session);
+    const list = async (session: string) => (await send(studioUrl, 'GET', undefined, session)).json();
+    const sessions = () => app.get(AccountSessionsService);
+
+    async function personal(consent = true) {
+      const account = await prisma.account.create({ data: {
+        email: randomUUID() + '@example.test', passwordHash: 'fixture', displayName: nickname,
+        emailVerifiedAt: new Date(), consentAt: consent ? new Date() : null, consentVersion,
+      } });
+      const { accessToken } = await sessions().open(account.id, account.credentialVersion);
+      return { id: account.id, session: accessToken };
+    }
+
+    async function invite(eventId?: string) {
+      const response = await send(invitations, 'POST', { nickname: '  ' + nickname + ' ', eventId });
+      expect(response.status).toBe(201);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      const { id, link, expiresAt } = await response.json();
+      const url = new URL(link);
+      const params = new URLSearchParams(url.hash.slice(1));
+      expect(url.pathname).toBe('/profile');
+      expect(url.search).toBe('');
+      expect(params.get('nickname')).toBe(nickname);
+      expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
+      const token = params.get('executorInvitation')!;
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      return { id, token };
+    }
+
+    it('выдаёт одноразовую ссылку на пустой черновик и оставляет доступ только первому подтвердившему', async () => {
+      for (const body of [{ nickname: '  ' }, { nickname: 'a'.repeat(81) }, { nickname, eventId: null }]) {
+        expect((await send(invitations, 'POST', body)).status).toBe(400);
+      }
+      const { id, token } = await invite();
+      const path = studioUrl + '/' + id;
+      const created = await prisma.event.findUniqueOrThrow({ where: { id } });
+      expect(created).toMatchObject({ title: '', publishedAt: null, orgId, executorAccountId: null, executorNickname: nickname });
+      expect(created.executorTokenHash).not.toBe(token);
+      const ownerPage = await list(organizer);
+      expect(ownerPage.items.find(row => row.id === id).execution).toMatchObject({ nickname, pending: true });
+      expect(JSON.stringify(ownerPage)).not.toContain(token);
+      expect((await fetch(base + publicUrl + '/' + id)).status).toBe(404);
+
+      const accounts = await Promise.all([personal(), personal()]);
+      expect((await accept((await personal(false)).session, token)).status).toBe(403);
+      expect((await accept(organizer, token)).status).toBe(403);
+      expect((await list(accounts[0].session)).items).toEqual([]);
+      const results = await Promise.all(accounts.map(({ session }) => accept(session, token)));
+      expect(results.map(r => r.status).sort()).toEqual([200, 404]);
+      const first = results.findIndex(r => r.ok);
+      expect(await results[first].json()).toEqual({ id });
+      const { id: accountId, session } = accounts[first];
+      expect((await accept(session, token)).status).toBe(404);
+      expect((await send(path, 'GET', undefined, accounts[1 - first].session)).status).toBe(404);
+      expect((await sessions().open(accountId, 0)).account.hasDelegatedEvents).toBe(true);
+      expect(await list(session)).toMatchObject({
+        delegated: true, items: [{ id, orgName: 'owner', execution: { nickname, pending: false, expiresAt: null } }],
+      });
+      expect((await send(path + '/executor', 'DELETE', undefined, outsider)).status).toBe(404);
+      expect((await send(path + '/executor', 'DELETE')).status).toBe(204);
+      expect((await send(path, 'PATCH', input, session)).status).toBe(404);
+      expect((await sessions().open(accountId, 0)).account.hasDelegatedEvents).toBeFalsy();
+      expect((await send(path, 'GET')).status).toBe(200);
+    });
+
+    it('заменяет и отзывает приглашения, отклоняет просроченные ссылки и отключённые организации', async () => {
+      const { session } = await personal();
+      const id = await create(studioUrl, input);
+      const path = studioUrl + '/' + id;
+      expect((await send(invitations, 'POST', { eventId: id, nickname }, outsider)).status).toBe(404);
+      const old = await invite(id);
+      const fresh = await invite(id);
+      expect((await accept(session, old.token)).status).toBe(404);
+      expect((await accept(session, fresh.token)).status).toBe(200);
+      const replacement = await invite(id);
+      expect((await send(path, 'GET', undefined, session)).status).toBe(404);
+      expect((await send(path + '/executor', 'DELETE')).status).toBe(204);
+      expect((await accept(session, replacement.token)).status).toBe(404);
+      const expired = await invite(id);
+      await prisma.event.update({ where: { id }, data: { executorExpiresAt: new Date(0) } });
+      expect((await accept(session, expired.token)).status).toBe(404);
+      expect((await list(organizer)).items.find(row => row.id === id).execution).toBeNull();
+      const inactive = await invite(id);
+      await prisma.organization.update({ where: { id: orgId }, data: { isActive: false } });
+      try {
+        expect((await accept(session, inactive.token)).status).toBe(404);
+      } finally {
+        await prisma.organization.update({ where: { id: orgId }, data: { isActive: true } });
+      }
+    });
+
+    it('позволяет подготовить и опубликовать только переданный турнир, скрывает личность исполнителя от зрителя', async () => {
+      const { id: accountId, session } = await personal();
+      const { id, token } = await invite();
+      const other = await create(studioUrl, input);
+      const path = studioUrl + '/' + id;
+      const read = (url: string) => send(url, 'GET', undefined, session);
+      expect((await accept(session, token)).status).toBe(200);
+      await prisma.studioDraftChat.create({ data: { eventId: id, messages: [{ role: 'user', content: 'Личное' }] } });
+      expect((await read(studioUrl + '/' + other)).status).toBe(404);
+      expect((await send(studioUrl + '/' + other, 'PATCH', input, session)).status).toBe(404);
+      expect((await send(invitations, 'POST', { nickname, eventId: id }, session)).status).toBe(403);
+      expect((await send(path + '/executor', 'DELETE', undefined, session)).status).toBe(403);
+      expect((await send(path, 'DELETE', undefined, session)).status).toBe(403);
+      expect((await send(studioUrl + '/drafts', 'POST', {}, session)).status).toBe(403);
+      expect((await read('/v1/org/me')).status).toBe(403);
+      expect((await read(studioUrl + '/assistant/status')).status).toBe(403);
+      expect((await send(path, 'PATCH', input, session)).status).toBe(200);
+      const event = await (await read(path)).json();
+      expect(event).toMatchObject({ title: input.title, delegated: true });
+      expect(event.assistantMessages).toBeUndefined();
+
+      const hidden = await prisma.stream.create({
+        data: { orgId, slug: 'private-executor', ingestKey: randomUUID(), previewKey: randomUUID(), isPublic: false },
+      });
+      const streams = await (await read(path + '/streams')).json();
+      expect(streams.map(s => s.id)).toEqual(expect.arrayContaining([fullStreamId, compositeStreamId]));
+      expect(streams.map(s => s.id)).not.toContain(hidden.id);
+      expect(streams.map(s => s.id)).not.toContain(foreignStreamId);
+      expect(JSON.stringify(streams)).not.toMatch(/ingestKey|previewKey/);
+      expect((await send(path + '/streams', 'GET', undefined, outsider)).status).toBe(404);
+      expect((await send(path + '/venues', 'POST', { number: 1, streamId: hidden.id }, session)).status).toBe(404);
+      const venueId = await create(path + '/venues', { number: 1, streamId: fullStreamId }, session);
+      const athlete = { ...red.athlete, lastName: 'Делегатов' };
+      const boutId = await create(path + '/bouts', {
+        venueId, red: { athlete }, blue: { athlete: { ...blue.athlete, lastName: 'Соперников' } },
+      }, session);
+      const { redAthleteId } = await prisma.bout.findUniqueOrThrow({ where: { id: boutId } });
+      const profile = studioUrl + '/athletes/' + redAthleteId;
+      expect((await send(profile, 'PATCH', athlete, session)).status).toBe(404);
+      expect((await send(profile + '?eventId=' + id, 'PATCH', athlete, session)).status).toBe(200);
+      const otherVenue = await create(studioUrl + '/' + other + '/venues', { number: 1 });
+      const hiddenAthlete = { athlete: { ...blue.athlete, lastName: 'Черновиков' } };
+      await create(studioUrl + '/' + other + '/bouts', { venueId: otherVenue, red: { athlete }, blue: hiddenAthlete });
+      expect((await send(profile + '?eventId=' + id, 'PATCH', red.athlete, session)).status).toBe(409);
+      const hiddenBout = { venueId, red: { athlete }, blue: hiddenAthlete };
+      expect((await send(path + '/bouts', 'POST', hiddenBout, session)).status).toBe(409);
+      expect((await send(path + '/bouts/import', 'POST', {
+        importId: randomUUID(), bouts: [hiddenBout],
+      }, session)).status).toBe(409);
+      expect((await send(path + '/publish', 'POST', {}, session)).status).toBe(200);
+      const publicEvent = await fetch(base + publicUrl + '/' + id);
+      expect(publicEvent.status).toBe(200);
+      const body = await publicEvent.text();
+      for (const value of ['executor', accountId, nickname, token]) expect(body).not.toContain(value);
+      expect((await read(path + '/bouts/' + boutId + '/highlights')).status).toBe(200);
+      expect((await send(path + '/executor', 'DELETE')).status).toBe(204);
+      expect((await read(path + '/bouts/' + boutId + '/highlights')).status).toBe(404);
+      expect((await send(path + '/venues', 'POST', { number: 2 }, session)).status).toBe(404);
+      expect((await read(path)).status).toBe(404);
+    });
   });
 });

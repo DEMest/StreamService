@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { secretaryUrl } from '@/lib/sections';
 import { primary, secondary } from './AccountAccess';
+import { useInvitationLink } from './useInvitationLink';
 
-const invitationKey = 'secretaryInvitation';
 const assignmentsQuery = (accountId: string) => queryOptions({
   queryKey: ['secretary-events', accountId],
   queryFn: ({ signal }) => api.get<ApiSchemas['SecretaryAssignmentsDto']>('/v1/me/secretary-events', { signal }),
@@ -15,43 +15,10 @@ const assignmentsQuery = (accountId: string) => queryOptions({
 });
 
 export function SecretaryInvitation({ accountId, signedIn }: { accountId?: string; signedIn: boolean }) {
-  const [token, setToken] = useState('');
+  const { token, error, setError, notice, setNotice, close } = useInvitationLink('secretaryInvitation');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const client = useQueryClient();
   const router = useRouter();
-
-  // Подтверждение почты во второй вкладке перезагружает профиль в первой.
-  // Не передаём одноразовую ссылку в адрес входа или в общий кэш запросов.
-  function remember(value: string) {
-    setToken(value);
-    setError('');
-    setNotice('');
-    try {
-      if (value) sessionStorage.setItem(invitationKey, value);
-      else sessionStorage.removeItem(invitationKey);
-    } catch { /* Пока вкладка открыта, достаточно состояния формы. */ }
-  }
-
-  useEffect(() => {
-    function readInvitation() {
-      const params = new URLSearchParams(window.location.hash?.slice(1));
-      if (!params.has(invitationKey)) return;
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-      const value = params.get(invitationKey) ?? '';
-      if (!/^[A-Za-z0-9_-]{43}$/.test(value) || params.has('verifyEmail') || params.has('resetPassword')) {
-        remember('');
-        setError('Ссылка приглашения повреждена. Откройте её из письма ещё раз.');
-        return;
-      }
-      remember(value);
-    }
-    try { setToken(sessionStorage.getItem(invitationKey) ?? ''); } catch { /* Хранилище недоступно. */ }
-    readInvitation();
-    window.addEventListener('hashchange', readInvitation);
-    return () => window.removeEventListener('hashchange', readInvitation);
-  }, []);
 
   async function accept() {
     if (!token || !accountId || busy) return;
@@ -61,7 +28,7 @@ export function SecretaryInvitation({ accountId, signedIn }: { accountId?: strin
       const { eventId } = await api.post<ApiSchemas['SecretaryAcceptedDto']>(
         '/v1/me/secretary-invitations/accept', { token },
       );
-      remember('');
+      close();
       // Принять приглашение можно ещё в черновике, но пульт до публикации закрыт.
       const options = assignmentsQuery(accountId);
       await client.cancelQueries({ queryKey: options.queryKey });
@@ -91,7 +58,7 @@ export function SecretaryInvitation({ accountId, signedIn }: { accountId?: strin
       : 'Войдите или создайте аккаунт с почтой получателя. После подтверждения почты вернитесь в эту вкладку.'}</p>)}
     {error && <p role="alert" className="text-rose-300">{error}</p>}
     <button type="button" className="min-h-11 text-zinc-300 underline" disabled={busy}
-      onClick={() => remember('')}>Закрыть приглашение</button>
+      onClick={close}>Закрыть приглашение</button>
   </section>;
 }
 

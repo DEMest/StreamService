@@ -14,7 +14,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
-  MapTrifold: 'svg',
+  MapTrifold: 'svg', CaretDown: 'svg',
   User: 'svg', Broadcast: 'svg', Cards: 'svg', VideoCamera: 'svg', X: 'svg', SignIn: 'svg', SignOut: 'svg',
   Monitor: 'svg', List: 'svg', ChatText: 'svg', Buildings: 'svg', MagnifyingGlass: 'svg', Megaphone: 'svg',
 }));
@@ -167,6 +167,19 @@ it('сохраняет активную вкладку Студия внутри
   expect(bottom().findAllByType('button')).toHaveLength(0);
 });
 
+it.each([true, false])('даёт исполнителю доступ в Студию и профиль (телефон %s)', async phone => {
+  get.mockResolvedValue({ role: 'account', account: { hasDelegatedEvents: true } });
+  await render('/dashboard/events/cup', true, phone);
+  expect(tree.root.findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard/events');
+  expect(tree.root.findByProps({ href: '/profile' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  if (!phone) {
+    openMenu();
+    expect(burger().findByProps({ href: '/dashboard/events' })).toBeDefined();
+    expect(burger().findByProps({ href: '/profile' })).toBeDefined();
+  }
+});
+
 it.each([
   ['org_admin', '/dashboard'],
   ['account', '/profile'],
@@ -180,6 +193,17 @@ it.each([
   openMenu();
   expect(burger().findByProps({ href: home })).toBeDefined();
   expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/search');
+});
+
+it('в шапке каталога выводит спортсменов между картой и трансляциями и сохраняет организации в меню', async () => {
+  await render('/athletes', true, false);
+  const links = tree.root.findByProps({ 'aria-label': 'Основные разделы' });
+  expect(links.findAllByType('a').map(link => link.props.href)).toEqual([
+    '/', '/events', '/map', '/athletes', '/streams', '/archive', '/search',
+  ]);
+  expect(links.findByProps({ 'aria-current': 'page' }).props.href).toBe('/athletes');
+  act(() => links.findByType('button').props.onClick());
+  expect(links.findByProps({ href: '/organizations' })).toBeDefined();
 });
 
 it('показывает обычную навигацию в окружении без navigator', async () => {
@@ -220,4 +244,56 @@ it.each([
     if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
+});
+
+it('в Safari потеря фокуса без relatedTarget сохраняет пункт «Ещё» до клика', async () => {
+  await render('/', true, false);
+  const menu = tree.root.findByProps({ className: 'catalog-nav-more' });
+  act(() => menu.findByType('button').props.onClick());
+  act(() => menu.props.onBlur({ currentTarget: { contains: () => false }, relatedTarget: null }));
+  act(() => menu.findByProps({ href: '/faq' }).props.onClick());
+  expect(menu.findByType('button').props['aria-expanded']).toBe(false);
+});
+
+it.each([
+  ['/', '/'], ['/streams', '/streams'], ['/watch/club/mat', '/streams'],
+  ['/watch/club/archive', '/archive'], ['/watch/club/mat/archive', '/archive'],
+  ['/watch/club', '/organizations'], ['/organizations', '/organizations'], ['/faq', '/faq'],
+])('в единой шапке зрителя на %s выделяет раздел %s', async (path, active) => {
+  await render(path, true, false);
+  const links = tree.root.findByProps({ 'aria-label': 'Основные разделы' });
+  const more = links.findByType('button');
+  expect(more.props['aria-expanded']).toBe(false);
+  act(() => more.props.onClick());
+  expect(links.findByProps({ 'aria-current': 'page' }).props.href).toBe(active);
+  act(() => tree.root.findByType('header').props.onKeyDown({ key: 'Escape' }));
+  expect(more.props['aria-expanded']).toBe(false);
+});
+
+it.each(['/dashboard', '/dashboard/streams/one', '/dashboard/events/cup', '/dashboard/scoreboard'])(
+  'в общей навигации на %s выделяет Студию и оставляет доступ к странице организации',
+  async path => {
+    get.mockResolvedValue({ role: 'org_admin', orgSlug: 'club' });
+    await render(path, true, false);
+    const links = tree.root.findByProps({ 'aria-label': 'Основные разделы' });
+    expect(tree.root.findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard');
+    expect(tree.root.findByProps({ href: '/watch/club' })).toBeDefined();
+    expect(links.findByProps({ href: '/athletes' })).toBeDefined();
+    act(() => links.findByType('button').props.onClick());
+    expect(links.findByProps({ href: '/organizations' })).toBeDefined();
+  },
+);
+
+it('оставляет на пульте личного аккаунта переход в профиль без доступа в Студию', async () => {
+  get.mockResolvedValue({ role: 'account' });
+  await render('/dashboard/events/cup/secretary', true, false);
+  expect(tree.root.findByProps({ href: '/profile' })).toBeDefined();
+  expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(0);
+});
+
+it.each(['/admin', '/admin/ads'])('оставляет отдельную шапку кабинета на %s', async path => {
+  await render(path, true, false);
+  expect(tree.root.findByType('header').props['data-catalog-header']).toBeUndefined();
+  expect(tree.root.findByProps({ href: '/organizations' })).toBeDefined();
 });

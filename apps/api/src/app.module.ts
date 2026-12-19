@@ -19,6 +19,7 @@ import { AdsModule } from './ads/ads.module';
 import { ScoreboardModule } from './event/scoreboard.module';
 import { PrometheusModule } from '@willsoto/nestjs-prometheus';
 import { BoutHighlightsModule } from './event/bout-highlights.controller';
+import { StudioChatModule } from './studio-assistant/studio-chat.module';
 import { StudioEventModule } from './org/studio-event.module';
 
 @Module({
@@ -42,6 +43,7 @@ import { StudioEventModule } from './org/studio-event.module';
     ScoreboardModule,
     PrometheusModule.register(),
     StudioEventModule,
+    StudioChatModule,
     BoutHighlightsModule,
   ],
   controllers: [HealthController],

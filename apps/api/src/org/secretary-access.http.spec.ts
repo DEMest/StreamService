@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
 import { SecretaryAccessController } from './secretary-access.controller';
 import { SecretaryAccessService } from './secretary-access.service';
+import { StudioEventAccess } from './studio-event-access';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const describePostgres = databaseUrl ? describe : describe.skip;
@@ -59,7 +60,7 @@ describePostgres('Назначения секретарей через HTTP и P
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule, NotifyModule],
       controllers: [SecretaryAccessController],
-      providers: [SecretaryAccessService],
+      providers: [SecretaryAccessService, StudioEventAccess],
     }).overrideProvider(MailService).useValue(mail)
       .overrideProvider(S3Service).useValue({})
       .useMocker(token => token === PrismaService ? prisma : undefined)
@@ -188,7 +189,7 @@ describePostgres('Назначения секретарей через HTTP и P
     const { accessToken, account } = await response.json();
     expect((await accept(accessToken, token)).status).toBe(200);
     expect((await accept(accessToken, token)).status).toBe(404);
-    expect((await request(url + '/secretaries', accessToken)).status).toBe(403);
+    expect((await request(url + '/secretaries', accessToken)).status).toBe(404);
     expect(await assignments(accessToken)).toMatchObject({
       items: [{ eventId, title: event.title, isPublished: false, venues: [] }],
     });
@@ -200,6 +201,30 @@ describePostgres('Назначения секретарей через HTTP и P
     await prisma.account.update({ where: { id: account.id }, data: { consentVersion } });
     await prisma.venue.delete({ where: { id: first } });
     expect((await assignments(accessToken)).items).toEqual([]);
+  });
+
+  it('исполнитель управляет секретарями одного турнира по собственному паролю до отзыва доступа', async () => {
+    const executor = await createAccount('Исполнитель');
+    const invited = await createAccount('Секретарь');
+    const other = await prisma.event.create({ data: { ...event, orgId, secretaryProfile: profile } });
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: executor.id } });
+    const rosterUrl = url + '/secretaries';
+    const profileUrl = url + '/secretary-profile';
+    expect((await request(rosterUrl, executor.token)).status).toBe(200);
+    expect((await request('/org/events/' + other.id + '/secretaries', executor.token)).status).toBe(404);
+    expect((await request(profileUrl, executor.token, 'PUT', { profile: null })).status).toBe(204);
+    expect((await request(profileUrl, executor.token, 'PUT', { profile })).status).toBe(204);
+    expect((await send(invited.email, [first], executor.token, password)).status).toBe(403);
+    expect((await send(invited.email, [first], executor.token, accountPassword)).status).toBe(204);
+    expect(await prisma.secretaryAudit.findFirst({ where: { eventId, kind: 'invite' } })).toMatchObject({
+      actorId: executor.id, details: { actorType: 'account' },
+    });
+    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    expect((await request(rosterUrl, executor.token)).status).toBe(404);
+    expect((await request(profileUrl, executor.token, 'PUT', { profile: null })).status).toBe(404);
+    expect((await send(invited.email, [second], executor.token, accountPassword)).status).toBe(404);
+    expect((await roster()).invitations).toHaveLength(1);
+    expect(mail.sendTo).toHaveBeenCalledTimes(1);
   });
 
   it('проверяет пароль текущего контекста и разрешает личное назначение владельцу другой организации', async () => {
