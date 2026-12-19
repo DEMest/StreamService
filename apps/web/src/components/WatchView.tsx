@@ -452,7 +452,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   // ── Mobile layout ──────────────────────────────────────────────────────
   if (isMobile) {
     const showImmersive = isFullscreen || !isPortrait;
-    const showTabs = !showImmersive && isPhoneBrowser();
+    const showTabs = !showImmersive && (phone || isPhoneBrowser());
 
     return (
       <div

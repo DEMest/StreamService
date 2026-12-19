@@ -9,6 +9,7 @@ jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams, useRouter: () => ({}) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: 'header' }));
+jest.mock('@/app/events/TournamentNavigation', () => ({ TournamentNavigation: 'nav' }));
 jest.mock('./FeedbackButton', () => ({ FeedbackButton: () => null }));
 jest.mock('./AdBanner', () => ({ AdBanner: () => null }));
 jest.mock('./OrgCanvasPlayer', () => ({ OrgCanvasPlayer: 'video' }));
@@ -144,4 +145,11 @@ it.each([
 ])('сразу отдаёт мобильный экран для %p', content => {
   const root = render(content);
   expect(root.findByType('main').props.className).not.toContain('liga-catalog');
+});
+
+it('для телефона включает нижние вкладки уже при первом рендере без данных браузера', () => {
+  Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" phone />);
+  expect(root.findAllByType('nav')).toHaveLength(1);
+  expect(root.findAllByType('header')).toHaveLength(0);
 });
