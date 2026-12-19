@@ -408,6 +408,7 @@ model Event {
   secretaryAudit     SecretaryAudit[]
   draftChat          StudioDraftChat?
   catalogLink        EventCatalogLink?
+  bridge             BridgeConnection?
 
   @@index([orgId])
   @@index([executorAccountId, id])
@@ -472,10 +473,17 @@ model Venue {
   secretaryAccountId String?
   secretaryAccount   Account? @relation(fields: [secretaryAccountId], references: [id], onDelete: SetNull)
   assignmentVersion  Int      @default(0)
+  /// legacy сохраняет прежний выбор пульта по профилю турнира.
+  scoreSource        String   @default("legacy")
+  arenaMatId         String?
+  overlayDelayMs     Int      @default(8000)
+  overlayEnabled     Boolean  @default(true)
+  timing             TimingPoint[]
   // Relations
   bouts    Bout[]
 
   @@unique([eventId, number])
+  @@unique([eventId, arenaMatId])
   @@index([secretaryAccountId])
   @@index([streamId])
 }
@@ -638,6 +646,13 @@ model Bout {
   /// заведена руками; NULL'ы уникальности не мешают.
   externalId    String?
   createdAt     DateTime  @default(now())
+  arenaNumber   Int?
+  arenaStage    String?
+  arenaDiscipline String?
+  arenaAgeGroup String?
+  arenaRosterConflict Boolean @default(false)
+  arenaConfirmedAt DateTime?
+  timing        TimingPoint[]
   scoreActions  BoutScoreAction[]
   likes         BoutLike[]
   recordings    BoutRecording[]
@@ -686,6 +701,7 @@ model BoutScoreAction {
   undoneBy        BoutScoreAction? @relation("BoutScoreUndo")
   createdAt       DateTime @default(now())
 
+  @@index([createdAt])
   @@unique([boutId, revision])
   @@unique([boutId, commandId])
 }
@@ -729,4 +745,30 @@ model TournamentStartEmail {
 
   @@id([accountId, eventId])
   @@index([eventId])
+}
+
+/// Одно сопряжение на турнир. Ключей локальной Arena здесь нет.
+model BridgeConnection {
+  eventId       String    @id
+  event         Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  codeHash      String?   @unique
+  codeExpiresAt DateTime?
+  tokenHash     String?   @unique
+  issuedBy      String?
+  arenaEventId  String?
+  importVersion Int       @default(0)
+}
+
+/// Публичные изменения для повтора по времени видео. Секундных тиков здесь нет.
+model TimingPoint {
+  id       String   @id @default(cuid())
+  venueId  String
+  venue    Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  boutId   String?
+  bout     Bout?    @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  at       DateTime
+  state    Json
+
+  @@index([venueId, at])
+  @@index([boutId, at])
 }

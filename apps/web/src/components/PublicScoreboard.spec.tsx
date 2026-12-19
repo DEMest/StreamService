@@ -31,6 +31,7 @@ it('после переподключения повторяет join и не о
   let row = live;
   jest.spyOn(api, 'get').mockImplementation(async path => {
     if (path === url) return { title: 'Кубок' };
+    if (path.startsWith(url + '/scoreboard/current')) return { items: [row], serverTime: Date.now(), timing: [] };
     if (path === url + '/scoreboard?limit=100') return { items: [row], nextCursor: null };
     throw new Error(path);
   });
@@ -60,7 +61,10 @@ it('после переподключения повторяет join и не о
     send('connect');
     await flush();
     expect(mockSocket.emitWithAck).toHaveBeenCalledTimes(2);
-    expect(mockSocket.emitWithAck).toHaveBeenLastCalledWith('join', { eventId: 'cup' });
+    expect(mockSocket.emitWithAck).toHaveBeenLastCalledWith('join', { eventId: 'cup', compact: true });
+    const requests = jest.mocked(api.get).mock.calls.map(([path]) => path);
+    expect(requests.filter(path => path.includes('scoreboard?limit='))).toHaveLength(1);
+    expect(requests.some(path => path.includes('scoreboard/current?since='))).toBe(true);
     expect(tree.root.findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
     expect(tree.root.findByProps({ children: 'По баллам' })).toBeDefined();
     send('bout_status', { ...tie, revision: 3 });
@@ -81,6 +85,65 @@ it('после переподключения повторяет join и не о
     expect(tree.root.findByProps({ children: 'Орлов' })).toBeDefined();
     expect(tree.root.findAllByProps({ children: '№17' })).toHaveLength(0);
     expect(tree.root.findByProps({ children: 'Победитель · Иванов' })).toBeDefined();
+  } finally {
+    act(() => tree?.unmount());
+    client.clear();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
+
+it('сбрасывает судейские часы после перехода на ручной ввод, даже если сокет пропустил сброс', async () => {
+  jest.useFakeTimers();
+  const client = new QueryClient();
+  let tree!: ReactTestRenderer;
+  const row = { ...live, venueId: 'v' };
+  const initial = {
+    venueId: 'v', boutId: live.id, at: Date.now() - 3_000, period: 1,
+    clock: { remainingMs: 120_000, mode: 'countdown', running: true },
+  };
+  let enabled = true;
+  jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { title: 'Кубок' };
+    if (path === url + '/scoreboard?limit=100') return { items: [row], nextCursor: null };
+    if (path.startsWith(url + '/scoreboard/current')) return {
+      items: [row], serverTime: Date.now(), timing: enabled ? [initial] : [], timingVenueIds: enabled ? ['v'] : [],
+    };
+    throw new Error(path);
+  });
+  const flush = () => act(async () => { await jest.advanceTimersByTimeAsync(20); });
+  const send = (payload: object) => act(() => handlers.get('timing_update')?.({
+    eventId: 'cup', ...initial, at: Date.now(), ...payload,
+  }));
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><PublicScoreboard eventId="cup" /></QueryClientProvider>); });
+    await flush();
+    expect(tree.root.findByType('time').children).toContain('01:57');
+    const batch = {
+      eventId: 'cup',
+      points: [{ ...initial, at: Date.now(), period: 2 }],
+      bouts: [{ ...row, revision: 3, redScore: 5 }, { ...row, id: 'two', venueId: 'v2', venueNumber: 2, redScore: 8 }],
+    };
+    act(() => handlers.get('bridge_update')?.({ ...batch, eventId: 'other' }));
+    expect(tree.root.findAllByProps({ children: 'Период 2' })).toHaveLength(0);
+    act(() => handlers.get('bridge_update')?.(batch));
+    expect(tree.root.findByProps({ children: '5 : 1' })).toBeDefined();
+    expect(tree.root.findByProps({ children: '8 : 1' })).toBeDefined();
+    expect(tree.root.findByProps({ children: 'Период 2' })).toBeDefined();
+    await flush();
+    send({ boutId: null });
+    expect(tree.root.findAllByType('time')).toHaveLength(0);
+    send({ at: initial.at });
+    expect(tree.root.findAllByType('time')).toHaveLength(0);
+    await flush();
+    send({ period: 3 });
+    expect(tree.root.findByProps({ children: 'Период 3' })).toBeDefined();
+    await flush();
+    enabled = false;
+    await client.invalidateQueries({ queryKey: ['public-scoreboard', 'cup'] });
+    await flush();
+    expect(tree.root.findAllByType('time')).toHaveLength(0);
+    expect(tree.root.findByProps({ children: '5 : 1' })).toBeDefined();
   } finally {
     act(() => tree?.unmount());
     client.clear();

@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { MiniPlayerContext } from '@/hooks/useFeedMode';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import type { TournamentMultiview } from '@/components/TournamentMultiview';
@@ -33,10 +34,9 @@ const Player = dynamic(async () => {
     return load().catch(() => UnavailablePlayer);
   }
 }, { loading: LoadingPlayer });
-const StartViewing = createContext<((eventId: string) => void) | null>(null);
 
 export function MultiviewRoute({ eventId, phone }: { eventId: string; phone: boolean }) {
-  const start = useContext(StartViewing);
+  const start = useContext(MiniPlayerContext);
   useEffect(() => {
     if (phone) start?.(eventId);
   }, [phone, start, eventId]);
@@ -59,10 +59,10 @@ export function MultiviewStage({ children }: { children: ReactNode }) {
   }, [eventId, keep, path]);
 
   return (
-    <StartViewing.Provider value={setEventId}>
+    <MiniPlayerContext.Provider value={setEventId}>
       {children}
       {eventId && keep && <Player key={eventId} eventId={eventId} phone
         mini={full ? undefined : posters ? 'posters' : 'bouts'} onClose={() => setEventId(undefined)} />}
-    </StartViewing.Provider>
+    </MiniPlayerContext.Provider>
   );
 }

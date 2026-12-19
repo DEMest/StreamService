@@ -65,6 +65,21 @@ function toAthlete(athlete: (Athlete & { catalogLink: StoredLink | null }) | nul
     photoUrl: photoPath ? `${STUDIO_URL}/athletes/${id}/photo${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ''}` : null };
 }
 
+// При совпадении ФИО и года upsert может вернуть чужого участника из
+// закрытого черновика. Проверяем всю заявку до создания первой схватки.
+export async function checkRoster(tx: Prisma.TransactionClient, access: EventAccess, athleteIds: string[]) {
+  if (!access.delegated) return;
+  const visible = { event: { orgId: access.orgId, OR: [publicEventWhere, { executorAccountId: access.executorAccountId }] } };
+  const hidden = await tx.athlete.findFirst({
+    where: {
+      orgId: access.orgId, id: { in: [...new Set(athleteIds)] },
+      OR: [{ redBouts: { some: {} } }, { blueBouts: { some: {} } }],
+      redBouts: { none: visible }, blueBouts: { none: visible },
+    },
+    select: { id: true },
+  });
+  if (hidden) throw new ConflictException('Попросите организатора подтвердить состав участников');
+}
 @Injectable()
 export class StudioEventService {
   constructor(
@@ -315,7 +330,11 @@ export class StudioEventService {
         throw new ConflictException('Ковёр начавшейся схватки изменить нельзя');
       }
       const data = await this.boutData(tx, event, input, access);
-      await this.checkRoster(tx, access, [data.redAthleteId, data.blueAthleteId]);
+      await checkRoster(tx, access, [data.redAthleteId, data.blueAthleteId]);
+      if (bout && bout.arenaNumber !== null &&
+        (bout.redAthleteId !== data.redAthleteId || bout.blueAthleteId !== data.blueAthleteId)) {
+        throw new ConflictException('Измените участников в Arena и повторите импорт расписания');
+      }
       if (started && bout.secretaryProfile !== null &&
         (bout.redAthleteId !== data.redAthleteId || bout.blueAthleteId !== data.blueAthleteId)) {
         throw new ConflictException('После старта или записи результата менять участников схватки нельзя');
@@ -360,7 +379,7 @@ export class StudioEventService {
           throw new ApiException(error.getStatus(), 'STUDIO_IMPORT_ROW_INVALID', `Строка ${index + 2}: ${error.message}`);
         }
       }
-      await this.checkRoster(tx, access, rows.flatMap(row => [row.redAthleteId, row.blueAthleteId]));
+      await checkRoster(tx, access, rows.flatMap(row => [row.redAthleteId, row.blueAthleteId]));
       return tx.bout.createMany({ data: rows });
     });
   }
@@ -547,22 +566,6 @@ export class StudioEventService {
     return this.athlete(tx, orgId, athleteId);
   }
 
-  // При совпадении ФИО и года upsert может вернуть чужого участника из
-  // закрытого черновика. Проверяем всю заявку до создания первой схватки.
-  private async checkRoster(tx: Prisma.TransactionClient, access: EventAccess, athleteIds: string[]) {
-    if (!access.delegated) return;
-    const visible = { event: { orgId: access.orgId, OR: [publicEventWhere, { executorAccountId: access.executorAccountId }] } };
-    const hidden = await tx.athlete.findFirst({
-      where: {
-        orgId: access.orgId, id: { in: [...new Set(athleteIds)] },
-        OR: [{ redBouts: { some: {} } }, { blueBouts: { some: {} } }],
-        redBouts: { none: visible }, blueBouts: { none: visible },
-      },
-      select: { id: true },
-    });
-    if (hidden) throw new ConflictException('Попросите организатора подтвердить состав участников');
-  }
-
   private async ensureExclusive(tx: Prisma.TransactionClient, orgId: string, eventId: string, athleteId: string) {
     const shared = await tx.bout.findFirst({
       where: {
@@ -581,7 +584,7 @@ export class StudioEventService {
   }
 
   private async boutForUpdate(tx: Prisma.TransactionClient, orgId: string, eventId: string, boutId: string) {
-    type Pair = Pick<Bout, 'venueId' | 'sequence' | 'startedAt' | 'endedAt' | 'redAthleteId' | 'blueAthleteId' | 'quickStart'>;
+    type Pair = Pick<Bout, 'arenaNumber' | 'venueId' | 'sequence' | 'startedAt' | 'endedAt' | 'redAthleteId' | 'blueAthleteId' | 'quickStart'>;
     // После чтения турнира в inEvent могли включить профиль и запустить схватку.
     // Блокируем турнир перед схваткой в том же порядке, что при записи счёта.
     const [bout] = await tx.$queryRaw<(Pair & Pick<Event, 'secretaryProfile'>)[]>`
@@ -589,7 +592,7 @@ export class StudioEventService {
         SELECT id, "secretaryProfile" FROM "Event"
         WHERE id = ${eventId} AND "orgId" = ${orgId} FOR SHARE
       )
-      SELECT e."secretaryProfile", b."venueId", b.sequence, b."startedAt", b."endedAt",
+      SELECT e."secretaryProfile", b."arenaNumber", b."venueId", b.sequence, b."startedAt", b."endedAt",
              b."redAthleteId", b."blueAthleteId", b."quickStart"
       FROM tournament e JOIN "Bout" b ON b."eventId" = e.id
       WHERE b.id = ${boutId}

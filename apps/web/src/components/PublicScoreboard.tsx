@@ -7,12 +7,13 @@ import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { BoutResult, boutScoreText } from './BoutResult';
+import { OfficialsClock } from './TimingOverlay';
 
 type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 
 export function PublicScoreboard({ eventId }: { eventId: string }) {
   const url = `/v1/public/events/${encodeURIComponent(eventId)}`;
-  const { snapshot, connected, bouts: latest } = usePublicScoreboard(eventId);
+  const { snapshot, connected, bouts: latest, timelines, schedule } = usePublicScoreboard(eventId, true, true);
   const event = useQuery({
     queryKey: ['public-event', eventId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(url),
@@ -21,7 +22,7 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
   });
 
   const unavailable = snapshot.error instanceof ApiRequestError && snapshot.error.status === 404;
-  const bouts = Array.from(latest.values());
+  const bouts = Array.from(latest.values()).sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live'));
   const venues = new Map<number, Bout[]>();
   for (const bout of bouts) {
     const group = venues.get(bout.venueNumber);
@@ -43,13 +44,16 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
           className="ml-3 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold hover:bg-zinc-800">Мультивью</Link>}
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{(!unavailable && event.data?.title) || 'Табло турнира'}</h1>
         {!unavailable && snapshot.data && <p className="text-sm text-zinc-400" role="status">
-          {snapshot.isError ? 'Восстанавливаем связь с табло…' : connected ? 'Обновление в реальном времени' : 'Обновление по HTTP'}
+          {snapshot.isError || snapshot.isPaused ? 'Восстанавливаем связь с табло…'
+            : connected ? 'Обновление в реальном времени' : 'Обновления могут задерживаться'}
         </p>}
       </header>
       {snapshot.isPending && <p className="text-zinc-400" role="status">Загружаем табло…</p>}
       {unavailable && <p className="text-zinc-400" role="alert">Табло турнира недоступно.</p>}
       {snapshot.isError && !unavailable && !snapshot.data && <p className="text-zinc-400" role="status">Не удалось загрузить табло. Подключаемся снова…</p>}
-      {snapshot.isSuccess && !bouts.length && <p className="text-zinc-400">На табло пока нет схваток.</p>}
+      {schedule.isError && !unavailable && <button className="underline" onClick={() => void schedule.refetch()}>
+        Не удалось загрузить всё расписание. Повторить</button>}
+      {snapshot.isSuccess && schedule.isSuccess && !bouts.length && <p className="text-zinc-400">На табло пока нет схваток.</p>}
       {!unavailable && <div className="grid items-start gap-4 md:grid-cols-2">
         {Array.from(venues).sort(([first], [second]) => first - second).map(([number, rows]) => (
           <section key={number} className="space-y-3 rounded-xl border border-zinc-800 bg-surface-elevated p-4">
@@ -72,6 +76,9 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
                   <span>{bout.blueLastName ?? 'Синий'}</span>
                 </span>
                 <BoutResult bout={bout} className="col-span-3" />
+                {bout.venueId && bout.status === 'live' && <div className="col-span-3">
+                  <OfficialsClock boutId={bout.id} timeline={timelines.get(bout.venueId)} />
+                </div>}
               </li>)}
             </ul>
           </section>

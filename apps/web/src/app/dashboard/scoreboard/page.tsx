@@ -119,13 +119,16 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
   );
 }
 
-function EventDesk({ event }: { event: StudioEvent }) {
+function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?: string }) {
   const client = useQueryClient();
-  const [venueId, setVenueId] = useState<string>();
+  const [venueId, setVenueId] = useState(initialVenue);
   const [boutId, setBoutId] = useState<string>();
   const activeRow = useRef<HTMLButtonElement>(null);
-  const venue = event.venues.find(({ id }) => id === venueId)
-    ?? event.venues.find(({ bouts }) => bouts.some(({ status }) => status === 'live')) ?? event.venues[0];
+  // У прежних турниров источник определяется профилем. Явный выбор действует на одном ковре.
+  const manual = event.venues.filter(({ scoreSource }) => scoreSource === 'manual'
+    || ((!scoreSource || scoreSource === 'legacy') && !event.secretaryEnabled));
+  const venue = manual.find(({ id }) => id === venueId)
+    ?? manual.find(({ bouts }) => bouts.some(({ status }) => status === 'live')) ?? manual[0];
   const bout = venue?.bouts.find(({ id }) => id === boutId)
     ?? venue?.bouts.find(({ status }) => status === 'live')
     ?? venue?.bouts.find(({ status }) => status === 'waiting') ?? venue?.bouts[0];
@@ -202,12 +205,14 @@ function EventDesk({ event }: { event: StudioEvent }) {
         </Link>
       </div>
       {eventAction.isError && <p role="alert" className="text-sm text-studio-red">{eventAction.error.message}</p>}
-      {event.secretaryEnabled ? <p className="text-sm text-studio-label">
-        В этом турнире счёт ведут на пульте «Секретарь».
-      </p> : <>
-        {event.venues.length === 0 && <p className="text-sm text-studio-muted">У турнира пока нет ковров.</p>}
+      {!event.venues.length && <p className="text-sm text-studio-muted">У турнира пока нет ковров.</p>}
+      {manual.length < event.venues.length && <p className="text-sm text-studio-label">
+        {manual.length ? 'Здесь доступны ковры с ручным вводом.' : 'Ручной ввод отключён на всех коврах.'}{' '}
+        <Link className="underline" href={`${organizerUrl(event.id)}?step=4`}>Настроить источники счёта</Link>
+      </p>}
+      {manual.length > 0 && <>
         <div role="group" className="studio-score-mats flex flex-wrap gap-2" aria-label="Ковры">
-          {event.venues.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
+          {manual.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
             className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`} onClick={() => {
               setVenueId(item.id);
               setBoutId(undefined);
@@ -259,7 +264,7 @@ function EventDesk({ event }: { event: StudioEvent }) {
   );
 }
 
-export default function StudioScoreboardPage({ searchParams }: { searchParams?: { eventId?: string } }) {
+export default function StudioScoreboardPage({ searchParams }: { searchParams?: { eventId?: string; venueId?: string } }) {
   const [selectedId, setSelectedId] = useState(searchParams?.eventId);
   const events = useInfiniteQuery({
     queryKey: ['studio-scoreboard-events'],
@@ -301,7 +306,8 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
         {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
         {eventId && event.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем схватки…</p>}
         {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message}</p>}
-        {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data} />}
+        {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data}
+          initialVenue={eventId === searchParams?.eventId ? searchParams?.venueId : undefined} />}
       </div>
     </DashboardLayout>
   );

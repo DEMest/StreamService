@@ -37,7 +37,7 @@ export class SecretaryService {
         venues: {
           where: scope, orderBy: { number: 'asc' },
           select: {
-            id: true, number: true, name: true, assignmentVersion: true, secretaryAccountId: true,
+            id: true, number: true, name: true, assignmentVersion: true, secretaryAccountId: true, scoreSource: true,
             stream: { select: { orgId: true, isLive: true } },
             bouts: {
               where: { eventId }, select: studioBoutSelect,
@@ -54,9 +54,11 @@ export class SecretaryService {
     return {
       id: eventId, title: event.title, status: eventStatus(event), isPublished: !!event.publishedAt,
       organizer, enabled, points: GRECO_POINTS, technicalDifference: TECHNICAL_DIFFERENCE,
-      venues: !enabled ? [] : event.venues.map(({ bouts, stream, secretaryAccountId, ...venue }) => ({
+      venues: !enabled ? [] : event.venues.map(({ bouts, stream, secretaryAccountId, scoreSource, ...venue }) => ({
         ...venue,
-        canWrite: secretaryAccountId ? secretaryAccountId === actor.accountId : organizer,
+        ...(scoreSource !== 'legacy' && { scoreSource }),
+        canWrite: scoreSource !== 'uww' && scoreSource !== 'manual' &&
+          (secretaryAccountId ? secretaryAccountId === actor.accountId : organizer),
         video: stream?.orgId !== event.orgId ? 'none' : stream.isLive ? 'live' : 'offline',
         bouts: bouts.map(bout => toSecretaryBout(bout, event.orgId)),
       })),

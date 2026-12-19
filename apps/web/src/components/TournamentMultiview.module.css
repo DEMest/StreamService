@@ -147,12 +147,12 @@
   .screen:not(.phone) .details :global(.text-rose-200) { color: var(--ruby); }
   .screen:not(.phone) .details :global(.text-sky-200) { color: #2257b8; }
   .screen:not(.phone) .corner { display: block; font-size: .73em; font-weight: 500; }
-  .screen:not(.phone) .picker button[aria-pressed=true] {
+  .screen:not(.phone) .details .picker button[aria-pressed=true] {
     background: var(--ink);
     color: var(--paper);
     border-color: var(--ink);
   }
-  .screen:not(.phone) .picker button span { color: inherit; }
+  .screen:not(.phone) .details .picker button span { color: inherit; }
   .screen:not(.phone) .chat { background: white; border-color: var(--line); }
   .screen:not(.phone) .chat > div:first-child { border-bottom: 1px solid var(--line); }
   .screen:not(.phone) :focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }

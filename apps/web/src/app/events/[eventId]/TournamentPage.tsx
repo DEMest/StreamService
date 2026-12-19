@@ -143,6 +143,9 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
         </div>
       </div>
       {local && <div className="catalog-buttons">
+        {info.venueCount > 0 && <Link prefetch={false} className="catalog-outline" href={path + '?feed=score'}>
+          Только счёт
+        </Link>}
         {info.venueCount > 1 && event.isLive && <Link prefetch={false} className="catalog-action" href={path + '/multiview'}>
           <SquaresFour aria-hidden />Мультивью
         </Link>}

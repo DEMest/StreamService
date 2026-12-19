@@ -121,3 +121,22 @@ it.each([
   expect(post).toHaveBeenCalledWith(`${url}/cup/bouts/one/actions`, { kind: 'start', revision: 0 });
   expect(messages()).toContain(result);
 });
+
+it('открывает указанный ручной ковёр в смешанном турнире и не даёт править UWW и секретаря', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live', secretaryEnabled: true };
+  const bout = { status: 'live', clipStatus: 'no_stream', blueScore: 0, revision: 1 };
+  const venues = ['manual', 'uww', 'secretary', 'manual', 'legacy'].map((scoreSource, i) => ({
+    id: 'v' + i, number: i + 1, scoreSource, bouts: [{ ...bout, id: 'b' + i, redScore: i }],
+  }));
+  get.mockImplementation(async url => url.endsWith('/cup') ? { ...event, venues } : { items: [event], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup', venueId: 'v3' }} />
+    </QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  const mats = tree.root.findByProps({ 'aria-label': 'Ковры' }).findAllByType('button');
+  expect(mats.map(mat => mat.children[0])).toEqual(['Ковёр 1', 'Ковёр 4']);
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт красного' }).props.value).toBe('3');
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup?step=4' })).toBeDefined();
+});

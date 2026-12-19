@@ -12,6 +12,11 @@ type Props = {
   board: Board; access?: Access; blocked: boolean; warning: boolean; status: string; send: Send;
 };
 
+function sourceLabel(venue: Venue) {
+  if (venue.scoreSource === 'uww') return 'UWWTiming';
+  if (venue.scoreSource === 'manual') return 'Ручной ввод';
+}
+
 function VenueCard({ venue, operator, selected, select }: {
   venue: Venue; operator?: string; selected: boolean; select: () => void;
 }) {
@@ -29,7 +34,7 @@ function VenueCard({ venue, operator, selected, select }: {
     <span className="mt-1 block truncate text-xs text-studio-label">
       {bout ? `${boutNumber(venue, bout)} · ${pair(bout)}` : 'Нет схваток в очереди'}
     </span>
-    <span className="block truncate text-xs text-studio-muted">{operator ?? 'Вы ведёте'}</span>
+    <span className="block truncate text-xs text-studio-muted">{sourceLabel(venue) ?? operator ?? 'Вы ведёте'}</span>
     <span className="block truncate text-xs text-studio-muted">
       {venue.video === 'live' ? 'Эфир идёт' : venue.video === 'offline' ? 'Эфир выключен' : 'Без видео'}
     </span>
@@ -107,7 +112,10 @@ function SelectedVenue({ venue, board, blocked, warning, status, send }: Props &
       {live && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
     </>}
     {!venue.canWrite && board.status === 'live' && <p className="text-sm text-studio-muted">
-      Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}
+      {sourceLabel(venue) ? <>
+        На ковре выбран другой источник счёта · {sourceLabel(venue)}.{' '}
+        {board.organizer && <Link className="underline" href={`${organizerUrl(board.id)}?step=4`}>Настроить источник</Link>}
+      </> : <>Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}</>}
     </p>}
     {waiting.length > 0 && <section className={panelClass}>
       <h2 className="font-semibold">Очередь</h2>

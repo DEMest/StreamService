@@ -2,6 +2,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
+import type { FrameTime } from '@/lib/timing';
 
 interface PropsBase {
   viewMode: PlayerViewMode;
@@ -50,6 +51,7 @@ export interface MatPlayerHandle {
   pause: () => void;
   play: () => void;
   getVideoElement: () => HTMLVideoElement | null;
+  getFrameTime: () => FrameTime | null;
   getQualityLevels: () => { index: number; height: number; name: string }[];
   setQualityLevel: (index: number) => void;
   getCurrentQuality: () => number;
@@ -270,6 +272,21 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     getVideoElement() {
       return getActiveVideo();
     },
+    getFrameTime() {
+      const video = getActiveVideo();
+      if (isArchive || !video || video.readyState < 2 || video.seeking) return null;
+      const hls = primaryHlsRef.current;
+      const program = hls?.playingDate?.getTime();
+      let latency = hls?.latency;
+      if ((!latency || !Number.isFinite(latency)) && video.seekable.length) {
+        latency = video.seekable.end(video.seekable.length - 1) - video.currentTime;
+      }
+      return {
+        mediaMs: video.currentTime * 1000,
+        programMs: Number.isFinite(program) ? program : undefined,
+        latencyMs: latency && Number.isFinite(latency) && latency > 0 ? latency * 1000 : undefined,
+      };
+    },
     getQualityLevels() {
       const hls = primaryHlsRef.current;
       if (!hls) return [];
@@ -296,7 +313,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       return hls ? hls.currentLevel : -1;
     },
-  }), []);
+  }), [isArchive]);
 
   // ─── Composite media setup ────────────────────────────────────────────
   useEffect(() => {

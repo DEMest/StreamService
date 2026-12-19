@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { eventData } from './studio-draft';
 import type { StudioExecutorInputDto } from './studio-event.dto';
@@ -9,6 +10,15 @@ const LINK_TTL = 24 * 60 * 60 * 1000;
 
 function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
+}
+
+// Повторное назначение того же исполнителя не должно оживлять старый ключ.
+// Источник на ковре остаётся выбранным до явного переключения организатором.
+function revokeExecutorBridge(tx: Prisma.TransactionClient, eventId: string) {
+  return tx.bridgeConnection.updateMany({
+    where: { eventId, issuedBy: { not: null } },
+    data: { tokenHash: null, codeHash: null, codeExpiresAt: null, issuedBy: null, importVersion: 0 },
+  });
 }
 
 @Injectable()
@@ -30,6 +40,7 @@ export class StudioExecutorService {
       }
       const updated = await tx.event.updateMany({ where: { id: eventId, orgId }, data });
       if (!updated.count) throw new NotFoundException('Турнир не найден');
+      await revokeExecutorBridge(tx, eventId);
       return { id: eventId };
     });
     return { id, link: link.href, expiresAt: expiresAt.toISOString() };
@@ -43,6 +54,7 @@ export class StudioExecutorService {
         data: { executorAccountId: null, executorNickname: null, executorTokenHash: null, executorExpiresAt: null },
       });
       if (!updated.count) throw new NotFoundException('Турнир не найден');
+      await revokeExecutorBridge(tx, eventId);
     });
   }
 

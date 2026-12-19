@@ -1,11 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { CaretLeft, SquaresFour, ListNumbers } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useBoutCards, useBoutRecording } from '@/hooks/useBoutCards';
+import { useUpdatedCards, useBoutRecording } from '@/hooks/useBoutCards';
+import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
+import { useFeedMode } from '@/hooks/useFeedMode';
+import { latestTiming, type Timeline } from '@/lib/timing';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { boutMedia } from '@/lib/bout-media';
@@ -14,8 +17,51 @@ import { TournamentSubscription } from './TournamentSubscription';
 import { BoutCard, BoutVideoScore } from './BoutCard';
 import { BoutList } from './BoutList';
 import { BoutFeedControls } from './BoutFeedControls';
+import { ScoreFeed } from './ScoreFeed';
 
 const ACTIVE_RATIO = 0.6;
+type Bout = ApiSchemas['BoutCardDto'];
+
+// Не переключаем уже играющий эфир на итоговую карточку, пока в кадре ещё
+// идёт схватка. Новое открытие карточки и запись сразу получают обычный статус.
+function useFinishOnVideo(
+  bout: Bout | undefined, timeline: Timeline | undefined, visible: boolean,
+  { data, error, refetch }: UseQueryResult<ApiSchemas['EventDetailDto'], unknown>,
+) {
+  const live = useRef<Bout>();
+  const position = useRef<{ id: string; at: number }>();
+  const [done, setDone] = useState<string>();
+  const last = latestTiming(timeline);
+  const id = bout?.id;
+  const onPosition = useCallback((at: number) => { if (id) position.current = { id, at }; }, [id]);
+  const venue = data?.venues.find(v => v.id === bout?.venueId);
+  const allowed = venue?.hlsUrl && venue.hlsUrl === live.current?.hlsUrl && venue.quad === live.current?.quad &&
+    !(error instanceof ApiRequestError && [401, 403, 404].includes(error.status));
+  const end = visible && allowed && bout?.status === 'finished' && bout.endedAt && last?.overlay &&
+    live.current?.id === id && done !== id && position.current?.id === id
+    ? Date.parse(bout.endedAt) + (last.boutId === id ? 2_500 : 0) : undefined;
+  const playing = end != null ? live.current : bout;
+  // Обычный опрос привязки в useUpdatedCards прекращается после последней live-пары.
+  useEffect(() => {
+    if (end == null) return;
+    const timer = setInterval(() => void refetch(), 3_000);
+    return () => clearInterval(timer);
+  }, [end, refetch]);
+  useEffect(() => {
+    if (end == null) {
+      live.current = visible && bout?.status === 'live' && bout.hlsUrl && last?.overlay ? bout : undefined;
+      if (!live.current) position.current = undefined;
+      return;
+    }
+    // Потеря видео не должна навсегда задержать итог.
+    const timer = setInterval(() => {
+      if ((position.current?.at ?? 0) >= end || Date.now() + (timeline?.offsetMs ?? 0) > end + 120_000) setDone(id);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [id, end, bout, visible, timeline, last]);
+  const history = end != null && timeline ? timeline.history.filter(point => point.boutId === id) : undefined;
+  return { playing, onPosition, timing: history && timeline ? { ...timeline, history } : timeline };
+}
 
 function canAutoExpand() {
   return !document.activeElement?.matches('input, textarea, select')
@@ -139,6 +185,8 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const [sound, setSound] = useState(returnPoint?.sound ?? false);
   const [visible, setVisible] = useState(true);
   const display = useBoutDisplay();
+  const { mode, select, onStall, suggest } = useFeedMode(incomingQuery);
+  const video = mode === 'video';
 
   useEffect(() => {
     const sync = () => {
@@ -150,9 +198,10 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     return () => document.removeEventListener('visibilitychange', sync);
   }, [client, eventId]);
 
-  const bouts = useBoutCards(
-    eventId, feed.data?.pages.flatMap(({ items }) => items) ?? [],
-    filters?.venueNumber, feed.data && !singleBout ? feed.refetch : undefined,
+  const { bouts: latest, timelines, snapshot, connected } = usePublicScoreboard(eventId);
+  const bouts = useUpdatedCards(
+    eventId, feed.data?.pages.flatMap(({ items }) => items) ?? [], latest,
+    filters?.venueNumber, feed.data && !singleBout ? feed.refetch : undefined, video,
   );
   const activeIndex = Math.max(0, bouts.findIndex((bout) => bout.id === activeId));
   const chosenAthlete = filters?.athleteId
@@ -172,7 +221,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
       root.scrollTop = article.offsetTop;
       if (!desktop) root.focus({ preventScroll: true });
     }
-  }, [activeId, desktop, showResults]);
+  }, [activeId, desktop, showResults, video]);
 
   useLayoutEffect(() => {
     const root = viewport.current;
@@ -201,7 +250,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
       resize.disconnect();
       root.removeEventListener('scrollend', snap);
     };
-  }, [display.expanded, filterQuery, showResults]);
+  }, [display.expanded, filterQuery, showResults, video]);
 
   useEffect(() => {
     const root = viewport.current;
@@ -216,26 +265,31 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     }, { root, threshold: ACTIVE_RATIO });
     root.querySelectorAll('[data-bout-id]').forEach((card) => observer.observe(card));
     return () => observer.disconnect();
-  }, [data, showResults]);
+  }, [data, showResults, video]);
 
   useEffect(() => {
-    if (!showResults && hasNextPage && !isFetching && !isFetchNextPageError && activeIndex >= bouts.length - 2) {
+    if (video && !showResults && hasNextPage && !isFetching && !isFetchNextPageError && activeIndex >= bouts.length - 2) {
       void fetchNextPage();
     }
-  }, [activeIndex, bouts.length, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, showResults]);
+  }, [activeIndex, bouts.length, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, showResults, video]);
 
-  const missing = [event.error, feed.error].some((error) => error instanceof ApiRequestError && error.status === 404);
+  const missing = [event.error, feed.error, snapshot?.error].some(error => error instanceof ApiRequestError && error.status === 404);
   const cursorExpired = feed.error instanceof ApiRequestError && feed.error.code === 'BOUT_FEED_CHANGED';
   const hasBouts = !missing && bouts.length > 0;
-  const expanded = display.expanded && hasBouts && !showResults;
-  const sidePanel = desktop && hasBouts && !expanded;
-  const selected = !showResults && hasBouts ? bouts[activeIndex] : undefined;
+  const expanded = video && display.expanded && hasBouts && !showResults;
+  const sidePanel = video && desktop && hasBouts && !expanded;
+  const selected = video && !showResults && hasBouts ? bouts[activeIndex] : undefined;
   // Догрузка следующей страницы не обновляет данные о записи на предыдущей.
   const checkedAt = selected?.status === 'finished' && !selected.recording
     ? data?.pages.find(page => page.items.some(row => row.id === selected.id
       && row.startedAt === selected.startedAt && row.endedAt === selected.endedAt))?.fetchedAt
     : undefined;
-  const activeBout = useBoutRecording(eventId, selected, checkedAt, visible);
+  const { playing, onPosition, timing } = useFinishOnVideo(
+    selected, selected && timelines?.get(selected.venueId), visible && !profileOpen, event,
+  );
+  const activeBout = useBoutRecording(eventId, playing, checkedAt, visible);
+  const timed = activeBout?.status === 'live' ? latestTiming(timing, activeBout.id) : undefined;
+  const venueNames = new Map(event.data?.venues.map(venue => [venue.id, venue.name]));
 
   useEffect(() => {
     if (!profileOpen || !selected || !filters) return;
@@ -278,6 +332,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     openTarget.current = boutId;
     setActiveId(boutId);
     setShowResults(false);
+  }
+
+  function watch(boutId?: string) {
+    if (boutId) openBout(boutId);
+    select('video');
   }
 
   function retry() {
@@ -332,12 +391,24 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             </Link>}
           </>}
         </div>
+        {!missing && <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-3 pb-2 lg:max-w-[1600px]">
+          <div className="bout-mode inline-flex gap-1 text-sm font-semibold" role="group" aria-label="Режим просмотра">
+            <button type="button" className="min-h-10 rounded-lg bg-zinc-800 px-3 aria-pressed:bg-white aria-pressed:text-black"
+              aria-pressed={video} onClick={() => watch(activeId)}>Видео</button>
+            <button type="button" className="min-h-10 rounded-lg bg-zinc-800 px-3 aria-pressed:bg-white aria-pressed:text-black"
+              aria-pressed={mode === 'score'} onClick={() => select('score')}>Только счёт</button>
+          </div>
+          {video && suggest && <button type="button" className="text-sm text-orange-200 underline"
+            onClick={() => select('score')}>Видео зависает. Следить за счётом без видео</button>}
+          {mode === 'score' && (snapshot?.isError || snapshot?.isPaused || connected === false) &&
+            <span className="text-xs text-zinc-300" role="status">Обновления могут задерживаться</span>}
+        </div>}
         {!missing && event.data && filters && <BoutFeedControls
           eventUrl={eventUrl}
           venues={event.data.venues}
           filters={filters}
           chosenAthlete={chosenAthlete}
-          viewingResults={showResults || desktop}
+          viewingResults={!video || showResults || desktop}
           onChange={changeFilters}
           onShowResults={() => setShowResults(true)}
         />}
@@ -364,7 +435,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
               </button>
             </div>
           )}
-          <div className={sidePanel ? 'mx-auto flex min-h-0 w-full max-w-[1600px] flex-1' : 'contents'}>
+          {mode === 'score' && hasBouts && <ScoreFeed
+            bouts={bouts} timelines={timelines} watch={watch} loading={feed.isFetchingNextPage} venueNames={venueNames}
+            more={hasNextPage && !isFetchNextPageError ? () => void fetchNextPage() : undefined}
+          />}
+          {video && <div className={sidePanel ? 'mx-auto flex min-h-0 w-full max-w-[1600px] flex-1' : 'contents'}>
             {!showResults && <div
               key={filterQuery}
               ref={viewport}
@@ -394,6 +469,10 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                       active={index === activeIndex}
                       visible={visible && !profileOpen}
                       onReady={onReady}
+                      timeline={index === activeIndex ? timing : undefined}
+                      venueName={venueNames.get(bout.venueId)}
+                      onPosition={onPosition}
+                      onStall={onStall}
                       warm={visible && ((canPreload && index === activeIndex + 1) || (profileOpen && index === activeIndex))}
                       sound={sound}
                       onSound={setSound}
@@ -411,7 +490,8 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                   <>
                     {source && activeBout && (
                       <div className="max-h-[45%] shrink-0 overflow-y-auto scrollbar-thin">
-                        <BoutVideoScore eventId={eventId} bout={activeBout} active={visible && !profileOpen} />
+                        <BoutVideoScore eventId={eventId} bout={activeBout} active={visible && !profileOpen}
+                          timing={timed} venueName={venueNames.get(activeBout.venueId)} />
                       </div>
                     )}
                     <h2 className="border-b border-white/10 px-6 py-3 text-lg font-bold tracking-tight">Схватки</h2>
@@ -419,7 +499,8 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                 )}
                 <BoutList
                   key={filterQuery}
-                  bouts={bouts}
+                  bouts={playing && playing !== selected ? bouts.map(row => row.id === playing.id ? playing : row) : bouts}
+                  hideScoreFor={activeBout && timed && source ? activeBout.id : undefined}
                   currentId={sidePanel ? selected?.id : undefined}
                   onOpen={openBout}
                   onLoadMore={hasNextPage && !isFetchNextPageError ? () => void fetchNextPage() : undefined}
@@ -427,7 +508,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                 />
               </div>
             )}
-          </div>
+          </div>}
         </>
       )}
     </main>

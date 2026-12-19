@@ -5,6 +5,8 @@ import { ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, Speaker
 import type { ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
+import { latestTiming, type Timeline, type Timing } from '@/lib/timing';
+import { TimingOverlay } from './TimingOverlay';
 import { AthleteFace } from './AthleteFace';
 import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
@@ -55,35 +57,42 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
   );
 }
 
-export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bout: Bout; active: boolean }) {
+export function BoutVideoScore({ eventId, bout, active, timing, venueName }: {
+  eventId: string; bout: Bout; active: boolean; timing?: Timing; venueName?: string | null;
+}) {
   return (
     <div className="bout-summary rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4
       landscape:max-lg:p-2 lg:col-start-2 lg:row-start-1">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
-        <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
+        <span className="min-w-0 truncate text-zinc-300">
+          {[venueName || `Ковёр ${bout.venueNumber}`, timing?.discipline, timing?.stage].filter(Boolean).join(' · ')}
+        </span>
         <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
           {BOUT_STATUS_LABELS[bout.status]}
         </span>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
         <AthleteFace eventId={eventId} athlete={bout.redAthlete} label={bout.redLabel} red />
-        <div className="flex flex-col items-center">
+        {timing ? <div className="text-center tabular-nums">
+          <div className="text-xl font-bold">{timing.number != null ? `№${timing.number}` : 'VS'}</div>
+          <span className="text-sm text-zinc-400">{timing.weightClass || bout.weightClass}</span>
+        </div> : <div className="flex flex-col items-center">
           <span className="whitespace-nowrap text-3xl font-bold tabular-nums sm:text-5xl landscape:max-lg:text-2xl"
             aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
             {bout.redScore} <span className="text-zinc-500">:</span> {bout.blueScore}
           </span>
           <BoutElapsedTime {...bout} active={active} className="text-xs tabular-nums text-zinc-400" />
-        </div>
+        </div>}
         <AthleteFace eventId={eventId} athlete={bout.blueAthlete} label={bout.blueLabel} />
       </div>
-      <BoutResult bout={bout} className="mt-2" />
+      {!timing && <BoutResult bout={bout} className="mt-2" />}
     </div>
   );
 }
 
 export function BoutCard({
   eventId, partner, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
-  sidePanel,
+  sidePanel, timeline, onStall, onPosition, venueName,
 }: {
   eventId: string;
   partner?: ApiSchemas['EventPartnerDto'] | null;
@@ -97,11 +106,16 @@ export function BoutCard({
   expanded: boolean;
   onReady?: () => void;
   sidePanel: boolean;
+  timeline?: Timeline;
+  venueName?: string | null;
+  onStall?: () => void;
+  onPosition?: (at: number) => void;
   expand: () => void;
   collapse: () => void;
 }) {
   const { hlsUrl, thumbnailUrl, viewMode, chat } = boutMedia(bout);
   const player = useRef<MatPlayerHandle>(null);
+  const timed = bout.status === 'live' ? latestTiming(timeline, bout.id) : undefined;
   const chatDialog = useRef<HTMLDialogElement>(null);
   const [back, setBack] = useState(false);
   const [restart, setRestart] = useState(0);
@@ -206,10 +220,13 @@ export function BoutCard({
         ? 'flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
         : ''}>
         {showVideo && !expanded && !sidePanel && (
-          <BoutVideoScore eventId={eventId} bout={bout} active={active} />
+          <BoutVideoScore eventId={eventId} bout={bout} active={active} timing={timed} venueName={venueName} />
         )}
         <div className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
+          {showVideo && active && timed && timeline && <TimingOverlay
+            timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
+            venueName={venueName} onPosition={onPosition} />}
           {!back && partner && (active || warm) && (
             <div className={`absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
               <PartnerLogo partner={partner} />
@@ -236,7 +253,7 @@ export function BoutCard({
           pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]
           pt-[max(0.25rem,env(safe-area-inset-top))]">
           <Action label="Закрыть полноэкранный режим" onClick={active ? collapse : undefined}><CaretLeft size={22} /></Action>
-          {showVideo && <div className="min-w-0 flex-1">
+          {showVideo && !timed && <div className="min-w-0 flex-1">
             <VideoScore bout={bout} active={active} />
             <BoutResult bout={bout} />
           </div>}
@@ -272,10 +289,12 @@ export function BoutCard({
         bout={bout}
         cover={expanded}
         onReady={onReady}
+        onStall={onStall}
+        timeline={timeline}
         playback={playback}
         volume={muted ? 0 : 1}
         playerRef={player}
-        pending={pending}
+        pending={pending ?? (timed ? <div className="grid h-full place-items-center">Загружаем эфир…</div> : null)}
         onMutedFallback={() => setAudioBlocked(true)}
         renderFrame={renderFrame}
       />

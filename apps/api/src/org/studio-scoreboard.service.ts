@@ -42,7 +42,7 @@ type SecretaryCommand = {
   quick?: { redLabel: string | null; blueLabel: string | null; weightClass: string | null };
 };
 type Command = SecretaryCommand | (EventAccess & { action: StudioScoreActionDto });
-type LockedVenue = { id: string; orgId: string; secretaryAccountId: string | null; assignmentVersion: number };
+type LockedVenue = { scoreSource: string; id: string; orgId: string; secretaryAccountId: string | null; assignmentVersion: number };
 
 type ClipSource = {
   venueId: string;
@@ -171,7 +171,7 @@ async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: 
     await tx.$queryRaw`SELECT o.id ${scope} FOR NO KEY UPDATE OF o`;
   }
   const [venue] = await tx.$queryRaw<LockedVenue[]>`
-    SELECT v.id, e."orgId", v."secretaryAccountId", v."assignmentVersion" ${scope}
+    SELECT v.id, v."scoreSource", e."orgId", v."secretaryAccountId", v."assignmentVersion" ${scope}
     ${quick ? Prisma.empty : Prisma.sql`AND EXISTS (
       SELECT 1 FROM "Bout" b WHERE b.id = ${boutId} AND b."venueId" = v.id AND b."eventId" = e.id
     )`}
@@ -279,6 +279,33 @@ function prepareStudioAction(current: StudioBout, action: StudioScoreActionDto, 
   };
 }
 
+export async function bindBoutRecording(
+  tx: Prisma.TransactionClient, orgId: string, eventId: string, current: StudioBout, next: ScoreState,
+) {
+  const boutId = current.id;
+  const [source] = boutStatus(next) === 'waiting' || (next.startedAt && !current.startedAt)
+    ? await clipSources(tx, orgId, eventId, current.venueId) : [];
+  let clipSkipped = next.startedAt ? skippedAtStart(current) : undefined;
+  if (next.startedAt && !current.startedAt) {
+    clipSkipped = missingSource(source);
+    if (!clipSkipped && source?.broadcastId) {
+      const binding = { broadcastId: source.broadcastId, quad: source.quad };
+      await tx.boutRecording.upsert({
+        where: { boutId_startedAt: { boutId, startedAt: next.startedAt } },
+        create: { boutId, startedAt: next.startedAt, ...binding },
+        update: { ...binding, endedAt: null, manifestPath: null, nextAttemptAt: null },
+      });
+    }
+  }
+  if (next.startedAt && current.endedAt?.getTime() !== next.endedAt?.getTime()) {
+    await tx.boutRecording.updateMany({
+      where: { boutId, startedAt: next.startedAt },
+      data: { endedAt: next.endedAt, nextAttemptAt: next.endedAt, manifestPath: null },
+    });
+  }
+  return { source, clipSkipped };
+}
+
 @Injectable()
 export class StudioScoreboardService {
   constructor(
@@ -305,7 +332,7 @@ export class StudioScoreboardService {
         ...eventStateSelect, secretaryProfile: true,
         venues: {
           select: {
-            id: true, number: true, name: true,
+            id: true, number: true, name: true, scoreSource: true,
             bouts: {
               where: { eventId },
               select: studioResultSelect,
@@ -322,7 +349,8 @@ export class StudioScoreboardService {
     return {
       ...toStudioEvent(event),
       ...(event.secretaryProfile && { secretaryEnabled: true }),
-      venues: event.venues.map(({ bouts, ...venue }) => ({
+      venues: event.venues.map(({ bouts, scoreSource, ...venue }) => ({
+        ...(scoreSource !== 'legacy' && { scoreSource }),
         ...venue, bouts: bouts.map((bout) => toStudioBout(bout, orgId, canStart, sources.get(venue.id))),
       })),
     };
@@ -379,9 +407,12 @@ export class StudioScoreboardService {
         where: { id: eventId, ...where.event }, select: { ...eventStateSelect, ...secretarySelect, executorAccountId: true },
       });
       if (!event) boutNotFound();
+      if (venue.scoreSource === 'uww' || (venue.scoreSource === 'manual' && 'actor' in command)) {
+        throw new ApiException(HttpStatus.CONFLICT, 'SOURCE_CHANGED', 'На ковре выбран другой источник счёта.');
+      }
       if ('actor' in command) {
         checkSecretary(command, venue, event);
-      } else if (event.secretaryProfile) {
+      } else if (venue.scoreSource === 'secretary' || (venue.scoreSource === 'legacy' && event.secretaryProfile)) {
         // До первого старта организатор может явно выключить профиль и отозвать назначения.
         throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_REQUIRED', 'Откройте пульт «Секретарь».');
       }
@@ -438,31 +469,12 @@ export class StudioScoreboardService {
         select: { scoreboardRevision: true },
       });
       if (!updated) revisionConflict();
-      const [source] = nextStatus === 'waiting' || (next.startedAt && !current.startedAt)
-        ? await clipSources(tx, orgId, eventId, venue.id) : [];
-      let clipSkipped = next.startedAt ? skippedAtStart(current) : undefined;
-      if (next.startedAt && !current.startedAt) {
-        clipSkipped = missingSource(source);
-        if (!clipSkipped && source?.broadcastId) {
-          const binding = { broadcastId: source.broadcastId, quad: source.quad };
-          await tx.boutRecording.upsert({
-            where: { boutId_startedAt: { boutId, startedAt: next.startedAt } },
-            create: { boutId, startedAt: next.startedAt, ...binding },
-            update: { ...binding, endedAt: null, manifestPath: null, nextAttemptAt: null },
-          });
-        }
-      }
+      const { source, clipSkipped } = await bindBoutRecording(tx, orgId, eventId, current, next);
       await tx.boutScoreAction.create({
         data: {
           ...journal, boutId, revision: updated.scoreboardRevision, after: { ...journal.after, clipSkipped },
         },
       });
-      if (next.startedAt && current.endedAt?.getTime() !== next.endedAt?.getTime()) {
-        await tx.boutRecording.updateMany({
-          where: { boutId, startedAt: next.startedAt },
-          data: { endedAt: next.endedAt, nextAttemptAt: next.endedAt, manifestPath: null },
-        });
-      }
       const bout = await tx.bout.findFirstOrThrow({ where, select: studioResultSelect });
       return {
         bout, orgId, source, canStart, publish: true, statusChanged: currentStatus !== nextStatus,

@@ -21,6 +21,7 @@ import { OrgAvatar } from '@/components/OrgAvatar';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import { AdBanner } from '@/components/AdBanner';
 import { useQoeBeacon } from '@/hooks/useQoeBeacon';
+import { WatchTiming, type WatchVenue } from './WatchTiming';
 import {
   Eye, CornersOut, CornersIn,
   SpeakerHigh, SpeakerLow, SpeakerSlash,
@@ -54,6 +55,7 @@ interface OrgWatch {
 interface StreamInfo {
   hlsUrl: string;
   feedMode: 'single' | 'composite';
+  scoreboard?: WatchVenue[];
 }
 
 interface WatchViewProps {
@@ -375,7 +377,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   // ── Player element ──────────────────────────────────────────────────────
   function renderPlayer() {
     if (!compositeUrl) return null;
-    return (
+    return <>
       <MatPlayer
         ref={matRef}
         streamUrl={compositeUrl}
@@ -391,7 +393,10 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
         onAlive={qoe.onAlive}
         onRendition={qoe.onQuality}
       />
-    );
+      {stream?.scoreboard?.length ? <WatchTiming key={compositeUrl} venues={stream.scoreboard}
+        player={matRef} composite={stream.feedMode === 'composite'} viewMode={viewMode}
+        inset={isMobile ? ((!isPortrait || isFullscreen) && uiVisible) : !desktop && !isFullscreen} /> : null}
+    </>;
   }
 
   // Место плеера, пока смотреть нечего: эфира нет или стрим закрыт.

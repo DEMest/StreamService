@@ -21,8 +21,16 @@ function currentAthlete(athlete: BoutCard['redAthlete'], id: string | null | und
 
 export function useBoutCards(
   eventId: string, rows: readonly BoutCard[], venueNumber?: string, refreshFeed?: () => void,
+  video = true,
 ): BoutCard[] {
   const { bouts: latest } = usePublicScoreboard(eventId);
+  return useUpdatedCards(eventId, rows, latest, venueNumber, refreshFeed, video);
+}
+
+export function useUpdatedCards(
+  eventId: string, rows: readonly BoutCard[], latest: Map<string, ApiSchemas['PublicScoreboardBoutDto']>,
+  venueNumber?: string, refreshFeed?: () => void, video = true,
+) {
   const cards = new Map<string, BoutCard>();
   for (const row of rows) {
     const card = cards.get(row.id);
@@ -58,7 +66,7 @@ export function useBoutCards(
       recording: sameWindow ? card.recording : null,
     };
     cards.set(id, next);
-    if ((redAthlete && redAthlete !== card.redAthlete) || (blueAthlete && blueAthlete !== card.blueAthlete)) {
+    if (video && ((redAthlete && redAthlete !== card.redAthlete) || (blueAthlete && blueAthlete !== card.blueAthlete))) {
       changed.push(next);
     }
   });
@@ -80,7 +88,7 @@ export function useBoutCards(
   const media = useQuery({
     queryKey: ['public-event', eventId],
     queryFn: () => api.get<ApiSchemas['EventDetailDto']>(`/v1/public/events/${encodeURIComponent(eventId)}`),
-    enabled: Array.from(cards.values()).some(({ status }) => status === 'live'),
+    enabled: video && Array.from(cards.values()).some(({ status }) => status === 'live'),
     // Изменение привязки ковра и публикация HLS не отправляют событие табло.
     refetchInterval: 3_000,
     retry: false,
@@ -90,7 +98,7 @@ export function useBoutCards(
 
   return Array.from(cards.values(), (card) => {
     const venue = venues.get(card.venueId);
-    if (card.status !== 'live' || unavailable || (media.data && venue?.liveBout?.id !== card.id)) {
+    if (card.status !== 'live' || unavailable || (video && media.data && venue?.liveBout?.id !== card.id)) {
       return { ...card, hlsUrl: null, thumbnailUrl: null };
     }
     if (!venue) return card;

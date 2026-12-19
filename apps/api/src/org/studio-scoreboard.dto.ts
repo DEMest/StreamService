@@ -73,6 +73,9 @@ export class StudioBoutDto extends ScoreboardBoutDto {
 }
 
 export class StudioVenueDto {
+  @ApiPropertyOptional({ enum: ['legacy', 'manual', 'secretary', 'uww'] })
+  scoreSource?: string;
+
   @ApiProperty()
   id: string;
 

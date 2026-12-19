@@ -2,6 +2,7 @@ import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { BoutFeed } from './BoutFeed';
+import type { Timeline, Timing } from '@/lib/timing';
 
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ usePathname: () => mockPath }));
@@ -10,11 +11,12 @@ jest.mock('./Chat', () => ({ Chat: () => <input aria-label="Сообщение" 
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('hls.js', () => ({ isSupported: () => false }));
 jest.mock('@/hooks/usePublicScoreboard', () => ({
-  usePublicScoreboard: () => ({ bouts: mockUpdates }),
+  usePublicScoreboard: () => ({ bouts: mockUpdates, timelines: mockTimelines }),
 }));
 
 type Bout = ApiSchemas['BoutCardDto'];
 const mockUpdates = new Map<string, Bout>();
+const mockTimelines = new Map<string, Timeline>();
 let mockPath: string;
 const athlete = { id: 'red', firstName: 'Игорь', lastName: 'Иванов', school: 'Север', photoUrl: null, birthYear: null };
 const live: Bout = {
@@ -33,6 +35,7 @@ const lookup = url + '/bouts?boutId=one&limit=1';
 class Video extends EventTarget {
   src = '';
   currentTime = 0;
+  seekable = { length: 0 };
   muted = false;
   readyState = 2;
   videoWidth = 1280;
@@ -158,6 +161,7 @@ beforeEach(() => {
   loadNext.mockReset();
   loadMoments.mockReset();
   mockUpdates.clear();
+  mockTimelines.clear();
 });
 
 afterEach(() => {
@@ -169,6 +173,113 @@ afterEach(() => {
 });
 
 const exitLabel = 'Закрыть полноэкранный режим';
+const official = (): Timing => ({
+  venueId: 'mat', venueNumber: 1, boutId: 'one', redScore: 0, blueScore: 0,
+  redWarnings: 0, blueWarnings: 0, at: Date.now() - 3_000, overlay: true, delayMs: 2_000,
+  redLastName: 'Иванов', blueLastName: 'Петров', period: 1,
+  clock: { remainingMs: 90_000, mode: 'countdown', running: true },
+});
+
+it('в режиме экономии показывает четыре ковра, не создавая даже соседних плееров и фото', async () => {
+  Object.assign(navigator, { connection: { saveData: true } });
+  mockTimelines.set('mat', { history: [official()], offsetMs: 0 });
+  const rows = [live, ...[2, 3, 4].map(venueNumber => ({
+    ...live, id: `fight-${venueNumber}`, venueId: `mat-${venueNumber}`, venueNumber,
+    redAthlete: { ...athlete, photoUrl: '/heavy.png' },
+  }))];
+  await mountPage(rows, 'next');
+  const region = () => tree.root.findByProps({ 'aria-label': 'Счёт без видео' });
+  expect(region().findAllByType('article')).toHaveLength(4);
+  expect(region().findByType('time').children).toContain('01:27');
+  update({ ...live, revision: 3, redScore: 2 });
+  expect(region().findByProps({ children: '2 : 0' })).toBeDefined();
+  await advance(30_000);
+  expect(region().findByType('time').children).toContain('01:10');
+  expect(region().findByProps({ children: 'Обновления задерживаются' })).toBeDefined();
+  expect(tree.root.findAllByType('img')).toHaveLength(0);
+  expect(videos).toHaveLength(0);
+  expect(loadNext).not.toHaveBeenCalled();
+  expect(jest.mocked(api.get).mock.calls.filter(([path]) => path === url)).toHaveLength(1);
+  act(() => tree.root.findByProps({ children: 'Видео' }).props.onClick());
+  await advance();
+  expect(videos[0].src).toBe(live.hlsUrl);
+});
+
+it('при сохранённом выборе не инициализирует загруженную из кэша запись, даже в альбомной ориентации', async () => {
+  const storage = { getItem: (key: string) => key === 'bout-feed:mode' ? 'score' : null, setItem: jest.fn() };
+  Object.assign(globalThis, { localStorage: storage });
+  try {
+    const item = { ...finished, recording: clip };
+    client.setQueryData(['public-bouts', 'cup', ''], { pages: [{ items: [item] }], pageParams: [null] });
+    await mount(item);
+    rotate('landscape-primary');
+    await advance();
+    expect(videos).toHaveLength(0);
+    act(() => tree.root.findByProps({ children: 'Смотреть запись' }).props.onClick());
+    await advance();
+    expect(videos[0].src).toBe(clip.hlsUrl);
+    expect(storage.setItem).toHaveBeenCalledWith('bout-feed:mode', 'video');
+    act(() => tree.root.findByProps({ children: 'Только счёт' }).props.onClick());
+    expect(videos[0].load).toHaveBeenCalled();
+    expect(storage.setItem).toHaveBeenCalledWith('bout-feed:mode', 'score');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+it('задерживает баллы и итог вместе с кадрами, включая остановку видео, и не накладывает live на запись', async () => {
+  const point = official();
+  const timing = { history: [point], offsetMs: 0 };
+  mockTimelines.set('mat', timing);
+  await mount(live);
+  expect(current().findByProps({ 'aria-label': 'Счёт на видео 0 : 0' })).toBeDefined();
+  timing.history.push({ ...point, redScore: 2, at: Date.now() });
+  update({ ...live, redScore: 2, revision: 2 });
+  await advance(3_000);
+  expect(current().findByProps({ 'aria-label': 'Счёт на видео 0 : 0' })).toBeDefined();
+  expect(current().findAllByProps({ 'aria-label': 'Счёт 2 : 0' })).toHaveLength(0);
+  videos[0].currentTime = 2.5;
+  await advance(250);
+  expect(current().findByProps({ 'aria-label': 'Счёт на видео 2 : 0' })).toBeDefined();
+  timing.history.push({ ...point, at: Date.now(), winner: 'red', redScore: 7, blueScore: 2 });
+  const result = { ...finished, endedAt: new Date().toISOString(), revision: 3, winner: 'red' as const };
+  loadCard.mockResolvedValue({ items: [{ ...result, recording: clip }] });
+  update(result);
+  await advance(400);
+  expect(current().findByProps({ 'aria-label': 'Счёт на видео 2 : 0' })).toBeDefined();
+  await advance(2_000);
+  videos[0].currentTime = 6;
+  videos[0].dispatchEvent(new Event('timeupdate'));
+  await advance(250);
+  expect(current().findByProps({ 'aria-label': 'Счёт на видео 7 : 2' })).toBeDefined();
+  await advance(2_500);
+  videos[0].currentTime = 9;
+  videos[0].dispatchEvent(new Event('timeupdate'));
+  await advance(550);
+  await advance(50);
+  expect(current().findAllByProps({ 'aria-label': 'Счёт на видео 7 : 2' })).toHaveLength(0);
+  expect(videos[0].load).toHaveBeenCalled();
+  expect(videos.at(-1)?.src).toBe(clip.hlsUrl);
+});
+
+it('при долгих повторных остановках рекомендует текстовый режим', async () => {
+  await mount(live);
+  await advance(7_000);
+  await advance(3_500);
+  await advance(7_000);
+  expect(tree.root.findByProps({ children: 'Видео зависает. Следить за счётом без видео' })).toBeDefined();
+});
+
+it('при отзыве доступа к потоку не удерживает видео завершающейся пары', async () => {
+  mockTimelines.set('mat', { history: [official()], offsetMs: 0 });
+  await mount(live);
+  update({ ...finished, endedAt: new Date().toISOString(), revision: 3 });
+  expect(current().findByType('video')).toBeDefined();
+  act(() => { client.setQueryData(['public-event', 'cup'], { venues: [{ id: 'mat', hlsUrl: null }] }); });
+  await advance();
+  expect(videos[0].load).toHaveBeenCalled();
+  expect(current().findAllByType('video')).toHaveLength(0);
+});
 const current = () => tree.root.findByProps({ 'aria-current': true });
 function click(label: string) {
   act(() => current().findByProps({ type: 'button', 'aria-label': label }).props.onClick());

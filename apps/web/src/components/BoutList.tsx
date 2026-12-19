@@ -10,12 +10,13 @@ type Bout = ApiSchemas['BoutCardDto'];
 interface BoutListProps {
   bouts: Bout[];
   currentId?: string;
+  hideScoreFor?: string;
   onOpen: (id: string) => void;
   onLoadMore?: () => void;
   loadingMore: boolean;
 }
 
-export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: BoutListProps) {
+export function BoutList({ bouts, currentId, hideScoreFor, onOpen, onLoadMore, loadingMore }: BoutListProps) {
   const list = useRef<HTMLElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
 
@@ -52,7 +53,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
                   <span className="min-w-0 break-words">
                     {red || 'Красный'} — {blue || 'Синий'}
                   </span>
-                  {currentId && bout.status !== 'waiting' && (
+                  {currentId && bout.status !== 'waiting' && hideScoreFor !== bout.id && (
                     <span className="shrink-0 font-bold tabular-nums">
                       {bout.victoryMethod === 'walkover' ? boutScoreText(bout) : <>
                         <span className="text-rose-200">{bout.redScore}</span>

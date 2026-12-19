@@ -142,6 +142,9 @@ export class SecretaryBoutDto extends ScoreboardBoutDto {
 }
 
 export class SecretaryVenueDto extends SecretaryAssignedVenueDto {
+  @ApiPropertyOptional({ enum: ['legacy', 'manual', 'secretary', 'uww'] })
+  scoreSource?: string;
+
   @ApiProperty()
   canWrite: boolean;
 

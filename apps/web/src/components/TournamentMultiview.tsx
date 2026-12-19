@@ -9,10 +9,12 @@ import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/l
 import { ordered } from '@/lib/viewer-layout';
 import { venueBout } from '@/lib/venue-bout';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
+import { latestTiming } from '@/lib/timing';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 import { Chat } from './Chat';
 import { MatMirror, type MatPlayerHandle } from './MatPlayer';
 import { VenueVideo } from './VenueVideo';
+import { OfficialsClock, TimingOverlay } from './TimingOverlay';
 import styles from './TournamentMultiview.module.css';
 
 type Venue = ApiSchemas['EventVenueDto'];
@@ -77,7 +79,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     refetchInterval: 5_000,
     retry: retryRateLimitedRead,
   });
-  const { bouts, snapshot } = usePublicScoreboard(eventId, !mini);
+  const { bouts, snapshot, timelines } = usePublicScoreboard(eventId, !mini);
   const [selected, setSelected] = useState<string>();
   const [lastChannel, setLastChannel] = useState<string>();
   const [audible, setAudible] = useState<string>();
@@ -106,6 +108,9 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     else byVenue.set(id, [bout]);
   });
   const info = (venue: Venue) => venueInfo(venue, byVenue.get(venue.id) ?? []);
+  const timedVideo = (venue: Venue) => venue.hlsUrl && latestTiming(timelines?.get(venue.id));
+  const summary = (venue: Venue) => timedVideo(venue) ? 'Эфир'
+    : info(venue).score ?? (venue.hlsUrl ? 'Эфир' : 'Без видео');
   const details = active && info(active);
   const silent = mini === 'bouts';
 
@@ -144,6 +149,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
           <Link prefetch={false} href={parent} className={control}><CaretLeft size={16} /> К схваткам</Link>
           <Link prefetch={false} href={`${parent}/scoreboard`} className={control}>Табло</Link>
+          <Link prefetch={false} href={`${parent}?feed=score`} className={control}>Только счёт</Link>
           {focus && <button className={control} onClick={() => setExpanded(false)}><SquaresFour size={18} /> К сетке ковров</button>}
           {active && <button className={`${control} ml-auto`} disabled={!chat} aria-expanded={!!showChat}
             aria-label={`Чат · ${venueName(active)}`} onClick={() => setChatOpen(!chatOpen)}>
@@ -170,6 +176,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             const primary = source?.first === venue.id;
             const playSound = !silent && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
             const score = info(venue);
+            const timeline = timelines?.get(venue.id);
             const position = positions.get(venue.id);
             const label = `${focus ? 'К сетке ковров' : canExpand(venue) ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
             // При развороте любой четверти React сохраняет плеер по ключу потока.
@@ -201,12 +208,15 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                 {mini ? <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>Вернуться в эфир</Link>
                   : <button className="absolute inset-0 w-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
                     aria-label={label} onClick={() => select(venue)} />}
+                {!mini && timeline && position !== 'hidden' && <TimingOverlay key={venue.id}
+                  timeline={timeline} player={source.player} venueName={name} bottom={phone || position === 'overlayBottom'} />}
               </div> : <div className={styles.noVideo}>
                 <span className="text-xs text-zinc-400">Ковёр без видео</span>
                 <VenueScore info={score} loading={snapshot.isPending} />
+                {score.id && <OfficialsClock timeline={timeline} boutId={score.id} />}
                 <button className="absolute inset-0 w-full" aria-label={label} onClick={() => select(venue)} />
               </div>}
-              {!mini && venue.hlsUrl && position !== 'hidden' && <div className={styles.score}><VenueScore info={score} loading={snapshot.isPending} /></div>}
+              {!mini && venue.hlsUrl && !timedVideo(venue) && position !== 'hidden' && <div className={styles.score}><VenueScore info={score} loading={snapshot.isPending} /></div>}
             </section>;
           })}
         </div>
@@ -220,11 +230,11 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                 setAudible(audible && venue.hlsUrl ? channel(venue) : undefined);
               }}>
               <span className="max-w-full truncate">{venueName(venue)}</span>
-              <span className="text-xs text-zinc-300">{info(venue).score ?? (venue.hlsUrl ? 'Эфир' : 'Без видео')}</span>
+              <span className="text-xs text-zinc-300">{summary(venue)}</span>
             </button>)}
           </div>}
           <h2 className="font-semibold">{venueName(active)}</h2>
-          <div className="mt-2 text-base [&_strong]:text-2xl"><VenueScore info={details} loading={snapshot.isPending} /></div>
+          {!timedVideo(active) && <div className="mt-2 text-base [&_strong]:text-2xl"><VenueScore info={details} loading={snapshot.isPending} /></div>}
           {details.waiting.length === 1 && <p className={`${styles.compact} mt-2 text-sm text-zinc-400`}>Дальше на ковре · {details.waiting[0].redLastName ?? 'Красный'} — {details.waiting[0].blueLastName ?? 'Синий'}</p>}
           {details.waiting.length > 1 && <p className={`${styles.compact} mt-2 text-sm text-zinc-400`}>Схваток в ожидании: {details.waiting.length}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
@@ -244,7 +254,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
           </div>}
           {focus && venues.length > 1 && <div className={`${styles.compact} mt-2 flex flex-wrap gap-2`}>
             {venues.filter(v => v !== active).map(v => <button key={v.id} className={`${control} border border-white/10`}
-              onClick={() => select(v)}>{venueName(v)} · {info(v).score ?? 'Ожидание'}</button>)}
+              onClick={() => select(v)}>{venueName(v)} · {summary(v)}</button>)}
           </div>}
         </section>}
       </div>
