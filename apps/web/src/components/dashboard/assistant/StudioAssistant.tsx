@@ -35,7 +35,12 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   const name = sessions.items.find(item => item.id === sessions.selected)?.name;
   const contextHref = channel || (target && organizerUrl(target.id) + '?step=1');
   const context = channel ? 'Канал · ' + chat?.streamName : 'Черновик · ' + (target?.title || 'Турнир без названия');
-  const headerButton = 'grid size-11 shrink-0 place-items-center rounded-xl text-studio-muted max-lg:hover:bg-white/5 lg:hover:bg-studio-soft max-lg:hover:text-white lg:hover:text-studio-primary disabled:opacity-40';
+  const headerButton = 'grid size-11 shrink-0 place-items-center rounded-xl text-studio-muted hover:bg-studio-soft hover:text-studio-primary disabled:opacity-40';
+
+  function followLink(event: React.MouseEvent, sameEditor: boolean) {
+    if (!sameEditor && !canLeave()) event.preventDefault();
+    else if (!window.matchMedia('(min-width: 1280px)').matches) changeOpen(false);
+  }
 
   function changeOpen(next: boolean) {
     onOpenChange(next);
@@ -63,17 +68,18 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (open && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [open, mode, chat?.sessionId, chat?.version, sending, error]);
-
   const messages = chat?.messages ?? [];
+  useEffect(() => {
+    if (!open || !scroll.current) return;
+    scroll.current.scrollTop = messages.length || sending || error ? scroll.current.scrollHeight : 0;
+  }, [open, mode, chat?.sessionId, chat?.version, messages.length, sending, error]);
+
   const examples = channel ? starters.channel : target ? starters.draft : starters.studio;
   const chooseLabel = editor?.editable ? 'Выбрать канал или турнир' : 'Выбрать канал';
   return <>
     <button type="button" ref={toggle} aria-label="Открыть ИИ-помощника" aria-haspopup="dialog"
       aria-expanded={open} aria-controls={open ? 'studio-chat' : undefined} hidden={open} onClick={() => changeOpen(true)}
-      className="studio-chat-toggle fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 rounded-full max-lg:bg-[#f7d155] lg:bg-studio-primary p-3 max-lg:text-zinc-950 lg:text-white shadow-lg shadow-black/30 max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover focus-visible:outline focus-visible:outline-white sm:right-6 lg:bottom-6 lg:px-4">
+      className="studio-chat-toggle fixed bottom-6 right-4 z-40 rounded-full bg-studio-primary p-3 text-white shadow-lg shadow-black/30 hover:bg-studio-primary-hover focus-visible:outline focus-visible:outline-white sm:right-6 lg:px-4">
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Sparkle size={22} weight="fill" aria-hidden />
         <span className="hidden lg:inline">{title}</span>
@@ -97,7 +103,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             </h2>
             {conversation && (contextHref
               ? <Link prefetch={false} href={contextHref} title={context}
-                  onClick={event => { if (target?.id !== editor?.id && !canLeave()) event.preventDefault(); }}
+                  onClick={event => followLink(event, target?.id === editor?.id)}
                   className="block truncate text-xs text-studio-accent hover:underline">{context}</Link>
               : <p className="truncate text-xs text-studio-muted" title={name}>
                   {chat?.messages.length ? name || chat.messages[0].content : 'Новый чат'}
@@ -125,7 +131,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
                 : target ? 'Помогу заполнить афишу и добавить ковры. Пришлите пары и цвета углов, чтобы составить расписание.'
                   : 'Могу создать турнир, заполнить афишу и добавить ковры. Подскажу, как настроить эфир и запись.'}</p>
               {!chat.sessionId && <button type="button" onClick={() => show('new')}
-                className="flex min-h-11 w-full items-center gap-2 rounded-xl max-lg:bg-[#f7d155]/10 lg:bg-studio-soft px-3 text-left font-medium text-studio-accent max-lg:hover:bg-[#f7d155]/15 lg:hover:bg-studio-hover">
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-studio-soft px-3 text-left font-medium text-studio-accent hover:bg-studio-hover">
                 <LinkSimple size={18} aria-hidden />{contextHref ? 'Изменить привязку' : chooseLabel}
               </button>}
               <div className="grid gap-2">
@@ -139,13 +145,13 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             <ol aria-label="История диалога" aria-live="polite" className="space-y-4 [overflow-wrap:anywhere]">
               {messages.map(({ role, content }, i) => <li key={i} className="whitespace-pre-wrap">
                 {role === 'user'
-                  ? <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm max-lg:bg-zinc-700/70 lg:bg-studio-soft px-4 py-2.5"><span className="sr-only">Вы. </span>{content}</p>
+                  ? <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-studio-soft px-4 py-2.5"><span className="sr-only">Вы. </span>{content}</p>
                   : <><span className="mb-1 flex items-center gap-1 text-xs font-medium text-studio-accent"><Sparkle size={13} weight="fill" aria-hidden />{title}</span>{content}</>}
               </li>)}
             </ol>
             {chat?.canConfirmBouts && sessions.canEdit && !sending && <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Добавить схватки')}
-                className="min-h-11 rounded-xl max-lg:bg-[#f7d155] lg:bg-studio-primary px-4 font-semibold max-lg:text-zinc-950 lg:text-white max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover disabled:opacity-40">
+                className="min-h-11 rounded-xl bg-studio-primary px-4 font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-40">
                 Добавить схватки
               </button>
               <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Отмена')}
@@ -156,7 +162,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             {link && (!chat?.canConfirmBouts || !sessions.canEdit) && !sending && <Link prefetch={false} href={link.href}
               onClick={event => {
                 const sameEditor = editor && link.href.startsWith(organizerUrl(editor.id) + '?');
-                if (!sameEditor && !canLeave()) event.preventDefault();
+                followLink(event, !!sameEditor);
               }}
               className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-studio-control px-3 font-medium hover:bg-studio-soft">
               {link.label} <ArrowRight size={16} aria-hidden />
@@ -168,7 +174,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
               Чтобы изменить этот черновик, откройте его по ссылке вверху чата.
             </p>}
             {sending && <div className="mt-4">
-              <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-sm max-lg:bg-zinc-700/70 lg:bg-studio-soft px-4 py-2.5 [overflow-wrap:anywhere]">{sending}</p>
+              <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-studio-soft px-4 py-2.5 [overflow-wrap:anywhere]">{sending}</p>
               <p role="status" className="mt-4 text-studio-muted">Готовлю ответ…</p>
             </div>}
             {!!error && <div className="mt-3 text-studio-red">
@@ -179,7 +185,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
 
           <form aria-label="Сообщение помощнику" className="shrink-0 p-4 pt-2"
             onSubmit={event => { event.preventDefault(); void send(); }}>
-            <div className="flex items-end gap-1 rounded-2xl border border-studio-control bg-studio-inset p-2 max-lg:focus-within:border-[#f7d155]/70 lg:focus-within:border-studio-primary">
+            <div className="flex items-end gap-1 rounded-2xl border border-studio-control bg-studio-inset p-2 focus-within:border-studio-primary">
               <textarea name="prompt" ref={input} rows={2} maxLength={2000} required disabled={blocked}
                 value={sending ? '' : prompt} onChange={event => setPrompt(event.target.value)}
                 placeholder={channel ? 'Спросите о канале…' : 'Спросите или опишите турнир…'}
@@ -192,7 +198,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
                   }
                 }} />
               <button type="submit" disabled={blocked || !prompt.trim()} aria-label="Отправить"
-                className="grid size-11 shrink-0 place-items-center rounded-xl max-lg:bg-[#f7d155] lg:bg-studio-primary max-lg:text-zinc-950 lg:text-white max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover disabled:opacity-40">
+                className="grid size-11 shrink-0 place-items-center rounded-xl bg-studio-primary text-white hover:bg-studio-primary-hover disabled:opacity-40">
                 <ArrowUp size={21} weight="bold" aria-hidden />
               </button>
             </div>

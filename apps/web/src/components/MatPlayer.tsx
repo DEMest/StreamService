@@ -44,7 +44,6 @@ interface PropsComposite extends PropsBase {
 type Props = PropsLegacy | PropsComposite;
 
 export interface MatPlayerHandle {
-  enterIOSFullscreen: () => void;
   seekTo: (time: number) => void;
   seekToLive: () => void;
   pause: () => void;
@@ -210,25 +209,6 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   }
 
   useImperativeHandle(ref, () => ({
-    enterIOSFullscreen() {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const stream = (canvas as any).captureStream?.(30) as MediaStream | undefined;
-      if (!stream) return;
-      const tmp = document.createElement('video');
-      tmp.srcObject = stream;
-      tmp.autoplay = true;
-      tmp.muted = true;
-      tmp.playsInline = false;
-      tmp.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.01;top:0;left:0';
-      document.body.appendChild(tmp);
-      tmp.play()
-        .then(() => {
-          (tmp as any).webkitEnterFullscreen?.();
-          tmp.addEventListener('webkitendfullscreen', () => document.body.removeChild(tmp), { once: true });
-        })
-        .catch(() => document.body.removeChild(tmp));
-    },
     seekTo(time: number) {
       const video = primaryVideoRef.current;
       if (video) video.currentTime = time;
@@ -447,11 +427,13 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
     const handler = () => {
       const hls = primaryHlsRef.current;
-      const isLive = !isArchive && !!hls && hls.latency !== undefined;
-      const duration = isArchive ? video.duration : (hls?.liveSyncPosition ?? video.duration);
-      let seekableStart = 0;
-      try { if (video.seekable.length > 0) seekableStart = video.seekable.start(0); } catch {}
-      onTimeUpdate(video.currentTime, duration, isLive, seekableStart);
+      // У нативного HLS в Safari duration бесконечна, а окно перемотки
+      // двигается вместе с эфиром. Обе границы читаем из одного снимка.
+      const ranges = video.seekable;
+      const start = !isArchive && ranges?.length ? ranges.start(0) : 0;
+      const edge = ranges?.length ? ranges.end(ranges.length - 1) : video.duration;
+      const end = isArchive ? video.duration : hls?.liveSyncPosition ?? edge;
+      onTimeUpdate(video.currentTime, Number.isFinite(end) ? end : start, !isArchive, start);
     };
 
     video.addEventListener('timeupdate', handler);

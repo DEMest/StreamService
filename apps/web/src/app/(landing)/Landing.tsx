@@ -54,7 +54,7 @@ const STEPS = [
 export default function Landing({ children }: { children: ReactNode }) {
   return (
     <div className="viewer-page min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
-      <Header phone={false} />
+      <Header />
 
       <main>
         {children}

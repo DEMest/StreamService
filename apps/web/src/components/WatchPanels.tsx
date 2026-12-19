@@ -27,7 +27,7 @@ export function WatchBar({ orgSlug, streamSlug, orgHref, orgTitle, hasImage, str
     {streamTitle && <h1 title={streamTitle}>{streamTitle}</h1>}
     {live && <span className="watch-live"><span className="catalog-air-dot" aria-hidden />В эфире</span>}
     <div className="catalog-buttons">
-      <FeedbackButton variant="panel" context={{ orgSlug, streamSlug }} />
+      <span className="hidden lg:contents"><FeedbackButton variant="panel" context={{ orgSlug, streamSlug }} /></span>
       {archive && <Link className="catalog-outline" href={archive} prefetch={false}><Archive aria-hidden />Архив</Link>}
       {toggleChat && <button type="button" className="catalog-outline" onClick={toggleChat}
         aria-controls="watch-chat" aria-expanded={chatOpen} aria-label={chatOpen ? 'Скрыть чат' : 'Открыть чат'}>

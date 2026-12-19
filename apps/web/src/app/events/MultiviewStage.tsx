@@ -17,7 +17,7 @@ const UnavailablePlayer: typeof TournamentMultiview = ({ eventId, mini }) => min
     <p role="alert">Не удалось загрузить ковры</p>
     <button className="mt-4 min-h-11 rounded-xl bg-[#f7d155] px-4 font-semibold text-black"
       onClick={() => window.location.reload()}>Обновить страницу</button>
-    <a className="mx-auto block w-fit py-3 underline" href={`/events/${encodeURIComponent(eventId)}`}>К схваткам</a>
+    <a className="mx-auto block w-fit py-3 underline" href={`/events/${encodeURIComponent(eventId)}?feed=1`}>К схваткам</a>
   </div>
 );
 

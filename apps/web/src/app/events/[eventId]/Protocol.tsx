@@ -52,8 +52,8 @@ function Results({ entries }: { entries: Standing[] }) {
   return <div className="catalog-table"><table>
     <thead><tr>{weights && <th>Вес</th>}<th>Место</th><th>Спортсмен</th>{stats && <><th>Победы</th><th>Поражения</th></>}</tr></thead>
     <tbody>{sorted.map(({ place, weightClass, athlete, wins, losses }, index) => <tr key={index}>
-      {weights && <td>{weightClass}</td>}<td><b data-place={place}>{place}</b></td><td><Competitor athlete={athlete} /></td>
-      {stats && <><td>{wins ?? '—'}</td><td>{losses ?? '—'}</td></>}
+      {weights && <td data-label="Вес">{weightClass}</td>}<td data-label="Место"><b data-place={place}>{place}</b></td><td className="standing-athlete"><Competitor athlete={athlete} /></td>
+      {stats && <><td data-label="Победы">{wins ?? '—'}</td><td data-label="Поражения">{losses ?? '—'}</td></>}
     </tr>)}</tbody>
   </table></div>;
 }
@@ -72,7 +72,7 @@ function Medals({ entries }: { entries: Standing[] }) {
   return <div className="catalog-table"><table>
     <thead><tr><th>Страна</th><th>Золото</th><th>Серебро</th><th>Бронза</th><th>Всего</th></tr></thead>
     <tbody>{countries.map(([name, [a, b, c]]) => <tr key={name}>
-      <th scope="row">{name}</th><td>{a}</td><td>{b}</td><td>{c}</td><td><b>{a + b + c}</b></td>
+      <th scope="row">{name}</th><td data-label="Золото">{a}</td><td data-label="Серебро">{b}</td><td data-label="Бронза">{c}</td><td data-label="Всего"><b>{a + b + c}</b></td>
     </tr>)}</tbody>
   </table></div>;
 }

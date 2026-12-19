@@ -3,8 +3,7 @@
 import dynamic from 'next/dynamic';
 import { OverviewLoading, ViewerLoading } from '@/components/catalog/ViewerLoading';
 
-// Обе страницы используют framer-motion. Сервер выбирает экран по устройству,
-// а клиентская граница оставляет код десктопа вне стартовых чанков телефона.
+// Скелетон остаётся видимым до загрузки модуля страницы.
 export const Landing = dynamic(() => import('./(landing)/Landing'), {
   loading: () => <ViewerLoading section="home" />,
 });

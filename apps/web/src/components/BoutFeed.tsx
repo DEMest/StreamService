@@ -70,8 +70,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
 }) {
   const id = encodeURIComponent(eventId);
   const profileOpen = !!usePathname()?.includes('/athletes/');
-  const boutId = new URLSearchParams(incomingQuery).get('boutId');
+  const params = new URLSearchParams(incomingQuery);
+  const boutId = params.get('boutId');
   const singleBout = boutId && /^[A-Za-z0-9_-]{1,128}$/.test(boutId) ? boutId : undefined;
+  const fromPosters = params.get('from') === 'posters';
+  const backLabel = singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
@@ -295,17 +298,17 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
 
   return (
     <main aria-label="Схватки турнира" data-bout-expanded={expanded || undefined}
-      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${wide && !expanded
+      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${!expanded
         ? 'viewer-page viewer-fights' : 'bg-zinc-950 text-zinc-100'}`}>
       <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950" hidden={expanded}
         onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
-            href={singleBout ? `/events/${id}` : '/events'}
-            aria-label={singleBout ? 'К ленте турнира' : 'К турнирам'}
+            href={singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`}
+            aria-label={backLabel}
             onClick={() => {
-              if (singleBout || missing || !event.data) return;
+              if (!fromPosters || singleBout || missing || !event.data) return;
               try {
                 sessionStorage.setItem('tournament-feed:selected-event', eventId);
               } catch {
@@ -315,7 +318,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
           >
             <CaretLeft size={16} aria-hidden />
-            <span className="hidden sm:inline">{singleBout ? 'К ленте турнира' : 'К турнирам'}</span>
+            <span className="hidden sm:inline">{backLabel}</span>
           </Link>
           <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">
             {!missing && (event.data?.title || initialTitle) || 'Схватки турнира'}
@@ -327,13 +330,14 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
               <ListNumbers size={18} aria-hidden /><span className="hidden sm:inline">Табло</span>
             </Link>
             {event.data.isLive && <Link prefetch={false} href={`/events/${id}/multiview`}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
-              <SquaresFour size={18} aria-hidden /> Мультивью
+              aria-label="Мультивью" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
+              <SquaresFour size={18} aria-hidden /><span className="hidden sm:inline">Мультивью</span>
             </Link>}
           </>}
         </div>
         {!missing && event.data && filters && <BoutFeedControls
           eventUrl={eventUrl}
+          compact={!wide}
           venues={event.data.venues}
           filters={filters}
           chosenAthlete={chosenAthlete}
@@ -406,7 +410,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             {hasBouts && (showResults || sidePanel) && (
               <div className={sidePanel
                 ? 'bout-results my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
-                : 'contents'}>
+                : 'bout-results contents'}>
                 {sidePanel && (
                   <>
                     {source && activeBout && (

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { SecretaryAccess, SecretaryProfile, useSecretaryAccess } from '@/components/dashboard/secretary/SecretaryAccess';
 import { SecretaryDesk } from '@/components/dashboard/secretary/SecretaryDesk';
@@ -18,11 +19,11 @@ function Secretary({ eventId }: { eventId: string }) {
   const data = board.data;
   const access = admin.query.isSuccess && data?.organizer ? admin.query.data : undefined;
   if (!data) return <>
-    <Link href="/profile" className="text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Профиль</Link>
+    <Link href="/profile" className="text-sm text-studio-muted hover:text-studio-primary">← Профиль</Link>
     <h1 className="text-2xl font-semibold">Секретарь</h1>
     {noConnection ? <p role="alert" className="text-sm text-studio-red">
       Нет связи с пультом. <button className="underline" onClick={() => void board.refetch()}>Повторить</button>
-    </p> : board.isPending ? <p role="status">Загружаем ковры…</p>
+    </p> : board.isPending ? <FormLoading>Загружаем ковры…</FormLoading>
       : <p role="alert">Пульт недоступен. Проверьте назначение в профиле.</p>}
   </>;
 
@@ -30,18 +31,18 @@ function Secretary({ eventId }: { eventId: string }) {
   return <>
     <nav aria-label="Навигация секретаря" className="studio-desk-links flex flex-wrap justify-between gap-2 text-sm text-studio-muted">
       {data.organizer
-        ? <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href={organizerUrl(data.id)}>← К турниру</Link>
-        : <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" href="/profile">← Профиль</Link>}
-      {data.isPublished && <Link className="max-lg:hover:text-white lg:hover:text-studio-primary" target="_blank" rel="noopener" href={scoreboardUrl(data.id)}>
+        ? <Link className="hover:text-studio-primary" href={organizerUrl(data.id)}>← К турниру</Link>
+        : <Link className="hover:text-studio-primary" href="/profile">← Профиль</Link>}
+      {data.isPublished && <Link className="hover:text-studio-primary" target="_blank" rel="noopener" href={scoreboardUrl(data.id)}>
         Табло для зрителей
       </Link>}
     </nav>
     <header className="studio-desk-title space-y-2">
       <div className="flex items-center justify-between gap-2 text-sm">
-        <p className="font-semibold max-lg:text-amber-200 lg:text-studio-warning">Секретарь</p>
+        <p className="font-semibold text-studio-warning">Секретарь</p>
         <p role="status" data-warning={warning} className="text-studio-label">{accessTab && !noConnection ? 'Доступ' : status}</p>
       </div>
-      <h1 className="text-xl font-semibold max-lg:text-white lg:text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
+      <h1 className="text-xl font-semibold text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
         <p>{!data.isPublished ? 'Черновик' : data.status === 'live' ? 'Турнир идёт'
           : data.status === 'finished' ? 'Турнир завершён' : 'Турнир ещё не начался'}</p>
@@ -56,9 +57,9 @@ function Secretary({ eventId }: { eventId: string }) {
       </div>
     </header>
     {data.organizer && <div role="group" aria-label="Разделы пульта" className="studio-desk-tabs flex gap-2">
-      <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
+      <button className={`${buttonClass} aria-pressed:border-studio-primary aria-pressed:bg-studio-soft`}
         aria-pressed={!accessTab} onClick={() => setTab('venues')}>Ковры</button>
-      <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
+      <button className={`${buttonClass} aria-pressed:border-studio-primary aria-pressed:bg-studio-soft`}
         aria-pressed={accessTab} onClick={() => setTab('access')}>Доступ</button>
     </div>}
     {data.organizer && admin.query.isPending && <p role="status">Загружаем настройки…</p>}
