@@ -6,7 +6,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import type { AthleteCardDto, AthleteCatalogQueryDto } from './athlete-catalog.dto';
 import { nameMatchesSql } from './catalog-query';
 import { sourceId } from './catalog-source';
-import { ageLabel, countryCode, countryName, discipline } from './catalog-text';
+import { ageLabel, categoryFilter, countryCode, countryName, discipline } from './catalog-text';
 
 type Row = Pick<AthleteCardDto, 'firstName' | 'lastName' | 'id' | 'sports' | 'disciplines' | 'ageGroups'
   | 'weightClasses' | 'countryCode' | 'school' | 'hasRecordings'> & {
@@ -16,6 +16,16 @@ type Row = Pick<AthleteCardDto, 'firstName' | 'lastName' | 'id' | 'sports' | 'di
 
 function includes(column: Prisma.Sql, value: string) {
   return Prisma.sql`strpos(${foldFeedText(column)}, ${foldFeedText(Prisma.sql`${value}`)}) > 0`;
+}
+
+function matchesCategory(field: 'discipline' | 'ageGroup', term: string) {
+  const column = field === 'discipline' ? Prisma.sql`e.discipline` : Prisma.sql`e."ageGroup"`;
+  const { label, codes } = categoryFilter(field, term);
+  const choices = [includes(column, label)];
+  if (label !== term) choices.push(includes(column, term));
+  if (codes.length) choices.push(Prisma.sql`${foldFeedText(column)} IN (${Prisma.join(codes)})`);
+  if (field === 'discipline') choices.push(includes(Prisma.sql`e.sport`, label));
+  return Prisma.sql`(${Prisma.join(choices, ' OR ')})`;
 }
 
 export async function localAthletes(
@@ -33,16 +43,8 @@ export async function localAthletes(
   if (query.eventId) conditions.push(Prisma.sql`e.id = ${query.eventId}`);
   if (query.country?.trim()) conditions.push(Prisma.sql`a."countryCode" = ${countryCode(query.country) ?? ''}`);
   if (query.sport?.trim()) conditions.push(includes(Prisma.sql`e.sport`, query.sport.trim()));
-  if (query.discipline?.trim()) {
-    const term = query.discipline.trim();
-    conditions.push(Prisma.sql`(${includes(Prisma.sql`e.discipline`, term)}
-      OR ${includes(Prisma.sql`e.discipline`, discipline(term))} OR ${includes(Prisma.sql`e.sport`, discipline(term))})`);
-  }
-  if (query.ageGroup?.trim()) {
-    const term = query.ageGroup.trim();
-    conditions.push(Prisma.sql`(${includes(Prisma.sql`e."ageGroup"`, term)}
-      OR ${includes(Prisma.sql`e."ageGroup"`, ageLabel(term))})`);
-  }
+  if (query.discipline?.trim()) conditions.push(matchesCategory('discipline', query.discipline.trim()));
+  if (query.ageGroup?.trim()) conditions.push(matchesCategory('ageGroup', query.ageGroup.trim()));
   if (query.weightClass?.trim()) conditions.push(includes(Prisma.sql`b."weightClass"`, query.weightClass.trim()));
   const recorded = publicRecordingSql(Prisma.sql`e."orgId"`);
   if (query.recordings) conditions.push(recorded);

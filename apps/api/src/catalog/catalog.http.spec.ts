@@ -97,7 +97,7 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
       city: 'Новосибирск', regionCode: 'RU-NVS', lat: 55, lng: 83, startsOn: now, endsOn: now, publishedAt: now,
     };
     await prisma.event.createMany({ data: [
-      { ...common, id: 'live', startedAt: now }, { ...common, id: 'private', startedAt: now },
+      { ...common, id: 'live', startedAt: now, ageGroup: 'senior' }, { ...common, id: 'private', startedAt: now },
       { ...common, id: 'stranger', startedAt: now }, { ...common, id: 'today', lng: 177 },
       { ...common, id: 'old', startsOn: old, endsOn: old, endedAt: old, lng: -177 },
       { ...common, id: 'draft', publishedAt: null }, { ...common, id: 'disabled', orgId: 'disabled' },
@@ -221,6 +221,24 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
     });
     const page = await get('athletes', { source: 'uww', country: 'ru' });
     expect(ids(page)).toEqual(['local']);
+  });
+
+  it('находит местных спортсменов по названиям и кодам категорий до пагинации', async () => {
+    const local = { source: 'local', limit: '1' };
+    const page = await get('athletes', local);
+    expect(page.items[0]).toMatchObject({ disciplines: ['Вольная борьба'], ageGroups: ['Взрослые'] });
+    const filter = { ...local, discipline: page.items[0].disciplines[0], ageGroup: page.items[0].ageGroups[0] };
+    const first = await get('athletes', filter);
+    expect(ids(first)).toEqual(['local']);
+    expect(ids(await get('athletes', { ...filter, cursor: first.nextCursor }))).toEqual(['opponent']);
+    expect(ids(await get('athletes', { source: 'local', discipline: 'fs', ageGroup: 'SENIOR' })))
+      .toEqual(['local', 'opponent']);
+    expect(ids(await get('athletes', { source: 'local', discipline: 'LL', ageGroup: 'seniors' })))
+      .toEqual(['local', 'opponent']);
+    expect(ids(await get('athletes', { source: 'local', discipline: 'Вольн', ageGroup: 'взросл' })))
+      .toEqual(['local', 'opponent']);
+    expect(ids(await get('athletes', { ...filter, discipline: 'Греко-римская борьба' }))).toEqual([]);
+    expect(ids(await get('athletes', { ...filter, ageGroup: 'Юниоры' }))).toEqual([]);
   });
 
   it('не превращает строку без букв и цифр в выборку всего каталога', async () => {

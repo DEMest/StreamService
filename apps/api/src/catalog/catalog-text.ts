@@ -52,6 +52,14 @@ export function ageLabel(age: string) {
   return ages.get(age.toLowerCase()) ?? (/^u\d+$/i.test(age) ? age.toUpperCase() : age);
 }
 
+// Одно название может соответствовать нескольким кодам, например FS и LL.
+export function categoryFilter(field: 'discipline' | 'ageGroup', term: string) {
+  const labels = field === 'discipline' ? sports : ages;
+  const label = field === 'discipline' ? discipline(term) : ageLabel(term);
+  const codes = [...labels].flatMap(([code, name]) => contains(label, name) ? [code] : []);
+  return { label, codes };
+}
+
 // Нормализация применяется только при поиске. Она не доказывает тождество людей.
 export const transliteration = new Map(Array.from('абвгдеёжзийклмнопрстуфхцчшщъыьэюя')
   .map((letter, i) => [letter, [
