@@ -143,7 +143,7 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 ```
 
 В Grafana на localhost:3002 открой папку StreamService. Источник Prometheus
-и дашборды Node.js, эфира и «Kubernetes — поды и узел» подключаются автоматически.
+и дашборды Node.js, эфира, зрителей и «Kubernetes — поды и узел» подключаются автоматически.
 В Prometheus на localhost:9090 проверь Targets и реальные ряды после двух опросов.
 Для графиков ответов 429, 502 и срабатываний лимитов в «Эфире» проверь
 [подключение журнала публичного nginx](../docs/edge-metrics.md).
@@ -160,7 +160,10 @@ kubectl -n streamservice port-forward svc/grafana 3002:3000
 - Node Exporter читает корневую ФС узла только для чтения. Сеть показывается
   по подам. `probe_success` проверяет Web, API и MinIO изнутри кластера.
   Доступность CDN и всего узла проверяй извне.
-- В Alerts проверь правила потери метрик, диска, OOM и отставания FFmpeg.
+- В Alerts проверь правила потери метрик, диска, OOM, отставания FFmpeg и
+  подвисаний плеера. `QoeStallShareHigh` открывается после двух минутных
+  замеров выше 5% и закрывается после трёх подряд без превышения. Пока
+  работает старый детектор API, возможны два уведомления.
   Повторные OOM видны при наличии `container_oom_events_total`. Отдельное
   правило реагирует на последнее завершение OOMKilled за 15 минут.
   Срок хранения Prometheus ограничен 14 днями и размером блоков 1 GB.
@@ -336,7 +339,7 @@ bash infra/delivery/test-release.sh
 bash infra/delivery/test-deploy-k3s.sh
 python3 infra/delivery/test-edge.py
 promtool check config --syntax-only k8s/monitoring/prometheus.yml
-promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml
+promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml infra/monitoring/tests/qoe.yml
 kubectl kustomize k8s/monitoring > /dev/null
 ```
 

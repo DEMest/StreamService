@@ -5,6 +5,7 @@ global:
 rule_files:
   - /etc/streamservice-monitoring/rules.yml
   - /etc/streamservice-rules/stream_rules.yml
+  - /etc/streamservice-rules/qoe_rules.yml
 
 alerting:
   alertmanagers:
