@@ -179,7 +179,7 @@ export function athleteHistory(data: string): Appearance[] {
 
 export function parseList<T>(raw: unknown, parse: (item: unknown) => T | undefined): T[] {
   const items = z.array(z.unknown()).max(5000).parse(raw);
-  const valid = items.map(parse).filter((item): item is T => item !== undefined);
+  const valid = items.map(item => parse(item)).filter((item): item is T => item !== undefined);
   if (items.length && !valid.length) throw new Error('Неизвестный формат списка');
   return valid;
 }

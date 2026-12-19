@@ -96,6 +96,20 @@ describe('источники спортивных данных', () => {
     expect(request).toHaveBeenCalledWith('rpc', '/rpc/v1/athlete/search', { json: { query: 'test', page: 1, limit: 40 } });
   });
 
+  it('сохраняет рейтинг и категорию каждого спортсмена в результатах поиска', async () => {
+    const items = [
+      { ...athlete, world_ranking: { rank: 2, weight_category: { sport: 'gr', age: 'senior', weight: '67' } } },
+      { ...athlete, id: '43', slug: 'second',
+        world_ranking: { rank: 9, weight_category: { sport: 'fs', age: 'u20', weight: '57' } } },
+    ];
+    const request = jest.fn().mockResolvedValue(JSON.stringify({ json: { items, meta: { count: 2 } } }));
+    const provider = new UwwSource({ request } as unknown as CatalogHttp, new CatalogCache());
+    expect((await provider.athletes('test', 1)).items).toMatchObject([
+      { rank: 2, discipline: 'Греко-римская борьба', ageGroup: 'Взрослые', weightClass: '67 кг' },
+      { rank: 9, discipline: 'Вольная борьба', ageGroup: 'U20', weightClass: '57 кг' },
+    ]);
+  });
+
   it('сбрасывает отказ и просроченную запись, ограничивает кэш', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
     const cache = new CatalogCache();
