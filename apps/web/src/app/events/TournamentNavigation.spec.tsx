@@ -246,6 +246,15 @@ it.each([
   }
 });
 
+it('в Safari потеря фокуса без relatedTarget сохраняет пункт «Ещё» до клика', async () => {
+  await render('/', true, false);
+  const menu = tree.root.findByProps({ className: 'catalog-nav-more' });
+  act(() => menu.findByType('button').props.onClick());
+  act(() => menu.props.onBlur({ currentTarget: { contains: () => false }, relatedTarget: null }));
+  act(() => menu.findByProps({ href: '/faq' }).props.onClick());
+  expect(menu.findByType('button').props['aria-expanded']).toBe(false);
+});
+
 it.each([
   ['/', '/'], ['/streams', '/streams'], ['/watch/club/mat', '/streams'],
   ['/watch/club/archive', '/archive'], ['/watch/club/mat/archive', '/archive'],
