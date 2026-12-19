@@ -337,6 +337,8 @@ it('показывает подписи быстрой схватки и выб�
   );
   render();
   expect(third().findByProps({ children: 'Смирнов' })).toBeDefined();
+  expect(third().findByProps({ children: 'Красный угол' }).type).toBe('small');
+  expect(third().findByProps({ children: 'Синий угол' }).type).toBe('small');
   expect(third().findByProps({ children: '№9' })).toBeDefined();
   expect(third().findAllByProps({ children: '№17' })).toHaveLength(0);
   expect(videos).toHaveLength(2);

@@ -9,6 +9,7 @@ import { EventImage } from '@/components/catalog/EventCover';
 import { VideoCover } from '@/components/catalog/VideoCover';
 import { RecentRecording } from '@/components/catalog/RecordingPoster';
 import { eventPath, type CatalogEvent } from '@/lib/catalog';
+import { watchPath } from '@/lib/watch-path';
 import { tournamentDates } from '@/lib/tournament';
 import { useEventPages, type EventPage } from '../events/useEventPages';
 import { LiveCard } from '../streams/LiveStreams';
@@ -214,8 +215,7 @@ export default function HomeOverview({ events, streams, fetchedAt }: {
 function StreamLink({ stream, updatedAt, lead }: {
   stream: LivePage['items'][number]; updatedAt: number; lead?: boolean;
 }) {
-  const org = `/watch/${encodeURIComponent(stream.orgSlug)}`;
-  const href = stream.streamSlug ? `${org}/${encodeURIComponent(stream.streamSlug)}` : org;
+  const href = watchPath(stream.orgSlug, stream.streamSlug);
   const title = stream.streamName || stream.streamSlug || stream.orgName;
   return <Link href={href} prefetch={false} className="catalog-media-link">
     <VideoCover key={updatedAt} src={stream.thumbnailUrl} status="live" prominent={lead}

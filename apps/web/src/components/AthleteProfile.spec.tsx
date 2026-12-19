@@ -44,6 +44,7 @@ it('показывает профиль без года рождения и от
   expect(tree.root.findByType('main').props['aria-label']).toBe('Спортсмен');
   expect(tree.root.findByType('h1').children.join('')).toBe('Игорь Иванов');
   expect(tree.root.findByType('img').props.src).toBe(athlete.photoUrl);
+  expect(tree.root.findByProps({ children: 'Красный угол' }).type).toBe('small');
   expect(tree.root.findByProps({ children: 'Север' })).toBeDefined();
   expect(JSON.stringify(tree.toJSON())).not.toContain('2010');
   act(() => tree.root.findByType('button').props.onClick());

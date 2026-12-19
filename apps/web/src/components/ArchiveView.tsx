@@ -43,6 +43,7 @@ interface BroadcastItem {
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 
 interface ArchiveViewProps {
+  phone?: boolean;
   orgSlug: string;
   streamSlug: string;
 }
@@ -65,8 +66,8 @@ interface ArchiveViewProps {
  * (для дефолтного Stream'а — на обзор орги `/watch/<org>`, у него нет
  * отдельной live-watch страницы).
  */
-export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
-  const desktop = useCatalogDesktop(false);
+export function ArchiveView({ orgSlug, streamSlug, phone = false }: ArchiveViewProps) {
+  const desktop = useCatalogDesktop(phone);
   const isDefaultStream = streamSlug === '';
   const apiBasePath = isDefaultStream
     ? `/v1/public/orgs/${orgSlug}`
@@ -210,7 +211,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
 
   return (
     <div className="viewer-page min-h-[100dvh] bg-surface-primary text-zinc-200">
-      {!isFullscreen && <Header />}
+      {!isFullscreen && <Header phone={phone} />}
 
       {/* Breadcrumb / back link — отдельная плашка между Header'ом и плеером,
           даёт быстрый возврат на watch-страницу соответствующего Stream'а. */}
@@ -236,7 +237,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             tabIndex={desktop ? -1 : undefined}
             role="region"
             aria-label={selected?.title || 'Плеер записи'}
-            className={`relative bg-black mx-auto w-full ${isFullscreen ? 'h-screen' : 'max-w-[1100px] md:max-h-[70vh]'}`}
+            className={`recording-player relative bg-black mx-auto w-full ${isFullscreen ? 'h-screen' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
             <div className="absolute inset-0 cursor-pointer" onClick={handleVideoClick}>

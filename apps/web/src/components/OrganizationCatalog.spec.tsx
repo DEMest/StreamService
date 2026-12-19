@@ -6,7 +6,9 @@ import { StreamsCatalog } from '@/app/streams/StreamsCatalog';
 import OrganizationsPage from '@/app/organizations/page';
 
 let mockDesktop = true;
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: () => mockDesktop }));
+let mockPhone = false;
+jest.mock('@/lib/phone-request', () => ({ isPhoneRequest: () => mockPhone }));
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => mockDesktop && !phone }));
 jest.mock('next/link', () => 'a');
 jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
@@ -140,6 +142,20 @@ it('в общем архиве не выдаёт сбой обработки з�
     expect(tree.root.findAllByProps({ className: 'catalog-play' })).toHaveLength(0);
     expect(JSON.stringify(tree.toJSON())).not.toContain('Подготовка');
   } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
+
+it('для телефона выбирает узкую разметку организаций до измерения окна', () => {
+  const client = new QueryClient();
+  let tree!: ReactTestRenderer;
+  mockPhone = true;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><OrganizationsPage /></QueryClientProvider>); });
+    expect(tree.root.findByType('main').props.className).not.toContain('liga-catalog');
+  } finally {
+    mockPhone = false;
     act(() => tree.unmount());
     client.clear();
   }

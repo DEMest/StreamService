@@ -37,8 +37,12 @@ interface StreamUrlDto {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 
-export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string; archiveMode?: boolean }) {
-  const desktop = useCatalogDesktop(false);
+export function OrgOverview({ orgSlug, archiveMode = false, phone = false }: {
+  orgSlug: string;
+  archiveMode?: boolean;
+  phone?: boolean;
+}) {
+  const desktop = useCatalogDesktop(phone);
   const [canvasMode, setCanvasMode] = useState(false);
 
   const { data: org, isLoading, isPaused, isError, refetch } = useQuery({
@@ -81,7 +85,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
 
   return (
     <div className="viewer-page min-h-[100dvh] bg-surface-primary text-zinc-200">
-      <Header />
+      <Header phone={phone} />
       <main className={desktop ? 'liga-catalog catalog-main viewer-org' : 'max-w-[1100px] mx-auto px-6 py-8'}>
         {desktop && <div className="catalog-strip org-toolbar">
           <Link className="catalog-link" prefetch={false} href="/organizations">

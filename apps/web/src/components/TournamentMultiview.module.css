@@ -102,7 +102,7 @@
   border-left: 1px solid #303036;
 }
 
-.picker, .queue {
+.picker, .queue, .corner {
   display: none;
 }
 
@@ -146,6 +146,7 @@
   .screen:not(.phone) .details :global(.text-zinc-200) { color: var(--low); }
   .screen:not(.phone) .details :global(.text-rose-200) { color: var(--ruby); }
   .screen:not(.phone) .details :global(.text-sky-200) { color: #2257b8; }
+  .screen:not(.phone) .corner { display: block; font-size: .73em; font-weight: 500; }
   .screen:not(.phone) .picker button[aria-pressed=true] {
     background: var(--ink);
     color: var(--paper);

@@ -14,7 +14,7 @@ jest.mock('./AdBanner', () => ({ AdBanner: () => null }));
 jest.mock('./OrgCanvasPlayer', () => ({ OrgCanvasPlayer: 'video' }));
 jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('./MatPlayer', () => 'video');
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: () => true }));
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
 jest.mock('@/hooks/useQoeBeacon', () => ({ useQoeBeacon: () => ({}) }));
 
 let client: QueryClient;
@@ -136,4 +136,12 @@ it('после завершения эфира скрывает закэширо
   expect(root.findAllByType('video')).toHaveLength(0);
   expect(root.findByProps({ children: 'Нет активной трансляции' })).toBeDefined();
   expect(root.findByProps({ href: '/watch/club/mat/archive' })).toBeDefined();
+});
+
+it.each([
+  <OrgOverview key="overview" orgSlug="club" phone />,
+  <ArchiveView key="archive" orgSlug="club" streamSlug="mat" phone />,
+])('сразу отдаёт мобильный экран для %p', content => {
+  const root = render(content);
+  expect(root.findByType('main').props.className).not.toContain('liga-catalog');
 });

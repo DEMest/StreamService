@@ -75,6 +75,11 @@
   .watch-bar .catalog-buttons > button:first-child:hover { color: var(--copper); }
   .watch-bar .catalog-outline[aria-expanded=true] { color: white; background: var(--ink); }
   .viewer-watch :is(.watch-bar,.watch-chat,.watch-idle) :focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
+  :is(.recording-player, .watch-video) :is(button, input[type=range]):focus-visible {
+    outline: 2px solid white;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px #191a1c;
+  }
   .viewer-watch .watch-video { border-radius: 10px; color-scheme: dark; }
   .viewer-watch .watch-video:has(.watch-idle) { background: var(--wash); }
   .recording-stage .camera-toggle, .viewer-watch .watch-video .camera-toggle {

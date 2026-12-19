@@ -57,6 +57,7 @@ interface StreamInfo {
 }
 
 interface WatchViewProps {
+  phone?: boolean;
   orgSlug: string;
   streamSlug: string;
 }
@@ -65,10 +66,10 @@ interface WatchViewProps {
  * Watch-компонент конкретного Stream'а: рендерит плеер + чат для Stream'а
  * `<orgSlug>/<streamSlug>`.
  */
-export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
+export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps) {
   const apiBasePath = `/v1/public/orgs/${orgSlug}/streams/${streamSlug}`;
   const searchParams = useSearchParams();
-  const desktop = useCatalogDesktop(false);
+  const desktop = useCatalogDesktop(phone);
   const previewKey = searchParams.get('key') ?? undefined;
   const qc = useQueryClient();
   const router = useRouter();
@@ -89,7 +90,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
   const [viewMode, setViewMode]             = useState<PlayerViewMode>('multicam');
   const [chatOpen, setChatOpen]             = useState(true);
   const [viewPanelOpen, setViewPanelOpen]   = useState(false);
-  const [isMobile, setIsMobile]             = useState(false);
+  const [isMobile, setIsMobile]             = useState(phone);
   const [uiVisible, setUiVisible]           = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [mobileViewOpen, setMobileViewOpen] = useState(false);
@@ -123,13 +124,13 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
 
   useEffect(() => {
     const check = () => {
-      setIsMobile(window.innerWidth < 768 || isPhoneBrowser());
+      setIsMobile(phone || window.innerWidth < 768 || isPhoneBrowser());
       setIsPortrait(window.innerHeight > window.innerWidth);
     };
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
-  }, []);
+  }, [phone]);
 
   function resetUiTimer() {
     setUiVisible(true);
@@ -753,7 +754,7 @@ export function WatchView({ orgSlug, streamSlug }: WatchViewProps) {
     : org?.isLive && streamFailed ? () => void reloadStream() : undefined;
   return (
     <div className={`flex h-screen bg-surface-primary text-zinc-200 flex-col ${viewer ? 'viewer-page viewer-watch' : ''}`}>
-      {!isFullscreen && <Header />}
+      {!isFullscreen && <Header phone={phone} />}
       {viewer && <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
         hasImage={org?.hasImage} streamTitle={accessDenied ? '' : streamTitle}
         live={!!org?.isLive && !!compositeUrl && !accessDenied}

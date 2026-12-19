@@ -44,7 +44,7 @@ export function ArchiveFeed({ initialItems, phone = false }: { initialItems?: Ar
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
-      <Header />
+      <Header phone={phone} />
 
       <main className="flex-1 max-w-[1400px] mx-auto px-4 sm:px-6 py-8 w-full">
         <ServiceNotice />

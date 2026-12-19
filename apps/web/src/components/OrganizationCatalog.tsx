@@ -20,8 +20,8 @@ import { ServiceNotice } from './ServiceNotice';
 
 const grid = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
-export function OrganizationCatalog({ liveOnly = false }: { liveOnly?: boolean }) {
-  const desktop = useCatalogDesktop(false);
+export function OrganizationCatalog({ liveOnly = false, phone = false }: { liveOnly?: boolean; phone?: boolean }) {
+  const desktop = useCatalogDesktop(phone);
   const query = useQuery({
     queryKey: ['catalog'],
     queryFn: ({ signal }) => api.get<CatalogItem[]>('/v1/public/orgs', { signal }),
@@ -46,7 +46,7 @@ export function OrganizationCatalog({ liveOnly = false }: { liveOnly?: boolean }
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface-primary text-zinc-200">
-      <Header phone={liveOnly ? false : undefined} />
+      <Header phone={phone} />
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-8 sm:px-6">
         {liveOnly && <ServiceNotice showArchiveLink />}
         <h1 className="mb-5 flex items-center gap-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">

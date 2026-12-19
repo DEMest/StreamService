@@ -371,3 +371,21 @@
   .viewer-faq section p button { padding: 0; background: none; font: inherit; color: var(--copper); text-decoration: underline; }
   .viewer-faq section p button:hover { color: var(--hover); }
 }
+
+/* При первом запросе сервер знает тип устройства, а ширину окна узнаёт
+   только браузер. На планшете до гидратации не показываем белый фон. */
+@media (width < 1024px) {
+  .viewer-page .liga-catalog {
+    color-scheme: dark;
+    --ink: #f4f4f5;
+    --low: #b4b4bc;
+    --paper: #0c0c0e;
+    --wash: #1c1c1f;
+    --line: #323235;
+    --display: var(--font-geist-sans), sans-serif;
+    font: 400 15px/1.5 var(--display);
+  }
+  .viewer-page .catalog-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  .viewer-page .catalog-lead { grid-template-columns: minmax(0, 1fr); }
+  .viewer-page .liga-catalog .catalog-title { font-size: 1.65rem; text-transform: none; }
+}
