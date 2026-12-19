@@ -1,5 +1,5 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DashboardPage from './page';
 
 jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
@@ -10,6 +10,23 @@ jest.mock('@phosphor-icons/react', () => ({
   Gear: 'svg', HardDrives: 'svg', MagnifyingGlass: 'svg', Stack: 'svg', Plus: 'svg', ArrowRight: 'svg', DotsThreeVertical: 'svg',
   LockSimple: 'svg', VideoCamera: 'svg', Trash: 'svg', X: 'svg',
 }));
+
+it('приостановленная загрузка каналов сообщает об ожидании сети', () => {
+  const client = new QueryClient();
+  let tree: ReactTestRenderer | undefined;
+  onlineManager.setOnline(false);
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><DashboardPage /></QueryClientProvider>); });
+    const text = JSON.stringify(tree!.toJSON());
+    expect(text).toContain('Ждём подключения к сети');
+    expect(text).not.toContain('Загружаем каналы');
+    expect(text).not.toContain('Стримы не настроены');
+  } finally {
+    act(() => tree?.unmount());
+    client.clear();
+    onlineManager.setOnline(true);
+  }
+});
 
 it('фильтрует каналы по названию, адресу и эфиру, без ссылки для приватной трансляции', () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });

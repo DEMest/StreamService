@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
+import { channelName } from '@/components/dashboard/channel';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { RecordingControl, type RecordingMode } from '@/components/dashboard/RecordingControl';
 import { StreamStats } from '@/components/dashboard/StreamStats';
@@ -128,19 +129,21 @@ export default function StreamDetailPage() {
 
   // ── Queries ──
 
-  const { data: stream, isLoading: streamLoading } = useQuery({
+  const { data: stream, isPending: streamLoading, isPaused: streamPaused } = useQuery({
     queryKey: ['org-stream-detail', id, keyVisible],
     queryFn: () =>
       api.get<StreamDetail>(`/v1/org/streams/${id}${keyVisible ? '?reveal=true' : ''}`),
     refetchInterval: 10_000,
   });
 
-  const { data: broadcasts, isPending: loadingArchive, isError: archiveError, refetch: reloadArchive } = useQuery({
+  const {
+    data: broadcasts, isPending: loadingArchive, isPaused: archivePaused, isError: archiveError, refetch: reloadArchive,
+  } = useQuery({
     queryKey: ['org-stream-broadcasts', id],
     queryFn: () => api.get<BroadcastItem[]>(`/v1/org/streams/${id}/broadcasts`),
   });
 
-  const { data: profile, isLoading: profileLoading } = useQuery({
+  const { data: profile, isPending: profileLoading, isPaused: profilePaused } = useQuery({
     queryKey: ['org-profile'],
     queryFn: () => api.get<OrgProfile>('/v1/org/me'),
   });
@@ -163,11 +166,16 @@ export default function StreamDetailPage() {
     },
   });
 
-  const updateStream = useMutation({
+  const streamPatch = {
     mutationFn: (patch: Partial<Pick<StreamDetail, 'name' | 'description' | 'isPublic' | 'previewMode' | 'feedMode'>>) =>
       api.patch(`/v1/org/streams/${id}`, patch),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
-  });
+  };
+  // Сохранение текста по blur не должно отключить кнопку формата или доступа
+  // между нажатием и отпусканием мыши.
+  const updateStream = useMutation(streamPatch);
+  const updateFormat = useMutation(streamPatch);
+  const updateAccess = useMutation(streamPatch);
 
   const rotatePreviewKey = useMutation({
     mutationFn: () => api.post(`/v1/org/streams/${id}/rotate-preview-key`),
@@ -313,7 +321,9 @@ export default function StreamDetailPage() {
   if (streamLoading || profileLoading) {
     return (
       <DashboardLayout section="streams">
-        <div className="max-w-[920px] mx-auto px-6 py-8 text-studio-meta text-sm">Загрузка...</div>
+        <div role="status" className="max-w-[920px] mx-auto px-6 py-8 text-studio-meta text-sm">
+          {streamPaused || profilePaused ? 'Ждём подключения к сети…' : 'Загрузка...'}
+        </div>
       </DashboardLayout>
     );
   }
@@ -347,7 +357,7 @@ export default function StreamDetailPage() {
               Студия
             </Link>
             <h1 className="col-span-2 text-xl font-semibold max-lg:text-zinc-50 lg:text-studio-title tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
-              {stream.name?.trim() || stream.slug || 'Основной поток'}
+              {channelName(stream)}
               {stream.isLive && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
                   <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
@@ -662,9 +672,9 @@ export default function StreamDetailPage() {
                     ? `${window.location.origin}${watchHref}`
                     : null
                 }
-                onChange={(isPublic) => updateStream.mutate({ isPublic })}
+                onChange={(isPublic) => updateAccess.mutate({ isPublic })}
                 onRotate={() => rotatePreviewKey.mutate()}
-                pending={updateStream.isPending}
+                pending={updateAccess.isPending}
                 rotatePending={rotatePreviewKey.isPending}
                 onCopy={copyText}
               />
@@ -692,8 +702,8 @@ export default function StreamDetailPage() {
                 <button
                   type="button"
                   aria-pressed={stream.feedMode === 'composite'}
-                  disabled={updateStream.isPending}
-                  onClick={() => updateStream.mutate({ feedMode: 'composite' })}
+                  disabled={updateFormat.isPending}
+                  onClick={() => updateFormat.mutate({ feedMode: 'composite' })}
                   className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
                     stream.feedMode === 'composite' ? 'border-studio-primary max-lg:bg-brand/10 lg:bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
                   }`}
@@ -704,8 +714,8 @@ export default function StreamDetailPage() {
                 <button
                   type="button"
                   aria-pressed={stream.feedMode === 'single'}
-                  disabled={updateStream.isPending}
-                  onClick={() => updateStream.mutate({ feedMode: 'single' })}
+                  disabled={updateFormat.isPending}
+                  onClick={() => updateFormat.mutate({ feedMode: 'single' })}
                   className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
                     stream.feedMode === 'single' ? 'border-studio-primary max-lg:bg-brand/10 lg:bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
                   }`}
@@ -782,7 +792,9 @@ export default function StreamDetailPage() {
             Архив трансляций
           </h2>
 
-          {loadingArchive && <p role="status" className="text-sm text-studio-meta">Загружаем записи…</p>}
+          {loadingArchive && <p role="status" className="text-sm text-studio-meta">
+            {archivePaused ? 'Ждём подключения к сети…' : 'Загружаем записи…'}
+          </p>}
           {archiveError && (
             <div role="alert" className="flex flex-wrap gap-3 items-center text-sm text-studio-danger">
               Не удалось загрузить архив

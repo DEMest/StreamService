@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutEditor } from '@/components/dashboard/LayoutEditor';
 import { api, type ApiSchemas } from '@/lib/api';
+import { channelName } from '@/components/dashboard/channel';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { StorageCard } from '@/components/dashboard/StorageCard';
 import { ImageCropModal } from '@/components/ImageCropModal';
@@ -17,10 +18,6 @@ interface OrgStreamSummary {
   name: string;
   isLive: boolean;
   isPublic: boolean;
-}
-
-function channelName(stream: OrgStreamSummary) {
-  return stream.name?.trim() || stream.slug || 'Основной поток';
 }
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -73,7 +70,9 @@ export default function DashboardPage() {
     }
   }, [profile, nameSynced]);
 
-  const { data: streamsList, isPending: loadingStreams, isError: streamsError, refetch: reloadStreams } = useQuery({
+  const {
+    data: streamsList, isPending: loadingStreams, isPaused: streamsPaused, isError: streamsError, refetch: reloadStreams,
+  } = useQuery({
     queryKey: ['org-streams-list'],
     queryFn: () => api.get<OrgStreamSummary[]>('/v1/org/streams'),
     refetchInterval: 30_000,
@@ -231,7 +230,9 @@ export default function DashboardPage() {
                 onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
             </div>}
           </div>
-          {loadingStreams ? <p role="status" className="text-sm text-studio-muted">Загружаем каналы…</p>
+          {loadingStreams ? <p role="status" className="text-sm text-studio-muted">
+            {streamsPaused ? 'Ждём подключения к сети…' : 'Загружаем каналы…'}
+          </p>
             : !streamsList ? null : sortedStreams.length === 0 ? (
             <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:max-lg:opacity-40 lg:bg-studio-soft lg:rounded-xl">
               <VideoCamera size={32} weight="thin" className="text-studio-hint" />

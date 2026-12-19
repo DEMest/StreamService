@@ -55,7 +55,7 @@
   .studio-page main button:disabled { cursor: not-allowed; }
   .studio-page main .text-xs { font-size: .82rem; line-height: 1.42; }
   .studio-page main .text-sm { font-size: .96rem; line-height: 1.43; }
-  .studio-page main > div {
+  .studio-page main > div:not(.fixed) {
     max-width: none;
     padding-inline: 0;
     padding-block: clamp(1.75rem, 3vw, 3.25rem) 3.5rem;
@@ -84,6 +84,12 @@
 }
 
 @media (min-width: 1024px) {
+  .studio-page .studio-crop {
+    align-items: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .studio-page .studio-crop > div { margin-block: auto; }
   .studio-workspace .studio-crop-tool { background: var(--wash); }
   .studio-workspace .studio-crop-tool:hover { background: var(--studio-hover); }
   .studio-workspace .studio-crop-error { background: #fff1f1; border-color: #efcaca; }

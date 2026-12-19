@@ -13,7 +13,7 @@ import './secretary.css';
 
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
-  const { board, noConnection, blocked, send, status, notice } = useSecretaryBoard(eventId);
+  const { board, noConnection, blocked, send, status, warning, notice } = useSecretaryBoard(eventId);
   const admin = useSecretaryAccess(eventId, !!board.data?.organizer);
   const data = board.data;
   const access = admin.query.isSuccess && data?.organizer ? admin.query.data : undefined;
@@ -39,7 +39,7 @@ function Secretary({ eventId }: { eventId: string }) {
     <header className="studio-desk-title space-y-2">
       <div className="flex items-center justify-between gap-2 text-sm">
         <p className="font-semibold max-lg:text-amber-200 lg:text-studio-warning">Секретарь</p>
-        <p role="status" data-warning={noConnection || status === 'Нет подтверждения'} className="text-studio-label">{noConnection ? 'Нет связи' : accessTab ? 'Доступ' : status}</p>
+        <p role="status" data-warning={warning} className="text-studio-label">{accessTab && !noConnection ? 'Доступ' : status}</p>
       </div>
       <h1 className="text-xl font-semibold max-lg:text-white lg:text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
@@ -76,7 +76,7 @@ function Secretary({ eventId }: { eventId: string }) {
       {accessTab && <SecretaryAccess data={access} change={admin.change} />}
     </fieldset>}
     {data.enabled && !accessTab && <SecretaryDesk board={data} access={access} blocked={blocked || admin.busy}
-      noConnection={noConnection} status={status} send={send} />}
+      warning={warning} status={status} send={send} />}
   </>;
 }
 

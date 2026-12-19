@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
+import { channelName } from '../channel';
 import { LayoutEditor } from '../LayoutEditor';
 import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
@@ -61,7 +62,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
       </select></Field>
       {source !== 'none' && <Field label="Поток"><select value={streamId} onChange={(e) => setStreamId(e.target.value)} required className={inputClass}>
         <option value="">Выберите поток</option>
-        {choices.map((stream) => <option key={stream.id} value={stream.id}>{stream.name || stream.slug || 'Основной поток'}{stream.isPublic ? '' : ' (закрытый)'}</option>)}
+        {choices.map((stream) => <option key={stream.id} value={stream.id}>{channelName(stream)}{stream.isPublic ? '' : ' (закрытый)'}</option>)}
       </select></Field>}
       {source === 'quad' && <Field label="Четверть кадра"><select name="quad" defaultValue={venue?.quad ?? 1} className={inputClass}>
         <option value="1">1 · Верхняя левая</option><option value="2">2 · Верхняя правая</option>

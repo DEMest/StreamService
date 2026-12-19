@@ -9,7 +9,7 @@ import { athlete, boutNumber, cornerLabel, corners, latestQuickBout, nextBout, o
   type Access, type Board, type Bout, type Decision, type Send, type Venue } from './secretary';
 
 type Props = {
-  board: Board; access?: Access; blocked: boolean; noConnection: boolean; status: string; send: Send;
+  board: Board; access?: Access; blocked: boolean; warning: boolean; status: string; send: Send;
 };
 
 function VenueCard({ venue, operator, selected, select }: {
@@ -39,15 +39,15 @@ function VenueCard({ venue, operator, selected, select }: {
   </button>;
 }
 
-function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'board' | 'status' | 'noConnection'> & {
+function PairHeader({ board, venue, bout, status, warning }: Pick<Props, 'board' | 'status' | 'warning'> & {
   venue: Venue; bout: Bout;
 }) {
   const live = bout.status === 'live';
   return <header className="studio-pair sticky top-0 z-10 space-y-2 bg-studio-inset py-2">
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <span className="truncate text-studio-label">{board.title}</span>
-      <span role="status" className={`shrink-0 font-medium ${noConnection || status === 'Нет подтверждения' ? 'text-studio-warning' : 'text-studio-success'}`}>
-        {noConnection ? 'Нет связи' : status}
+      <span role="status" className={`shrink-0 font-medium ${warning ? 'text-studio-warning' : 'text-studio-success'}`}>
+        {status}
       </span>
     </div>
     <h2 className="line-clamp-2 text-sm font-semibold tabular-nums text-studio-title sm:text-lg">
@@ -73,7 +73,7 @@ function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'b
   </header>;
 }
 
-function SelectedVenue({ venue, board, blocked, noConnection, status, send }: Props & { venue: Venue }) {
+function SelectedVenue({ venue, board, blocked, warning, status, send }: Props & { venue: Venue }) {
   const [choice, setChoice] = useState('');
   const [outsideQueue, setOutsideQueue] = useState(false);
   const waiting = venue.bouts.filter(bout => bout.status === 'waiting');
@@ -91,7 +91,7 @@ function SelectedVenue({ venue, board, blocked, noConnection, status, send }: Pr
     {!venue.bouts.length && !showQuick && <p className="text-sm text-studio-muted">На ковре нет схваток.</p>}
     {showQuick ? <QuickBoutForm key={lastQuickId} venue={venue} blocked={blocked} send={send}
       cancel={waiting.length ? () => setOutsideQueue(false) : undefined} /> : bout && <>
-      <PairHeader board={board} venue={venue} bout={bout} noConnection={noConnection} status={status} />
+      <PairHeader board={board} venue={venue} bout={bout} warning={warning} status={status} />
       {canWrite && ready && <fieldset key={`${bout.id}:${bout.revision}`} className="min-w-0 space-y-3" disabled={blocked}>
         {live
           ? <LiveControls venue={venue} bout={bout} points={board.points} onAction={onAction} />

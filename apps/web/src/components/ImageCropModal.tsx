@@ -238,7 +238,7 @@ export function ImageCropModal({
   const scale = image && frame && crop ? scaleFor(image, frame, crop.zoom) : 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div className="studio-crop fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
       <div className="relative w-[min(92vw,720px)] bg-studio-panel border border-studio-line rounded-xl shadow-2xl shadow-black/50 flex flex-col gap-4 p-5">
         <button
           type="button"
