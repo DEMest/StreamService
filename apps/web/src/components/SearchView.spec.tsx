@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { SearchView } from './SearchView';
 
 const mockRouter = { replace: jest.fn() };
+const replaceState = jest.fn();
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => mockRouter }));
 jest.mock('./Header', () => ({ Header: () => null }));
@@ -19,11 +20,15 @@ let client: QueryClient;
 beforeEach(() => {
   jest.useFakeTimers();
   get.mockReset();
+  replaceState.mockClear();
+  mockRouter.replace.mockClear();
+  Object.assign(globalThis, { window: { history: { replaceState } } });
   client = new QueryClient();
 });
 afterEach(() => {
   act(() => tree.unmount());
   client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
   jest.useRealTimers();
 });
 afterAll(() => get.mockRestore());
@@ -58,6 +63,8 @@ it('связывает результаты общего поиска с кат�
 it('на телефоне оставляет прежний запрос и подсказку', async () => {
   get.mockResolvedValueOnce({ organizations: [{ orgSlug: 'club', orgName: 'Клуб' }], streams: [], broadcasts: [] });
   await search(true);
+  expect(mockRouter.replace).toHaveBeenCalledWith('/search?q=Orlov', { scroll: false });
+  expect(replaceState).not.toHaveBeenCalled();
   expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov', expect.anything());
   expect(tree.root.findByType('input').props.placeholder).toBe('Организация, трансляция или матч');
   expect(tree.root.findByType('a').props.href).toBe('/watch/club');
@@ -91,6 +98,8 @@ it('без сети не показывает пустой результат д
   try {
     await search();
     expect(get).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/search?q=Orlov');
     expect(tree.root.findByProps({ role: 'status' }).children).toContain('Ждём подключения к сети…');
     expect(JSON.stringify(tree.toJSON())).not.toContain('ничего не нашлось');
   } finally {

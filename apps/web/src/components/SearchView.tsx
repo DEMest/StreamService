@@ -39,10 +39,13 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
     const id = setTimeout(() => {
       setQuery(input);
       const next = input.trim() ? `/search?q=${encodeURIComponent(input.trim())}` : '/search';
-      router.replace(next, { scroll: false });
+      // Как в каталоге, выдачу уже загружает React Query. Переход через роутер
+      // при потере сети заменил бы интерфейс страницей ошибки браузера.
+      if (desktop) window.history.replaceState(null, '', next);
+      else router.replace(next, { scroll: false });
     }, DEBOUNCE_MS);
     return () => clearTimeout(id);
-  }, [input, router]);
+  }, [input, router, desktop]);
 
   const trimmed = query.trim();
   const { data, isFetching, isPaused, isError, refetch } = useQuery({
