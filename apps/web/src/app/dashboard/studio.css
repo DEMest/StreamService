@@ -202,7 +202,10 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
   .studio-page .studio-tournament .studio-heading { margin-bottom: .45em; }
   .studio-tournament .studio-heading + .studio-steps { margin-top: .6em; }
   .studio-page .studio-events .studio-heading { margin-bottom: .9em; }
-  .studio-page .studio-crop { padding: .5rem; }
+  .studio-page .studio-crop {
+    padding: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right))
+      max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+  }
   .studio-page .studio-crop > div { padding: .9rem; width: min(100%, 720px); }
   .studio-page .studio-crop h2 { padding-inline-end: 2rem; }
   .studio-page .studio-crop input[type=range] { height: 44px; }
@@ -211,7 +214,7 @@ html:has(dialog.studio-modal[open], .studio-crop) { overflow: hidden; }
     inset: auto 0 var(--keyboard-inset, 0px);
     margin: 0 auto;
     border-radius: 20px 20px 0 0;
-    width: 100%;
+    width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
     padding-bottom: max(1em, env(safe-area-inset-bottom));
     scroll-padding-block: 3.75rem 1rem;
   }

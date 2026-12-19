@@ -87,7 +87,7 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
   .viewer-footer nav { gap: 0; }
   .viewer-footer nav a, .viewer-page > footer a { display: inline-flex; align-items: center; min-height: 44px; }
   :is(.liga-catalog, .viewer-page, .viewer-footer, .viewer-dialog, .studio-workspace) {
-    --pad: var(--gutter);
+    --pad: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right));
     font-size: 15px;
   }
   .viewer-dialog {
@@ -102,14 +102,11 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
     overflow: auto;
     overscroll-behavior: contain;
     border-radius: 18px 18px 0 0;
-    padding: 1.1em max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-bottom));
+    padding: 1.1em var(--pad) max(var(--gutter), env(safe-area-inset-bottom));
   }
   .viewer-dialog [role=dialog] [aria-label="Закрыть"] { display: grid; place-items: center; }
   .viewer-dialog [role=dialog] button[type=submit] { min-height: 46px; }
   .viewer-dialog [role=dialog] textarea { resize: vertical; }
-  .catalog-main, .viewer-page .viewer-profile, .viewer-document > div, .viewer-footer > div {
-    padding-inline: max(var(--pad), env(safe-area-inset-left)) max(var(--pad), env(safe-area-inset-right));
-  }
   .catalog-main { padding-block: 18px 1.55em; }
   .catalog-main:has(> .catalog-breadcrumb, > .catalog-link:first-child) { padding-top: 6px; }
   .catalog-strip, .catalog-controls, .catalog-tools, .catalog-heading, .catalog-list-header { min-width: 0; gap: .65em; }
@@ -303,7 +300,6 @@ dialog.mobile-sheet {
   .viewer-shortcuts { gap: .6em; }
   .viewer-shortcuts a { padding: .9em; }
   .home-section { padding-block: 1.8em; }
-  .home-section > div { padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right)); }
   .home-section h2 { font-size: 1.5em; }
   .home-section .home-intro h2, .home-contact h2 { font-size: 1.85em; }
   .home-section > div > :first-child { margin-bottom: 1.15em; }
@@ -365,15 +361,15 @@ dialog.mobile-sheet {
   .poster-controls .catalog-tools .catalog-outline { flex: none; }
 }
 @media (width < 1024px) {
-  .catalog-map-body { flex-direction: column; }
+  .catalog-map-body { flex-direction: column; margin-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .catalog-map-panel { width: 100%; max-height: 49%; border: 0; }
   .catalog-map-panel section[aria-label="Турнир на карте"] { max-height: 100%; overscroll-behavior: contain; }
   .catalog-map-panel section[aria-label="Турнир на карте"] > div { padding: .8em var(--gutter); }
-  .catalog-map-panel .catalog-buttons { position: sticky; bottom: -.8em; padding-bottom: .6em; background: white; }
+  .catalog-map-panel .catalog-buttons { position: sticky; bottom: 0; padding-block: .4em; background: white; }
   .catalog-map-tools { padding-block: .65em; }
   .catalog-map-tools .catalog-legend { margin-top: .75em; gap: 1.2em; }
   .catalog-legend li { flex: none; }
-  .catalog-map-buttons { top: 8px; right: 8px; gap: 1px; }
+  .catalog-map-buttons { top: 8px; right: 8px; gap: 1px; max-width: calc(100% - 68px); }
   .catalog-map-buttons button { padding: .45em .48em; font-weight: 580; }
   .catalog-map-buttons label { background: var(--wash); color: var(--ink); }
   .catalog-pin { min-width: 44px; height: 44px; }
@@ -390,7 +386,14 @@ dialog.mobile-sheet {
   .catalog-map-tools .catalog-legend, .catalog-map-tools .catalog-chips { display: none; }
   .catalog-map-body { flex-direction: row; }
   .catalog-map-panel { max-height: 100%; max-width: 44%; }
+  .catalog-map-panel section[aria-label="Турнир на карте"] > div { padding: .6em .8em; }
+  .catalog-map-panel .catalog-buttons > a { font-size: .94em; padding-inline: .62em; }
+  .catalog-map-buttons button { padding-inline: .36em; }
   .catalog-map-panel:not(:has(section[aria-label="Турнир на карте"])) { display: none; }
+}
+@media (width < 720px) and (height < 540px) {
+  .catalog-map-buttons button { font-size: 11px; }
+  .catalog-map-panel .catalog-buttons { position: static; }
 }
 
 @media (width < 1024px) {
@@ -425,7 +428,7 @@ dialog.mobile-sheet {
   .viewer-fights > header a:first-child { margin-left: -.75em; }
   .viewer-fights .bout-results button { text-align: left; }
   .viewer-fights .bout-chat { bottom: var(--keyboard-inset, 0px); max-height: var(--visible-height, 100dvh); }
-  .viewer-competitor > div { padding: .75em var(--gutter) 1.25em; }
+  .viewer-competitor > div { padding: .75em var(--pad) 1.25em; }
   .viewer-competitor > div a { min-height: 44px; }
   .viewer-scoreboard > header { padding-top: 0; }
   .viewer-scoreboard > header a { min-height: 44px; }

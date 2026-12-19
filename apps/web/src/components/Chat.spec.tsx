@@ -29,6 +29,7 @@ class ChatSocket extends EventEmitter {
 
 let tree: ReactTestRenderer;
 let sockets: ChatSocket[];
+let list: { scrollTop: number; scrollHeight: number };
 const first = { orgSlug: 'cup', streamSlug: 'a', authorName: 'Автор' };
 const message = { id: '1', nickname: 'Гость', content: 'Ковёр А', createdAt: new Date().toISOString() };
 const input = () => tree.root.findByType('input').props;
@@ -44,12 +45,26 @@ beforeEach(() => {
     if (options.autoConnect !== false) socket.connect();
     return socket;
   });
-  act(() => { tree = create(<Chat {...first} />); });
+  list = { scrollTop: 0, scrollHeight: 0 };
+  act(() => {
+    tree = create(<Chat {...first} />, {
+      createNodeMock: ({ props }) => props.className?.includes('chat-messages') ? list : null,
+    });
+  });
 });
 
 afterEach(() => {
   act(() => tree.unmount());
   Reflect.deleteProperty(globalThis, 'localStorage');
+});
+
+it('при получении истории и нового сообщения прокручивает только список чата', () => {
+  list.scrollHeight = 570;
+  sockets[0].receive('history', [message]);
+  expect(list.scrollTop).toBe(570);
+  list.scrollHeight = 625;
+  sockets[0].receive('message', { ...message, id: '2' });
+  expect(list.scrollTop).toBe(625);
 });
 
 it('при смене ковра сразу убирает историю и черновик, не принимает запоздалые ответы', () => {

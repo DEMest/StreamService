@@ -44,7 +44,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
   const [ttlMinutes, setTtlMinutes] = useState(180);
   const [chatEnabled, setChatEnabled] = useState(true);
   const pendingContentRef = useRef<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const onViewersRef = useRef(onViewersChange);
   const onAccessChangedRef = useRef(onAccessChanged);
   useEffect(() => {
@@ -106,7 +106,11 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
     };
   }, [orgSlug, streamSlug, previewKey]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  // scrollIntoView сдвигает и страницу с плеером в низком альбомном окне.
+  useEffect(() => {
+    const list = messagesRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages]);
 
   // Auto-prune messages older than configured TTL
   useEffect(() => {
@@ -161,7 +165,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
     <div className="chat-pane flex flex-col h-full bg-surface-elevated">
       {nicknameModalOpen && <NicknameModal onConfirm={handleNicknameConfirm} onCancel={handleNicknameCancel} />}
 
-      <div className="chat-messages flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
+      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto motion-safe:scroll-smooth p-3 space-y-1 scrollbar-thin">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40">
             <ChatCircle size={28} className="text-zinc-600" />
@@ -176,7 +180,6 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             <span className="text-zinc-300 text-sm">{m.content}</span>
           </div>
         ))}
-        <div ref={bottomRef} />
       </div>
 
       {chatEnabled ? (

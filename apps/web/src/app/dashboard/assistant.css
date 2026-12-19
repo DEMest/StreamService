@@ -53,7 +53,7 @@
   .studio-workspace .studio-chat-toggle {
     position: absolute;
     top: calc(4px + env(safe-area-inset-top));
-    right: max(6px, var(--gutter) - 8px);
+    right: calc(env(safe-area-inset-right) + max(6px, var(--gutter) - 8px));
     bottom: auto;
     padding: 11px;
     min-height: 44px;
@@ -66,6 +66,7 @@
     top: auto;
     bottom: var(--keyboard-inset, 0px);
     margin: 0;
+    padding-right: env(safe-area-inset-right);
     overflow: hidden;
   }
   [data-studio-chat] header { min-height: 58px; padding-block: .35rem; }
@@ -74,6 +75,9 @@
   [data-studio-chat] form { padding: .75em; }
   [data-studio-chat] form textarea { font-size: 16px; }
   [data-studio-chat] .studio-chat-welcome h3 { font-size: 1.65rem; }
+}
+@media (width < 640px) {
+  dialog[data-studio-chat] { padding-left: env(safe-area-inset-left); }
 }
 @media (width < 360px) {
   .studio-workspace:has(.studio-chat-toggle) .mobile-actions > [href^="/dashboard"] svg { display: none; }
