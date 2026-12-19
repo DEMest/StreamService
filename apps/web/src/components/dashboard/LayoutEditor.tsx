@@ -37,14 +37,14 @@ function TilePicture({ item }: { item: Tile }) {
 export function LayoutEditor(props: Props) {
   const [open, setOpen] = useState(false);
   if (!props.items.length) return null;
-  return <div className="mb-4 rounded-xl border border-zinc-700 bg-surface-primary/60">
+  return <div className="mb-4 rounded-xl border border-studio-control max-lg:bg-surface-primary/60 lg:bg-studio-panel">
     <button type="button" className="flex min-h-12 w-full items-center gap-3 p-3 text-left text-sm font-medium"
       aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span className="grid grid-cols-2 gap-0.5 text-[#f7d155]" aria-hidden>
+      <span className="grid grid-cols-2 gap-0.5 text-studio-accent" aria-hidden>
         {[1, 2, 3, 4].map(i => <span key={i} className="h-1.5 w-2.5 rounded-sm bg-current" />)}
       </span>
       {props.eventId ? 'Мультивью и табло' : 'Общий вид организации'}
-      <span className="ml-auto text-zinc-400">{open ? 'Свернуть' : 'Настроить'}</span>
+      <span className="ml-auto text-studio-muted">{open ? 'Свернуть' : 'Настроить'}</span>
     </button>
     {open && <LayoutForm {...props} />}
   </div>;
@@ -99,12 +99,12 @@ function LayoutForm(props: Props) {
     }
   }
 
-  return <fieldset disabled={busy} className="min-w-0 space-y-4 border-t border-zinc-800 p-3 sm:p-4"
+  return <fieldset disabled={busy} className="min-w-0 space-y-4 border-t border-studio-line p-3 sm:p-4"
     onChange={e => { e.stopPropagation(); setSaved(false); }}>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Раскладка">
       {presets.map(([value, name]) => <button key={value} type="button" aria-pressed={preset === value}
         onClick={() => { setPreset(value); setSaved(false); }}
-        className="flex flex-col items-center gap-2 rounded-lg border border-zinc-700 py-2 text-sm text-zinc-300 aria-pressed:border-[#f7d155] aria-pressed:bg-[#f7d155]/10 aria-pressed:text-[#f7d155]">
+        className="flex flex-col items-center gap-2 rounded-lg border border-studio-control py-2 text-sm text-studio-label max-lg:aria-pressed:border-[#f7d155] lg:aria-pressed:border-studio-primary max-lg:aria-pressed:bg-[#f7d155]/10 lg:aria-pressed:bg-studio-soft aria-pressed:text-studio-accent">
         <svg viewBox="0 0 100 60" width="48" height="30" fill="currentColor" aria-hidden>
           {computeCanvasLayout(3, { preset: value, isMobile: false }).tiles.map((t, i) => {
             const scale = value === 'stack' ? 34 : 100;
@@ -123,13 +123,13 @@ function LayoutForm(props: Props) {
     </Field>}
     <div>
       <h3 className="mb-1 text-sm font-semibold">Предпросмотр</h3>
-      <p className="mb-3 text-xs leading-5 text-zinc-400">
+      <p className="mb-3 text-xs leading-5 text-studio-muted">
         Перетащите плитку на другую или нажмите на две плитки по очереди.
         {tournament ? ' Счёт показан для примера. На ковре без видео табло остаётся видимым. На узком экране сетка и панель адаптируются по ширине.'
           : ' Зрители видят до четырёх публичных каналов в эфире. На телефоне они идут друг под другом.'}
       </p>
       <div className={`flex max-h-96 gap-2 overflow-auto rounded-lg bg-black p-2 ${side ? 'items-center' : 'flex-col'}`}>
-        {tournament && <div className={`shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300 ${side ? 'w-1/4' : ''}
+        {tournament && <div className={`shrink-0 rounded-md bg-studio-soft p-2 text-center text-xs text-studio-label ${side ? 'w-1/4' : ''}
           ${panel === 'right' || panel === 'below' ? 'order-last' : ''}`}>Табло<strong className="block text-white">2 : 1</strong></div>}
         <div className="relative mx-auto grid w-full min-w-0 flex-auto items-center gap-1" style={canvas ? {
           aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect, flexShrink: 0,
@@ -144,7 +144,7 @@ function LayoutForm(props: Props) {
             const center = tournament && preset === 'grid' && preview.length === 3 && index === 2;
             return <button key={item.id} type="button" draggable={!busy} aria-pressed={selected === item.id}
               aria-label={`Позиция ${index + 1} · ${item.name}`}
-              className={`${rect ? 'absolute' : 'relative'} flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs aria-pressed:border-[#f7d155]
+              className={`${rect ? 'absolute' : 'relative'} flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs max-lg:aria-pressed:border-[#f7d155] lg:aria-pressed:border-studio-primary
                 ${center ? 'col-span-2 w-1/2 justify-self-center' : ''}`}
               style={rect && canvas ? {
                 left: `${100 * rect.x}%`, top: `${100 * rect.y * canvas.aspect}%`,
@@ -168,10 +168,10 @@ function LayoutForm(props: Props) {
       </div>
     </div>
     {tournament && <p className="text-sm font-medium">Положение табло на каждом ковре</p>}
-    <ol className="max-h-96 divide-y divide-zinc-800 overflow-auto">
+    <ol className="max-h-96 divide-y divide-studio-line overflow-auto">
       {tiles.map(({ id, name, live }, i) => <li key={id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
         <span className="min-w-0 flex-1 basis-32 truncate">{i + 1}. {name}
-          {live && <span className="ml-2 text-xs text-emerald-400">В эфире</span>}
+          {live && <span className="ml-2 text-xs max-lg:text-emerald-400 lg:text-studio-success">В эфире</span>}
         </span>
         {tournament && <select className={`${inputClass} order-last sm:order-none sm:!w-auto`} aria-label={`Табло · ${name}`}
           value={positions[id] ?? 'below'} onChange={e => setPositions({ ...positions, [id]: e.target.value as ScorePosition })}>
@@ -186,7 +186,7 @@ function LayoutForm(props: Props) {
     <ErrorMessage error={error} />
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" className={primaryClass} onClick={save}>{busy ? 'Сохраняем…' : 'Применить для зрителей'}</button>
-      {saved && <span role="status" className="text-sm text-emerald-400">Раскладка сохранена</span>}
+      {saved && <span role="status" className="text-sm max-lg:text-emerald-400 lg:text-studio-success">Раскладка сохранена</span>}
     </div>
   </fieldset>;
 }

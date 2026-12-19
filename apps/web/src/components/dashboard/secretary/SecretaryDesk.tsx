@@ -18,22 +18,22 @@ function VenueCard({ venue, operator, selected, select }: {
   const bout = nextBout(venue);
   const live = bout?.status === 'live';
   return <button type="button" aria-pressed={selected} onClick={select}
-    className="min-w-0 rounded-xl border border-zinc-700 bg-surface-elevated p-3 text-left hover:border-zinc-500 aria-pressed:border-amber-300 aria-pressed:bg-amber-300/5">
+    className="min-w-0 rounded-xl border border-studio-control bg-studio-panel p-3 text-left hover:border-zinc-500 aria-pressed:border-amber-300 aria-pressed:bg-amber-300/5">
     <span className="block truncate text-sm font-semibold">{venueLabel(venue)}</span>
     <span className="mt-1 flex items-center justify-between gap-2 text-sm tabular-nums">
-      <span className={live ? 'font-semibold text-emerald-300' : 'text-zinc-400'}>
+      <span className={live ? 'font-semibold text-studio-success' : 'text-studio-muted'}>
         {live ? 'Идёт' : !bout && venue.bouts.length ? 'Завершён' : 'Ожидает'}
       </span>
       {live && <b>{score(bout)}</b>}
     </span>
-    <span className="mt-1 block truncate text-xs text-zinc-300">
+    <span className="mt-1 block truncate text-xs text-studio-label">
       {bout ? `${boutNumber(venue, bout)} · ${pair(bout)}` : 'Нет схваток в очереди'}
     </span>
-    <span className="block truncate text-xs text-zinc-400">{operator ?? 'Вы ведёте'}</span>
-    <span className="block truncate text-xs text-zinc-400">
+    <span className="block truncate text-xs text-studio-muted">{operator ?? 'Вы ведёте'}</span>
+    <span className="block truncate text-xs text-studio-muted">
       {venue.video === 'live' ? 'Эфир идёт' : venue.video === 'offline' ? 'Эфир выключен' : 'Без видео'}
     </span>
-    <span className={`mt-1 block text-xs font-medium ${selected ? 'text-amber-200' : 'text-zinc-400'}`}>
+    <span className={`mt-1 block text-xs font-medium ${selected ? 'max-lg:text-amber-200 lg:text-studio-warning' : 'text-studio-muted'}`}>
       {selected ? '✓ Выбран' : 'Выбрать'}
     </span>
   </button>;
@@ -43,14 +43,14 @@ function PairHeader({ board, venue, bout, status, noConnection }: Pick<Props, 'b
   venue: Venue; bout: Bout;
 }) {
   const live = bout.status === 'live';
-  return <header className="sticky top-0 z-10 space-y-2 bg-surface-primary py-2">
+  return <header className="sticky top-0 z-10 space-y-2 bg-studio-inset py-2">
     <div className="flex items-baseline justify-between gap-2 text-sm">
-      <span className="truncate text-zinc-300">{board.title}</span>
-      <span role="status" className={`shrink-0 font-medium ${noConnection || status === 'Нет подтверждения' ? 'text-amber-300' : 'text-emerald-300'}`}>
+      <span className="truncate text-studio-label">{board.title}</span>
+      <span role="status" className={`shrink-0 font-medium ${noConnection || status === 'Нет подтверждения' ? 'text-studio-warning' : 'text-studio-success'}`}>
         {noConnection ? 'Нет связи' : status}
       </span>
     </div>
-    <h2 className="line-clamp-2 text-sm font-semibold tabular-nums text-zinc-100 sm:text-lg">
+    <h2 className="line-clamp-2 text-sm font-semibold tabular-nums text-studio-title sm:text-lg">
       Ковёр № {venue.number} · Схватка {boutNumber(venue, bout)}
       {bout.weightClass && ` · ${bout.weightClass}`}
     </h2>
@@ -86,7 +86,7 @@ function SelectedVenue({ venue, board, blocked, noConnection, status, send }: Pr
   // Следующему старту нужны чистые поля и новый идентификатор команды.
   useEffect(() => setOutsideQueue(false), [live, lastQuickId]);
   return <div className="space-y-4">
-    {!venue.bouts.length && !showQuick && <p className="text-sm text-zinc-400">На ковре нет схваток.</p>}
+    {!venue.bouts.length && !showQuick && <p className="text-sm text-studio-muted">На ковре нет схваток.</p>}
     {showQuick ? <QuickBoutForm key={lastQuickId} venue={venue} blocked={blocked} send={send}
       cancel={waiting.length ? () => setOutsideQueue(false) : undefined} /> : bout && <>
       <PairHeader board={board} venue={venue} bout={bout} noConnection={noConnection} status={status} />
@@ -99,17 +99,17 @@ function SelectedVenue({ venue, board, blocked, noConnection, status, send }: Pr
         {live && bout.quickStart && <QuickBoutForm venue={venue} bout={bout} blocked={blocked} send={send} />}
         <BoutResultForm venue={venue} bout={bout} technicalDifference={board.technicalDifference} onAction={onAction} />
       </fieldset>}
-      {!ready && <p className="text-sm text-amber-300">Для старта нужны оба участника.</p>}
+      {!ready && <p className="text-sm text-studio-warning">Для старта нужны оба участника.</p>}
       {canWrite && !live && <button type="button" className={`${buttonClass} min-h-12 w-full`}
         disabled={blocked} onClick={() => setOutsideQueue(true)}>Быстрый старт вне очереди</button>}
       {live && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
     </>}
-    {!venue.canWrite && board.status === 'live' && <p className="text-sm text-zinc-400">
+    {!venue.canWrite && board.status === 'live' && <p className="text-sm text-studio-muted">
       Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}
     </p>}
     {waiting.length > 0 && <section className={panelClass}>
       <h2 className="font-semibold">Очередь</h2>
-      <ol className="mt-2 divide-y divide-zinc-800">
+      <ol className="mt-2 divide-y divide-studio-line">
         {waiting.map(item => <li key={item.id} className="flex items-center justify-between gap-2 py-2 text-sm">
           <span>{boutNumber(venue, item)} · {pair(item)}{item.weightClass && ` · ${item.weightClass}`}</span>
           {!showQuick && bout?.status === 'waiting' && waiting.length > 1 && <button type="button" className={buttonClass}
@@ -144,6 +144,6 @@ export function SecretaryDesk(props: Props) {
     </div>
     {selected
       ? <SelectedVenue key={`${selected.id}:${selected.assignmentVersion}`} venue={selected} {...props} />
-      : <p className="py-2 text-sm text-zinc-300">Выберите ковёр для работы.</p>}
+      : <p className="py-2 text-sm text-studio-label">Выберите ковёр для работы.</p>}
   </>;
 }

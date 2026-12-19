@@ -81,7 +81,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
   }
 
   return <section className={`${panelClass} space-y-5`}>
-    <h2 className="text-xl font-semibold text-zinc-100">Событие</h2>
+    <h2 className="text-xl font-semibold text-studio-title">Событие</h2>
     <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="space-y-4">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <CatalogLinkPicker name="catalogRef" kind="event" initial={event?.catalogRef} onEdit={onEdit} prefill={(form, item) => {
@@ -122,7 +122,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
         <Field label="Время окончания">
           <input type="time" name="plannedEndTime" defaultValue={event?.plannedEndTime ?? ''} className={inputClass} />
         </Field>
-        <p className="text-sm text-zinc-400 sm:col-span-2">Дату и время можно пропустить. Время ориентировочное.
+        <p className="text-sm text-studio-muted sm:col-span-2">Дату и время можно пропустить. Время ориентировочное.
           Например, при выборе 14:00–18:00 турнир не остановится сам в 18:00.</p>
         <Field label="Часовой пояс места">
           <input name="timeZone" list="studio-time-zones" value={timeZone} onChange={e => { setZoneEdited(true); setTimeZone(e.target.value); }}
@@ -138,7 +138,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
         <Field label="Код страны или региона (если известен)"><input name="regionCode" defaultValue={event?.regionCode ?? ''} maxLength={32} placeholder="RU-NVS" className={inputClass} /></Field>
       </fieldset>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
-        <legend className="mb-2 text-sm font-medium text-zinc-100">Точка на карте · по желанию</legend>
+        <legend className="mb-2 text-sm font-medium text-studio-title">Точка на карте · по желанию</legend>
         {/* Смена адреса размонтирует старый поиск вместе с его запросом и результатами. */}
         <StudioAddressSearch key={query} query={query} onPick={location => {
           onEdit?.();
@@ -149,7 +149,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
           setShowMap(true);
         }} />
         {needsPointConfirmation && <div className="space-y-2">
-          <p role="status" className="text-sm text-amber-300">
+          <p role="status" className="text-sm text-studio-warning">
             Адрес изменён. Выберите точку заново, подтвердите прежнюю точку или уберите её.
           </p>
           <button type="button" className={buttonClass} onClick={() => setPointAddress(addressKey)}>
@@ -160,7 +160,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
           {showMap ? 'Свернуть карту' : 'Выбрать точку на карте'}
         </button>
         {showMap && <>
-          <p className="text-sm text-zinc-400">Нажмите на место проведения, чтобы перенести координаты в форму.</p>
+          <p className="text-sm text-studio-muted">Нажмите на место проведения, чтобы перенести координаты в форму.</p>
           <StudioMap point={point} focus={focus} onPick={([latitude, longitude]) => {
             onEdit?.();
             setPointAddress(addressKey);
@@ -188,7 +188,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
       </button>
     </form>
     {event && refresh && <EventPartnerForm event={event} refresh={refresh} onDirtyChange={onPartnerDirtyChange} />}
-    {event && refresh && <div className="border-t border-zinc-800 pt-4">
+    {event && refresh && <div className="border-t border-studio-line pt-4">
       <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
     </div>}
   </section>;

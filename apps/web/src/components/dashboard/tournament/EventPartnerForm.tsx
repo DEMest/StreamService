@@ -43,9 +43,9 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
     }
   }
 
-  return <section className="space-y-3 border-t border-zinc-800 pt-4">
-    <h3 className="font-semibold text-zinc-100">Партнёр турнира · по желанию</h3>
-    <p className="text-sm text-zinc-400">На каждой карточке появится логотип. На обороте зрители увидят текст и ссылку.</p>
+  return <section className="space-y-3 border-t border-studio-line pt-4">
+    <h3 className="font-semibold text-studio-title">Партнёр турнира · по желанию</h3>
+    <p className="text-sm text-studio-muted">На каждой карточке появится логотип. На обороте зрители увидят текст и ссылку.</p>
     {partner && <img src={`${partner.logoUrl}?v=${stamp}`} alt="Логотип партнёра" className="size-16 rounded-lg bg-white object-contain" />}
     <form key={stamp} aria-label="Партнёр турнира" onSubmit={change} onChange={() => { setStatus(''); onDirtyChange?.(true); }}>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
@@ -65,7 +65,7 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
         </div>
       </fieldset>
     </form>
-    {(busy || status) && <p role="status" className="text-sm text-zinc-300">{busy ? 'Сохраняем…' : status}</p>}
+    {(busy || status) && <p role="status" className="text-sm text-studio-label">{busy ? 'Сохраняем…' : status}</p>}
     <ErrorMessage error={error} />
   </section>;
 }

@@ -40,9 +40,9 @@ const CHAT_TTL_PRESETS: { minutes: number; label: string }[] = [
   { minutes: 300, label: '5 часов' },
 ];
 
-const inputClasses = 'w-full min-w-0 px-3 py-2 bg-surface-primary border border-zinc-700 rounded-lg max-sm:min-h-11 sm:text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors';
-const studioLink = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-elevated px-3 py-2 text-sm text-zinc-200 max-sm:hover:bg-zinc-800 sm:min-h-0 sm:rounded-lg sm:border sm:border-zinc-700 sm:bg-transparent sm:hover:border-brand';
-const primaryButton = 'bg-[#f7d155] text-zinc-950 sm:bg-brand sm:text-white sm:hover:bg-brand-hover font-semibold rounded-xl sm:rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const inputClasses = 'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 max-lg:focus:ring-brand/30 lg:focus:ring-transparent outline-none transition-colors';
+const studioLink = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-studio-panel px-3 py-2 text-sm text-studio-body max-sm:hover:bg-studio-soft sm:min-h-0 sm:rounded-lg sm:border sm:border-studio-control sm:bg-transparent sm:hover:border-studio-primary';
+const primaryButton = 'bg-[#f7d155] text-zinc-950 sm:bg-studio-primary sm:text-white sm:hover:bg-studio-primary-hover font-semibold rounded-xl sm:rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export default function DashboardPage() {
   const qc = useQueryClient();
@@ -162,10 +162,10 @@ export default function DashboardPage() {
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-widest sm:hidden">
               <span className="h-1.5 w-7 rounded-full bg-[#f7d155]" /> ЛИГА ЛАЙВ
             </div>
-            <h1 className="text-3xl font-bold text-zinc-50 sm:text-xl sm:font-semibold sm:tracking-tight">
+            <h1 className="text-3xl font-bold max-lg:text-zinc-50 lg:text-studio-title sm:text-xl sm:font-semibold sm:tracking-tight">
               {profile && <span className="hidden sm:inline">{profile.name} — </span>}Студия
             </h1>
-            {profile && <p className="mt-1 text-sm text-zinc-400 sm:hidden">{profile.name}</p>}
+            {profile && <p className="mt-1 text-sm text-studio-muted sm:hidden">{profile.name}</p>}
           </div>
           <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap lg:hidden">
             <Link href="/dashboard/events" className={studioLink}>
@@ -178,12 +178,12 @@ export default function DashboardPage() {
         </div>
 
         {/* Streams list */}
-        <section id="channels" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
+        <section id="channels" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300">
-              <Stack size={18} weight="fill" className="text-[#f7d155] sm:text-brand" />
+            <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
+              <Stack size={18} weight="fill" className="text-studio-accent sm:text-studio-primary" />
               <span className="lg:hidden">Мои стримы</span><span className="hidden lg:inline">Каналы</span>
-              <span className="ml-1 text-xs text-zinc-400 sm:text-zinc-600 font-mono tabular-nums">
+              <span className="ml-1 text-xs text-studio-muted sm:text-studio-hint font-mono tabular-nums">
                 {sortedStreams.length}
               </span>
             </h2>
@@ -202,64 +202,64 @@ export default function DashboardPage() {
               id: s.id, name: s.name || s.slug || 'Основной поток', live: s.isLive,
               thumbnail: s.isLive && s.slug ? `/api/v1/public/orgs/${profile.slug}/streams/${s.slug}/thumbnail` : undefined,
             }))} />}
-          {streamsError && <p role="alert" className="mb-3 text-sm text-rose-300">
+          {streamsError && <p role="alert" className="mb-3 text-sm text-studio-red">
             Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
           </p>}
           {sortedStreams.length > 0 && <div className={`mb-4 flex-wrap items-center gap-3 ${search || liveOnly ? 'flex' : 'hidden lg:flex'}`}>
             <input type="search" aria-label="Поиск каналов" placeholder="Название или адрес канала"
               className={`${inputClasses} max-w-sm`} value={search} onChange={event => setSearch(event.target.value)} />
             <button type="button" aria-pressed={liveOnly} aria-label="Только в эфире" onClick={() => setLiveOnly(!liveOnly)}
-              className={`${studioLink} aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/10 aria-pressed:text-emerald-300`}>
+              className={`${studioLink} aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/10 aria-pressed:text-studio-success`}>
               В эфире · {sortedStreams.filter(stream => stream.isLive).length}
             </button>
-            {(search || liveOnly) && <button type="button" className="text-sm text-zinc-300 underline"
+            {(search || liveOnly) && <button type="button" className="text-sm text-studio-label underline"
               onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
           </div>}
-          {loadingStreams ? <p role="status" className="text-sm text-zinc-400">Загружаем каналы…</p>
+          {loadingStreams ? <p role="status" className="text-sm text-studio-muted">Загружаем каналы…</p>
             : !streamsList ? null : sortedStreams.length === 0 ? (
             <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:opacity-40">
-              <VideoCamera size={32} weight="thin" className="text-zinc-600" />
-              <p className="text-zinc-400 sm:text-zinc-500 text-sm">Стримы не настроены</p>
+              <VideoCamera size={32} weight="thin" className="text-studio-hint" />
+              <p className="text-studio-muted sm:text-studio-meta text-sm">Стримы не настроены</p>
             </div>
           ) : !visibleStreams.length ? (
-            <p role="status" className="py-5 text-center text-sm text-zinc-400">Подходящих каналов нет.</p>
+            <p role="status" className="py-5 text-center text-sm text-studio-muted">Подходящих каналов нет.</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {visibleStreams.map((s) => (
                 <div
                   key={s.id}
-                  className="relative flex flex-col gap-2.5 p-4 rounded-xl bg-surface-primary border border-zinc-800/60 hover:border-zinc-700 transition-colors"
+                  className="relative flex flex-col gap-2.5 p-4 rounded-xl bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line hover:border-studio-control transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-zinc-100 sm:truncate">
+                      <div className="text-sm font-medium text-studio-title sm:truncate">
                         {s.name?.trim() || s.slug}
                       </div>
-                      <div className="text-xs text-zinc-400 sm:text-[11px] sm:text-zinc-500 font-mono sm:truncate">/{s.slug}</div>
+                      <div className="text-xs text-studio-muted sm:text-[11px] sm:text-studio-meta font-mono sm:truncate">/{s.slug}</div>
                     </div>
                     <div className="relative shrink-0">
                       <button
                         onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === s.id ? null : s.id); }}
                         aria-label="Меню стрима"
                         aria-expanded={menuFor === s.id}
-                        className="inline-flex items-center justify-center max-sm:w-11 p-1 rounded-md text-zinc-400 sm:text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center max-sm:w-11 p-1 rounded-md text-studio-muted sm:text-studio-meta hover:text-studio-body hover:bg-studio-soft transition-colors cursor-pointer"
                       >
                         <DotsThreeVertical size={16} weight="bold" />
                       </button>
                       {menuFor === s.id && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-full mt-1 z-20 min-w-[160px] py-1 bg-surface-elevated border border-zinc-700 rounded-lg shadow-xl"
+                          className="absolute right-0 top-full mt-1 z-20 min-w-[160px] py-1 bg-studio-panel border border-studio-control rounded-lg shadow-xl"
                         >
                           <button
                             onClick={() => { setRenameTarget(s); setMenuFor(null); }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm sm:text-xs text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer text-left"
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm sm:text-xs text-studio-body hover:bg-studio-soft transition-colors cursor-pointer text-left"
                           >
                             <PencilSimple size={12} /> Переименовать
                           </button>
                           <button
                             onClick={() => { setDeleteTarget(s); setMenuFor(null); }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm sm:text-xs text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer text-left"
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm sm:text-xs text-studio-danger hover:bg-red-500/10 transition-colors cursor-pointer text-left"
                           >
                             <Trash size={12} /> Удалить
                           </button>
@@ -270,17 +270,17 @@ export default function DashboardPage() {
 
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {s.isLive ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-medium">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
                         <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" /> LIVE
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-800/60 border border-zinc-700/40 text-zinc-500 text-[10px] font-medium">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md max-lg:bg-zinc-800/60 lg:bg-studio-soft border max-lg:border-zinc-700/40 lg:border-studio-line text-studio-meta text-[10px] font-medium">
                         <span className="w-1 h-1 rounded-full bg-zinc-600" /> OFF
                       </span>
                     )}
                     {!s.isPublic && (
                       <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-800/60 border border-zinc-700/40 text-zinc-300 text-[10px] font-medium"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md max-lg:bg-zinc-800/60 lg:bg-studio-soft border max-lg:border-zinc-700/40 lg:border-studio-line text-studio-label text-[10px] font-medium"
                         title="Смотреть можно только по ссылке-приглашению"
                       >
                         <LockSimple size={10} weight="bold" /> Приватная
@@ -288,13 +288,13 @@ export default function DashboardPage() {
                     )}
                     {profile?.slug && s.isPublic && s.isLive && <Link prefetch={false}
                       href={`/watch/${encodeURIComponent(profile.slug)}${s.slug ? `/${encodeURIComponent(s.slug)}` : ''}`}
-                      className="ml-auto hidden text-xs text-zinc-200 underline hover:text-white lg:inline"
+                      className="ml-auto hidden text-xs text-studio-body underline max-lg:hover:text-white lg:hover:text-studio-primary lg:inline"
                       aria-label={`Смотреть эфир · ${s.name || s.slug}`}>Смотреть эфир</Link>}
                   </div>
 
                   <Link
                     href={`/dashboard/streams/${s.id}`} prefetch={false} aria-label={`Открыть · ${s.name || s.slug}`}
-                    className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:bg-brand/20 sm:hover:bg-brand/30 sm:text-brand sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
+                    className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:max-lg:bg-brand/20 sm:max-lg:hover:bg-brand/30 sm:text-studio-primary lg:bg-studio-soft lg:hover:bg-studio-hover sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
                   >
                     Открыть <ArrowRight size={12} weight="bold" />
                   </Link>
@@ -308,14 +308,14 @@ export default function DashboardPage() {
         <StorageCard />
 
         {/* Org-level settings (chat policy) */}
-        <section id="organization" className="scroll-mt-4 bg-surface-elevated border border-zinc-800/50 rounded-xl p-5 max-sm:[&_label]:text-zinc-300">
-          <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300 mb-4">
-            <Gear size={18} className="text-zinc-400" />
+        <section id="organization" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5 max-sm:[&_label]:text-studio-label">
+          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
+            <Gear size={18} className="text-studio-muted" />
             Настройки организации
           </h2>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs text-zinc-500">Название организации</label>
+              <label className="text-xs text-studio-meta">Название организации</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   value={nameInput}
@@ -332,30 +332,30 @@ export default function DashboardPage() {
                 </button>
               </div>
               {updateSettingsMutation.isError && nameErrorMessage && (
-                <p className="text-xs text-red-400">{nameErrorMessage}</p>
+                <p className="text-xs text-studio-danger">{nameErrorMessage}</p>
               )}
-              <p className="text-xs text-zinc-400 sm:text-zinc-600">Отображается зрителям; должно быть уникальным. Логин для входа не меняется.</p>
+              <p className="text-xs text-studio-muted sm:text-studio-hint">Отображается зрителям; должно быть уникальным. Логин для входа не меняется.</p>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs text-zinc-500">Картинка организации</label>
+              <label className="text-xs text-studio-meta">Картинка организации</label>
               {profile?.imagePath ? (
                 <div className="flex flex-wrap items-start gap-3">
                   <img
                     src={`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/public/orgs/${profile.slug}/image?t=${imgBump}`}
                     alt="Картинка организации"
-                    className="w-44 max-sm:w-3/5 aspect-video object-cover rounded-lg border border-zinc-800"
+                    className="w-44 max-sm:w-3/5 aspect-video object-cover rounded-lg border border-studio-line"
                   />
                   <button
                     onClick={() => { if (confirm('Удалить картинку организации?')) deleteImageMutation.mutate(); }}
                     disabled={deleteImageMutation.isPending}
-                    className="px-2.5 py-1.5 bg-red-900/30 hover:bg-red-900/60 text-red-400 hover:text-red-300 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1.5 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                   >
                     Удалить
                   </button>
                 </div>
               ) : (
-                <p className="text-xs text-zinc-400 sm:text-zinc-600">Не загружена — карточка организации в каталоге показывается с заглушкой.</p>
+                <p className="text-xs text-studio-muted sm:text-studio-hint">Не загружена — карточка организации в каталоге показывается с заглушкой.</p>
               )}
               <input
                 type="file"
@@ -365,19 +365,19 @@ export default function DashboardPage() {
                   if (file) setCropFile(file);
                   e.target.value = '';
                 }}
-                className="max-w-full text-xs text-zinc-500 file:mr-3 file:px-3 file:py-1.5 max-sm:file:min-h-11 file:bg-zinc-800 file:hover:bg-zinc-700 file:text-zinc-200 file:text-xs file:font-medium file:rounded-lg file:border-0 file:cursor-pointer cursor-pointer"
+                className="max-w-full text-xs text-studio-meta file:mr-3 file:px-3 file:py-1.5 max-sm:file:min-h-11 file:bg-studio-soft file:hover:bg-studio-hover file:text-studio-body file:text-xs file:font-medium file:rounded-lg file:border-0 file:cursor-pointer cursor-pointer"
               />
-              {uploadImageMutation.isPending && <p className="text-xs text-zinc-500">Загрузка...</p>}
+              {uploadImageMutation.isPending && <p className="text-xs text-studio-meta">Загрузка...</p>}
               {uploadImageMutation.isError && (
-                <p className="text-xs text-red-400">{uploadImageMutation.error?.message}</p>
+                <p className="text-xs text-studio-danger">{uploadImageMutation.error?.message}</p>
               )}
-              <p className="text-xs text-zinc-400 sm:text-zinc-600">Показывается на карточке организации в каталоге и архиве. JPEG/PNG/WebP — перед загрузкой выбираете область 16:9.</p>
+              <p className="text-xs text-studio-muted sm:text-studio-hint">Показывается на карточке организации в каталоге и архиве. JPEG/PNG/WebP — перед загрузкой выбираете область 16:9.</p>
             </div>
 
             <div id="chat" className="scroll-mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-col">
-                <span className="text-sm text-zinc-200 font-medium">Чат на трансляциях</span>
-                <span className="text-xs text-zinc-500">
+                <span className="text-sm text-studio-body font-medium">Чат на трансляциях</span>
+                <span className="text-xs text-studio-meta">
                   {profile?.chatEnabled === false ? 'Зрители не могут писать сообщения' : 'Открыт для зрителей'}
                 </span>
               </div>
@@ -386,8 +386,8 @@ export default function DashboardPage() {
                 disabled={updateSettingsMutation.isPending}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer disabled:opacity-50 ${
                   profile?.chatEnabled === false
-                    ? 'bg-brand text-white hover:bg-brand-hover'
-                    : 'bg-red-500/15 text-red-400 hover:bg-red-500/25'
+                    ? 'bg-studio-primary text-white hover:bg-studio-primary-hover'
+                    : 'bg-red-500/15 text-studio-danger hover:bg-red-500/25'
                 }`}
               >
                 {profile?.chatEnabled === false ? 'Включить чат' : 'Заблокировать'}
@@ -396,12 +396,12 @@ export default function DashboardPage() {
 
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-3">
-                <label className="text-xs text-zinc-500">Автоудаление сообщений чата</label>
-                <span className="shrink-0 text-xs text-zinc-400 tabular-nums">
+                <label className="text-xs text-studio-meta">Автоудаление сообщений чата</label>
+                <span className="shrink-0 text-xs text-studio-muted tabular-nums">
                   {CHAT_TTL_PRESETS.find((p) => p.minutes === (profile?.chatTtlMinutes ?? 180))?.label ?? '3 часа'}
                 </span>
               </div>
-              <div className="grid grid-cols-5 sm:flex gap-1 bg-surface-primary rounded-lg p-1">
+              <div className="grid grid-cols-5 sm:flex gap-1 bg-studio-inset rounded-lg p-1">
                 {CHAT_TTL_PRESETS.map((p) => {
                   const active = (profile?.chatTtlMinutes ?? 180) === p.minutes;
                   return (
@@ -411,7 +411,7 @@ export default function DashboardPage() {
                       disabled={updateSettingsMutation.isPending}
                       aria-pressed={active}
                       className={`flex-1 sm:px-2 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                        active ? 'bg-[#f7d155] text-zinc-950 sm:bg-brand sm:text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
+                        active ? 'bg-[#f7d155] text-zinc-950 sm:bg-studio-primary sm:text-white shadow-sm' : 'text-studio-muted hover:text-studio-body'
                       } disabled:opacity-50`}
                     >
                       {p.label}
@@ -419,7 +419,7 @@ export default function DashboardPage() {
                   );
                 })}
               </div>
-              <p className="text-xs text-zinc-400 sm:text-zinc-600">Применяется ко всем стримам организации.</p>
+              <p className="text-xs text-studio-muted sm:text-studio-hint">Применяется ко всем стримам организации.</p>
             </div>
           </div>
         </section>
@@ -495,14 +495,14 @@ function ModalShell({ title, onClose, children, widthClass = 'max-w-md' }: Modal
         aria-modal="true"
         aria-label={title}
         className={`w-full ${widthClass} max-h-full overflow-y-auto overscroll-contain [overflow-wrap:anywhere]
-          bg-surface-elevated border border-zinc-800 rounded-2xl shadow-2xl shadow-black/40 max-sm:[&_button]:min-h-11 max-sm:[&_label]:text-zinc-300`}
+          bg-studio-panel border border-studio-line rounded-2xl shadow-2xl shadow-black/40 max-sm:[&_button]:min-h-11 max-sm:[&_label]:text-studio-label`}
       >
-        <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4 border-b border-zinc-800/60">
-          <h3 className="text-base font-semibold text-zinc-100 tracking-tight">{title}</h3>
+        <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4 border-b max-lg:border-zinc-800/60 lg:border-studio-line">
+          <h3 className="text-base font-semibold text-studio-title tracking-tight">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Закрыть"
-            className="flex shrink-0 items-center justify-center max-sm:w-11 p-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="flex shrink-0 items-center justify-center max-sm:w-11 p-1 rounded-md text-studio-muted hover:text-studio-body hover:bg-studio-soft transition-colors cursor-pointer"
           >
             <X size={16} weight="bold" />
           </button>
@@ -555,7 +555,7 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
     <ModalShell title="Новый стрим" onClose={onClose}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-zinc-500">Slug (часть URL)</label>
+          <label className="text-xs text-studio-meta">Slug (часть URL)</label>
           <input
             autoFocus
             value={slug}
@@ -565,16 +565,16 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
             disabled={isSubmitting}
           />
           {slugError ? (
-            <p className="text-xs text-red-400">{slugError}</p>
+            <p className="text-xs text-studio-danger">{slugError}</p>
           ) : (
-            <p className="text-xs text-zinc-400 sm:text-zinc-600">
-              URL стрима будет: <span className="font-mono text-zinc-500">/{trimmedSlug || 'slug'}</span>
+            <p className="text-xs text-studio-muted sm:text-studio-hint">
+              URL стрима будет: <span className="font-mono text-studio-meta">/{trimmedSlug || 'slug'}</span>
             </p>
           )}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-zinc-500">Название (необязательно)</label>
+          <label className="text-xs text-studio-meta">Название (необязательно)</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -585,7 +585,7 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
         </div>
 
         {visibleError && !conflict && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
             <Warning size={14} className="shrink-0 mt-0.5" weight="fill" />
             <span>{visibleError}</span>
           </div>
@@ -596,7 +596,7 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-4 py-2 text-sm text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 text-sm text-studio-muted hover:text-studio-body transition-colors cursor-pointer disabled:opacity-50"
           >
             Отмена
           </button>
@@ -626,8 +626,8 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
     <ModalShell title="Удалить стрим?" onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30">
-          <Warning size={18} weight="fill" className="shrink-0 text-red-400 mt-0.5" />
-          <div className="text-sm text-zinc-200">
+          <Warning size={18} weight="fill" className="shrink-0 text-studio-danger mt-0.5" />
+          <div className="text-sm text-studio-body">
             Стрим{' '}
             <span className="font-semibold">«{stream.name?.trim() || stream.slug}»</span>{' '}
             и все его записи будут удалены без возможности восстановления.
@@ -635,7 +635,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
         </div>
 
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
             {errorMessage}
           </div>
         )}
@@ -645,7 +645,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-4 py-2 text-sm text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 text-sm text-studio-muted hover:text-studio-body transition-colors cursor-pointer disabled:opacity-50"
           >
             Отмена
           </button>
@@ -653,7 +653,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
             type="button"
             onClick={onConfirm}
             disabled={isSubmitting}
-            className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 max-lg:bg-red-500 max-lg:hover:bg-red-600 lg:bg-studio-danger lg:hover:bg-red-800 text-white text-sm font-medium rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? 'Удаление…' : 'Удалить'}
           </button>
@@ -686,7 +686,7 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
     <ModalShell title="Переименовать стрим" onClose={onClose}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-zinc-500">Название</label>
+          <label className="text-xs text-studio-meta">Название</label>
           <input
             autoFocus
             value={name}
@@ -695,13 +695,13 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
             placeholder={stream.slug}
             disabled={isSubmitting}
           />
-          <p className="text-xs text-zinc-400 sm:text-zinc-600">
-            Slug <span className="font-mono text-zinc-500">/{stream.slug}</span> не меняется.
+          <p className="text-xs text-studio-muted sm:text-studio-hint">
+            Slug <span className="font-mono text-studio-meta">/{stream.slug}</span> не меняется.
           </p>
         </div>
 
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
+          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
             {errorMessage}
           </div>
         )}
@@ -711,7 +711,7 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-4 py-2 text-sm text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 text-sm text-studio-muted hover:text-studio-body transition-colors cursor-pointer disabled:opacity-50"
           >
             Отмена
           </button>

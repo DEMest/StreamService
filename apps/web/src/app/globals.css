@@ -31,21 +31,6 @@
     }
   }
 
-  /* С выдвинутой панелью ширина шапки меньше ширины окна. Оставляем кнопки с иконками. */
-  @media (min-width: 1280px) and (max-width: 1559px) {
-    .studio-workspace[data-assistant-open] [data-site-label] {
-      @apply sr-only;
-    }
-
-    .studio-workspace[data-assistant-open] [data-site-links] {
-      gap: 0;
-    }
-
-    .studio-workspace[data-assistant-open] [data-site-links] > * {
-      padding-inline: 0.375rem;
-    }
-  }
-
   /* На обычных страницах нижняя панель фиксирована. В ленте высоту распределяет flex. */
   :has(> nav[data-phone-tabs="fixed"]) {
     padding-top: env(safe-area-inset-top);

@@ -44,31 +44,31 @@ export default function StudioEventsPage() {
 
   return <DashboardLayout section="events" containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="space-y-5 py-4 sm:py-8">
-      <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-zinc-400 hover:text-white lg:hidden">← Студия</Link>
+      <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary lg:hidden">← Студия</Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-zinc-100">Турниры</h1>
+        <h1 className="text-2xl font-semibold text-studio-title">Турниры</h1>
         <button type="button" className={primaryClass} disabled={assistantBusy || draft.isPending || draft.isSuccess} onClick={createDraft}>
           {draft.isPending || draft.isSuccess ? 'Создаём черновик…' : 'Создать турнир'}
         </button>
       </header>
-      <p className="text-sm text-zinc-400">Новый турнир сохранится как черновик. Зрители увидят его только после публикации премьеры.</p>
+      <p className="text-sm text-studio-muted">Новый турнир сохранится как черновик. Зрители увидят его только после публикации премьеры.</p>
       <ErrorMessage error={draft.error} />
       <section className={panelClass}>
-        {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
-        {events.isError && <p role="alert" className="text-sm text-rose-300">
+        {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
+        {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>
         </p>}
-        {events.isSuccess && !items.length && <p className="text-sm text-zinc-400">У организации пока нет турниров.</p>}
-        <ul className="divide-y divide-zinc-800">
+        {events.isSuccess && !items.length && <p className="text-sm text-studio-muted">У организации пока нет турниров.</p>}
+        <ul className="divide-y divide-studio-line">
           {items.map((event) => <li key={event.id} className="lg:flex lg:items-center lg:gap-6">
             <Link href={organizerUrl(event.id)} prefetch={false}
-              className="group flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-white lg:flex-nowrap">
+              className="group flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 max-lg:hover:text-white lg:hover:text-studio-primary lg:flex-nowrap">
               <div className="min-w-0">
-                <h2 className="break-words font-medium text-zinc-100 group-hover:underline">{event.title || 'Турнир без названия'}</h2>
+                <h2 className="break-words font-medium text-studio-title group-hover:underline">{event.title || 'Турнир без названия'}</h2>
                 {(!event.datesPending || event.plannedStartTime || event.plannedEndTime) &&
-                  <p className="text-sm text-zinc-400">{tournamentDates(event)}</p>}
+                  <p className="text-sm text-studio-muted">{tournamentDates(event)}</p>}
               </div>
-              <span className={`text-sm ${event.publishedAt ? 'text-emerald-300' : 'text-zinc-400'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
+              <span className={`text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
             </Link>
             <div className="hidden shrink-0 gap-2 lg:flex">
               <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>

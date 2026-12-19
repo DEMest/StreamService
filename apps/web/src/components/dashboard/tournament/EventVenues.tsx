@@ -42,8 +42,8 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
     }
   }
 
-  return <form onSubmit={submit} className="space-y-4 rounded-lg border border-zinc-800 bg-surface-primary/50 p-4">
-    <h3 className="font-medium text-zinc-100">{venue ? `Ковёр ${venue.number}` : 'Новый ковёр'}</h3>
+  return <form onSubmit={submit} className="space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
+    <h3 className="font-medium text-studio-title">{venue ? `Ковёр ${venue.number}` : 'Новый ковёр'}</h3>
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Номер ковра"><input name="number" type="number" min={1} max={2147483647} defaultValue={venue?.number ?? nextNumber} required className={inputClass} /></Field>
       <Field label="Название ковра"><input name="name" maxLength={100} defaultValue={venue?.name ?? ''} className={inputClass} /></Field>
@@ -65,7 +65,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
         <option value="3">3 · Нижняя левая</option><option value="4">4 · Нижняя правая</option>
       </select></Field>}
     </fieldset>
-    {source !== 'none' && choices.length === 0 && <p className="text-sm text-zinc-400">
+    {source !== 'none' && choices.length === 0 && <p className="text-sm text-studio-muted">
       {source === 'quad' ? 'У организации пока нет композитных потоков.' : 'У организации пока нет потоков.'}
     </p>}
     <ErrorMessage error={error} />
@@ -101,7 +101,7 @@ export function EventVenues({ event, refresh, next }: {
 
   return <section className={`${panelClass} space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-zinc-100">Ковры</h2>
+      <h2 className="text-xl font-semibold text-studio-title">Ковры</h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || streams.isPending}>Добавить ковёр</button>
     </div>
     <LayoutEditor eventId={event.id} layout={event.multiviewLayout} refresh={refresh}
@@ -110,15 +110,15 @@ export function EventVenues({ event, refresh, next }: {
         thumbnail: event.publishedAt && v.streamId && streams.data?.some(s => s.id === v.streamId && s.isPublic)
           ? `/api/v1/public/events/${event.id}/venues/${v.id}/thumbnail` : undefined,
       }))} />
-    {streams.isError && <p className="text-sm text-rose-300" role="alert">Не удалось загрузить потоки. <button className="underline" onClick={() => void streams.refetch()}>Повторить</button></p>}
-    {!event.venues.length && !editing && <p className="text-sm text-zinc-400">Добавьте хотя бы один ковёр, чтобы составить расписание.</p>}
-    {event.venues.length > 0 && <ul className="divide-y divide-zinc-800">
+    {streams.isError && <p className="text-sm text-studio-red" role="alert">Не удалось загрузить потоки. <button className="underline" onClick={() => void streams.refetch()}>Повторить</button></p>}
+    {!event.venues.length && !editing && <p className="text-sm text-studio-muted">Добавьте хотя бы один ковёр, чтобы составить расписание.</p>}
+    {event.venues.length > 0 && <ul className="divide-y divide-studio-line">
       {event.venues.map((venue) => {
         const stream = streams.data?.find(({ id }) => id === venue.streamId);
         return <li key={venue.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 break-words">
-            <h3 className="font-medium text-zinc-100">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
-            <p className="text-sm text-zinc-400">{venue.streamId
+            <h3 className="font-medium text-studio-title">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
+            <p className="text-sm text-studio-muted">{venue.streamId
               ? [stream?.name || stream?.slug || 'Поток', venue.quad && `четверть ${venue.quad}`].filter(Boolean).join(' · ')
               : 'Без видео — только табло'}</p>
           </div>

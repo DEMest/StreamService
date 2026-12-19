@@ -19,9 +19,9 @@ const eventsUrl = '/v1/org/scoreboard/events';
 const eventStatusLabels: Record<ApiSchemas['EventStatus'], string> = {
   waiting: 'Ожидание', live: 'Турнир идёт', finished: 'Турнир завершён',
 };
-const selectClass = 'w-full rounded-lg border border-zinc-700 bg-surface-primary px-3 py-2.5 text-zinc-100';
-const buttonClass = 'rounded-lg border border-zinc-700 px-4 py-2.5 text-sm font-medium hover:border-brand disabled:opacity-40';
-const primaryButton = 'rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-40';
+const selectClass = 'w-full rounded-lg border border-studio-control bg-studio-inset px-3 py-2.5 text-studio-title';
+const buttonClass = 'rounded-lg border border-studio-control px-4 py-2.5 text-sm font-medium hover:border-studio-primary disabled:opacity-40';
+const primaryButton = 'rounded-lg bg-studio-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-studio-primary-hover disabled:opacity-40';
 
 function boutLabel(bout: StudioBout): string {
   return `${bout.redLastName ?? 'Красный'} — ${bout.blueLastName ?? 'Синий'}`;
@@ -48,7 +48,7 @@ function ClipStatus({ bout }: { bout: StudioBout }) {
   };
   const warning = ['no_stream', 'offline', 'recording_off', 'unavailable'].includes(bout.clipStatus);
   return (
-    <p role="status" className={`text-sm ${warning ? 'text-amber-300' : 'text-zinc-300'}`}>
+    <p role="status" className={`text-sm ${warning ? 'text-studio-warning' : 'text-studio-label'}`}>
       {messages[bout.clipStatus] ?? 'Статус нарезки неизвестен.'}
     </p>
   );
@@ -72,28 +72,28 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
   });
 
   return (
-    <form className="space-y-4 rounded-xl border border-zinc-800 bg-surface-elevated p-4 sm:p-5" onSubmit={(event) => {
+    <form className="space-y-4 rounded-xl border border-studio-line bg-studio-panel p-4 sm:p-5" onSubmit={(event) => {
       event.preventDefault();
       if (bout.status === 'live' && valid && changed && !busy) send('score');
     }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-medium text-zinc-100">{boutLabel(bout)}</h2>
-        <span className={bout.status === 'live' ? 'text-sm font-semibold text-emerald-400' : 'text-sm text-zinc-400'}>
+        <h2 className="font-medium text-studio-title">{boutLabel(bout)}</h2>
+        <span className={bout.status === 'live' ? 'text-sm font-semibold max-lg:text-emerald-400 lg:text-studio-success' : 'text-sm text-studio-muted'}>
           {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
         </span>
       </div>
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <label className="min-w-0 space-y-1.5 text-sm font-medium text-rose-300">
+          <label className="min-w-0 space-y-1.5 text-sm font-medium text-studio-red">
             <span className="block break-words">Красный{bout.redLastName ? ` · ${bout.redLastName}` : ''}</span>
             <input aria-label="Счёт красного" inputMode="numeric" maxLength={10} value={red} onChange={(event) => setRed(event.target.value)} disabled={bout.status === 'finished'} className={`${selectClass} border-rose-900/70 text-center text-2xl tabular-nums`} />
           </label>
-          <label className="min-w-0 space-y-1.5 text-sm font-medium text-sky-300">
+          <label className="min-w-0 space-y-1.5 text-sm font-medium text-studio-blue">
             <span className="block break-words">Синий{bout.blueLastName ? ` · ${bout.blueLastName}` : ''}</span>
             <input aria-label="Счёт синего" inputMode="numeric" maxLength={10} value={blue} onChange={(event) => setBlue(event.target.value)} disabled={bout.status === 'finished'} className={`${selectClass} border-sky-900/70 text-center text-2xl tabular-nums`} />
           </label>
         </div>
-        {!valid && <p className="text-sm text-rose-300">Введите целый неотрицательный счёт для обоих участников.</p>}
+        {!valid && <p className="text-sm text-studio-red">Введите целый неотрицательный счёт для обоих участников.</p>}
         {(bout.status !== 'waiting' || canStart) && <ClipStatus bout={bout} />}
         <div className="flex flex-wrap gap-2">
           {canStart && bout.status === 'waiting' && <button className={primaryButton} type="button" onClick={() => send('start')}>Начать схватку</button>}
@@ -104,8 +104,8 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
           <button className={buttonClass} type="button" disabled={!bout.canUndo} onClick={() => send('undo')}>Отменить последнее действие</button>
         </div>
       </fieldset>
-      {busy && <p role="status" className="text-sm text-zinc-400">Сохраняем действие…</p>}
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {busy && <p role="status" className="text-sm text-studio-muted">Сохраняем действие…</p>}
+      {error && <p role="alert" className="text-sm text-studio-red">{error}</p>}
     </form>
   );
 }
@@ -165,15 +165,15 @@ function EventDesk({ event }: { event: StudioEvent }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="mr-auto text-lg font-semibold text-zinc-100">{event.title}</h2>
+        <h2 className="mr-auto text-lg font-semibold text-studio-title">{event.title}</h2>
         <Link href={organizerUrl(event.id)} prefetch={false}
-          className="hidden text-sm text-zinc-300 hover:text-white lg:inline-flex">Управление турниром</Link>
-        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-zinc-300 hover:text-white">
+          className="hidden text-sm text-studio-label max-lg:hover:text-white lg:hover:text-studio-primary lg:inline-flex">Управление турниром</Link>
+        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-studio-label max-lg:hover:text-white lg:hover:text-studio-primary">
           Табло для зрителей <ArrowSquareOut size={16} />
         </Link>}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <p role="status" className="text-sm text-zinc-300">
+        <p role="status" className="text-sm text-studio-label">
           {event.isPublished ? eventStatusLabels[event.status] : 'Черновик'}
         </p>
         {event.isPublished && event.status === 'waiting' && (
@@ -192,23 +192,23 @@ function EventDesk({ event }: { event: StudioEvent }) {
           {event.secretaryEnabled ? 'Открыть пульт «Секретарь»' : 'Секретарь'}
         </Link>
       </div>
-      {eventAction.isError && <p role="alert" className="text-sm text-rose-300">{eventAction.error.message}</p>}
-      {event.secretaryEnabled ? <p className="text-sm text-zinc-300">
+      {eventAction.isError && <p role="alert" className="text-sm text-studio-red">{eventAction.error.message}</p>}
+      {event.secretaryEnabled ? <p className="text-sm text-studio-label">
         В этом турнире счёт ведут на пульте «Секретарь».
       </p> : <>
-        {event.venues.length === 0 && <p className="text-sm text-zinc-400">У турнира пока нет ковров.</p>}
+        {event.venues.length === 0 && <p className="text-sm text-studio-muted">У турнира пока нет ковров.</p>}
         <div className="flex flex-wrap gap-2" aria-label="Ковры">
           {event.venues.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
-            className={`${buttonClass} aria-pressed:border-brand aria-pressed:bg-brand/10`} onClick={() => {
+            className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`} onClick={() => {
               setVenueId(item.id);
               setBoutId(undefined);
             }}>
             {item.name || `Ковёр ${item.number}`}
           </button>)}
         </div>
-        {venue && !bout && <p className="text-sm text-zinc-400">На этом ковре пока нет схваток.</p>}
+        {venue && !bout && <p className="text-sm text-studio-muted">На этом ковре пока нет схваток.</p>}
         {bout && venue && <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5 lg:space-y-0">
-          <label className="block space-y-1.5 text-sm text-zinc-300 lg:hidden">
+          <label className="block space-y-1.5 text-sm text-studio-label lg:hidden">
             <span>Схватка</span>
             <select className={selectClass} value={bout.id} onChange={(event) => chooseBout(event.target.value)}>
               {venue.bouts.map((item) => <option key={item.id} value={item.id}>
@@ -216,18 +216,18 @@ function EventDesk({ event }: { event: StudioEvent }) {
               </option>)}
             </select>
           </label>
-          <div className="hidden min-w-0 overflow-hidden rounded-xl border border-zinc-800 lg:block">
-            <h3 className="bg-surface-elevated px-4 py-3 text-sm font-medium">
+          <div className="hidden min-w-0 overflow-hidden rounded-xl border border-studio-line lg:block">
+            <h3 className="bg-studio-panel px-4 py-3 text-sm font-medium">
               {venue.name || `Ковёр ${venue.number}`} · Схватки ({venue.bouts.length})
             </h3>
-            <ol aria-label="Схватки ковра" className="relative max-h-[55dvh] divide-y divide-zinc-800 overflow-y-auto">
+            <ol aria-label="Схватки ковра" className="relative max-h-[55dvh] divide-y divide-studio-line overflow-y-auto">
               {venue.bouts.map(item => <li key={item.id}>
                 <button type="button" aria-pressed={item.id === bout.id} onClick={() => chooseBout(item.id)}
                   ref={item.id === bout.id ? activeRow : undefined}
-                  className="w-full border-l-2 border-transparent px-4 py-3 text-left text-sm hover:bg-white/5
-                    focus-visible:outline-offset-[-2px] aria-pressed:border-[#f7d155] aria-pressed:bg-white/10">
+                  className="w-full border-l-2 border-transparent px-4 py-3 text-left text-sm max-lg:hover:bg-white/5 lg:hover:bg-studio-soft
+                    focus-visible:outline-offset-[-2px] max-lg:aria-pressed:border-[#f7d155] lg:aria-pressed:border-studio-primary max-lg:aria-pressed:bg-white/10 lg:aria-pressed:bg-studio-soft">
                   <span className="block font-medium">{boutLabel(item)}</span>
-                  <span className={item.status === 'live' ? 'text-emerald-400' : 'text-zinc-400'}>
+                  <span className={item.status === 'live' ? 'max-lg:text-emerald-400 lg:text-studio-success' : 'text-studio-muted'}>
                     {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
                     {item.status !== 'waiting' && ` · ${boutScoreText(item)}`}
                   </span>
@@ -270,14 +270,14 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
   return (
     <DashboardLayout section="scoreboard" eventId={eventId}>
       <div className="mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 lg:max-w-6xl [overflow-wrap:anywhere]">
-        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-zinc-400 hover:text-zinc-100 lg:hidden">
+        <Link href="/dashboard" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-studio-muted hover:text-studio-title lg:hidden">
           <ArrowLeft size={16} /> Студия
         </Link>
-        <h1 className="text-xl font-semibold text-zinc-50">Ведение счёта</h1>
-        {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
-        {events.isError && <p role="alert" className="text-sm text-rose-300">{events.error.message}</p>}
-        {events.isSuccess && choices.length === 0 && <p className="text-sm text-zinc-400">У организации пока нет турниров.</p>}
-        {choices.length > 0 && <label className="block space-y-1.5 text-sm text-zinc-300">
+        <h1 className="text-xl font-semibold max-lg:text-zinc-50 lg:text-studio-title">Ведение счёта</h1>
+        {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
+        {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message}</p>}
+        {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">У организации пока нет турниров.</p>}
+        {choices.length > 0 && <label className="block space-y-1.5 text-sm text-studio-label">
           <span>Турнир</span>
           <select className={selectClass} value={eventId} onChange={(event) => setSelectedId(event.target.value)}>
             {eventId && !choices.some(({ id }) => id === eventId) && (
@@ -287,8 +287,8 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
           </select>
         </label>}
         {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
-        {eventId && event.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем схватки…</p>}
-        {event.isError && <p role="alert" className="text-sm text-rose-300">{event.error.message}</p>}
+        {eventId && event.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем схватки…</p>}
+        {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message}</p>}
         {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data} />}
       </div>
     </DashboardLayout>

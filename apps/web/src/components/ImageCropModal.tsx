@@ -239,27 +239,27 @@ export function ImageCropModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="relative w-[min(92vw,720px)] bg-surface-elevated border border-zinc-800 rounded-xl shadow-2xl shadow-black/50 flex flex-col gap-4 p-5">
+      <div className="relative w-[min(92vw,720px)] bg-studio-panel border border-studio-line rounded-xl shadow-2xl shadow-black/50 flex flex-col gap-4 p-5">
         <button
           type="button"
           onClick={onCancel}
           aria-label="Закрыть"
-          className="absolute top-2.5 right-2.5 w-8 h-8 flex items-center justify-center text-zinc-500 hover:text-zinc-200 rounded-md cursor-pointer transition-colors"
+          className="absolute top-2.5 right-2.5 w-8 h-8 flex items-center justify-center text-studio-meta hover:text-studio-body rounded-md cursor-pointer transition-colors"
         >
           <X size={16} />
         </button>
 
         <div className="flex flex-col gap-0.5 pr-8">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
-            <Crop size={18} className="text-brand" />
+          <h2 className="flex items-center gap-2 text-base font-semibold text-studio-title">
+            <Crop size={18} className="text-studio-primary" />
             {title}
           </h2>
-          <p className="text-xs text-zinc-500">{description ?? 'Выберите область 16:9 — она и станет превью.'}</p>
+          <p className="text-xs text-studio-meta">{description ?? 'Выберите область 16:9 — она и станет превью.'}</p>
         </div>
 
         {fatalError ? (
-          <div className="flex items-start gap-2.5 px-3.5 py-3 bg-red-950/30 border border-red-900/50 rounded-lg">
-            <WarningCircle size={18} className="text-red-400 shrink-0 mt-px" />
+          <div className="flex items-start gap-2.5 px-3.5 py-3 bg-red-950/30 border border-red-900/50 studio-crop-error rounded-lg">
+            <WarningCircle size={18} className="text-studio-danger shrink-0 mt-px" />
             <p className="text-xs text-red-300 leading-relaxed">{fatalError}</p>
           </div>
         ) : (
@@ -270,7 +270,7 @@ export function ImageCropModal({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-lg bg-surface-primary border border-zinc-800 touch-none select-none cursor-grab active:cursor-grabbing"
+              className="relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-lg bg-studio-inset border border-studio-line touch-none select-none cursor-grab active:cursor-grabbing"
             >
               {objectUrl && (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -310,7 +310,7 @@ export function ImageCropModal({
               )}
 
               {!ready && (
-                <p className="absolute inset-0 flex items-center justify-center text-xs text-zinc-600">
+                <p className="absolute inset-0 flex items-center justify-center text-xs text-studio-hint">
                   Загрузка изображения...
                 </p>
               )}
@@ -322,7 +322,7 @@ export function ImageCropModal({
                 onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) / ZOOM_STEP)}
                 disabled={!ready}
                 aria-label="Отдалить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-100 bg-zinc-800/60 hover:bg-zinc-800 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
               >
                 <MagnifyingGlassMinus size={14} />
               </button>
@@ -335,14 +335,14 @@ export function ImageCropModal({
                 disabled={!ready}
                 aria-label="Масштаб"
                 onChange={(e) => applyZoom(Number(e.target.value))}
-                className="flex-1 h-1 accent-brand cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                className="flex-1 h-1 accent-studio-primary cursor-pointer disabled:opacity-40 disabled:cursor-default"
               />
               <button
                 type="button"
                 onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) * ZOOM_STEP)}
                 disabled={!ready}
                 aria-label="Приблизить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-100 bg-zinc-800/60 hover:bg-zinc-800 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
               >
                 <MagnifyingGlassPlus size={14} />
               </button>
@@ -352,17 +352,17 @@ export function ImageCropModal({
                 disabled={!ready}
                 aria-label="Сбросить"
                 title="Сбросить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-100 bg-zinc-800/60 hover:bg-zinc-800 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
               >
                 <ArrowCounterClockwise size={14} />
               </button>
             </div>
 
-            <p className="text-xs text-zinc-600">
+            <p className="text-xs text-studio-hint">
               Тяните картинку мышью или пальцем, масштаб — колесом, ползунком или щипком.
             </p>
 
-            {applyError && <p className="text-xs text-red-400">{applyError}</p>}
+            {applyError && <p className="text-xs text-studio-danger">{applyError}</p>}
           </>
         )}
 
@@ -370,7 +370,7 @@ export function ImageCropModal({
           <button
             type="button"
             onClick={onCancel}
-            className="px-3.5 py-2 text-xs text-zinc-400 hover:text-zinc-200 bg-zinc-800/60 hover:bg-zinc-800 rounded-lg transition-all active:scale-[0.98] cursor-pointer"
+            className="px-3.5 py-2 text-xs text-studio-muted hover:text-studio-body bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-lg transition-all active:scale-[0.98] cursor-pointer"
           >
             Отмена
           </button>
@@ -378,7 +378,7 @@ export function ImageCropModal({
             type="button"
             onClick={handleApply}
             disabled={!ready || busy}
-            className="px-3.5 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-hover rounded-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-40 disabled:cursor-default"
+            className="px-3.5 py-2 text-xs font-medium text-white bg-studio-primary hover:bg-studio-primary-hover rounded-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-40 disabled:cursor-default"
           >
             {busy ? 'Обработка...' : 'Применить'}
           </button>
