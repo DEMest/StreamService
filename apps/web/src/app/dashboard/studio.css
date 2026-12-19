@@ -89,3 +89,44 @@
   .studio-workspace .studio-crop-error { background: #fff1f1; border-color: #efcaca; }
   .studio-workspace .studio-crop-error p { color: var(--studio-danger); }
 }
+
+@media (min-width: 1024px) {
+  .studio-heading { margin-bottom: 1.65em; }
+  .studio-heading > :first-child { flex: 1 1 18rem; min-width: 0; }
+  .studio-heading .catalog-kicker { margin-bottom: .65em; }
+  .studio-heading .catalog-outline { font-size: .9em; }
+  .studio-page main .studio-action,
+  .studio-page main .studio-button {
+    min-height: 2.85em;
+    border-radius: 10px;
+    padding: .68em 1.15em;
+    gap: .55em;
+    font-size: clamp(15px, 1.16vw, 17px);
+    line-height: 1.28;
+    font-weight: 600;
+    transition: background-color .15s, border-color .15s, color .15s;
+  }
+  .studio-page main .studio-button:enabled:hover,
+  .studio-page main a.studio-button:hover { background-color: var(--wash); }
+  .studio-page main .studio-action { font-weight: 650; }
+  .studio-page main .studio-button[aria-pressed=true] {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+
+  .studio-page main .studio-modal { box-shadow: 0 16px 70px #11131533; }
+  .studio-page .studio-modal h3 { font-weight: 650; font-size: 1.3rem; }
+  .studio-page .studio-modal label { color: var(--ink); font-weight: 550; }
+  .studio-page .studio-modal :is(button[type=submit], button[type=button]) { min-height: 42px; }
+  .studio-page main .studio-count {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 7px;
+    padding: .22em .55em;
+    font: 600 .68em/1.35 var(--font-catalog), Arial, sans-serif;
+    background: var(--wash);
+    color: var(--low);
+    letter-spacing: 0;
+  }
+}

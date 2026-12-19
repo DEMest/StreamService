@@ -37,7 +37,7 @@ function TilePicture({ item }: { item: Tile }) {
 export function LayoutEditor(props: Props) {
   const [open, setOpen] = useState(false);
   if (!props.items.length) return null;
-  return <div className="mb-4 rounded-xl border border-studio-control max-lg:bg-surface-primary/60 lg:bg-studio-panel">
+  return <div className="studio-layout mb-4 rounded-xl border border-studio-control max-lg:bg-surface-primary/60 lg:bg-studio-panel">
     <button type="button" className="flex min-h-12 w-full items-center gap-3 p-3 text-left text-sm font-medium"
       aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="grid grid-cols-2 gap-0.5 text-studio-accent" aria-hidden>
@@ -129,7 +129,7 @@ function LayoutForm(props: Props) {
           : ' Зрители видят до четырёх публичных каналов в эфире. На телефоне они идут друг под другом.'}
       </p>
       <div className={`flex max-h-96 gap-2 overflow-auto rounded-lg bg-black p-2 ${side ? 'items-center' : 'flex-col'}`}>
-        {tournament && <div className={`shrink-0 rounded-md bg-studio-soft p-2 text-center text-xs text-studio-label ${side ? 'w-1/4' : ''}
+        {tournament && <div className={`shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300 ${side ? 'w-1/4' : ''}
           ${panel === 'right' || panel === 'below' ? 'order-last' : ''}`}>Табло<strong className="block text-white">2 : 1</strong></div>}
         <div className="relative mx-auto grid w-full min-w-0 flex-auto items-center gap-1" style={canvas ? {
           aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect, flexShrink: 0,

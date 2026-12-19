@@ -7,7 +7,7 @@ jest.mock('@/components/dashboard/StorageCard', () => ({ StorageCard: 'section' 
 jest.mock('@/components/ImageCropModal', () => ({ ImageCropModal: 'section' }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
-  Gear: 'svg', Stack: 'svg', Plus: 'svg', ArrowRight: 'svg', DotsThreeVertical: 'svg',
+  Gear: 'svg', HardDrives: 'svg', MagnifyingGlass: 'svg', Stack: 'svg', Plus: 'svg', ArrowRight: 'svg', DotsThreeVertical: 'svg',
   LockSimple: 'svg', VideoCamera: 'svg', Trash: 'svg', X: 'svg',
 }));
 
@@ -33,6 +33,26 @@ it('фильтрует каналы по названию, адресу и эф�
     expect(links()).not.toContain('/dashboard/streams/3');
     search('');
     expect(links().filter(href => href.startsWith('/dashboard/streams/'))).toHaveLength(2);
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
+
+it('даёт старому каналу без названия и slug понятное меню и сохраняет ссылку на эфир организации', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['org-profile'], { id: 'org', slug: 'arena', name: 'Зал' });
+  client.setQueryData(['org-streams-list'], [
+    { id: 'old', name: '', slug: '', isLive: true, isPublic: true },
+  ]);
+  let tree!: ReactTestRenderer;
+  act(() => { tree = create(<QueryClientProvider client={client}><DashboardPage /></QueryClientProvider>); });
+  try {
+    expect(tree.root.findByProps({ 'aria-label': 'Меню канала · Основной поток' }).props['aria-expanded']).toBe(false);
+    expect(tree.root.findByProps({ 'aria-label': 'Открыть · Основной поток' }).props.href).toBe('/dashboard/streams/old');
+    expect(tree.root.findByProps({ 'aria-label': 'Смотреть эфир · Основной поток' }).props.href).toBe('/watch/arena');
+    act(() => tree.root.findByProps({ type: 'search' }).props.onChange({ target: { value: 'основной' } }));
+    expect(tree.root.findByProps({ href: '/dashboard/streams/old' })).toBeDefined();
   } finally {
     act(() => tree.unmount());
     client.clear();

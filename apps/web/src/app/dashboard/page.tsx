@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import './channels.css';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutEditor } from '@/components/dashboard/LayoutEditor';
@@ -7,7 +8,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { StorageCard } from '@/components/dashboard/StorageCard';
 import { ImageCropModal } from '@/components/ImageCropModal';
-import { Gear, Trash, VideoCamera, ArrowRight, Stack, Plus, DotsThreeVertical, PencilSimple, X, Warning, LockSimple } from '@phosphor-icons/react';
+import { Gear, Trash, VideoCamera, ArrowRight, Stack, Plus, HardDrives, MagnifyingGlass, DotsThreeVertical, PencilSimple, X, Warning, LockSimple } from '@phosphor-icons/react';
 
 interface OrgStreamSummary {
   createdAt: string;
@@ -16,6 +17,10 @@ interface OrgStreamSummary {
   name: string;
   isLive: boolean;
   isPublic: boolean;
+}
+
+function channelName(stream: OrgStreamSummary) {
+  return stream.name?.trim() || stream.slug || 'Основной поток';
 }
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -75,11 +80,11 @@ export default function DashboardPage() {
   });
 
   const sortedStreams = [...(streamsList ?? [])].sort((a, b) =>
-    (a.name || a.slug).localeCompare(b.name || b.slug, 'ru'),
+    channelName(a).localeCompare(channelName(b), 'ru'),
   );
   const term = search.trim().toLowerCase();
   const visibleStreams = sortedStreams.filter(stream => (!liveOnly || stream.isLive)
-    && (!term || stream.name?.toLowerCase().includes(term) || `/${stream.slug}`.includes(term)));
+    && (!term || channelName(stream).toLowerCase().includes(term) || `/${stream.slug}`.includes(term)));
 
   const createStreamMutation = useMutation({
     mutationFn: (data: { slug: string; name?: string }) =>
@@ -155,18 +160,24 @@ export default function DashboardPage() {
 
   return (
     <DashboardLayout section="streams">
-      <div className="max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:max-w-6xl space-y-5 [overflow-wrap:anywhere]
+      <div className="studio-overview max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:max-w-6xl space-y-5 [overflow-wrap:anywhere]
         max-sm:[&>section]:rounded-2xl max-sm:[&>section]:p-4 max-sm:[&_button]:min-h-11">
-        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="studio-heading flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <div className="min-w-0">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-widest sm:hidden">
               <span className="h-1.5 w-7 rounded-full bg-[#f7d155]" /> ЛИГА ЛАЙВ
             </div>
+            {profile && <p className="catalog-kicker hidden lg:block">Студия</p>}
             <h1 className="text-3xl font-bold max-lg:text-zinc-50 lg:text-studio-title sm:text-xl sm:font-semibold sm:tracking-tight">
-              {profile && <span className="hidden sm:inline">{profile.name} — </span>}Студия
+              {profile && <span className="hidden sm:inline">{profile.name}<span className="lg:hidden"> — </span></span>}
+              <span className={profile ? 'lg:hidden' : ''}>Студия</span>
             </h1>
             {profile && <p className="mt-1 text-sm text-studio-muted sm:hidden">{profile.name}</p>}
           </div>
+          <nav aria-label="Настройки Студии" className="hidden gap-2 lg:flex">
+            <a href="#storage" className="catalog-outline"><HardDrives size={18} aria-hidden /> Хранилище</a>
+            <a href="#organization" className="catalog-outline"><Gear size={18} aria-hidden /> Настройки организации</a>
+          </nav>
           <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap lg:hidden">
             <Link href="/dashboard/events" className={studioLink}>
               Турниры <ArrowRight size={14} />
@@ -178,69 +189,83 @@ export default function DashboardPage() {
         </div>
 
         {/* Streams list */}
-        <section id="channels" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section id="channels" className="studio-channels scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
-              <Stack size={18} weight="fill" className="text-studio-accent sm:text-studio-primary" />
+              <Stack size={18} weight="fill" className="text-studio-accent sm:text-studio-primary lg:hidden" />
               <span className="lg:hidden">Мои стримы</span><span className="hidden lg:inline">Каналы</span>
-              <span className="ml-1 text-xs text-studio-muted sm:text-studio-hint font-mono tabular-nums">
+              <span className="studio-count ml-1 text-xs text-studio-muted sm:text-studio-hint font-mono tabular-nums">
                 {sortedStreams.length}
               </span>
             </h2>
             <button
               onClick={() => setCreateOpen(true)}
-              className={`${primaryButton} inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm sm:text-xs sm:font-medium`}
+              className={`${primaryButton} studio-action inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm sm:text-xs sm:font-medium`}
             >
-              <Plus size={14} weight="bold" />
+              <Plus size={16} weight="bold" aria-hidden className="max-lg:size-3.5" />
               Новый стрим
             </button>
           </div>
 
-          {profile && streamsList && <LayoutEditor layout={profile.overviewLayout}
-            refresh={() => qc.invalidateQueries({ queryKey: ['org-profile'] })}
-            items={streamsList.filter(s => s.isPublic).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(s => ({
-              id: s.id, name: s.name || s.slug || 'Основной поток', live: s.isLive,
-              thumbnail: s.isLive && s.slug ? `/api/v1/public/orgs/${profile.slug}/streams/${s.slug}/thumbnail` : undefined,
-            }))} />}
-          {streamsError && <p role="alert" className="mb-3 text-sm text-studio-red">
-            Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
-          </p>}
-          {sortedStreams.length > 0 && <div className={`mb-4 flex-wrap items-center gap-3 ${search || liveOnly ? 'flex' : 'hidden lg:flex'}`}>
-            <input type="search" aria-label="Поиск каналов" placeholder="Название или адрес канала"
-              className={`${inputClasses} max-w-sm`} value={search} onChange={event => setSearch(event.target.value)} />
-            <button type="button" aria-pressed={liveOnly} aria-label="Только в эфире" onClick={() => setLiveOnly(!liveOnly)}
-              className={`${studioLink} aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/10 aria-pressed:text-studio-success`}>
-              В эфире · {sortedStreams.filter(stream => stream.isLive).length}
-            </button>
-            {(search || liveOnly) && <button type="button" className="text-sm text-studio-label underline"
-              onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
-          </div>}
+          <div className="studio-channel-tools max-lg:contents">
+            {profile && streamsList && <LayoutEditor layout={profile.overviewLayout}
+              refresh={() => qc.invalidateQueries({ queryKey: ['org-profile'] })}
+              items={streamsList.filter(s => s.isPublic).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(s => ({
+                id: s.id, name: channelName(s), live: s.isLive,
+                thumbnail: s.isLive && s.slug ? `/api/v1/public/orgs/${profile.slug}/streams/${s.slug}/thumbnail` : undefined,
+              }))} />}
+            {streamsError && <p role="alert" className="mb-3 text-sm text-studio-red">
+              Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
+            </p>}
+            {sortedStreams.length > 0 && <div className={`studio-filters mb-4 flex-wrap items-center gap-3 ${search || liveOnly ? 'flex' : 'hidden lg:flex'}`}>
+              <label className="studio-search max-lg:contents">
+                <MagnifyingGlass size={20} aria-hidden className="hidden lg:block" />
+                <input type="search" aria-label="Поиск каналов" placeholder="Название или адрес канала"
+                  className={`${inputClasses} max-w-sm`} value={search} onChange={event => setSearch(event.target.value)} />
+              </label>
+              <button type="button" aria-pressed={liveOnly} aria-label="Только в эфире" onClick={() => setLiveOnly(!liveOnly)}
+                className={`${studioLink} aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/10 aria-pressed:text-studio-success`}>
+                В эфире · {sortedStreams.filter(stream => stream.isLive).length}
+              </button>
+              {(search || liveOnly) && <button type="button" className="text-sm text-studio-label underline"
+                onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
+            </div>}
+          </div>
           {loadingStreams ? <p role="status" className="text-sm text-studio-muted">Загружаем каналы…</p>
             : !streamsList ? null : sortedStreams.length === 0 ? (
-            <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:opacity-40">
+            <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:max-lg:opacity-40 lg:bg-studio-soft lg:rounded-xl">
               <VideoCamera size={32} weight="thin" className="text-studio-hint" />
               <p className="text-studio-muted sm:text-studio-meta text-sm">Стримы не настроены</p>
             </div>
           ) : !visibleStreams.length ? (
             <p role="status" className="py-5 text-center text-sm text-studio-muted">Подходящих каналов нет.</p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="studio-channel-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {visibleStreams.map((s) => (
                 <div
                   key={s.id}
-                  className="relative flex flex-col gap-2.5 p-4 rounded-xl bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line hover:border-studio-control transition-colors"
+                  className="studio-channel relative flex flex-col gap-2.5 p-4 rounded-xl bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line hover:border-studio-control transition-colors"
                 >
-                  <div className="flex items-start justify-between gap-2 min-w-0">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-studio-title sm:truncate">
-                        {s.name?.trim() || s.slug}
+                  <div className="studio-channel-heading flex items-start justify-between gap-2 min-w-0">
+                    <span className="hidden shrink-0 lg:grid"><VideoCamera size={23} aria-hidden /></span>
+                    <div className="min-w-0 lg:flex-1">
+                      <div className="studio-channel-name text-sm font-medium text-studio-title sm:truncate" title={channelName(s)}>
+                        {channelName(s)}
                       </div>
                       <div className="text-xs text-studio-muted sm:text-[11px] sm:text-studio-meta font-mono sm:truncate">/{s.slug}</div>
                     </div>
-                    <div className="relative shrink-0">
+                    <div className="relative shrink-0"
+                      onKeyDown={event => {
+                        if (event.key !== 'Escape' || menuFor !== s.id) return;
+                        setMenuFor(null);
+                        event.currentTarget.querySelector('button')?.focus();
+                      }}
+                      onBlur={event => {
+                        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuFor(null);
+                      }}>
                       <button
                         onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === s.id ? null : s.id); }}
-                        aria-label="Меню стрима"
+                        aria-label={`Меню канала · ${channelName(s)}`}
                         aria-expanded={menuFor === s.id}
                         className="inline-flex items-center justify-center max-sm:w-11 p-1 rounded-md text-studio-muted sm:text-studio-meta hover:text-studio-body hover:bg-studio-soft transition-colors cursor-pointer"
                       >
@@ -268,14 +293,14 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="studio-channel-state flex items-center gap-1.5 flex-wrap">
                     {s.isLive ? (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
-                        <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" /> LIVE
+                        <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" /> <span className="lg:hidden">LIVE</span><span className="hidden lg:inline">В эфире</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md max-lg:bg-zinc-800/60 lg:bg-studio-soft border max-lg:border-zinc-700/40 lg:border-studio-line text-studio-meta text-[10px] font-medium">
-                        <span className="w-1 h-1 rounded-full bg-zinc-600" /> OFF
+                        <span className="w-1 h-1 rounded-full bg-zinc-600" /> <span className="lg:hidden">OFF</span><span className="hidden lg:inline">Нет эфира</span>
                       </span>
                     )}
                     {!s.isPublic && (
@@ -289,12 +314,12 @@ export default function DashboardPage() {
                     {profile?.slug && s.isPublic && s.isLive && <Link prefetch={false}
                       href={`/watch/${encodeURIComponent(profile.slug)}${s.slug ? `/${encodeURIComponent(s.slug)}` : ''}`}
                       className="ml-auto hidden text-xs text-studio-body underline max-lg:hover:text-white lg:hover:text-studio-primary lg:inline"
-                      aria-label={`Смотреть эфир · ${s.name || s.slug}`}>Смотреть эфир</Link>}
+                      aria-label={`Смотреть эфир · ${channelName(s)}`}>Смотреть эфир</Link>}
                   </div>
 
                   <Link
-                    href={`/dashboard/streams/${s.id}`} prefetch={false} aria-label={`Открыть · ${s.name || s.slug}`}
-                    className="mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:max-lg:bg-brand/20 sm:max-lg:hover:bg-brand/30 sm:text-studio-primary lg:bg-studio-soft lg:hover:bg-studio-hover sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
+                    href={`/dashboard/streams/${s.id}`} prefetch={false} aria-label={`Открыть · ${channelName(s)}`}
+                    className="studio-channel-open mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:max-lg:bg-brand/20 sm:max-lg:hover:bg-brand/30 sm:text-studio-primary lg:bg-studio-soft lg:hover:bg-studio-hover sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
                   >
                     Открыть <ArrowRight size={12} weight="bold" />
                   </Link>
@@ -308,17 +333,17 @@ export default function DashboardPage() {
         <StorageCard />
 
         {/* Org-level settings (chat policy) */}
-        <section id="organization" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5 max-sm:[&_label]:text-studio-label">
-          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
+        <section id="organization" aria-labelledby="org-title" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5 max-sm:[&_label]:text-studio-label">
+          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4" id="org-title">
             <Gear size={18} className="text-studio-muted" />
             Настройки организации
           </h2>
-          <div className="flex flex-col gap-4">
+          <div className="studio-org-settings flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs text-studio-meta">Название организации</label>
+              <label className="text-xs text-studio-meta" htmlFor="org-name">Название организации</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
-                  value={nameInput}
+                  id="org-name" value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   className={inputClasses}
                   placeholder="Название"
@@ -338,7 +363,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs text-studio-meta">Картинка организации</label>
+              <label className="text-xs text-studio-meta" htmlFor="org-cover">Картинка организации</label>
               {profile?.imagePath ? (
                 <div className="flex flex-wrap items-start gap-3">
                   <img
@@ -358,7 +383,7 @@ export default function DashboardPage() {
                 <p className="text-xs text-studio-muted sm:text-studio-hint">Не загружена — карточка организации в каталоге показывается с заглушкой.</p>
               )}
               <input
-                type="file"
+                type="file" id="org-cover"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -396,12 +421,12 @@ export default function DashboardPage() {
 
             <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-3">
-                <label className="text-xs text-studio-meta">Автоудаление сообщений чата</label>
+                <span id="chat-retention" className="text-xs text-studio-meta">Автоудаление сообщений чата</span>
                 <span className="shrink-0 text-xs text-studio-muted tabular-nums">
                   {CHAT_TTL_PRESETS.find((p) => p.minutes === (profile?.chatTtlMinutes ?? 180))?.label ?? '3 часа'}
                 </span>
               </div>
-              <div className="grid grid-cols-5 sm:flex gap-1 bg-studio-inset rounded-lg p-1">
+              <div role="group" aria-labelledby="chat-retention" className="grid grid-cols-5 sm:flex gap-1 bg-studio-inset rounded-lg p-1">
                 {CHAT_TTL_PRESETS.map((p) => {
                   const active = (profile?.chatTtlMinutes ?? 180) === p.minutes;
                   return (
@@ -494,7 +519,7 @@ function ModalShell({ title, onClose, children, widthClass = 'max-w-md' }: Modal
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${widthClass} max-h-full overflow-y-auto overscroll-contain [overflow-wrap:anywhere]
+        className={`studio-modal w-full ${widthClass} max-h-full overflow-y-auto overscroll-contain [overflow-wrap:anywhere]
           bg-studio-panel border border-studio-line rounded-2xl shadow-2xl shadow-black/40 max-sm:[&_button]:min-h-11 max-sm:[&_label]:text-studio-label`}
       >
         <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4 border-b max-lg:border-zinc-800/60 lg:border-studio-line">
@@ -555,9 +580,9 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
     <ModalShell title="Новый стрим" onClose={onClose}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-studio-meta">Slug (часть URL)</label>
+          <label htmlFor="stream-slug" className="text-xs text-studio-meta">Slug (часть URL)</label>
           <input
-            autoFocus
+            autoFocus id="stream-slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="court-b"
@@ -574,9 +599,9 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-studio-meta">Название (необязательно)</label>
+          <label htmlFor="stream-name" className="text-xs text-studio-meta">Название (необязательно)</label>
           <input
-            value={name}
+            id="stream-name" value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Корт B"
             className={inputClasses}
@@ -629,7 +654,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
           <Warning size={18} weight="fill" className="shrink-0 text-studio-danger mt-0.5" />
           <div className="text-sm text-studio-body">
             Стрим{' '}
-            <span className="font-semibold">«{stream.name?.trim() || stream.slug}»</span>{' '}
+            <span className="font-semibold">«{channelName(stream)}»</span>{' '}
             и все его записи будут удалены без возможности восстановления.
           </div>
         </div>
@@ -686,10 +711,10 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
     <ModalShell title="Переименовать стрим" onClose={onClose}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs text-studio-meta">Название</label>
+          <label htmlFor="stream-name" className="text-xs text-studio-meta">Название</label>
           <input
             autoFocus
-            value={name}
+            id="stream-name" value={name}
             onChange={(e) => setName(e.target.value)}
             className={inputClasses}
             placeholder={stream.slug}

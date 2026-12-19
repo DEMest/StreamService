@@ -86,9 +86,7 @@ function plural(n: number, one: string, few: string, many: string): string {
 
 /**
  * Тон полосы: пока свободно больше четверти тома — спокойный, дальше тревожный.
- * Штатный цвет — НЕ brand: brand у нас #E54433, то есть почти неотличим от
- * red-500, и критическое состояние переставало читаться. Светофор emerald →
- * amber → red однозначен.
+ * Цвет зависит только от свободного места и сохраняет смысл при смене темы.
  */
 function barTone(freeRatio: number): { bar: string; text: string } {
   if (freeRatio < 0.1) return { bar: 'bg-red-500', text: 'max-lg:text-red-300 lg:text-studio-danger' };
@@ -98,7 +96,7 @@ function barTone(freeRatio: number): { bar: string; text: string } {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="flex flex-col gap-0.5 p-3 rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line">
+    <div className="studio-storage-stat flex flex-col gap-0.5 p-3 rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line">
       <span className="text-[11px] text-studio-meta">{label}</span>
       <span className="text-sm font-medium text-studio-title tabular-nums">{value}</span>
       {hint && <span className="text-[11px] text-studio-hint">{hint}</span>}
@@ -136,7 +134,7 @@ export function StorageCard() {
   const bitrateLabel = storage ? String(storage.estimate.bitrateMbps).replace('.', ',') : '';
 
   return (
-    <section className="bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+    <section id="storage" className="studio-storage scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
       <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
         <HardDrives size={18} className="text-studio-muted" />
         Хранилище
@@ -200,7 +198,7 @@ export function StorageCard() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="studio-storage-grid grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Stat
               label="Ваш архив"
               value={formatBytes(storage.archive.usedBytes)}
