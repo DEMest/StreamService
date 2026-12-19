@@ -33,6 +33,7 @@ describe('SeoService', () => {
         '/',
         '/events',
         '/map',
+        '/athletes',
         '/streams',
         '/organizations',
         '/archive',

@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Providers } from '../providers';
 import EventsPage from '../events/page';
+import { renderTournamentFeed } from '../events/renderTournamentFeed';
 import HomePage from './page';
 
 const mockHeaders = new Headers();
@@ -121,6 +122,16 @@ it('восстанавливает выбранную афишу после за
   }
 });
 
+it('для десктопа загружает с сессией первую страницу Афиши сразу со всеми статусами', async () => {
+  mockHeaders.set('sec-ch-ua-mobile', '?0');
+  mockCookies.set('access_token', { value: 'test-session' });
+  const page = await EventsPage({ searchParams: {} });
+  expect(page.props.initial.items).toEqual([cup]);
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/events\?catalog=world&limit=16$/), expect.objectContaining({
+    cache: 'no-store', headers: { Cookie: 'access_token=test-session' },
+  }));
+});
+
 it('возвращает к выбранному турниру в сетке и удерживает его при смене числа колонок', async () => {
   const items = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map(id => ({ ...cup, id }));
   const resize = mockResize();
@@ -136,7 +147,7 @@ it('возвращает к выбранному турниру в сетке и
   try {
     fetchMock.mockResolvedValueOnce(Response.json({ items, nextCursor: null }))
       .mockResolvedValueOnce(Response.json({ ...items[4], status: 'live' }));
-    await renderPage(EventsPage, scroller);
+    await renderPage(renderTournamentFeed, scroller);
     await act(async () => { await jest.advanceTimersByTimeAsync(1); });
     expect(scroller.scrollTop).toBe(420);
     scroller.clientWidth = 1050;
@@ -227,7 +238,7 @@ it('показывает путь в архив и на карту, когда �
 
 it.each([
   ['/', HomePage, '?1'],
-  ['/events', EventsPage, '?0'],
+  ['/events', renderTournamentFeed, '?0'],
 ] as const)('на %s загружает ближайшие турниры с текущей сессией, если нет эфиров', async (_, page, mobile) => {
   mockHeaders.set('sec-ch-ua-mobile', mobile);
   mockCookies.set('access_token', { value: 'test-session' });

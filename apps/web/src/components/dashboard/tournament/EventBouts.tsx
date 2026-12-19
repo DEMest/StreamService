@@ -6,6 +6,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import { secretaryUrl } from '@/lib/sections';
 import { basicDeskUrl, cornerLabel } from '../secretary/secretary';
+import { CatalogLinkPicker, fillEmpty, linkChange } from './CatalogLinkPicker';
 import { BoutHighlights } from './BoutHighlights';
 import { premiereHint } from './premiere';
 import { boutTemplate, parseBoutTable } from './bout-import';
@@ -19,17 +20,32 @@ const athleteUrl = `${studioEventsUrl}/athletes`;
 
 function AthleteFields({ athlete, prefix, label }: { athlete?: Athlete | null; prefix: string; label?: string | null }) {
   const surname = label && !/^№? *\d+$/.test(label) ? label : undefined;
-  return <div className="grid gap-3 sm:grid-cols-2">
+  const profile = prefix === 'profile';
+  const canLink = profile || !athlete;
+  return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+    {canLink && <CatalogLinkPicker key={athlete?.catalogRef} name={`${prefix}Ref`} initial={athlete?.catalogRef}
+      kind="athlete" prefill={(form, item) => {
+        if (!('lastName' in item)) return;
+        fillEmpty(form, `${prefix}First`, item.firstName);
+        fillEmpty(form, `${prefix}Last`, item.lastName);
+        fillEmpty(form, `${prefix}Country`, item.countryCode);
+      }} />}
     <Field label="Фамилия"><input name={`${prefix}Last`} defaultValue={athlete?.lastName ?? surname} maxLength={100} required className={inputClass} /></Field>
     <Field label="Имя"><input name={`${prefix}First`} defaultValue={athlete?.firstName} maxLength={100} required className={inputClass} /></Field>
     <Field label="Школа"><input name={`${prefix}School`} defaultValue={athlete?.school ?? ''} maxLength={100} className={inputClass} /></Field>
     <Field label="Год рождения"><input name={`${prefix}Year`} type="number" min={1900} max={2100} defaultValue={athlete?.birthYear ?? ''} className={inputClass} /></Field>
+    {canLink ? <Field label="Код страны"><input name={`${prefix}Country`} defaultValue={athlete?.countryCode ?? ''}
+      maxLength={2} pattern="[a-zA-Z]{2}" placeholder="RU" className={inputClass} /></Field>
+      : <p className="text-sm text-zinc-400 sm:col-span-2">Страну и международную привязку можно изменить в профиле ниже.</p>}
   </div>;
 }
 
 function athleteInput(data: FormData, prefix: string): AthleteInput {
   const birthYear = data.get(`${prefix}Year`);
+  const country = data.get(`${prefix}Country`);
   return {
+    ...linkChange(data, `${prefix}Ref`),
+    ...(country != null && { countryCode: optionalText(String(country).toUpperCase()) }),
     lastName: String(data.get(`${prefix}Last`)).trim(), firstName: String(data.get(`${prefix}First`)).trim(),
     school: optionalText(String(data.get(`${prefix}School`))), birthYear: birthYear ? Number(birthYear) : null,
   };
@@ -72,8 +88,8 @@ function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () =>
   </details>;
 }
 
-function athleteRevision({ id, lastName, firstName, school, birthYear }: Athlete) {
-  return JSON.stringify([id, lastName, firstName, school, birthYear]);
+function athleteRevision({ id, lastName, firstName, school, birthYear, countryCode, catalogRef }: Athlete) {
+  return JSON.stringify([id, lastName, firstName, school, birthYear, countryCode, catalogRef]);
 }
 
 function BoutForm({ event, bout, saved, refresh, cancel }: {

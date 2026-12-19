@@ -34,11 +34,20 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
 }) {
   const client = useQueryClient();
   const url = `/v1/public/events/${encodeURIComponent(eventId)}/subscription`;
-  const detailKey = ['public-event', eventId];
+  const detailKeys = [['public-event', eventId]];
+  // Старая ссылка федерации хранится под внешним ключом даже после
+  // подтверждения связи. Для подписки важен локальный ID в ответе API.
+  for (const [key, event] of client.getQueriesData<ApiSchemas['EventDetailDto']>({ queryKey: ['public-event'] })) {
+    const id = key[1];
+    if (typeof id === 'string' && id !== eventId && event?.id === eventId) detailKeys.push(['public-event', id]);
+  }
   const lists = [['public-event-feed'], ['event-subscriptions'], ['public-live-streams']];
   const mutation = useEngagementMutation<ApiSchemas['TournamentSubscriptionDto']>(
-    url, subscribed, [detailKey, ...lists], async result => {
-      client.setQueryData<ApiSchemas['EventDetailDto']>(detailKey, data => data && { ...data, ...result });
+    url, subscribed, [...detailKeys, ...lists], async result => {
+      for (const queryKey of detailKeys) {
+        client.setQueriesData<ApiSchemas['EventDetailDto']>({ queryKey }, data =>
+          data && (queryKey[1] === eventId || data.id === eventId) ? { ...data, ...result } : data);
+      }
       client.setQueriesData<InfiniteData<ApiSchemas['EventFeedPageDto']>>({ queryKey: ['public-event-feed'] }, data =>
         data && {
           ...data,

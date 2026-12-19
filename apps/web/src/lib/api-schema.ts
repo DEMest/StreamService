@@ -535,7 +535,7 @@ export interface paths {
         };
         /**
          * Лента опубликованных турниров
-         * @description Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
+         * @description В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. Состав доступных источников, годы и ошибки чтения указаны в coverage. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
          */
         get: operations["eventFeedListEvents"];
         put?: never;
@@ -553,8 +553,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Шапка турнира и ковры */
+        /**
+         * Шапка турнира и ковры
+         * @description Для catalog=world или внешнего ID ответ включает сведения каталога. По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.
+         */
         get: operations["eventFeedGetEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Участники, расписание, схватки или места одной категории официального протокола */
+        get: operations["eventFeedProtocol"];
         put?: never;
         post?: never;
         delete?: never;
@@ -750,7 +770,7 @@ export interface paths {
         };
         /**
          * Турниры в видимой области карты
-         * @description Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.
+         * @description По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.
          */
         get: operations["eventMapList"];
         put?: never;
@@ -814,6 +834,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/athletes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Спортсмены публичных турниров, международный рейтинг и поиск */
+        get: operations["athleteCatalogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/athletes/{athleteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Профиль и история спортсмена. Курсор продолжает локальные схватки. */
+        get: operations["athleteCatalogProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/search": {
         parameters: {
             query?: never;
@@ -821,7 +875,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск по организациям, стримам и записям эфиров */
+        /**
+         * Поиск по организациям, стримам и записям эфиров
+         * @description В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. При недоступности внешних данных остаются местные результаты.
+         */
         get: operations["searchFind"];
         put?: never;
         post?: never;
@@ -1684,6 +1741,47 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        CatalogCategoryDto: {
+            id: string;
+            label: string;
+            entries?: number;
+            matches?: number;
+            bracket?: boolean;
+        };
+        CatalogEventDto: {
+            /** @enum {string} */
+            source: "local" | "uww" | "historical";
+            /** @description Подтверждённое соответствие или идентификатор внешней карточки. */
+            externalRef?: string;
+            /** @enum {string} */
+            marker: "broadcasting" | "live" | "upcoming" | "finished";
+            /** @description Дата попадает в календарный период, проведение ещё не подтверждено. */
+            calendarNow: boolean;
+            country?: string;
+            countryCode?: string;
+            lat?: number;
+            lng?: number;
+            /** @description Координаты найдены по городу, точное место не указано. */
+            cityLevel?: boolean;
+            disciplines: string[];
+            ageGroups: string[];
+            participantCount?: number;
+            venueCount: number;
+            liveCount: number;
+            firstLiveVenue?: number;
+            recordingCount: number;
+            firstRecordingBoutId?: string;
+            boutCount: number;
+            finishedCount: number;
+            thumbnailUrl?: string;
+            /** @description Четверть составного кадра превью ковра. */
+            thumbnailQuad?: number;
+            officialUrl?: string;
+            resultsUrl?: string;
+            scheduleUrl?: string;
+            categories?: components["schemas"]["CatalogCategoryDto"][];
+            unavailable?: boolean;
+        };
         EventAthleteDto: {
             id: string;
             firstName: string;
@@ -1736,6 +1834,7 @@ export interface components {
             liveBout: components["schemas"]["BoutScoreDto"] | (never | null);
         };
         EventFeedCardDto: {
+            catalog?: components["schemas"]["CatalogEventDto"];
             id: string;
             title: string;
             sport: string;
@@ -1765,10 +1864,21 @@ export interface components {
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
+        CatalogCoverageDto: {
+            enabled: ("local" | "uww" | "historical")[];
+            unavailable: ("local" | "uww" | "historical")[];
+            /** @description Фактически прочитанные годы международного календаря. */
+            years?: number[];
+            historicalYears?: number[];
+            withoutCoordinates?: number;
+            /** @description Внешняя выдача ограничена загруженными страницами. */
+            partial?: boolean;
+        };
         EventFeedPageDto: {
             items: components["schemas"]["EventFeedCardDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+            coverage?: components["schemas"]["CatalogCoverageDto"];
         };
         VenueLayoutDto: {
             id: string;
@@ -1803,6 +1913,7 @@ export interface components {
             quad: number | null;
         };
         EventDetailDto: {
+            catalog?: components["schemas"]["CatalogEventDto"];
             id: string;
             title: string;
             sport: string;
@@ -1832,6 +1943,48 @@ export interface components {
             multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             partner: components["schemas"]["EventPartnerDto"] | null;
             venues: components["schemas"]["EventVenueDto"][];
+        };
+        CatalogCompetitorDto: {
+            id?: string;
+            firstName: string;
+            lastName: string;
+            country?: string;
+            countryCode?: string;
+            rank?: number;
+            weightClass?: string;
+            discipline?: string;
+            ageGroup?: string;
+        };
+        CatalogMatchDto: {
+            number?: number;
+            mat?: string;
+            round?: string;
+            roundOrder?: number;
+            order?: number;
+            weightClass?: string;
+            red?: components["schemas"]["CatalogCompetitorDto"];
+            blue?: components["schemas"]["CatalogCompetitorDto"];
+            redScore?: number;
+            blueScore?: number;
+            /** @enum {string} */
+            winner?: "red" | "blue";
+            victoryMethod?: string;
+            durationSeconds?: number;
+            /** Format: date-time */
+            scheduledAt?: string;
+            finished: boolean;
+        };
+        CatalogStandingDto: {
+            athlete: components["schemas"]["CatalogCompetitorDto"];
+            place: number;
+            weightClass?: string;
+            wins?: number;
+            losses?: number;
+        };
+        CatalogProtocolDto: {
+            participants?: components["schemas"]["CatalogCompetitorDto"][];
+            matches?: components["schemas"]["CatalogMatchDto"][];
+            standings?: components["schemas"]["CatalogStandingDto"][];
         };
         BoutRecordingDto: {
             /** @description HLS-плейлист записи схватки. */
@@ -1943,6 +2096,10 @@ export interface components {
             redLabel?: string | null;
             /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
             blueLabel?: string | null;
+            weightClass?: string;
+            hasRecording?: boolean;
+            /** Format: date */
+            eventDate?: string;
             eventId: string;
             eventTitle: string;
             venueNumber: number;
@@ -1961,6 +2118,18 @@ export interface components {
         EventMapPointDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
+            /** @enum {string} */
+            source?: "local" | "uww" | "historical";
+            /** Format: date */
+            startsOn?: string;
+            ageGroups?: string[];
+            disciplines?: string[];
+            /** @enum {string} */
+            marker?: "broadcasting" | "live" | "upcoming" | "finished";
+            calendarNow?: boolean;
             id: string;
             title: string;
             level: string;
@@ -1970,9 +2139,21 @@ export interface components {
         EventMapClusterDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
+            /** @description Первый турнир по приоритету, если вся группа находится в одной точке. */
+            firstEventId?: string;
+            /** @enum {string} */
+            marker?: "broadcasting" | "live" | "upcoming" | "finished";
+            broadcasting?: number;
+            /** @description Включая турниры с эфиром. */
+            live?: number;
+            calendarNow?: number;
             count: number;
         };
         EventMapDto: {
+            coverage?: components["schemas"]["CatalogCoverageDto"];
             points: components["schemas"]["EventMapPointDto"][];
             clusters: components["schemas"]["EventMapClusterDto"][];
             /** @description В области слишком много турниров. Приблизьте карту или сузьте фильтры. */
@@ -1986,6 +2167,52 @@ export interface components {
         TournamentSubscriptionDto: {
             /** @description Подписан ли текущий аккаунт на турнир. */
             subscribed: boolean;
+        };
+        AthleteCardDto: {
+            id: string;
+            /** @enum {string} */
+            source: "local" | "uww";
+            externalRef?: string;
+            firstName: string;
+            lastName: string;
+            country?: string;
+            countryCode?: string;
+            school?: string;
+            photoUrl?: string;
+            rank?: number;
+            sports: string[];
+            disciplines: string[];
+            ageGroups: string[];
+            weightClasses: string[];
+            hasRecordings: boolean;
+        };
+        AthleteCatalogPageDto: {
+            items: components["schemas"]["AthleteCardDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+            coverage: components["schemas"]["CatalogCoverageDto"];
+        };
+        CatalogAppearanceDto: {
+            eventId?: string;
+            title: string;
+            /** Format: date */
+            startsOn: string;
+            weightClass?: string;
+            place?: number;
+            matches: components["schemas"]["CatalogMatchDto"][];
+        };
+        CatalogRecordDto: {
+            wins: number;
+            losses: number;
+        };
+        GlobalAthleteProfileDto: {
+            athlete: components["schemas"]["AthleteCardDto"];
+            bouts: components["schemas"]["AthleteBoutPageDto"];
+            appearances: components["schemas"]["CatalogAppearanceDto"][];
+            localRecord?: components["schemas"]["CatalogRecordDto"];
+            internationalRecord?: components["schemas"]["CatalogRecordDto"];
+            officialUrl?: string;
+            coverage: components["schemas"]["CatalogCoverageDto"];
         };
         SearchOrgHitDto: {
             orgSlug: string;
@@ -2032,6 +2259,9 @@ export interface components {
             streamName: string;
         };
         SearchResultsDto: {
+            events?: components["schemas"]["EventFeedCardDto"][];
+            athletes?: components["schemas"]["AthleteCardDto"][];
+            catalogUnavailable?: boolean;
             /** @description Запрос после обрезки пробелов и длины — то, что искали на самом деле. */
             query: string;
             organizations: components["schemas"]["SearchOrgHitDto"][];
@@ -2059,6 +2289,10 @@ export interface components {
             nextCursor: string | null;
         };
         StudioEventInputDto: {
+            /** @description Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её. */
+            catalogRef?: string | null;
+            discipline?: string | null;
+            ageGroup?: string | null;
             title?: string | null;
             sport?: string | null;
             /** @enum {string|null} */
@@ -2103,6 +2337,8 @@ export interface components {
         };
         StudioAthleteDto: {
             id: string;
+            catalogRef?: string;
+            countryCode?: string;
             lastName: string;
             firstName: string;
             school: string | null;
@@ -2138,6 +2374,9 @@ export interface components {
             endsOn: string;
             /** Format: date-time */
             publishedAt: string | null;
+            catalogRef?: string;
+            discipline?: string;
+            ageGroup?: string;
             multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             sport: string;
             level: string;
@@ -2165,6 +2404,9 @@ export interface components {
             quad?: number | null;
         };
         StudioAthleteInputDto: {
+            /** @description Подтверждённый выбор при создании пары или правке профиля. Отвязка — null в профиле. */
+            catalogRef?: string | null;
+            countryCode?: string | null;
             lastName: string;
             firstName: string;
             school?: string | null;
@@ -4205,11 +4447,33 @@ export interface operations {
                 cursor?: string;
                 /** @description Сколько элементов в порции. */
                 limit?: number;
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                /** @description Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме. */
+                catalog?: "world";
+                /** @description now требует подтверждённого проведения, today проверяет даты турнира. */
+                period?: "all" | "today" | "now" | "upcoming" | "past" | "month";
+                year?: number;
+                from?: string;
+                to?: string;
+                city?: string;
+                level?: string;
+                /** @description Только доступные зрителю прямые трансляции. */
+                broadcast?: "1";
+                /** @description Мои подписки на турниры. Без активной сессии список пуст. */
+                subscriptions?: "1";
+                /** @description featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания. */
+                sort?: "featured" | "recent" | "date";
                 /** @description live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все. */
                 mode?: "live" | "archive" | "upcoming";
-                /** @description Поиск по части названия или города. */
+                /** @description Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу. */
                 q?: string;
-                /** @description Вид спорта целиком, без учёта регистра. */
+                /** @description Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия. */
                 sport?: string;
                 /** @description Код региона целиком, без учёта регистра. */
                 regionCode?: string;
@@ -4249,7 +4513,10 @@ export interface operations {
     };
     eventFeedGetEvent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Включить расширенный каталог. Без этого параметра действует прежняя выдача. */
+                catalog?: "world";
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -4285,6 +4552,67 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось получить внешнюю карточку турнира. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedProtocol: {
+        parameters: {
+            query: {
+                part: "participants" | "matches" | "schedule" | "standings";
+                /** @description ID категории из карточки соревнования. */
+                category?: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProtocolDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     eventFeedListBouts: {
@@ -4306,6 +4634,8 @@ export interface operations {
                 birthYear?: number;
                 /** @description ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла. */
                 athleteId?: string;
+                /** @description Раздел каталога. Годы рождения углов в этом режиме скрыты. */
+                section?: "matches" | "results" | "recordings" | "schedule";
                 /** @description Обновить одну карточку по ID схватки. */
                 boutId?: string;
             };
@@ -4760,6 +5090,25 @@ export interface operations {
     eventMapList: {
         parameters: {
             query: {
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                /** @description Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме. */
+                catalog?: "world";
+                /** @description now требует подтверждённого проведения, today проверяет даты турнира. */
+                period?: "all" | "today" | "now" | "upcoming" | "past" | "month";
+                year?: number;
+                from?: string;
+                to?: string;
+                city?: string;
+                level?: string;
+                /** @description Только доступные зрителю прямые трансляции. */
+                broadcast?: "1";
+                q?: string;
                 /** @description Границы карты west,south,east,north в градусах. */
                 bbox: string;
                 zoom: number;
@@ -5073,9 +5422,113 @@ export interface operations {
             };
         };
     };
+    athleteCatalogList: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                q?: string;
+                sport?: string;
+                weightClass?: string;
+                /** @description Участники опубликованного турнира Liga Live. */
+                eventId?: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCatalogPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    athleteCatalogProfile: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                /** @description Фильтр локальных схваток до пагинации. */
+                section?: "schedule" | "recordings";
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                athleteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalAthleteProfileDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     searchFind: {
         parameters: {
             query?: {
+                /** @description Включить расширенный каталог. Без этого параметра действует прежняя выдача. */
+                catalog?: "world";
                 /** @description Строка поиска. Короче 2 символов — пустой результат; длиннее 100 — обрезается. */
                 q?: string;
             };
@@ -5199,6 +5652,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5518,6 +5980,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventPublish: {
@@ -5820,6 +6291,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventDeleteBout: {
@@ -5913,6 +6393,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6063,6 +6552,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

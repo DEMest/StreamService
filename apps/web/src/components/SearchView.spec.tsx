@@ -1,0 +1,63 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { api } from '@/lib/api';
+import { SearchView } from './SearchView';
+
+const mockRouter = { replace: jest.fn() };
+jest.mock('next/link', () => 'a');
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => mockRouter }));
+jest.mock('./Header', () => ({ Header: () => null }));
+jest.mock('./Footer', () => ({ Footer: () => null }));
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
+jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
+jest.mock('@phosphor-icons/react', () => ({ MagnifyingGlass: 'svg', CalendarBlank: 'svg', Buildings: 'svg' }));
+
+const get = jest.spyOn(api, 'get');
+let tree: ReactTestRenderer;
+let client: QueryClient;
+beforeEach(() => {
+  jest.useFakeTimers();
+  get.mockReset();
+  client = new QueryClient();
+});
+afterEach(() => {
+  act(() => tree.unmount());
+  client.clear();
+  jest.useRealTimers();
+});
+afterAll(() => get.mockRestore());
+
+async function search(phone = false) {
+  act(() => { tree = create(<QueryClientProvider client={client}><SearchView phone={phone} /></QueryClientProvider>); });
+  const input = tree.root.findByType('input');
+  act(() => input.props.onChange({ target: { value: 'Orl' } }));
+  act(() => input.props.onChange({ target: { value: 'Orlov' } }));
+  await act(async () => { await jest.advanceTimersByTimeAsync(299); });
+  expect(get).not.toHaveBeenCalled();
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(5); });
+}
+
+it('связывает результаты общего поиска с каталогом и сохраняет старые разделы', async () => {
+  get.mockResolvedValueOnce({
+    query: 'Orlov', organizations: [{ orgSlug: 'club', orgName: 'Клуб', liveCount: 0 }], streams: [], broadcasts: [],
+    catalogUnavailable: true,
+    athletes: [{ id: 'one', firstName: 'Иван', lastName: 'Орлов', disciplines: [], sports: [], weightClasses: [] }],
+    events: [{ id: 'cup', title: 'Кубок', datesPending: true, sport: 'Борьба', catalog: { marker: 'upcoming', disciplines: [] } }],
+  });
+  await search();
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov&catalog=world', expect.objectContaining({ signal: expect.anything() }));
+  expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual([
+    '/athletes?q=Orlov', '/athletes/one', '/events?q=Orlov', '/events/cup', '/watch/club',
+  ]);
+  expect(JSON.stringify(tree.toJSON())).toContain('Часть международных данных');
+});
+
+it('на телефоне оставляет прежний запрос и подсказку', async () => {
+  get.mockResolvedValueOnce({ organizations: [{ orgSlug: 'club', orgName: 'Клуб' }], streams: [], broadcasts: [] });
+  await search(true);
+  expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov', expect.anything());
+  expect(tree.root.findByType('input').props.placeholder).toBe('Организация, трансляция или матч');
+  expect(tree.root.findByType('a').props.href).toBe('/watch/club');
+});

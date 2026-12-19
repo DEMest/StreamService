@@ -1,6 +1,7 @@
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath, IntersectionType, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { CatalogCoverageDto, CatalogEventDto, CatalogListDto } from '../catalog/catalog.dto';
 import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { CursorPage, CursorQueryDto } from '../common/api/cursor';
 import { BoutStatus } from './bout-status';
@@ -87,6 +88,10 @@ export class BoutFilterQueryDto {
 export class BoutAthleteSuggestionQueryDto extends OmitType(BoutFilterQueryDto, ['athleteId'] as const) {}
 
 export class BoutFeedQueryDto extends IntersectionType(CursorQueryDto, BoutFilterQueryDto) {
+  @ApiPropertyOptional({ enum: ['matches', 'results', 'recordings', 'schedule'], description: 'Раздел каталога. Годы рождения углов в этом режиме скрыты.' })
+  @IsOptional() @IsIn(['matches', 'results', 'recordings', 'schedule'])
+  section?: 'matches' | 'results' | 'recordings' | 'schedule';
+
   @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обновить одну карточку по ID схватки.' })
   @IsOptional()
   @Matches(EVENT_ID_PATTERN)
@@ -103,19 +108,19 @@ export class BoutFilterOptionsDto {
 
 const EVENT_MODES = ['live', 'archive', 'upcoming'] as const;
 
-export class EventFeedQueryDto extends CursorQueryDto {
+export class EventFeedQueryDto extends IntersectionType(CursorQueryDto, CatalogListDto) {
   @ApiPropertyOptional({ enum: EVENT_MODES, description: 'live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все.' })
   @IsOptional()
   @IsIn(EVENT_MODES)
   mode?: (typeof EVENT_MODES)[number];
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   q?: string;
 
-  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра.' })
+  @ApiPropertyOptional({ maxLength: 100, description: 'Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -230,6 +235,9 @@ export class EventVenueDto extends EventVenueSummaryDto {
 }
 
 export class EventCardDto {
+  @ApiPropertyOptional({ type: CatalogEventDto })
+  catalog?: CatalogEventDto;
+
   @ApiProperty()
   id: string;
 
@@ -351,11 +359,17 @@ export class BoutCardDto extends BoutScoreDto {
   quad: number | null;
 }
 
-export class EventFeedPageDto extends CursorPage(EventFeedCardDto) {}
+export class EventFeedPageDto extends CursorPage(EventFeedCardDto) {
+  @ApiPropertyOptional({ type: CatalogCoverageDto }) coverage?: CatalogCoverageDto;
+}
 
 export class BoutFeedPageDto extends CursorPage(BoutCardDto) {}
 
 export class AthleteBoutDto extends BoutScoreDto {
+  @ApiPropertyOptional() weightClass?: string;
+  @ApiPropertyOptional() hasRecording?: boolean;
+  @ApiPropertyOptional({ format: 'date' }) eventDate?: string;
+
   @ApiProperty()
   eventId: string;
 

@@ -3079,7 +3079,7 @@
     },
     "/v1/public/events": {
       "get": {
-        "description": "Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.",
+        "description": "В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. Состав доступных источников, годы и ошибки чтения указаны в coverage. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.",
         "operationId": "eventFeedListEvents",
         "parameters": [
           {
@@ -3104,6 +3104,172 @@
             }
           },
           {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "local",
+                "uww",
+                "historical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Страна или двухбуквенный код.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "discipline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ageGroup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordings",
+            "required": false,
+            "in": "query",
+            "description": "Только с публичными записями.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "required": false,
+            "in": "query",
+            "description": "Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме.",
+            "schema": {
+              "enum": [
+                "world"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "now требует подтверждённого проведения, today проверяет даты турнира.",
+            "schema": {
+              "enum": [
+                "all",
+                "today",
+                "now",
+                "upcoming",
+                "past",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1896,
+              "maximum": 2100,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "name": "broadcast",
+            "required": false,
+            "in": "query",
+            "description": "Только доступные зрителю прямые трансляции.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "subscriptions",
+            "required": false,
+            "in": "query",
+            "description": "Мои подписки на турниры. Без активной сессии список пуст.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания.",
+            "schema": {
+              "enum": [
+                "featured",
+                "recent",
+                "date"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "mode",
             "required": false,
             "in": "query",
@@ -3121,7 +3287,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Поиск по части названия или города.",
+            "description": "Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -3131,7 +3297,7 @@
             "name": "sport",
             "required": false,
             "in": "query",
-            "description": "Вид спорта целиком, без учёта регистра.",
+            "description": "Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия.",
             "schema": {
               "maxLength": 100,
               "type": "string"
@@ -3227,6 +3393,7 @@
     },
     "/v1/public/events/{eventId}": {
       "get": {
+        "description": "Для catalog=world или внешнего ID ответ включает сведения каталога. По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.",
         "operationId": "eventFeedGetEvent",
         "parameters": [
           {
@@ -3234,7 +3401,19 @@
             "required": true,
             "in": "path",
             "schema": {
-              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "pattern": "^(?:[A-Za-z0-9_-]{1,128}|uww:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}:[a-z0-9][a-z0-9_-]{0,179}|historical:[A-F0-9]{32}:\\d{4})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "required": false,
+            "in": "query",
+            "description": "Включить расширенный каталог. Без этого параметра действует прежняя выдача.",
+            "schema": {
+              "enum": [
+                "world"
+              ],
               "type": "string"
             }
           },
@@ -3278,6 +3457,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Не удалось получить внешнюю карточку турнира.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3290,6 +3479,100 @@
           }
         ],
         "summary": "Шапка турнира и ковры",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/protocol": {
+      "get": {
+        "operationId": "eventFeedProtocol",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^(?:[A-Za-z0-9_-]{1,128}|uww:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}:[a-z0-9][a-z0-9_-]{0,179}|historical:[A-F0-9]{32}:\\d{4})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "participants",
+                "matches",
+                "schedule",
+                "standings"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "description": "ID категории из карточки соревнования.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProtocolDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Участники, расписание, схватки или места одной категории официального протокола",
         "tags": [
           "event-feed"
         ]
@@ -3389,6 +3672,21 @@
             "description": "ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла.",
             "schema": {
               "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "required": false,
+            "in": "query",
+            "description": "Раздел каталога. Годы рождения углов в этом режиме скрыты.",
+            "schema": {
+              "enum": [
+                "matches",
+                "results",
+                "recordings",
+                "schedule"
+              ],
               "type": "string"
             }
           },
@@ -4204,9 +4502,158 @@
     },
     "/v1/public/map/events": {
       "get": {
-        "description": "Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.",
+        "description": "По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.",
         "operationId": "eventMapList",
         "parameters": [
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "local",
+                "uww",
+                "historical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Страна или двухбуквенный код.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "discipline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ageGroup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordings",
+            "required": false,
+            "in": "query",
+            "description": "Только с публичными записями.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "required": false,
+            "in": "query",
+            "description": "Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме.",
+            "schema": {
+              "enum": [
+                "world"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "now требует подтверждённого проведения, today проверяет даты турнира.",
+            "schema": {
+              "enum": [
+                "all",
+                "today",
+                "now",
+                "upcoming",
+                "past",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1896,
+              "maximum": 2100,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "name": "broadcast",
+            "required": false,
+            "in": "query",
+            "description": "Только доступные зрителю прямые трансляции.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
           {
             "name": "bbox",
             "required": true,
@@ -4777,10 +5224,281 @@
         ]
       }
     },
+    "/v1/public/athletes": {
+      "get": {
+        "operationId": "athleteCatalogList",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "local",
+                "uww",
+                "historical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "description": "Страна или двухбуквенный код.",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "discipline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ageGroup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordings",
+            "required": false,
+            "in": "query",
+            "description": "Только с публичными записями.",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sport",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "weightClass",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": false,
+            "in": "query",
+            "description": "Участники опубликованного турнира Liga Live.",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AthleteCatalogPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Спортсмены публичных турниров, международный рейтинг и поиск",
+        "tags": [
+          "athletes"
+        ]
+      }
+    },
+    "/v1/public/athletes/{athleteId}": {
+      "get": {
+        "operationId": "athleteCatalogProfile",
+        "parameters": [
+          {
+            "name": "athleteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^(?:[A-Za-z0-9_-]{1,128}|uww:[0-9]{1,14}:[a-z0-9][a-z0-9_-]{0,179})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "section",
+            "required": false,
+            "in": "query",
+            "description": "Фильтр локальных схваток до пагинации.",
+            "schema": {
+              "enum": [
+                "schedule",
+                "recordings"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalAthleteProfileDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Профиль и история спортсмена. Курсор продолжает локальные схватки.",
+        "tags": [
+          "athletes"
+        ]
+      }
+    },
     "/v1/public/search": {
       "get": {
+        "description": "В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. При недоступности внешних данных остаются местные результаты.",
         "operationId": "searchFind",
         "parameters": [
+          {
+            "name": "catalog",
+            "required": false,
+            "in": "query",
+            "description": "Включить расширенный каталог. Без этого параметра действует прежняя выдача.",
+            "schema": {
+              "enum": [
+                "world"
+              ],
+              "type": "string"
+            }
+          },
           {
             "name": "q",
             "required": false,
@@ -4973,6 +5691,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5384,6 +6112,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5970,6 +6708,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6060,6 +6808,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6314,6 +7072,16 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Не удалось проверить новую привязку к каталогу.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9819,6 +10587,151 @@
           "nextCursor"
         ]
       },
+      "CatalogCategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "integer"
+          },
+          "matches": {
+            "type": "integer"
+          },
+          "bracket": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "CatalogEventDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "uww",
+              "historical"
+            ]
+          },
+          "externalRef": {
+            "type": "string",
+            "description": "Подтверждённое соответствие или идентификатор внешней карточки."
+          },
+          "marker": {
+            "type": "string",
+            "enum": [
+              "broadcasting",
+              "live",
+              "upcoming",
+              "finished"
+            ]
+          },
+          "calendarNow": {
+            "type": "boolean",
+            "description": "Дата попадает в календарный период, проведение ещё не подтверждено."
+          },
+          "country": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Координаты найдены по городу, точное место не указано."
+          },
+          "disciplines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ageGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "participantCount": {
+            "type": "integer"
+          },
+          "venueCount": {
+            "type": "integer"
+          },
+          "liveCount": {
+            "type": "integer"
+          },
+          "firstLiveVenue": {
+            "type": "integer"
+          },
+          "recordingCount": {
+            "type": "integer"
+          },
+          "firstRecordingBoutId": {
+            "type": "string"
+          },
+          "boutCount": {
+            "type": "integer"
+          },
+          "finishedCount": {
+            "type": "integer"
+          },
+          "thumbnailUrl": {
+            "type": "string"
+          },
+          "thumbnailQuad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "Четверть составного кадра превью ковра."
+          },
+          "officialUrl": {
+            "type": "string"
+          },
+          "resultsUrl": {
+            "type": "string"
+          },
+          "scheduleUrl": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategoryDto"
+            }
+          },
+          "unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "marker",
+          "calendarNow",
+          "disciplines",
+          "ageGroups",
+          "venueCount",
+          "liveCount",
+          "recordingCount",
+          "boutCount",
+          "finishedCount"
+        ]
+      },
       "EventAthleteDto": {
         "type": "object",
         "properties": {
@@ -10017,6 +10930,9 @@
       "EventFeedCardDto": {
         "type": "object",
         "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogEventDto"
+          },
           "id": {
             "type": "string"
           },
@@ -10122,6 +11038,57 @@
           "venues"
         ]
       },
+      "CatalogCoverageDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "local",
+                "uww",
+                "historical"
+              ]
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "local",
+                "uww",
+                "historical"
+              ]
+            }
+          },
+          "years": {
+            "description": "Фактически прочитанные годы международного календаря.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "historicalYears": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "withoutCoordinates": {
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Внешняя выдача ограничена загруженными страницами."
+          }
+        },
+        "required": [
+          "enabled",
+          "unavailable"
+        ]
+      },
       "EventFeedPageDto": {
         "type": "object",
         "properties": {
@@ -10135,6 +11102,9 @@
             "type": "string",
             "nullable": true,
             "description": "Курсор следующей порции; `null` — это последняя порция."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CatalogCoverageDto"
           }
         },
         "required": [
@@ -10280,6 +11250,9 @@
       "EventDetailDto": {
         "type": "object",
         "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogEventDto"
+          },
           "id": {
             "type": "string"
           },
@@ -10395,6 +11368,147 @@
           "partner",
           "venues"
         ]
+      },
+      "CatalogCompetitorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer"
+          },
+          "weightClass": {
+            "type": "string"
+          },
+          "discipline": {
+            "type": "string"
+          },
+          "ageGroup": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName"
+        ]
+      },
+      "CatalogMatchDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "mat": {
+            "type": "string"
+          },
+          "round": {
+            "type": "string"
+          },
+          "roundOrder": {
+            "type": "number"
+          },
+          "order": {
+            "type": "number"
+          },
+          "weightClass": {
+            "type": "string"
+          },
+          "red": {
+            "$ref": "#/components/schemas/CatalogCompetitorDto"
+          },
+          "blue": {
+            "$ref": "#/components/schemas/CatalogCompetitorDto"
+          },
+          "redScore": {
+            "type": "number"
+          },
+          "blueScore": {
+            "type": "number"
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "victoryMethod": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "finished"
+        ]
+      },
+      "CatalogStandingDto": {
+        "type": "object",
+        "properties": {
+          "athlete": {
+            "$ref": "#/components/schemas/CatalogCompetitorDto"
+          },
+          "place": {
+            "type": "number"
+          },
+          "weightClass": {
+            "type": "string"
+          },
+          "wins": {
+            "type": "number"
+          },
+          "losses": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "athlete",
+          "place"
+        ]
+      },
+      "CatalogProtocolDto": {
+        "type": "object",
+        "properties": {
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCompetitorDto"
+            }
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogMatchDto"
+            }
+          },
+          "standings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogStandingDto"
+            }
+          }
+        }
       },
       "BoutRecordingDto": {
         "type": "object",
@@ -10793,6 +11907,16 @@
             "nullable": true,
             "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
+          "weightClass": {
+            "type": "string"
+          },
+          "hasRecording": {
+            "type": "boolean"
+          },
+          "eventDate": {
+            "type": "string",
+            "format": "date"
+          },
           "eventId": {
             "type": "string"
           },
@@ -10867,6 +11991,49 @@
           "lng": {
             "type": "number"
           },
+          "city": {
+            "type": "string"
+          },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Точка обозначает город без точного адреса площадки."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "uww",
+              "historical"
+            ]
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "ageGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disciplines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "marker": {
+            "type": "string",
+            "enum": [
+              "broadcasting",
+              "live",
+              "upcoming",
+              "finished"
+            ]
+          },
+          "calendarNow": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -10903,6 +12070,36 @@
           "lng": {
             "type": "number"
           },
+          "city": {
+            "type": "string"
+          },
+          "cityLevel": {
+            "type": "boolean",
+            "description": "Точка обозначает город без точного адреса площадки."
+          },
+          "firstEventId": {
+            "type": "string",
+            "description": "Первый турнир по приоритету, если вся группа находится в одной точке."
+          },
+          "marker": {
+            "type": "string",
+            "enum": [
+              "broadcasting",
+              "live",
+              "upcoming",
+              "finished"
+            ]
+          },
+          "broadcasting": {
+            "type": "integer"
+          },
+          "live": {
+            "type": "integer",
+            "description": "Включая турниры с эфиром."
+          },
+          "calendarNow": {
+            "type": "integer"
+          },
           "count": {
             "type": "integer",
             "minimum": 2
@@ -10917,6 +12114,9 @@
       "EventMapDto": {
         "type": "object",
         "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/CatalogCoverageDto"
+          },
           "points": {
             "type": "array",
             "items": {
@@ -10967,6 +12167,189 @@
         },
         "required": [
           "subscribed"
+        ]
+      },
+      "AthleteCardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "uww"
+            ]
+          },
+          "externalRef": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string"
+          },
+          "photoUrl": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer"
+          },
+          "sports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disciplines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ageGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "weightClasses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasRecordings": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "firstName",
+          "lastName",
+          "sports",
+          "disciplines",
+          "ageGroups",
+          "weightClasses",
+          "hasRecordings"
+        ]
+      },
+      "AthleteCatalogPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AthleteCardDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CatalogCoverageDto"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "coverage"
+        ]
+      },
+      "CatalogAppearanceDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "weightClass": {
+            "type": "string"
+          },
+          "place": {
+            "type": "number"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogMatchDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "startsOn",
+          "matches"
+        ]
+      },
+      "CatalogRecordDto": {
+        "type": "object",
+        "properties": {
+          "wins": {
+            "type": "integer"
+          },
+          "losses": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wins",
+          "losses"
+        ]
+      },
+      "GlobalAthleteProfileDto": {
+        "type": "object",
+        "properties": {
+          "athlete": {
+            "$ref": "#/components/schemas/AthleteCardDto"
+          },
+          "bouts": {
+            "$ref": "#/components/schemas/AthleteBoutPageDto"
+          },
+          "appearances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogAppearanceDto"
+            }
+          },
+          "localRecord": {
+            "$ref": "#/components/schemas/CatalogRecordDto"
+          },
+          "internationalRecord": {
+            "$ref": "#/components/schemas/CatalogRecordDto"
+          },
+          "officialUrl": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CatalogCoverageDto"
+          }
+        },
+        "required": [
+          "athlete",
+          "bouts",
+          "appearances",
+          "coverage"
         ]
       },
       "SearchOrgHitDto": {
@@ -11117,6 +12500,21 @@
       "SearchResultsDto": {
         "type": "object",
         "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventFeedCardDto"
+            }
+          },
+          "athletes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AthleteCardDto"
+            }
+          },
+          "catalogUnavailable": {
+            "type": "boolean"
+          },
           "query": {
             "type": "string",
             "description": "Запрос после обрезки пробелов и длины — то, что искали на самом деле."
@@ -11220,6 +12618,22 @@
       "StudioEventInputDto": {
         "type": "object",
         "properties": {
+          "catalogRef": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^uww:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}):([a-z0-9][a-z0-9_-]{0,179})$",
+            "description": "Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её."
+          },
+          "discipline": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "ageGroup": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
           "title": {
             "type": "string",
             "maxLength": 160,
@@ -11390,6 +12804,12 @@
           "id": {
             "type": "string"
           },
+          "catalogRef": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
           "lastName": {
             "type": "string"
           },
@@ -11528,6 +12948,15 @@
             "format": "date-time",
             "nullable": true
           },
+          "catalogRef": {
+            "type": "string"
+          },
+          "discipline": {
+            "type": "string"
+          },
+          "ageGroup": {
+            "type": "string"
+          },
           "multiviewLayout": {
             "$ref": "#/components/schemas/MultiviewLayoutDto"
           },
@@ -11655,6 +13084,17 @@
       "StudioAthleteInputDto": {
         "type": "object",
         "properties": {
+          "catalogRef": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^uww:([0-9]{1,14}):([a-z0-9][a-z0-9_-]{0,179})$",
+            "description": "Подтверждённый выбор при создании пары или правке профиля. Отвязка — null в профиле."
+          },
+          "countryCode": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{2}$"
+          },
           "lastName": {
             "type": "string",
             "maxLength": 100

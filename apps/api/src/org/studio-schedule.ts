@@ -1,10 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { countryCode } from '../catalog/catalog-text';
 import { athleteIdentityKey } from '../event/athlete-identity';
 import type { StudioAthleteInputDto } from './studio-event.dto';
 
 export function athleteData(input: StudioAthleteInputDto) {
+  if (input.countryCode && !countryCode(input.countryCode)) throw new BadRequestException('Проверьте код страны');
   const data = {
+    ...(input.countryCode !== undefined && { countryCode: input.countryCode }),
     lastName: input.lastName.trim(), firstName: input.firstName.trim(),
     school: input.school?.trim() || null, birthYear: input.birthYear ?? null,
   };

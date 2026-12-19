@@ -10,6 +10,8 @@ metadata:
 data:
   NODE_ENV: "production"
   API_PORT: "3001"
+  CATALOG_UWW_ENABLED: "false"
+  CATALOG_HISTORICAL_ENABLED: "false"
 
   # Внутренние адреса. Имена сервисов совпадают с compose-алиасами
   # (postgres, minio, mediamtx, api, web) — на них завязаны mediamtx.yml

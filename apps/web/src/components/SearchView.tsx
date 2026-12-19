@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { MagnifyingGlass, Broadcast, TelevisionSimple, Buildings, FilmSlate } from '@phosphor-icons/react';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
+import { useCatalogDesktop } from '@/components/catalog/useCatalog';
+import { CatalogError, CatalogLoading } from '@/components/catalog/CatalogStates';
+import { AthleteCard } from '@/components/catalog/AthleteCards';
+import { EventStatus } from '@/components/catalog/CatalogStatus';
+import { EventImage } from '@/components/catalog/EventCover';
+import { eventPath, shortDates } from '@/lib/catalog';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { fadeUp, staggerContainer, cardFadeUp } from '@/lib/motion';
@@ -16,7 +22,8 @@ type SearchResults = ApiSchemas['SearchResultsDto'];
 /** Пауза перед запросом: печатающий человек делает 3–5 нажатий в секунду. */
 const DEBOUNCE_MS = 300;
 
-export function SearchView() {
+export function SearchView({ phone = false }: { phone?: boolean }) {
+  const desktop = useCatalogDesktop(phone);
   const router = useRouter();
   const params = useSearchParams();
   const initial = params.get('q') ?? '';
@@ -36,19 +43,23 @@ export function SearchView() {
   }, [input, router]);
 
   const trimmed = query.trim();
-  const { data, isFetching } = useQuery({
-    queryKey: ['search', trimmed],
-    queryFn: () => api.get<SearchResults>(`/v1/public/search?q=${encodeURIComponent(trimmed)}`),
+  const { data, isFetching, isError, refetch } = useQuery({
+    queryKey: ['search', trimmed, desktop],
+    queryFn: ({ signal }) => api.get<SearchResults>(
+      `/v1/public/search?q=${encodeURIComponent(trimmed)}${desktop ? '&catalog=world' : ''}`, { signal },
+    ),
+    retry: retryRateLimitedRead,
     enabled: trimmed.length >= 2,
   });
 
-  const total = data ? data.organizations.length + data.streams.length + data.broadcasts.length : 0;
+  const total = data ? data.organizations.length + data.streams.length + data.broadcasts.length
+    + (data.events?.length ?? 0) + (data.athletes?.length ?? 0) : 0;
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
-      <Header />
+    <div className={desktop ? "min-h-[100dvh] flex flex-col catalog-site-search" : "min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200"}>
+      <Header phone={phone} />
 
-      <main className="flex-1 max-w-[1000px] mx-auto px-4 sm:px-6 py-8 w-full">
+      <main className={desktop ? "liga-catalog catalog-main w-full flex-1" : "flex-1 max-w-[1000px] mx-auto px-4 sm:px-6 py-8 w-full"}>
         <motion.section initial="hidden" animate="visible" variants={staggerContainer} className="flex flex-col gap-6">
           <motion.div variants={fadeUp} className="flex flex-col gap-2">
             <h1 className="flex items-center gap-2 text-lg font-semibold text-zinc-50 tracking-tight">
@@ -66,7 +77,8 @@ export function SearchView() {
                 type="search"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Организация, трансляция или матч"
+                maxLength={desktop ? 100 : undefined}
+                placeholder={desktop ? 'Турнир, спортсмен, организация или трансляция' : 'Организация, трансляция или матч'}
                 className="w-full rounded-xl bg-surface-elevated border border-zinc-800/60 pl-11 pr-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/40 transition-colors"
               />
             </label>
@@ -78,7 +90,11 @@ export function SearchView() {
             </motion.p>
           )}
 
-          {trimmed.length >= 2 && !isFetching && total === 0 && (
+          {desktop && (isError && !data ? <CatalogError retry={() => void refetch()} />
+            : isFetching && !data ? <CatalogLoading compact label="Ищем совпадения…" />
+            : data && <CatalogGroups data={data} />)}
+
+          {trimmed.length >= 2 && !isFetching && !(desktop && isError) && total === 0 && (
             <motion.div
               variants={fadeUp}
               className="flex flex-col items-center justify-center py-16 gap-3 rounded-xl bg-surface-elevated border border-zinc-800/50"
@@ -136,6 +152,38 @@ export function SearchView() {
       <Footer />
     </div>
   );
+}
+
+function CatalogGroups({ data }: { data: SearchResults }) {
+  const query = encodeURIComponent(data.query);
+  return <>
+    {data.catalogUnavailable && <p className="catalog-notice" role="status">Часть международных данных временно недоступна.</p>}
+    {!!data.athletes?.length && <section>
+      <div className="catalog-list-header">
+        <h2>Спортсмены</h2>
+        <Link prefetch={false} href={`/athletes?q=${query}`} className="catalog-link">Все спортсмены</Link>
+      </div>
+      <div className="catalog-grid">
+        {data.athletes.map(athlete => <AthleteCard athlete={athlete} key={athlete.id} />)}
+      </div>
+    </section>}
+    {!!data.events?.length && <section>
+      <div className="catalog-list-header">
+        <h2>Турниры</h2>
+        <Link prefetch={false} href={`/events?q=${query}`} className="catalog-link">Все турниры</Link>
+      </div>
+      <div className="catalog-grid">
+        {data.events.map(event => <Link className="catalog-event-result" prefetch={false} href={eventPath(event.id)} key={event.id}>
+          <div className="catalog-media"><EventImage event={event} /></div>
+          <div>
+            {event.catalog && <EventStatus info={event.catalog} />}
+            <strong>{event.title}</strong>
+            <small>{[shortDates(event), event.city].filter(Boolean).join(' · ')}</small>
+          </div>
+        </Link>)}
+      </div>
+    </section>}
+  </>;
 }
 
 function Group({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {

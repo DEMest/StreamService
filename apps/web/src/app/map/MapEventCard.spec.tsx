@@ -4,7 +4,7 @@ import { api, ApiRequestError } from '@/lib/api';
 import { MapEventCard } from './MapEventCard';
 
 jest.mock('next/link', () => 'a');
-jest.mock('@phosphor-icons/react', () => ({ X: 'svg' }));
+jest.mock('@phosphor-icons/react', () => ({ X: 'svg', Check: 'svg' }));
 jest.mock('@/components/TournamentSubscription', () => ({ TournamentSubscription: 'subscription' }));
 
 let tree: ReactTestRenderer;
@@ -14,11 +14,11 @@ const event = {
   sport: 'Борьба', city: 'Новосибирск', startsOn: '2026-12-19', endsOn: '2026-12-20', venues: [{}, {}],
 };
 
-async function openCard() {
+async function openCard(world = false) {
   client = new QueryClient();
   await act(async () => {
     tree = create(
-      <QueryClientProvider client={client}><MapEventCard eventId="cup" onClose={jest.fn()} /></QueryClientProvider>,
+      <QueryClientProvider client={client}><MapEventCard world={world} eventId="cup" onClose={jest.fn()} /></QueryClientProvider>,
     );
   });
   await act(async () => { await jest.advanceTimersByTimeAsync(1); });
@@ -55,6 +55,19 @@ it.each([false, true])('передаёт подписку (%s) предстоя�
   await openCard();
   expect(tree.root.findByProps({ eventId: 'cup', subscribed })).toBeDefined();
   expect(tree.root.findByType('a').props.href).toBe('/events/cup');
+});
+
+it('указывает городскую точность и возраст без вымышленного адреса', async () => {
+  jest.spyOn(api, 'get').mockResolvedValue({
+    ...event, catalog: {
+      source: 'historical', marker: 'finished', cityLevel: true, disciplines: ['Вольная борьба'], ageGroups: ['U20'],
+      liveCount: 0, recordingCount: 0,
+    },
+  });
+  await openCard(true);
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('На карте показан город');
+  expect(text).toContain('U20');
 });
 
 it('для завершённого турнира открывает только ленту', async () => {

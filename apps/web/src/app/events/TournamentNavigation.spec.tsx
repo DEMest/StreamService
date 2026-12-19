@@ -14,7 +14,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
-  MapTrifold: 'svg',
+  MapTrifold: 'svg', CaretDown: 'svg',
   User: 'svg', Broadcast: 'svg', Cards: 'svg', VideoCamera: 'svg', X: 'svg', SignIn: 'svg', SignOut: 'svg',
   Monitor: 'svg', List: 'svg', ChatText: 'svg', Buildings: 'svg', MagnifyingGlass: 'svg', Megaphone: 'svg',
 }));
@@ -180,6 +180,17 @@ it.each([
   openMenu();
   expect(burger().findByProps({ href: home })).toBeDefined();
   expect(burger().findByProps({ 'aria-current': 'page' }).props.href).toBe('/search');
+});
+
+it('в шапке каталога выводит спортсменов между картой и трансляциями и сохраняет организации в меню', async () => {
+  await render('/athletes', true, false);
+  const links = tree.root.findByProps({ 'aria-label': 'Основные разделы' });
+  expect(links.findAllByType('a').map(link => link.props.href)).toEqual([
+    '/', '/events', '/map', '/athletes', '/streams', '/archive', '/search',
+  ]);
+  expect(links.findByProps({ 'aria-current': 'page' }).props.href).toBe('/athletes');
+  act(() => links.findByType('button').props.onClick());
+  expect(links.findByProps({ href: '/organizations' })).toBeDefined();
 });
 
 it('показывает обычную навигацию в окружении без navigator', async () => {

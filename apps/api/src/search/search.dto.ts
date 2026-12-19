@@ -1,5 +1,8 @@
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
+import { AthleteCardDto } from '../catalog/athlete-catalog.dto';
+import { CatalogOptInDto } from '../catalog/catalog.dto';
+import { EventFeedCardDto } from '../event/event-feed.dto';
 import { RecordingSummaryDto } from '../recording/recording-summary';
 
 /**
@@ -13,7 +16,7 @@ export const MIN_SEARCH_QUERY_LENGTH = 2;
 /** Защита от запроса-простыни, который превратится в тяжёлый LIKE. */
 export const MAX_SEARCH_QUERY_LENGTH = 100;
 
-export class SearchQueryDto {
+export class SearchQueryDto extends CatalogOptInDto {
   @ApiPropertyOptional({
     description:
       `Строка поиска. Короче ${MIN_SEARCH_QUERY_LENGTH} символов — пустой результат; ` +
@@ -96,6 +99,10 @@ export class SearchBroadcastHitDto {
 }
 
 export class SearchResultsDto {
+  @ApiPropertyOptional({ type: [EventFeedCardDto] }) events?: EventFeedCardDto[];
+  @ApiPropertyOptional({ type: [AthleteCardDto] }) athletes?: AthleteCardDto[];
+  @ApiPropertyOptional() catalogUnavailable?: boolean;
+
   @ApiProperty({ description: 'Запрос после обрезки пробелов и длины — то, что искали на самом деле.' })
   query: string;
 
