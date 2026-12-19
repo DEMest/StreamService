@@ -177,12 +177,9 @@ export default function DashboardPage() {
             <a href="#storage" className="catalog-outline"><HardDrives size={18} aria-hidden /> Хранилище</a>
             <a href="#organization" className="catalog-outline"><Gear size={18} aria-hidden /> Настройки организации</a>
           </nav>
-          <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap lg:hidden">
+          <div className="grid sm:flex lg:hidden">
             <Link href="/dashboard/events" className={studioLink}>
               Турниры <ArrowRight size={14} />
-            </Link>
-            <Link href="/dashboard/scoreboard" className={studioLink}>
-              Табло турниров <ArrowRight size={14} />
             </Link>
           </div>
         </div>

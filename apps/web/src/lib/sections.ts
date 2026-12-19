@@ -26,8 +26,8 @@ export interface Section {
   exact?: RegExp;
 }
 
-// Личный аккаунт получает только страницу пульта. Назначение на ковёр
-// проверяет API при каждом чтении и изменении счёта.
+// Пульт доступен и секретарю ковра, и исполнителю турнира.
+// Назначение и доступ к конкретным данным проверяет API при каждом запросе.
 export const secretarySection = {
   path: '/dashboard/events/:eventId/secretary',
   roles: ['org_admin', 'account'],
@@ -42,6 +42,11 @@ export const SECTIONS: Section[] = [
   { path: '/admin/ads', roles: ['superadmin', 'ad_manager'], home: 'ad_manager' },
   { path: '/admin', roles: ['superadmin'], home: 'superadmin' },
   secretarySection,
+  {
+    path: '/dashboard/events', roles: ['org_admin', 'account'],
+    exact: /^\/dashboard\/events(?:\/(?!new$)[A-Za-z0-9_-]{1,128})?$/,
+  },
+  { path: '/dashboard/scoreboard', roles: ['org_admin', 'account'], exact: /^\/dashboard\/scoreboard$/ },
   { path: '/dashboard', roles: ['org_admin'], home: 'org_admin' },
 ];
 

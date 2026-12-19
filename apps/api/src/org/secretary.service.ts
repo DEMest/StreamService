@@ -4,7 +4,7 @@ import { decodeCursor, toCursorPage } from '../common/api/cursor';
 import { eventStateSelect } from '../event/event-lifecycle.service';
 import { eventStatus } from '../event/event-status';
 import { PrismaService } from '../prisma/prisma.service';
-import { SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
+import { managesDesk, SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import { SecretaryBoardDto, SecretaryBoutParamsDto, SecretaryHistoryDto, SecretaryHistoryQueryDto } from './secretary.dto';
 import { RecordedScore, studioBoutSelect, toSecretaryBout } from './studio-score-state';
 import { GRECO_POINTS, TECHNICAL_DIFFERENCE } from './wrestling-score';
@@ -14,6 +14,7 @@ import { GRECO_POINTS, TECHNICAL_DIFFERENCE } from './wrestling-score';
 function venueScope({ orgId, accountId }: SecretaryActor): Prisma.VenueWhereInput {
   const OR: Prisma.VenueWhereInput[] = [];
   if (orgId) OR.push({ event: { orgId } });
+  else if (accountId) OR.push({ event: { executorAccountId: accountId } });
   if (accountId) OR.push({
     secretaryAccountId: accountId, event: { publishedAt: { not: null }, endedAt: null },
   });
@@ -28,10 +29,11 @@ export class SecretaryService {
     const scope = venueScope(actor);
     const OR: Prisma.EventWhereInput[] = [{ venues: { some: scope } }];
     if (actor.orgId) OR.push({ orgId: actor.orgId });
+    else if (actor.accountId) OR.push({ executorAccountId: actor.accountId });
     const event = await this.prisma.$transaction(tx => tx.event.findFirst({
       where: { id: eventId, org: { isActive: true }, OR },
       select: {
-        ...eventStateSelect, ...secretarySelect, orgId: true,
+        ...eventStateSelect, ...secretarySelect, orgId: true, executorAccountId: true,
         venues: {
           where: scope, orderBy: { number: 'asc' },
           select: {
@@ -46,7 +48,7 @@ export class SecretaryService {
       },
     }), { isolationLevel: 'RepeatableRead' });
     if (!event) throw new NotFoundException('Турнир не найден');
-    const organizer = actor.orgId === event.orgId;
+    const organizer = managesDesk(actor, event.orgId, event.executorAccountId);
     const enabled = secretaryEnabled(event);
     if (!organizer && !enabled) throw new NotFoundException('Турнир не найден');
     return {

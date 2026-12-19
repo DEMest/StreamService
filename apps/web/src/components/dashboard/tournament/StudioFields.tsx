@@ -56,7 +56,7 @@ export function StudioImage({ label, url, path, onSaved }: {
   }
 
   return <div className="space-y-2">
-    {url && <img src={`${url}?v=${stamp}`} alt={label} className="max-h-40 max-w-full rounded-lg object-contain" />}
+    {url && <img src={`${url}${url.includes('?') ? '&' : '?'}v=${stamp}`} alt={label} className="max-h-40 max-w-full rounded-lg object-contain" />}
     <Field label={`${label} · JPEG, PNG или WebP до 2 МБ`}>
       <input
         type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { Broadcast, Buildings, Cards, MapTrifold, Megaphone, User, VideoCamera } from '@phosphor-icons/react';
 import { useMe } from '@/hooks/useMe';
+import { studioHref } from '@/components/studioHref';
 import { homeForRole, isAdminPath } from '@/lib/sections';
 
 const tab = `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium
@@ -26,6 +27,7 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
   const liveSelected = onStreams || multiview || watching;
   const profile = pathname === '/profile';
   const home = me && homeForRole(me.role);
+  const studio = studioHref(me);
 
   return (
     <nav aria-label="Навигация по турнирам" data-phone-tabs={fixed ? 'fixed' : 'inline'}
@@ -63,8 +65,8 @@ export function TournamentNavigation({ fixed = false }: { fixed?: boolean }) {
           </Link>
         </>
       )}
-      {me?.role === 'org_admin' && home && !me.account?.needsConsent && !me.account?.needsContextSelection && (
-        <Link href={home} prefetch={false} className={tab}
+      {studio && (
+        <Link href={studio} prefetch={false} className={tab}
           aria-current={pathname.startsWith('/dashboard') ? 'page' : undefined}>
           <VideoCamera size={23} aria-hidden />
           Студия

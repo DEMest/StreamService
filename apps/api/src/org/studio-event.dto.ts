@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
@@ -222,7 +222,57 @@ export class StudioEventSummaryDto extends StudioSavedDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) publishedAt: string | null;
 }
 
-export class StudioEventPageDto extends CursorPage(StudioEventSummaryDto) {}
+export class StudioEventQueryDto {
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Обязательно для исполнителя.' })
+  @IsOptional() @Matches(EVENT_ID_PATTERN)
+  eventId?: string;
+}
+
+export class StudioExecutorInputDto {
+  @ApiProperty({ maxLength: 80 })
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString() @Matches(/^[^\x00-\x1f\x7f]+$/u) @MaxLength(80)
+  nickname: string;
+
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Без ID создаётся новый черновик.' })
+  @ValidateIf((_body, value) => value !== undefined) @Matches(EVENT_ID_PATTERN)
+  eventId?: string;
+}
+
+export class StudioExecutorAcceptDto {
+  @ApiProperty({ minLength: 43, maxLength: 43, writeOnly: true })
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token: string;
+}
+
+export class StudioExecutorLinkDto extends StudioSavedDto {
+  @ApiProperty({ format: 'uri' }) link: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt: string;
+}
+
+export class StudioExecutionDto {
+  @ApiProperty() nickname: string;
+  @ApiProperty() pending: boolean;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt: string | null;
+}
+
+export class StudioEventListItemDto extends StudioEventSummaryDto {
+  @ApiProperty() orgName: string;
+  @ApiProperty({ type: StudioExecutionDto, nullable: true }) execution: StudioExecutionDto | null;
+}
+
+export class StudioEventPageDto extends CursorPage(StudioEventListItemDto) {
+  @ApiProperty() delegated: boolean;
+}
+
+export class StudioVenueStreamDto extends StudioSavedDto {
+  @ApiProperty() name: string;
+  @ApiProperty() slug: string;
+  @ApiProperty() feedMode: string;
+  @ApiProperty() isPublic: boolean;
+  @ApiProperty() isLive: boolean;
+  @ApiProperty() hasPreview: boolean;
+}
 
 export class StudioTournamentVenueDto extends StudioSavedDto {
   @ApiProperty({ type: 'integer' }) number: number;
@@ -255,6 +305,7 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
 }
 
 export class StudioTournamentDto extends StudioEventSummaryDto {
+  @ApiPropertyOptional() delegated?: boolean;
   @ApiPropertyOptional() catalogRef?: string;
   @ApiPropertyOptional() discipline?: string;
   @ApiPropertyOptional() ageGroup?: string;

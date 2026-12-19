@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { NotifyModule } from '../notify/notify.module';
+import { StudioEventAccess } from './studio-event-access';
 import { SecretaryAccessController } from './secretary-access.controller';
 import { SecretaryAccessService } from './secretary-access.service';
 import { SecretaryController } from './secretary.controller';
@@ -21,7 +22,7 @@ import { StudioScoreboardService } from './studio-scoreboard.service';
   imports: [
     PrismaModule, StreamModule, RecordingModule, ChatModule, StorageModule, ScoreboardModule, EventLifecycleModule, NotifyModule,
   ],
-  providers: [OrgService, StudioScoreboardService, SecretaryAccessService, SecretaryService],
+  providers: [StudioEventAccess, OrgService, StudioScoreboardService, SecretaryAccessService, SecretaryService],
   controllers: [
     OrgController, MediamtxWebhookController, StudioScoreboardController, SecretaryAccessController, SecretaryController,
   ],

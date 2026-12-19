@@ -51,11 +51,12 @@ function athleteInput(data: FormData, prefix: string): AthleteInput {
   };
 }
 
-function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () => Promise<unknown> }) {
+function AthleteProfile({ athlete, eventId, refresh }: { athlete: Athlete; eventId?: string; refresh: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<unknown>();
   const path = `${athleteUrl}/${athlete.id}`;
+  const query = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
     const input = athleteInput(new FormData(form.currentTarget), 'profile');
@@ -63,7 +64,7 @@ function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () =>
     setSaved(false);
     setError(null);
     try {
-      await api.patch(path, input);
+      await api.patch(path + query, input);
       await refresh();
       setSaved(true);
     } catch (reason) {
@@ -83,7 +84,7 @@ function AthleteProfile({ athlete, refresh }: { athlete: Athlete; refresh: () =>
         {saved && <p role="status" className="text-sm text-studio-success">Профиль сохранён</p>}
         <ErrorMessage error={error} />
       </form>
-      <StudioImage label="Фото спортсмена" url={athlete.photoUrl} path={`${path}/photo`} onSaved={refresh} />
+      <StudioImage label="Фото спортсмена" url={athlete.photoUrl} path={`${path}/photo${query}`} onSaved={refresh} />
     </div>
   </details>;
 }
@@ -151,8 +152,8 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
       </div>
     </form>
     {bout && <div className="grid gap-3 sm:grid-cols-2">
-      {bout.red && <AthleteProfile key={bout.red.id} athlete={bout.red} refresh={refresh} />}
-      {bout.blue && <AthleteProfile key={bout.blue.id} athlete={bout.blue} refresh={refresh} />}
+      {bout.red && <AthleteProfile eventId={event.delegated ? event.id : undefined} key={bout.red.id} athlete={bout.red} refresh={refresh} />}
+      {bout.blue && <AthleteProfile eventId={event.delegated ? event.id : undefined} key={bout.blue.id} athlete={bout.blue} refresh={refresh} />}
     </div>}
   </div>;
 }

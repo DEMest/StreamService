@@ -1,22 +1,19 @@
 import Link from 'next/link';
-import { basicDeskUrl } from './dashboard/secretary/secretary';
 import { Header } from './Header';
 import { Footer } from './Footer';
 
 interface DashboardProps {
   children: React.ReactNode;
   containerClassName?: string;
-  // Общий пульт секретаря доступен и личным аккаунтам, у них нет разделов Студии.
-  section?: 'streams' | 'events' | 'scoreboard';
-  eventId?: string;
+  section?: 'streams' | 'events';
+  delegated?: boolean;
 }
 
-export function DashboardLayout({ children, section, eventId, containerClassName }: DashboardProps) {
+export function DashboardLayout({ children, section, delegated, containerClassName }: DashboardProps) {
   const links = [
     { id: 'streams', href: '/dashboard', title: 'Каналы' },
     { id: 'events', href: '/dashboard/events', title: 'Турниры' },
-    { id: 'scoreboard', href: eventId ? basicDeskUrl(eventId) : '/dashboard/scoreboard', title: 'Табло турниров' },
-  ];
+  ].filter(link => !delegated || link.id === 'events');
   return (
     <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
       <Header />

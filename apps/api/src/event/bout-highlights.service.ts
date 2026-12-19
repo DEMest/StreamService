@@ -1,6 +1,7 @@
 import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
+import type { EventAccess } from '../org/studio-event-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { BoutHighlightDto, MAX_BOUT_HIGHLIGHTS, PublicBoutHighlightsDto, StudioBoutHighlightsDto } from './bout-highlights.dto';
 import { publicEventWhere } from './event-visibility';
@@ -61,11 +62,11 @@ function selected(items: BoutHighlightDto[], ids: string[] | null): BoutHighligh
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-async function getBout(db: Prisma.TransactionClient, eventId: string, boutId: string, orgId?: string): Promise<Bout> {
+async function getBout(db: Prisma.TransactionClient, eventId: string, boutId: string, access?: EventAccess): Promise<Bout> {
   const bout = await db.bout.findFirst({
     where: {
       id: boutId, eventId, venue: { eventId },
-      event: orgId === undefined ? publicEventWhere : { orgId, org: { isActive: true } },
+      event: access === undefined ? publicEventWhere : { orgId: access.orgId, executorAccountId: access.executorAccountId, org: { isActive: true } },
     },
     select: boutSelect,
   });
@@ -98,17 +99,18 @@ export class BoutHighlightsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  studioHighlights(orgId: string, eventId: string, boutId: string): Promise<StudioBoutHighlightsDto> {
+  studioHighlights(access: EventAccess, eventId: string, boutId: string): Promise<StudioBoutHighlightsDto> {
     return this.prisma.$transaction(async (db) => {
-      const bout = await getBout(db, eventId, boutId, orgId);
+      const bout = await getBout(db, eventId, boutId, access);
       const items = await candidates(db, bout);
       const actionIds = selection(bout);
       return { actionIds, candidates: items, highlights: selected(items, actionIds) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  updateSelection(orgId: string, eventId: string, boutId: string, actionIds: string[] | null): Promise<StudioBoutHighlightsDto> {
+  updateSelection(access: EventAccess, eventId: string, boutId: string, actionIds: string[] | null): Promise<StudioBoutHighlightsDto> {
     return this.prisma.$transaction(async (db) => {
+      const { orgId, executorAccountId } = access;
       // Табло пишет действие и состояние схватки одной транзакцией. Отмена
       // либо видна при проверке выбора, либо выполнится уже после сохранения.
       const [locked] = await db.$queryRaw<{ id: string }[]>`
@@ -120,16 +122,17 @@ export class BoutHighlightsService {
         FOR NO KEY UPDATE OF b
       `;
       if (!locked) throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
-      const bout = await getBout(db, eventId, boutId, orgId);
+      const bout = await getBout(db, eventId, boutId, access);
       const items = await candidates(db, bout);
       const highlights = selected(items, actionIds);
       if (actionIds && highlights.length !== actionIds.length) {
         throw new BadRequestException('Выберите действия из списка моментов этой схватки');
       }
-      await db.bout.update({
-        where: { id: boutId, eventId, event: { orgId, org: { isActive: true } } },
+      const saved = await db.bout.updateMany({
+        where: { id: boutId, eventId, event: { orgId, executorAccountId, org: { isActive: true } } },
         data: { highlightActionIds: actionIds ?? Prisma.DbNull },
       });
+      if (!saved.count) throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');
       return { actionIds, candidates: items, highlights };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }

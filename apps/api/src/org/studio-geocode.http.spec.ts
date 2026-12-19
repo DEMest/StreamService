@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import axios from 'axios';
 import { configureApi } from '../common/api/configure-api';
 import { PrismaService } from '../prisma/prisma.service';
+import { StudioEventAccess } from './studio-event-access';
 import { StudioGeocodeController } from './studio-geocode.controller';
 import { StudioGeocodeService } from './studio-geocode.service';
 
@@ -21,7 +22,7 @@ describe('геокодирование в Студии через HTTP', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-geocode-test' })],
       controllers: [StudioGeocodeController],
-      providers: [StudioGeocodeService, { provide: PrismaService, useValue: { organization } }],
+      providers: [StudioEventAccess, StudioGeocodeService, { provide: PrismaService, useValue: { organization } }],
     }).compile();
     const jwt = moduleRef.get(JwtService);
     organizerToken = jwt.sign({ sub: 'studio', orgId: 'studio', role: 'org_admin' });

@@ -14,6 +14,7 @@ import { FeedbackModal } from '@/components/FeedbackModal';
 import { isPhoneBrowser } from '@/lib/phone';
 import { useMe } from '@/hooks/useMe';
 import { TournamentNavigation } from '@/app/events/TournamentNavigation';
+import { studioHref } from './studioHref';
 
 // Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
@@ -81,6 +82,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
   const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
+  const executorStudio = me?.role === 'account' && studioHref(me);
   const HomeIcon = home?.icon;
 
   async function handleLogout() {
@@ -198,16 +200,23 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                   <span data-site-label className="sr-only xl:not-sr-only">Моя страница</span>
                 </Link>
               )}
+              {executorStudio && (
+                <Link prefetch={false} href={executorStudio} aria-current={isActive('/dashboard') ? 'page' : undefined}
+                  className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-zinc-300 no-underline hover:text-white hover:bg-zinc-800/50">
+                  <Broadcast size={16} /> Студия
+                </Link>
+              )}
               {home && HomeIcon && (
                 <Link
                   prefetch={false}
                   href={homeHref}
+                  title={executorStudio ? home.label : undefined}
                   aria-current={pathname === homeHref || (me.role === 'org_admin' && isActive(homeHref)) ? 'page' : undefined}
                   className="flex items-center gap-1.5 rounded-lg bg-brand-hover px-3 py-2 text-sm font-medium
                     text-white no-underline transition-colors hover:bg-red-700 active:scale-[0.98]"
                 >
                   <HomeIcon size={16} weight="fill" />
-                  {home.label}
+                  {executorStudio ? <span data-site-label>{home.label}</span> : home.label}
                 </Link>
               )}
               <button
@@ -297,6 +306,13 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                     <Link prefetch={false} href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40 transition-colors">
                       <Monitor size={16} /> Моя страница
+                    </Link>
+                  )}
+                  {executorStudio && (
+                    <Link prefetch={false} href={executorStudio} onClick={() => setMenuOpen(false)}
+                      aria-current={isActive('/dashboard') ? 'page' : undefined}
+                      className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40">
+                      <Broadcast size={16} /> Студия
                     </Link>
                   )}
                   {home && HomeIcon && (

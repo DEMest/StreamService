@@ -30,8 +30,9 @@ const labels = {
   'reset-password': ['Новый пароль', 'Сменить пароль'],
 };
 
-export function AccountAccess({ access, change, submit }: {
+export function AccountAccess({ access, change, submit, nickname }: {
   access: Access;
+  nickname?: string;
   change: (next: Access) => void;
   submit: (action: Access['action'], body: unknown) => void;
 }) {
@@ -64,7 +65,7 @@ export function AccountAccess({ access, change, submit }: {
       <p className="profile-form-title font-semibold text-white">{title}</p>
       {action === 'register' && (
         <input required name="displayName" autoComplete="name" aria-label="Имя" placeholder="Имя" maxLength={80}
-          pattern=".*\S.*" className={field} />
+          defaultValue={nickname} pattern=".*\S.*" className={field} />
       )}
       {action === 'login' ? (
         <input required name="login" autoComplete="username" autoCapitalize="none" aria-label="Почта или логин"
