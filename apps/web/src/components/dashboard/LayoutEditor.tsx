@@ -125,12 +125,12 @@ function LayoutForm(props: Props) {
       <h3 className="mb-1 text-sm font-semibold">Предпросмотр</h3>
       <p className="mb-3 text-xs leading-5 text-studio-muted">
         Перетащите плитку на другую или нажмите на две плитки по очереди.
-        {tournament ? ' Счёт показан для примера. На ковре без видео табло остаётся видимым. На узком экране сетка и панель адаптируются по ширине.'
+        {tournament ? ' Прочерки обозначают место для счёта. На ковре без видео табло остаётся видимым. На узком экране сетка и панель адаптируются по ширине.'
           : ' Зрители видят до четырёх публичных каналов в эфире. На телефоне они идут друг под другом.'}
       </p>
       <div className={`flex max-h-96 gap-2 overflow-auto rounded-lg bg-black p-2 ${side ? 'items-center' : 'flex-col'}`}>
         {tournament && <div className={`shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300 ${side ? 'w-1/4' : ''}
-          ${panel === 'right' || panel === 'below' ? 'order-last' : ''}`}>Табло<strong className="block text-white">2 : 1</strong></div>}
+          ${panel === 'right' || panel === 'below' ? 'order-last' : ''}`}>Табло<strong className="block text-white">— : —</strong></div>}
         <div className="relative mx-auto grid w-full min-w-0 flex-auto items-center gap-1" style={canvas ? {
           aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect, flexShrink: 0,
         } : {
@@ -160,7 +160,7 @@ function LayoutForm(props: Props) {
               </span>
               {tournament && score !== 'hidden' && <strong className={`w-full bg-black/80 text-center text-white
                 ${score === 'above' ? 'order-first' : score === 'overlayTop' ? 'absolute top-0' : score === 'overlayBottom' ? 'absolute bottom-0' : ''}`}>
-                2 : 1
+                — : —
               </strong>}
             </button>;
           })}

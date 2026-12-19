@@ -231,6 +231,24 @@ it('защищает правки партнёра при переходе из 
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
+it('в раскладке ожидающего турнира загружает только доступное публичное превью', async () => {
+  event = {
+    ...draft, publishedAt: '2026-12-15T10:00:00Z',
+    venues: ['preview', 'blank', 'private'].map((id, i) => ({ id, streamId: id, number: i + 1, name: null, quad: null })),
+  };
+  get.mockImplementation(async url => url === path + '/cup' ? event : [
+    { id: 'preview', isPublic: true, isLive: false, previewImagePath: 'preview.jpg' },
+    { id: 'blank', isPublic: true, isLive: false, previewImagePath: null },
+    { id: 'private', isPublic: false, isLive: false, previewImagePath: 'private.jpg' },
+  ]);
+  await render('cup', '2');
+  const layout = tree.root.findAllByType('button').find(b => b.children.includes('Мультивью и табло'));
+  act(() => layout!.props.onClick());
+  expect(tree.root.findAllByType('img').map(img => img.props.src)).toEqual([
+    '/api/v1/public/events/cup/venues/preview/thumbnail',
+  ]);
+});
+
 it('для опубликованного турнира запрещает помощнику изменения', async () => {
   event = { ...draft, publishedAt: '2026-12-15T10:00:00Z' };
   await render('cup');

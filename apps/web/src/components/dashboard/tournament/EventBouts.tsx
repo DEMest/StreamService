@@ -122,8 +122,8 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
     }
   }
 
-  return <div className="space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
-    <form onSubmit={submit} className="space-y-4">
+  return <div className="studio-schedule-form space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
+    <form aria-label={bout ? 'Редактирование схватки' : 'Новая схватка'} onSubmit={submit} className="space-y-4">
       <h3 className="font-medium text-studio-title">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field label="Ковёр"><select name="venueId" defaultValue={bout?.venueId} disabled={!!venueFixed} className={inputClass} required>
@@ -135,11 +135,11 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
         <Field label="Весовая категория"><input name="weightClass" maxLength={100} defaultValue={bout?.weightClass ?? ''} className={inputClass} /></Field>
       </fieldset>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <div className="space-y-2 border-l-2 border-rose-900 pl-3">
+        <div role="group" aria-label="Красный угол" className="studio-corner space-y-2 border-l-2 border-rose-900 pl-3">
           <h4 className="text-sm font-medium text-studio-red">Красный угол{bout?.redLabel && ' · ' + bout.redLabel}</h4>
           <AthleteFields key={bout?.red ? athleteRevision(bout.red) : 'red'} athlete={bout?.red} prefix="red" label={bout?.redLabel} />
         </div>
-        <div className="space-y-2 border-l-2 border-sky-900 pl-3">
+        <div role="group" aria-label="Синий угол" className="studio-corner space-y-2 border-l-2 border-sky-900 pl-3">
           <h4 className="text-sm font-medium text-studio-blue">Синий угол{bout?.blueLabel && ' · ' + bout.blueLabel}</h4>
           <AthleteFields key={bout?.blue ? athleteRevision(bout.blue) : 'blue'} athlete={bout?.blue} prefix="blue" label={bout?.blueLabel} />
         </div>
@@ -201,7 +201,7 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <details className="rounded-lg border border-studio-line p-4">
+  return <details className="studio-import rounded-lg border border-studio-line p-4">
     <summary className="cursor-pointer font-medium text-studio-title">Импорт из таблицы</summary>
     <form onSubmit={submit} className="mt-3 space-y-3">
       <p className="text-sm text-studio-muted">Заполните до 100 строк по шаблону и вставьте их вместе с заголовком или загрузите TSV в UTF-8. Укажите номер ковра и местное время в формате ГГГГ-ММ-ДД ЧЧ:ММ. Для очереди без времени оставьте ячейку пустой.</p>
@@ -283,7 +283,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
     }
   }
 
-  return <section className={`${panelClass} space-y-4`}>
+  return <section className={`${panelClass} studio-schedule space-y-4`}>
     {!event.publishedAt && <div className="space-y-2 border-b border-studio-line pb-4">
       <p className="text-sm text-studio-label">{hint || 'После публикации зрители увидят турнир. Запустить его можно будет отдельно.'}</p>
       <button type="button" className={primaryClass} disabled={!!hint || publishing || !!editing || busy} onClick={() => void publish()}>
@@ -292,7 +292,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
       <ErrorMessage error={publishError} />
     </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-studio-title">Схватки</h2>
+      <h2 className="text-xl font-semibold text-studio-title">Схватки <span className="studio-count hidden">{event.bouts.length}</span></h2>
       <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
     </div>
     {editing && <BoutForm key={editing} event={event} bout={selected} refresh={refresh} cancel={() => setEditing(undefined)}
@@ -302,7 +302,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
     {event.venues.map((venue) => {
       const bouts = event.bouts.filter(({ venueId }) => venueId === venue.id);
       if (!bouts.length) return null;
-      return <div key={venue.id} className="space-y-1">
+      return <div key={venue.id} className="studio-venue-bouts space-y-1">
         <h3 className="text-sm font-semibold text-studio-label">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
         <ul className="divide-y divide-studio-line">
           {bouts.map((bout) => <li key={bout.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -323,8 +323,9 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
             <div className="flex flex-wrap gap-2">
               {bout.quickStart
                 ? <Link className={buttonClass} href={secretaryUrl(event.id)}>На пульт «Секретарь»</Link>
-                : <button type="button" className={buttonClass} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
-              {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={buttonClass} disabled={editing !== undefined || busy}
+                : <button type="button" className={buttonClass} aria-label={`Изменить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
+              {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={`${buttonClass} studio-remove`}
+                aria-label={`Удалить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} disabled={editing !== undefined || busy}
                 onClick={() => void remove(bout)}>Удалить</button>}
             </div>
             {bout.status === 'finished' && <BoutHighlights eventId={event.id} boutId={bout.id} timeZone={event.timeZone} />}
