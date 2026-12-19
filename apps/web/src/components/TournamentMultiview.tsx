@@ -39,8 +39,8 @@ function venueInfo(venue: Venue, bouts: Bout[]) {
     bout,
     id: bout?.id,
     score: bout && boutScoreText(bout),
-    red: names?.red ?? 'Красный',
-    blue: names?.blue ?? 'Синий',
+    red: names?.red,
+    blue: names?.blue,
     waiting: bouts.filter(item => item.status === 'waiting' && item.id !== bout?.id),
   };
 }
@@ -49,10 +49,14 @@ function VenueScore({ info, loading }: { info: ReturnType<typeof venueInfo>; loa
   const { bout, score, red, blue } = info;
   return bout ? (
     <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 text-center">
-      <span className="break-words font-semibold text-rose-200">{red}</span>
+      <span className="break-words font-semibold text-rose-200">
+        {red && <small className={styles.corner}>Красный угол</small>}<span>{red || 'Красный'}</span>
+      </span>
       <strong className="whitespace-nowrap tabular-nums"
         aria-label={bout.victoryMethod === 'walkover' ? undefined : `Счёт ${score}`}>{score}</strong>
-      <span className="break-words font-semibold text-sky-200">{blue}</span>
+      <span className="break-words font-semibold text-sky-200">
+        {blue && <small className={styles.corner}>Синий угол</small>}<span>{blue || 'Синий'}</span>
+      </span>
       <BoutResult bout={bout} className="col-span-3" />
     </div>
   ) : <p className="text-center text-sm text-zinc-400">{loading ? 'Загружаем счёт…' : 'Сейчас схватки нет'}</p>;
@@ -134,7 +138,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   return (
     <div role={mini ? 'complementary' : 'main'} aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'}
       data-multiview={!mini && phone ? '' : undefined} data-bottom={mini && atBottom ? '' : undefined}
-      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : ''}`}>
+      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : 'viewer-page'}`}>
       <div className={styles.content} data-panel={mini ? undefined : layout?.panel}
         data-split={!phone && !mini && !showChat && active ? '' : undefined}>
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
@@ -170,7 +174,8 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             const label = `${focus ? 'К сетке ковров' : canExpand(venue) ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
             // При развороте любой четверти React сохраняет плеер по ключу потока.
             const key = primary ? `player:${venue.hlsUrl}` : JSON.stringify([venue.id, venue.hlsUrl]);
-            return <section key={key} aria-label={name} data-score={mini || !venue.hlsUrl ? undefined : position}
+            return <section key={key} aria-label={name} aria-current={active === venue || undefined}
+              data-score={mini || !venue.hlsUrl ? undefined : position}
               className={`${styles.tile} ${active === venue ? 'border-white' : 'border-zinc-800'}`}>
               <div className={styles.bar}>
                 {mini ? <button className="mr-auto min-h-11 min-w-0 truncate pl-2 text-sm font-semibold"

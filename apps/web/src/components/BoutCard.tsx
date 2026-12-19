@@ -57,7 +57,7 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
 
 export function BoutVideoScore({ eventId, bout, active }: { eventId: string; bout: Bout; active: boolean }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4
+    <div className="bout-summary rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4
       landscape:max-lg:p-2 lg:col-start-2 lg:row-start-1">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
         <span className="text-zinc-300">Ковёр {bout.venueNumber}</span>
@@ -245,7 +245,7 @@ export function BoutCard({
       <div className={expanded
         ? `absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))]
           flex flex-col gap-2 [@media(max-height:280px)]:flex-row`
-        : 'flex justify-center gap-2.5'} aria-label="Действия со схваткой">
+        : 'bout-actions flex justify-center gap-2.5'} aria-label="Действия со схваткой">
         <BoutLike eventId={eventId} bout={bout} active={active} />
         <Action label="Чат ковра" onClick={active && chat ? () => {
           chatDialog.current?.showModal();
@@ -282,7 +282,7 @@ export function BoutCard({
 
       <dialog
         ref={chatDialog}
-        className={`max-h-none max-w-none bg-surface-elevated text-zinc-100 backdrop:bg-black/70 [&_input]:min-w-0 [&_input]:text-base ${expanded
+        className={`bout-chat max-h-none max-w-none bg-surface-elevated text-zinc-100 backdrop:bg-black/70 [&_input]:min-w-0 [&_input]:text-base ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
           : 'w-[min(calc(100%-2rem),30rem)] rounded-2xl'}`}
         aria-label="Чат ковра"

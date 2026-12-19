@@ -4,7 +4,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '@/lib/api';
-import { homeForRole, isAdminPath } from '@/lib/sections';
+import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
 import {
   Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone, User, CaretDown,
 } from '@phosphor-icons/react';
@@ -65,7 +65,12 @@ function SiteHeader({ compact }: { compact?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreToggle = useRef<HTMLButtonElement>(null);
-  const catalog = /^\/(events|map|athletes|search)(\/|$)/.test(pathname);
+  const catalog = !sectionFor(pathname);
+  const watch = pathname.startsWith('/watch/');
+  const current = !watch ? pathname
+    : pathname.endsWith('/archive') ? '/archive'
+    : pathname.split('/').length === 3 ? '/organizations' : '/streams';
+  const inMore = current === '/organizations' || current === '/faq' || current.startsWith('/legal/');
   // Состояние формы держит именно Header: кнопка в мобильном меню исчезает
   // вместе с меню, и хранить открытость внутри неё нельзя.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -84,9 +89,8 @@ function SiteHeader({ compact }: { compact?: boolean }) {
     router.push('/login');
   }
 
-  function isActive(href: string) {
-    if (href === '/') return pathname === '/';
-    return pathname === href || pathname.startsWith(`${href}/`);
+  function isActive(href: string, page = pathname) {
+    return page === href || (href !== '/' && page.startsWith(`${href}/`));
   }
 
   // У служебных доменов собственные cookies. Выход должен остаться на этом хосте.
@@ -136,10 +140,10 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               prefetch={false}
               key={link.href}
               href={link.href}
-              aria-current={isActive(link.href) ? 'page' : undefined}
+              aria-current={isActive(link.href, current) ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
               className={`px-2 xl:px-3 py-2 rounded-lg text-sm no-underline transition-colors ${
-                isActive(link.href)
+                isActive(link.href, current)
                   ? 'text-zinc-50 bg-zinc-800/70 font-medium'
                   : 'text-zinc-400 hover:text-white hover:bg-zinc-800/50'
               }`}
@@ -147,7 +151,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               {link.label}
             </Link>
           ))}
-          {catalog ? <div className="catalog-nav-more" onBlur={event => {
+          {catalog ? <div className="catalog-nav-more" data-current={inMore || undefined} onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false);
           }}>
             <button type="button" ref={moreToggle} aria-expanded={moreOpen} aria-controls={moreOpen ? 'catalog-more-links' : undefined}
@@ -155,7 +159,10 @@ function SiteHeader({ compact }: { compact?: boolean }) {
               Ещё <CaretDown size={14} aria-hidden />
             </button>
             {moreOpen && <div id="catalog-more-links">
-              <Link prefetch={false} href="/organizations" onClick={() => setMoreOpen(false)}>Организации</Link>
+              <Link prefetch={false} href="/organizations" aria-current={current === '/organizations' ? 'page' : undefined}
+                onClick={() => setMoreOpen(false)}>Организации</Link>
+              <Link prefetch={false} href="/faq" aria-current={current === '/faq' ? 'page' : undefined}
+                onClick={() => setMoreOpen(false)}>Вопросы и ответы</Link>
               <FeedbackTrigger variant="menu" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }} />
             </div>}
           </div> : <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />}
@@ -195,6 +202,7 @@ function SiteHeader({ compact }: { compact?: boolean }) {
                 <Link
                   prefetch={false}
                   href={homeHref}
+                  aria-current={pathname === homeHref ? 'page' : undefined}
                   className="flex items-center gap-1.5 rounded-lg bg-brand-hover px-3 py-2 text-sm font-medium
                     text-white no-underline transition-colors hover:bg-red-700 active:scale-[0.98]"
                 >

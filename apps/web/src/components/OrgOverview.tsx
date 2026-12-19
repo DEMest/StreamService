@@ -1,13 +1,17 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { watchPath } from '@/lib/watch-path';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ordered, type Preset } from '@/lib/viewer-layout';
 import { Header } from '@/components/Header';
 import { OrgCanvasPlayer, type CanvasTile } from '@/components/OrgCanvasPlayer';
 import { OrgAvatar } from '@/components/OrgAvatar';
-import { Play, TelevisionSimple, VideoCamera } from '@phosphor-icons/react';
+import { useCatalogDesktop } from './catalog/useCatalog';
+import { CatalogError } from './catalog/CatalogStates';
+import { VideoCover } from './catalog/VideoCover';
+import { ArrowLeft, Play, TelevisionSimple, VideoCamera } from '@phosphor-icons/react';
 
 interface OrgOverviewStream {
   streamSlug: string;
@@ -33,10 +37,15 @@ interface StreamUrlDto {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 
-export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string; archiveMode?: boolean }) {
+export function OrgOverview({ orgSlug, archiveMode = false, phone = false }: {
+  orgSlug: string;
+  archiveMode?: boolean;
+  phone?: boolean;
+}) {
+  const desktop = useCatalogDesktop(phone);
   const [canvasMode, setCanvasMode] = useState(false);
 
-  const { data: org, isLoading } = useQuery({
+  const { data: org, isLoading, isPaused, isError, refetch } = useQuery({
     queryKey: ['org-overview', orgSlug],
     queryFn: () => api.get<OrgOverviewDto>(`/v1/public/orgs/${orgSlug}`),
     refetchInterval: canvasMode ? 5_000 : 15_000,
@@ -75,9 +84,18 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
   });
 
   return (
-    <div className="min-h-[100dvh] bg-surface-primary text-zinc-200">
-      <Header />
-      <main className="max-w-[1100px] mx-auto px-6 py-8">
+    <div className="viewer-page min-h-[100dvh] bg-surface-primary text-zinc-200">
+      <Header phone={phone} />
+      <main className={desktop ? 'liga-catalog catalog-main viewer-org' : 'max-w-[1100px] mx-auto px-6 py-8'}>
+        {desktop && <div className="catalog-strip org-toolbar">
+          <Link className="catalog-link" prefetch={false} href="/organizations">
+            <ArrowLeft aria-hidden />Все организации
+          </Link>
+          <nav className="catalog-chips" aria-label="Разделы организации">
+            <Link prefetch={false} href={`/watch/${orgSlug}`} aria-current={!archiveMode ? 'page' : undefined}>Трансляции</Link>
+            <Link prefetch={false} href={`/watch/${orgSlug}?view=archive`} aria-current={archiveMode ? 'page' : undefined}>Архив</Link>
+          </nav>
+        </div>}
         <div className="flex items-center gap-3 mb-1">
           <OrgAvatar
             orgSlug={orgSlug}
@@ -87,15 +105,17 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
             live={!archiveMode && liveStreams.length > 0}
           />
           <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">
-            {archiveMode ? `Архив · ${org?.orgName ?? orgSlug}` : (org?.orgName ?? orgSlug)}
+            {archiveMode && !desktop ? `Архив · ${org?.orgName ?? orgSlug}` : (org?.orgName ?? orgSlug)}
           </h1>
         </div>
         {archiveMode && <p className="text-zinc-500 text-sm mb-3">Записи прошедших трансляций</p>}
         {org?.orgDescription && <p className="text-zinc-500 text-sm mb-6">{org.orgDescription}</p>}
 
-        {isLoading && <div className="text-zinc-500 text-sm py-12 text-center">Загрузка...</div>}
+        {isLoading && <div role="status" className="text-zinc-500 text-sm py-12 text-center">Загрузка...</div>}
+        {desktop && !org && (isPaused ? <p className="catalog-note" role="status">Ждём подключения к сети…</p>
+          : isError && <CatalogError retry={() => void refetch()} />)}
 
-        {!isLoading && (org?.streams.length ?? 0) === 0 && (
+        {!isLoading && (!desktop || org) && (org?.streams.length ?? 0) === 0 && (
           <div className="flex flex-col items-center justify-center py-24 gap-3 opacity-50">
             <TelevisionSimple size={48} className="text-zinc-700" weight="thin" />
             <p className="text-zinc-500 text-sm">У организации пока нет трансляций</p>
@@ -106,7 +126,8 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
           <div className="mb-6">
             <button
               onClick={() => setCanvasMode((v) => !v)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-brand hover:bg-brand-hover text-white text-sm font-medium rounded-lg transition-all active:scale-[0.98] cursor-pointer"
+              aria-expanded={canvasMode}
+              className="viewer-primary inline-flex items-center gap-2 px-4 py-2 bg-brand hover:bg-brand-hover text-white text-sm font-medium rounded-lg transition-all active:scale-[0.98] cursor-pointer"
             >
               <Play size={16} weight="fill" />
               {canvasMode ? 'Скрыть общий вид' : `Смотреть все вместе (${liveStreams.length} лайв)`}
@@ -122,21 +143,28 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
         )}
 
         {(org?.streams.length ?? 0) > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className={desktop ? 'catalog-grid' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'}>
             {org!.streams.map((s) => {
               const thumbUrl = s.isLive || s.hasCustomPreview
                 ? `${API_BASE}/v1/public/orgs/${orgSlug}/streams/${s.streamSlug}/thumbnail`
                 : null;
-              // Дефолтный Stream орги (streamSlug='') — отдельный роут-сосед без
-              // сегмента streamSlug (пустой URL-сегмент между двумя `/` не
-              // матчится Express'ом на бэкенде); см. ArchiveView.tsx.
-              const archiveHref = s.streamSlug === ''
-                ? `/watch/${orgSlug}/archive`
-                : `/watch/${orgSlug}/${s.streamSlug}/archive`;
+              const streamHref = watchPath(orgSlug, s.streamSlug);
+              const archiveHref = `${streamHref}/archive`;
+              if (desktop) {
+                // У старого потока без slug нет отдельной страницы эфира.
+                const archive = archiveMode || !s.streamSlug;
+                return <article key={s.streamSlug} className="catalog-poster">
+                  <Link prefetch={false} href={archive ? archiveHref : streamHref}>
+                    <VideoCover src={s.streamSlug ? thumbUrl : null}
+                      status={archive ? 'archive' : s.isLive ? 'live' : 'offline'} />
+                    <strong>{s.streamName || s.streamSlug || org?.orgName || orgSlug}</strong>
+                  </Link>
+                </article>;
+              }
               return (
                 <Link
                   key={s.streamSlug}
-                  href={archiveMode ? archiveHref : `/watch/${orgSlug}/${s.streamSlug}`}
+                  href={archiveMode ? archiveHref : streamHref}
                   className="no-underline group"
                 >
                   <article className={`rounded-xl overflow-hidden border transition-all duration-200 active:scale-[0.99] ${

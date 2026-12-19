@@ -1,5 +1,5 @@
 /* Зрительский каталог. Старые мобильные экраны и Студия не получают эти классы. */
-.liga-catalog {
+.liga-catalog, .viewer-page, .viewer-dialog, .viewer-footer {
   --ink: #191a1c;
   --low: #606264;
   --line: #e5e5e5;
@@ -10,6 +10,8 @@
   --ruby: #c6293a;
   --display: var(--font-display), 'Arial Narrow', sans-serif;
   --pad: clamp(4.2%, 12% - 100px, 5%);
+}
+.liga-catalog {
   color-scheme: light;
   color: var(--ink);
   background: var(--paper);
@@ -33,7 +35,7 @@
   flex-wrap: wrap;
   gap: .65em;
 }
-.catalog-action, .catalog-outline, .catalog-link, .catalog-search, .catalog-chips button, .catalog-tags button, .catalog-status {
+.catalog-action, .catalog-outline, .catalog-link, .catalog-search, .catalog-chips :is(button,a), .catalog-tags button, .catalog-status {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,10 +58,10 @@
 .catalog-link:hover { text-decoration: underline; text-underline-offset: .2em; }
 .catalog-strip { justify-content: space-between; gap: .75em; }
 .catalog-chips { background: var(--wash); gap: .35em; border-radius: 4em; padding: .25em; }
-.catalog-chips button { padding: .68em 1.14em; border-radius: 2em; font-weight: 530; font-size: .95em; line-height: 1.25; white-space: nowrap; }
-.catalog-chips button:hover { color: var(--copper); }
-.catalog-chips [aria-pressed=true] { background: var(--ink); color: var(--paper); }
-.catalog-chips [aria-pressed=true]:hover { color: var(--paper); }
+.catalog-chips :is(button,a) { padding: .68em 1.14em; border-radius: 2em; font-weight: 530; font-size: .95em; line-height: 1.25; white-space: nowrap; }
+.catalog-chips :is(button,a):hover { color: var(--copper); }
+.catalog-chips :is([aria-pressed=true], [aria-current=page]) { background: var(--ink); color: var(--paper); }
+.catalog-chips :is([aria-pressed=true], [aria-current=page]):hover { color: var(--paper); }
 .catalog-air-dot { width: .56em; height: .56em; display: inline-block; flex: none; border-radius: 50%; background: var(--ruby); }
 [aria-pressed=true] .catalog-air-dot { background: #ff6178; }
 .catalog-tools { gap: .8em; justify-content: flex-end; flex-wrap: nowrap; }
@@ -74,6 +76,7 @@
   min-height: 2.9em;
 }
 .catalog-search:focus-within { outline: 2px solid var(--copper); }
+.catalog-search:focus-within input:focus-visible { outline: none; }
 .catalog-search input[type=search] {
   flex: 1;
   background: transparent;
@@ -358,7 +361,9 @@ a:hover .catalog-play { background: var(--copper); color: white; }
   }
   header[data-catalog-header] [data-site-links] > a[aria-current="page"],
   header[data-catalog-header] [data-site-links] > a:hover,
+  .catalog-nav-more[data-current] > button,
   .catalog-nav-more > button:is(:hover,[aria-expanded=true]),
+  header[data-catalog-header] [data-site-links] + div > [aria-current=page],
   header[data-catalog-header] [data-site-links] + div > :is(a,button):hover { background: #ffffff21; }
   header[data-catalog-header] [data-site-links] > a[aria-current="page"] { font-weight: 680; }
   header[data-catalog-header] [data-site-links] + div > :is(a,button) { border: 1px solid #ffffff99; }
@@ -385,6 +390,7 @@ a:hover .catalog-play { background: var(--copper); color: white; }
     white-space: nowrap;
   }
   #catalog-more-links :is(button,a):hover { background: #f5f5f5; }
+  #catalog-more-links a[aria-current=page] { color: #995539; font-weight: 650; }
 }
 @media (min-width: 1024px) and (max-width: 1480px) {
   header[data-catalog-header] [data-site-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -589,17 +595,32 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 }
 
 /* Глобальный поиск сохраняет результаты по организациям, эфирам и архиву. */
-.catalog-site-search { background: white; }
-.catalog-site-search main h1 { font-size: 1.8em; margin-bottom: .35em; }
-.catalog-site-search main h2 { font-size: 1.28em; text-transform: none; }
-.catalog-site-search :is(main,footer) :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
-.catalog-site-search :is(main,footer) :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
-.catalog-site-search main .text-brand { color: #995539; }
-.catalog-site-search main .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
-.catalog-site-search main label input[type=search] { font-size: 1em; }
-.catalog-site-search main label input[type=search]:focus { outline: 2px solid var(--copper); box-shadow: none; }
-.catalog-site-search footer { border-color: #e5e5e5; }
-.catalog-site-search footer a:hover { color: #7b4129; }
+.catalog-site-search .viewer-heading { margin-bottom: .15em; }
+.catalog-site-search .catalog-search { width: min(58%, 40em); }
+.catalog-site-search .search-group { gap: 1em; }
+.catalog-site-search .search-group h2 { text-transform: none; color: var(--ink); }
+.catalog-site-search .search-group h2 svg { display: none; }
+.catalog-site-search .search-group > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85em; }
+.catalog-site-search .search-hit {
+  background: var(--paper);
+  border-color: var(--line);
+  padding: 1em;
+  gap: .5em;
+  height: 100%;
+}
+.catalog-site-search .search-hit:hover { background: var(--wash); }
+.catalog-site-search .search-hit .truncate { white-space: normal; }
+.catalog-site-search .search-caption { color: var(--low); font-size: .88em; }
+.catalog-site-search .search-title {
+  font-size: 1.05em;
+  color: var(--ink);
+  font-weight: 650;
+  margin-bottom: .35em;
+}
+.catalog-site-search .search-hit:hover .search-title { color: var(--copper); }
+.catalog-site-search .search-hit small { color: var(--low); }
+.catalog-site-search .search-hit .text-brand { color: var(--ruby); }
+.catalog-site-search .search-hit .bg-brand { background: currentColor; }
 .catalog-event-result { display: grid; align-items: center; grid-template-columns: 35% minmax(0, 1fr); gap: 1em; }
 .catalog-event-result strong { display: block; margin: .26em 0; }
 .catalog-event-result:hover strong { color: var(--copper); }

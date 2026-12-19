@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isPhoneRequest } from '@/lib/phone-request';
 import { OrgOverview } from '@/components/OrgOverview';
 import { JsonLd } from '@/components/JsonLd';
 import { orgPageJsonLd } from '@/lib/json-ld';
@@ -70,7 +71,7 @@ export default async function WatchOrgPage({
   return (
     <>
       {jsonLd && <JsonLd data={jsonLd} />}
-      <OrgOverview orgSlug={params.orgSlug} archiveMode={searchParams.view === 'archive'} />
+      <OrgOverview phone={isPhoneRequest()} orgSlug={params.orgSlug} archiveMode={searchParams.view === 'archive'} />
     </>
   );
 }

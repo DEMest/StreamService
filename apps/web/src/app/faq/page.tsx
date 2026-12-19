@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { FeedbackButton } from '@/components/FeedbackButton';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { LegalBlocks } from '@/components/LegalDocument';
@@ -23,11 +24,11 @@ export const metadata: Metadata = {
 
 export default function FaqPage() {
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
+    <div className="viewer-page min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
       <Header />
       <FaqHashOpener />
 
-      <main className="flex-1">
+      <main className="viewer-document viewer-faq flex-1">
         <div className="max-w-[800px] mx-auto px-6 py-12 md:py-16">
           <header className="mb-10">
             <h1 className="text-2xl md:text-3xl font-bold text-zinc-50 tracking-tight leading-tight mb-3">
@@ -73,7 +74,8 @@ export default function FaqPage() {
           <section className="mt-10 bg-surface-elevated border border-zinc-800/60 rounded-xl p-5 flex flex-col gap-2">
             <h2 className="text-sm font-semibold text-zinc-100">Не нашли ответ?</h2>
             <p className="text-sm leading-relaxed text-zinc-400">
-              Нажмите «Обратная связь» в шапке сайта — к обращению автоматически приложится
+              Нажмите <span className="lg:hidden">«Обратная связь» в шапке сайта</span>
+              <span className="hidden lg:inline">«<FeedbackButton />»</span> — к обращению автоматически приложится
               техническая информация о странице, и разобраться получится быстрее. Или напишите на{' '}
               <a
                 href={`mailto:${LEGAL.email}`}

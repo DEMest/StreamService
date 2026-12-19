@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, ChatText, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
+import { sectionFor } from '@/lib/sections';
 import { LEGAL } from '@/lib/legal';
 import { deriveStreamContext, type StreamContext } from '@/lib/feedback-context';
 
@@ -74,7 +75,9 @@ export function FeedbackModal({ onClose, context }: Props) {
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      className={`fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 ${
+        sectionFor(pathname) ? '' : 'viewer-dialog'
+      }`}
       onClick={onClose}
     >
       <div
@@ -82,7 +85,7 @@ export function FeedbackModal({ onClose, context }: Props) {
         aria-modal="true"
         aria-label="Обратная связь"
         onClick={(e) => e.stopPropagation()}
-        className="relative bg-surface-elevated border border-zinc-800 rounded-xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl shadow-black/50"
+        className="viewer-form relative bg-surface-elevated border border-zinc-800 rounded-xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl shadow-black/50"
       >
         <button
           type="button"
@@ -107,7 +110,7 @@ export function FeedbackModal({ onClose, context }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="mt-2 px-6 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-medium rounded-lg transition-colors cursor-pointer border-none"
+              className="viewer-primary mt-2 px-6 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-medium rounded-lg transition-colors cursor-pointer border-none"
             >
               Закрыть
             </button>
@@ -230,7 +233,7 @@ export function FeedbackModal({ onClose, context }: Props) {
             <button
               type="submit"
               disabled={sending || !consent}
-              className="flex items-center justify-center gap-2 w-full px-6 py-2.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed"
+              className="viewer-primary flex items-center justify-center gap-2 w-full px-6 py-2.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PaperPlaneTilt size={16} weight="fill" />
               {sending ? 'Отправляем…' : 'Отправить'}

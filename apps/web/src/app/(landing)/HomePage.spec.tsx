@@ -13,6 +13,10 @@ jest.mock('next/headers', () => ({
 }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('next/link', () => 'a');
+jest.mock('@/components/catalog/useCatalog', () => ({
+  ...jest.requireActual('@/components/catalog/useCatalog'),
+  useCatalogDesktop: () => !/iPad|Tablet/.test(mockHeaders.get('user-agent') ?? ''),
+}));
 jest.mock('../events/TournamentNavigation', () => ({ TournamentNavigation: () => <nav /> }));
 jest.mock('@/components/Header', () => ({ Header: () => <header /> }));
 jest.mock('@/components/ContactForm', () => ({ ContactForm: () => <form /> }));
@@ -20,6 +24,7 @@ jest.mock('./Landing', () => ({ children }: { children: React.ReactNode }) => <>
 jest.mock('@phosphor-icons/react', () => ({
   MagnifyingGlass: 'svg', SlidersHorizontal: 'svg', CalendarBlank: 'svg', ArrowUpRight: 'svg',
   Broadcast: 'svg', Play: 'svg', ArrowRight: 'svg', MapTrifold: 'svg', Archive: 'svg',
+  UsersThree: 'svg', VideoCamera: 'svg',
 }));
 
 const cup = { id: 'cup', title: 'Кубок', startsOn: '2026-12-14', endsOn: '2026-12-14' };
@@ -249,4 +254,16 @@ it.each([
   expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/events\?mode=upcoming$/), expect.objectContaining({
     cache: 'no-store', headers: { Cookie: 'access_token=test-session' },
   }));
+});
+
+it('на десктопе сразу открывает эфир с первой обложки и даёт прямой путь к спортсменам', async () => {
+  const mat = { orgSlug: 'club', orgName: 'Клуб', streamName: 'Финал', streamSlug: 'mat', thumbnailUrl: '/mat.jpg' };
+  fetchMock.mockImplementation(async url => Response.json({
+    items: String(url).includes('streams/live') ? [mat] : [cup], nextCursor: null,
+  }));
+  const root = await renderPage();
+  const cover = root.findByProps({ href: '/watch/club/mat' });
+  expect(cover.findByType('img').props.src).toBe(mat.thumbnailUrl);
+  expect(root.findByProps({ href: '/athletes' })).toBeDefined();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

@@ -181,7 +181,7 @@ export function ProfileAccount() {
   }
 
   return (
-    <div className="space-y-4 rounded-2xl bg-surface-elevated p-4">
+    <div className="profile-account viewer-form space-y-4 rounded-2xl bg-surface-elevated p-4">
       <dialog ref={progress} onCancel={event => event.preventDefault()} aria-label="Обновление профиля"
         className="rounded-2xl bg-surface-elevated px-6 py-4 text-white backdrop:bg-black/60">
         Подождите…

@@ -13,6 +13,8 @@ import { BoutResult, boutScoreText } from './BoutResult';
 
 export function AthleteBout({ bout, catalog = false }: { bout: ApiSchemas['AthleteBoutDto']; catalog?: boolean }) {
   const date = bout.startedAt ?? bout.scheduledAt;
+  const red = bout.redAthlete?.lastName || (catalog && bout.redLabel);
+  const blue = bout.blueAthlete?.lastName || (catalog && bout.blueLabel);
   return (
     <li>
       <Link href={`/events/${encodeURIComponent(bout.eventId)}?boutId=${encodeURIComponent(bout.id)}`}
@@ -20,11 +22,17 @@ export function AthleteBout({ bout, catalog = false }: { bout: ApiSchemas['Athle
         <div className="min-w-0 flex-1 space-y-2 break-words">
           {!catalog && <p className="text-sm text-zinc-300">{bout.eventTitle}</p>}
           <div className="flex items-center gap-2 font-semibold">
-            <span className="min-w-0 flex-1 text-rose-200">{catalog && <small className="block">Красный угол</small>}{bout.redAthlete?.lastName || (catalog && bout.redLabel) || 'Красный угол'}</span>
+            <span className="min-w-0 flex-1 text-rose-200">
+              {red && <small className={catalog ? 'block' : 'hidden lg:block'}>Красный угол</small>}
+              {red || 'Красный угол'}
+            </span>
             <span className="whitespace-nowrap text-lg tabular-nums">
               {bout.status === 'waiting' ? '—' : boutScoreText(bout)}
             </span>
-            <span className="min-w-0 flex-1 text-right text-sky-200">{catalog && <small className="block">Синий угол</small>}{bout.blueAthlete?.lastName || (catalog && bout.blueLabel) || 'Синий угол'}</span>
+            <span className="min-w-0 flex-1 text-right text-sky-200">
+              {blue && <small className={catalog ? 'block' : 'hidden lg:block'}>Синий угол</small>}
+              {blue || 'Синий угол'}
+            </span>
           </div>
           <BoutResult bout={bout} />
           <p className="text-xs text-zinc-400">
@@ -112,9 +120,9 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
 
   return modal ? (
     <dialog ref={dialog} aria-label="Спортсмен" onCancel={event => { event.preventDefault(); router.back(); }}
-      className="h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
+      className="viewer-page viewer-competitor h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
         pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {content}
     </dialog>
-  ) : <main className="min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
+  ) : <main aria-label="Спортсмен" className="viewer-page viewer-competitor min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
 }

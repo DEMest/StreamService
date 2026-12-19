@@ -1,0 +1,225 @@
+/* Страницы просмотра. Стили плеера и полноэкранный режим остаются независимыми. */
+@media (min-width: 1024px) {
+  .org-toolbar { margin-bottom: 1.65em; }
+  .viewer-org h1 {
+    font: 680 clamp(32px, 3.25vw, 58px)/1.12 var(--display);
+    color: var(--ink);
+    text-transform: uppercase;
+    letter-spacing: -.025em;
+  }
+  .viewer-org > p, .viewer-org > [role=status] { color: var(--low); font-size: 1em; }
+  .viewer-org > .catalog-grid { margin-top: 1.65em; }
+  :is(.viewer-org, .viewer-recordings) > .opacity-50 { opacity: 1; }
+  :is(.viewer-org, .viewer-recordings) > .opacity-50 :is(svg,p) { color: var(--low); font-size: 1em; }
+}
+
+@media (min-width: 1024px) {
+  .recording-links, .recording-stage {
+    margin-inline: auto;
+    max-width: 1780px;
+    padding-inline: var(--pad);
+  }
+  .recording-links { padding-block: 1.35em; }
+  .recording-links :is(a, button) { color: var(--copper); font-size: .93em; font-weight: 600; }
+  .recording-links :is(a, button):hover { color: var(--hover); text-decoration: underline; }
+  .recording-links svg { width: 1.1em; height: 1.1em; }
+  .recording-links + .viewer-recordings { padding-top: .5em; }
+  .recording-stage > div { border-radius: 10px; overflow: hidden; color-scheme: dark; }
+  .recording-stage .font-mono { color: white; }
+  .viewer-recordings .catalog-poster button {
+    display: block;
+    text-align: left;
+    width: 100%;
+    border-radius: 10px;
+  }
+  .viewer-recordings .catalog-poster button[aria-pressed=true] .catalog-media {
+    outline: 3px solid var(--copper);
+    outline-offset: 3px;
+  }
+  .viewer-recordings .catalog-poster button:is([aria-pressed=true], :hover) strong { color: var(--copper); }
+  .viewer-recordings .catalog-poster button:hover .catalog-play { background: var(--copper); color: white; }
+  .viewer-recordings .catalog-poster small { color: var(--low); margin-top: .25em; }
+}
+
+/* Внешняя панель плеера и чат. При переходе в fullscreen класс viewer-watch снимается. */
+@media (min-width: 1024px) {
+  .viewer-watch {
+    --gutter: clamp(16px, 2.4vw, 48px);
+    height: 100dvh;
+  }
+  .viewer-watch .watch-stage {
+    margin: 0 var(--gutter) var(--gutter);
+    min-height: 0;
+  }
+  .watch-bar {
+    display: flex;
+    align-items: center;
+    gap: 1.15em;
+    padding: 1.05em var(--gutter);
+    flex: none;
+  }
+  .watch-owner { display: flex; align-items: center; gap: .55em; min-width: 0; max-width: 36%; font-weight: 600; }
+  .watch-owner:hover { color: var(--copper); }
+  .watch-owner > svg { flex: none; }
+  .watch-bar h1, .watch-owner > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .watch-bar h1 {
+    border-left: 1px solid var(--line);
+    padding-left: 1em;
+    font-weight: 680;
+    font-size: 1.21em;
+    letter-spacing: -.025em;
+  }
+  .watch-live { display: flex; align-items: center; gap: .5em; flex: none; font-size: .88em; font-weight: 600; }
+  .watch-bar .catalog-buttons { margin-left: auto; flex: none; font-size: .9em; }
+  .watch-bar .catalog-buttons > button:first-child { color: var(--low); font-size: 1em; margin-right: .55em; }
+  .watch-bar .catalog-buttons > button:first-child:hover { color: var(--copper); }
+  .watch-bar .catalog-outline[aria-expanded=true] { color: white; background: var(--ink); }
+  .viewer-watch :is(.watch-bar,.watch-chat,.watch-idle) :focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
+  :is(.recording-player, .watch-video) :is(button, input[type=range]):focus-visible {
+    outline: 2px solid white;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px #191a1c;
+  }
+  .viewer-watch .watch-video { border-radius: 10px; color-scheme: dark; }
+  .viewer-watch .watch-video:has(.watch-idle) { background: var(--wash); }
+  .recording-stage .camera-toggle, .viewer-watch .watch-video .camera-toggle {
+    transition-property: background-color, border-color;
+  }
+  .viewer-watch .watch-video .font-mono { color: white; }
+  .viewer-watch .watch-video [aria-pressed=true], .recording-stage [aria-pressed=true] {
+    background: var(--copper);
+    box-shadow: none;
+  }
+  .watch-idle {
+    color-scheme: light;
+    color: var(--ink);
+    background: var(--wash);
+    height: 100%;
+    overflow-y: auto;
+    cursor: default;
+    padding: 1em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    text-align: center;
+    gap: .8em;
+  }
+  .watch-idle > svg { color: var(--copper); flex: none; }
+  .watch-idle h2 { font: 660 clamp(28px, 2.85vw, 52px)/1.12 var(--display); text-transform: uppercase; }
+  .watch-idle p { color: var(--low); max-width: 27em; }
+  .watch-idle .catalog-action { margin-top: .6em; }
+  .viewer-watch .watch-chat[aria-hidden=true] { visibility: hidden; }
+  .viewer-watch .watch-chat .chat-pane {
+    border-radius: 10px;
+    background: white;
+    border: 1px solid var(--line);
+    margin-left: 1.1em;
+    min-height: 0;
+  }
+  .viewer-page .chat-pane { background: white; }
+  .viewer-page .chat-messages { scrollbar-color: #c6c7c7 transparent; }
+  .viewer-page .chat-messages .opacity-40 { opacity: 1; }
+  .viewer-page .chat-messages :is(svg,span) { color: var(--low); }
+  .viewer-page .chat-messages span { font-size: .9rem; }
+  .viewer-page .chat-messages .text-zinc-300 { color: var(--ink); }
+  .viewer-page .chat-pane .text-brand { color: var(--copper); }
+  .viewer-page .chat-pane > .border-t { background: white; border-radius: 0 0 10px 10px; border-color: var(--line); }
+  .viewer-page .chat-pane > .border-t > :is(span, svg) { color: var(--low); }
+  .viewer-page .chat-pane input { min-width: 0; color: var(--ink); background: var(--wash); box-shadow: none; }
+  .viewer-page .chat-pane input::placeholder { color: var(--low); }
+  .viewer-page .chat-pane button[type=submit] { background: var(--copper); }
+  .viewer-page .chat-pane button[type=submit]:enabled:hover { background: var(--hover); }
+  .viewer-page .nickname-form { background: white; border: 0; }
+  .viewer-page .nickname-form h2 { color: var(--ink); }
+  .viewer-page .nickname-form button[aria-label] { color: var(--low); }
+  .viewer-page .nickname-form button[aria-label]:hover { color: var(--hover); }
+}
+@media (min-width: 1024px) and (max-height: 580px) {
+  .watch-bar { padding-block: .4em; }
+  .viewer-watch .watch-stage { margin-bottom: .5em; }
+  .watch-idle > svg { display: none; }
+}
+
+/* Внутри ленты у самого видео и экранного табло остаётся свой контраст. */
+@media (min-width: 1024px) {
+  .viewer-fights > header {
+    background: var(--paper);
+    border-color: var(--line);
+    padding: .38em 3%;
+  }
+  .viewer-fights > header h1 {
+    font: 680 clamp(22px, 1.9vw, 36px)/1.2 var(--display);
+    text-transform: uppercase;
+  }
+  .viewer-fights > header :is(a, button, input, select) { color: var(--ink); }
+  .viewer-fights > header :is(.bg-zinc-900, .bg-zinc-800, select) {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+  .viewer-fights > header input::placeholder { color: var(--low); }
+  .viewer-fights > header button:enabled:hover,
+  .viewer-fights > header a:hover, .viewer-fights > header button:focus-visible {
+    color: var(--copper);
+    background: var(--wash);
+  }
+  .viewer-fights > header :is(.text-zinc-300, .text-zinc-400), .viewer-fights > [role=status] { color: var(--low); }
+  .viewer-fights > header :is(.text-sky-300, .text-orange-200) { color: var(--copper); }
+  .viewer-fights > header .divide-y > li { border-color: var(--line); }
+
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-chat, .bout-info) {
+    color: var(--ink);
+    background: var(--paper);
+    border-color: var(--line);
+    border-radius: 10px;
+  }
+  .viewer-fights .bout-results .bout-summary { background: var(--wash); border: 0; }
+  .viewer-fights :is(.bout-results, .bout-info, .bout-chat) :is(.border-b, .border-t, .border, li) { border-color: var(--line); }
+  .viewer-fights .bout-results h2 { font-size: 1.1em; }
+  .viewer-fights .bout-results button { font-size: .92em; }
+  .viewer-fights .bout-results button:is(:hover, [aria-current]) {
+    background: var(--wash);
+    box-shadow: none;
+  }
+  .viewer-fights .bout-results button[aria-current] { box-shadow: inset 3px 0 var(--copper); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-chat) :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) { color: var(--low); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-emerald-400 { color: #0c7150; }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-rose-200,
+  .viewer-competitor .text-rose-200 { color: var(--ruby); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-sky-200,
+  .viewer-competitor .text-sky-200 { color: #2257b8; }
+  .viewer-fights .bout-actions > button, .viewer-fights .bout-chat button.bg-zinc-800 {
+    color: var(--ink);
+    background: var(--wash);
+  }
+  .viewer-fights .bout-actions > button:enabled:hover,
+  .viewer-fights .bout-actions > button[aria-pressed=true] {
+    color: var(--copper);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  .viewer-fights > header button[aria-pressed=true] { color: white; background: var(--ink); }
+
+  :is(.viewer-page, .liga-catalog) .viewer-engagement { color: var(--ink); background: white; }
+  :is(.viewer-page, .liga-catalog) .viewer-engagement button { color: var(--ink); background: var(--wash); }
+  .viewer-fights > [role=status] button, .viewer-fights .bout-results button.bg-zinc-800,
+  .viewer-fights > header button[aria-pressed=false], .viewer-fights .bout-info button.bg-brand,
+  .viewer-competitor button.bg-zinc-800, :is(.viewer-page, .liga-catalog) .viewer-engagement a {
+    color: white;
+    background: var(--copper);
+  }
+  .viewer-fights > [role=status] button:hover, .viewer-fights .bout-results button.bg-zinc-800:hover,
+  .viewer-fights > header button[aria-pressed=false]:enabled:hover, .viewer-fights .bout-info button.bg-brand:hover,
+  .viewer-competitor button.bg-zinc-800:hover, :is(.viewer-page, .liga-catalog) .viewer-engagement a:hover {
+    color: white;
+    background: var(--hover);
+  }
+  :is(.viewer-fights, .viewer-competitor) :focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
+
+  .viewer-competitor > div { max-width: 50rem; padding: 1.6em 2em 3em; }
+  .viewer-competitor :is(.text-zinc-300, .text-zinc-400, .text-zinc-200) { color: var(--low); }
+  .viewer-competitor :is(header a, a:hover, button:not(.bg-zinc-800):hover) { color: var(--copper); }
+  .viewer-competitor h2 { font-weight: 700; font-size: 1.42em; }
+  .viewer-competitor li > a { background: var(--paper); border: 1px solid var(--line); }
+  .viewer-competitor li > a:hover, .viewer-competitor > div > :is(a,button):hover,
+  .viewer-competitor header .bg-zinc-800 { background: var(--wash); }
+}
