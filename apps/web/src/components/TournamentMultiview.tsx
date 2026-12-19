@@ -134,7 +134,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   return (
     <div role={mini ? 'complementary' : 'main'} aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'}
       data-multiview={!mini && phone ? '' : undefined} data-bottom={mini && atBottom ? '' : undefined}
-      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : ''}`}>
+      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : 'viewer-page'}`}>
       <div className={styles.content} data-panel={mini ? undefined : layout?.panel}
         data-split={!phone && !mini && !showChat && active ? '' : undefined}>
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
@@ -170,7 +170,8 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             const label = `${focus ? 'К сетке ковров' : canExpand(venue) ? 'Развернуть ковёр' : 'Выбрать ковёр'} · ${name}`;
             // При развороте любой четверти React сохраняет плеер по ключу потока.
             const key = primary ? `player:${venue.hlsUrl}` : JSON.stringify([venue.id, venue.hlsUrl]);
-            return <section key={key} aria-label={name} data-score={mini || !venue.hlsUrl ? undefined : position}
+            return <section key={key} aria-label={name} aria-current={active === venue || undefined}
+              data-score={mini || !venue.hlsUrl ? undefined : position}
               className={`${styles.tile} ${active === venue ? 'border-white' : 'border-zinc-800'}`}>
               <div className={styles.bar}>
                 {mini ? <button className="mr-auto min-h-11 min-w-0 truncate pl-2 text-sm font-semibold"

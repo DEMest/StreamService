@@ -112,9 +112,9 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
 
   return modal ? (
     <dialog ref={dialog} aria-label="Спортсмен" onCancel={event => { event.preventDefault(); router.back(); }}
-      className="h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
+      className="viewer-page viewer-competitor h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
         pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {content}
     </dialog>
-  ) : <main className="min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
+  ) : <main aria-label="Спортсмен" className="viewer-page viewer-competitor min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
 }

@@ -238,7 +238,7 @@
     text-transform: uppercase;
     width: fit-content;
   }
-  .viewer-login h1, .viewer-profile h1, .viewer-document h1 {
+  .viewer-login h1, .viewer-profile h1, .viewer-document h1, .viewer-competitor h1 {
     font: 680 clamp(34px, 3.5vw, 60px)/1.12 var(--display);
     color: var(--ink);
     text-transform: uppercase;

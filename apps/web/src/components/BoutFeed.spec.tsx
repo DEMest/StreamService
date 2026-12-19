@@ -358,6 +358,7 @@ it('на десктопе список переключает плеер и та
   Object.assign(navigator, { userAgent: 'Desktop' });
   const second = { ...finished, id: 'two', recording: clip, redAthlete: athlete };
   await mount(live, second);
+  expect(tree.root.findByType('main').props['aria-label']).toBe('Схватки турнира');
   const list = () => tree.root.findByProps({ 'aria-label': 'Список схваток' });
   const rows = () => list().findAllByType('li');
   expect(rows()).toHaveLength(2);

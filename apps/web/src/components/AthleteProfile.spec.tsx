@@ -41,6 +41,7 @@ it('показывает профиль без года рождения и от
     .mockResolvedValueOnce({ athlete, bouts: { items: [{ ...bout, id: 'two', eventId: 'other' }], nextCursor: null } });
   await renderProfile();
   expect(get).toHaveBeenCalledWith(path, expect.anything());
+  expect(tree.root.findByType('main').props['aria-label']).toBe('Спортсмен');
   expect(tree.root.findByType('h1').children.join('')).toBe('Игорь Иванов');
   expect(tree.root.findByType('img').props.src).toBe(athlete.photoUrl);
   expect(tree.root.findByProps({ children: 'Север' })).toBeDefined();

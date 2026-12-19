@@ -13,7 +13,7 @@ export function EngagementError({ error, close }: { error: Error; close: () => v
   const consent = error instanceof ApiRequestError && error.code === 'CONSENT_REQUIRED';
   return (
     <dialog ref={dialog} onClose={close} aria-label="Действие с аккаунтом"
-      className="w-[min(22rem,90vw)] space-y-4 rounded-2xl bg-surface-elevated p-5 text-center text-base text-white backdrop:bg-black/70">
+      className="viewer-engagement w-[min(22rem,90vw)] space-y-4 rounded-2xl bg-surface-elevated p-5 text-center text-base text-white backdrop:bg-black/70">
       <p role="alert">{accountRequired
         ? consent ? 'Подтвердите согласие в профиле.' : 'Чтобы ставить лайки и подписываться на турниры, войдите в личный аккаунт.'
         : 'Не удалось сохранить. Попробуйте ещё раз.'}</p>

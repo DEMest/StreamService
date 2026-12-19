@@ -107,6 +107,56 @@
 }
 
 @media (min-width: 1024px) {
+  .screen:not(.phone) {
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .screen:not(.phone) .content {
+    max-width: 1780px;
+    padding: .6em var(--pad) 1.5em;
+  }
+
+  .screen:not(.phone) .toolbar { gap: .4em; }
+  .screen:not(.phone) :is(.toolbar a, .toolbar button, .details a, .details button, .chat > div:first-child button) {
+    color: var(--ink);
+    font-weight: 550;
+  }
+  .screen:not(.phone) :is(.toolbar a, .toolbar button:enabled, .details a, .details button, .chat > div:first-child button):hover {
+    color: var(--copper);
+    background: var(--wash);
+  }
+  .screen:not(.phone) .title h1 {
+    font: 680 clamp(28px, 2.45vw, 44px)/1.16 var(--display);
+    text-transform: uppercase;
+    margin: .25em 0;
+  }
+  .screen:not(.phone) .title > p:first-child { color: var(--copper); }
+  .screen:not(.phone) :is(.title p, .content > p, .details p, .queue h3) { color: var(--low); }
+
+  /* Видео и счёт поверх кадра сохраняют собственный тёмный фон. */
+  .screen:not(.phone) .tile { color-scheme: dark; color: white; border-color: var(--line); }
+  .screen:not(.phone) .tile[aria-current] { border-color: var(--copper); }
+  .screen:not(.phone) .details {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .screen:not(.phone) .details :is(button, li) { border-color: var(--line); }
+  .screen:not(.phone) .details :global(.text-zinc-200) { color: var(--low); }
+  .screen:not(.phone) .details :global(.text-rose-200) { color: var(--ruby); }
+  .screen:not(.phone) .details :global(.text-sky-200) { color: #2257b8; }
+  .screen:not(.phone) .picker button[aria-pressed=true] {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+  .screen:not(.phone) .picker button span { color: inherit; }
+  .screen:not(.phone) .chat { background: white; border-color: var(--line); }
+  .screen:not(.phone) .chat > div:first-child { border-bottom: 1px solid var(--line); }
+  .screen:not(.phone) :focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
+  .screen:not(.phone) .tile :focus-visible { outline-color: white; }
+
   .content[data-split] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 24rem);

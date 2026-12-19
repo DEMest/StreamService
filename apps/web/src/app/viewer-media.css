@@ -112,25 +112,109 @@
     margin-left: 1.1em;
     min-height: 0;
   }
-  .viewer-watch .chat-messages { scrollbar-color: #c6c7c7 transparent; }
-  .viewer-watch .chat-messages .opacity-40 { opacity: 1; }
-  .viewer-watch .chat-messages :is(svg,span) { color: var(--low); }
-  .viewer-watch .chat-messages span { font-size: .9rem; }
-  .viewer-watch .chat-messages .text-zinc-300 { color: var(--ink); }
-  .viewer-watch .watch-chat .text-brand { color: var(--copper); }
-  .viewer-watch .chat-pane > .border-t { background: white; border-radius: 0 0 10px 10px; border-color: var(--line); }
-  .viewer-watch .chat-pane > .border-t > :is(span, svg) { color: var(--low); }
-  .viewer-watch .chat-pane input { min-width: 0; color: var(--ink); background: var(--wash); box-shadow: none; }
-  .viewer-watch .chat-pane input::placeholder { color: var(--low); }
-  .viewer-watch .chat-pane button[type=submit] { background: var(--copper); }
-  .viewer-watch .chat-pane button[type=submit]:enabled:hover { background: var(--hover); }
-  .viewer-watch .nickname-form { background: white; border: 0; }
-  .viewer-watch .nickname-form h2 { color: var(--ink); }
-  .viewer-watch .nickname-form button[aria-label] { color: var(--low); }
-  .viewer-watch .nickname-form button[aria-label]:hover { color: var(--hover); }
+  .viewer-page .chat-pane { background: white; }
+  .viewer-page .chat-messages { scrollbar-color: #c6c7c7 transparent; }
+  .viewer-page .chat-messages .opacity-40 { opacity: 1; }
+  .viewer-page .chat-messages :is(svg,span) { color: var(--low); }
+  .viewer-page .chat-messages span { font-size: .9rem; }
+  .viewer-page .chat-messages .text-zinc-300 { color: var(--ink); }
+  .viewer-page .chat-pane .text-brand { color: var(--copper); }
+  .viewer-page .chat-pane > .border-t { background: white; border-radius: 0 0 10px 10px; border-color: var(--line); }
+  .viewer-page .chat-pane > .border-t > :is(span, svg) { color: var(--low); }
+  .viewer-page .chat-pane input { min-width: 0; color: var(--ink); background: var(--wash); box-shadow: none; }
+  .viewer-page .chat-pane input::placeholder { color: var(--low); }
+  .viewer-page .chat-pane button[type=submit] { background: var(--copper); }
+  .viewer-page .chat-pane button[type=submit]:enabled:hover { background: var(--hover); }
+  .viewer-page .nickname-form { background: white; border: 0; }
+  .viewer-page .nickname-form h2 { color: var(--ink); }
+  .viewer-page .nickname-form button[aria-label] { color: var(--low); }
+  .viewer-page .nickname-form button[aria-label]:hover { color: var(--hover); }
 }
 @media (min-width: 1024px) and (max-height: 580px) {
   .watch-bar { padding-block: .4em; }
   .viewer-watch .watch-stage { margin-bottom: .5em; }
   .watch-idle > svg { display: none; }
+}
+
+/* Внутри ленты у самого видео и экранного табло остаётся свой контраст. */
+@media (min-width: 1024px) {
+  .viewer-fights > header {
+    background: var(--paper);
+    border-color: var(--line);
+    padding: .38em 3%;
+  }
+  .viewer-fights > header h1 {
+    font: 680 clamp(22px, 1.9vw, 36px)/1.2 var(--display);
+    text-transform: uppercase;
+  }
+  .viewer-fights > header :is(a, button, input, select) { color: var(--ink); }
+  .viewer-fights > header :is(.bg-zinc-900, .bg-zinc-800, select) {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+  .viewer-fights > header input::placeholder { color: var(--low); }
+  .viewer-fights > header button:enabled:hover,
+  .viewer-fights > header a:hover, .viewer-fights > header button:focus-visible {
+    color: var(--copper);
+    background: var(--wash);
+  }
+  .viewer-fights > header :is(.text-zinc-300, .text-zinc-400), .viewer-fights > [role=status] { color: var(--low); }
+  .viewer-fights > header :is(.text-sky-300, .text-orange-200) { color: var(--copper); }
+  .viewer-fights > header .divide-y > li { border-color: var(--line); }
+
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-chat, .bout-info) {
+    color: var(--ink);
+    background: var(--paper);
+    border-color: var(--line);
+    border-radius: 10px;
+  }
+  .viewer-fights .bout-results .bout-summary { background: var(--wash); border: 0; }
+  .viewer-fights :is(.bout-results, .bout-info, .bout-chat) :is(.border-b, .border-t, .border, li) { border-color: var(--line); }
+  .viewer-fights .bout-results h2 { font-size: 1.1em; }
+  .viewer-fights .bout-results button { font-size: .92em; }
+  .viewer-fights .bout-results button:is(:hover, [aria-current]) {
+    background: var(--wash);
+    box-shadow: none;
+  }
+  .viewer-fights .bout-results button[aria-current] { box-shadow: inset 3px 0 var(--copper); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-chat) :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) { color: var(--low); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-emerald-400 { color: #0c7150; }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-rose-200,
+  .viewer-competitor .text-rose-200 { color: var(--ruby); }
+  .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-sky-200,
+  .viewer-competitor .text-sky-200 { color: #2257b8; }
+  .viewer-fights .bout-actions > button, .viewer-fights .bout-chat button.bg-zinc-800 {
+    color: var(--ink);
+    background: var(--wash);
+  }
+  .viewer-fights .bout-actions > button:enabled:hover,
+  .viewer-fights .bout-actions > button[aria-pressed=true] {
+    color: var(--copper);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  .viewer-fights > header button[aria-pressed=true] { color: white; background: var(--ink); }
+
+  :is(.viewer-page, .liga-catalog) .viewer-engagement { color: var(--ink); background: white; }
+  :is(.viewer-page, .liga-catalog) .viewer-engagement button { color: var(--ink); background: var(--wash); }
+  .viewer-fights > [role=status] button, .viewer-fights .bout-results button.bg-zinc-800,
+  .viewer-fights > header button[aria-pressed=false], .viewer-fights .bout-info button.bg-brand,
+  .viewer-competitor button.bg-zinc-800, :is(.viewer-page, .liga-catalog) .viewer-engagement a {
+    color: white;
+    background: var(--copper);
+  }
+  .viewer-fights > [role=status] button:hover, .viewer-fights .bout-results button.bg-zinc-800:hover,
+  .viewer-fights > header button[aria-pressed=false]:enabled:hover, .viewer-fights .bout-info button.bg-brand:hover,
+  .viewer-competitor button.bg-zinc-800:hover, :is(.viewer-page, .liga-catalog) .viewer-engagement a:hover {
+    color: white;
+    background: var(--hover);
+  }
+  :is(.viewer-fights, .viewer-competitor) :focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
+
+  .viewer-competitor > div { max-width: 50rem; padding: 1.6em 2em 3em; }
+  .viewer-competitor :is(.text-zinc-300, .text-zinc-400, .text-zinc-200) { color: var(--low); }
+  .viewer-competitor :is(header a, a:hover, button:not(.bg-zinc-800):hover) { color: var(--copper); }
+  .viewer-competitor h2 { font-weight: 700; font-size: 1.42em; }
+  .viewer-competitor li > a { background: var(--paper); border: 1px solid var(--line); }
+  .viewer-competitor li > a:hover, .viewer-competitor > div > :is(a,button):hover,
+  .viewer-competitor header .bg-zinc-800 { background: var(--wash); }
 }
