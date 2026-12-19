@@ -199,9 +199,6 @@ describe('OrgService', () => {
       // Regression: old implementation looked up broadcasts only via
       // streamId: defaultStream.id, so a broadcast belonging to a named
       // stream (slug !== '') was never found and update 404'd.
-      mockPrisma.broadcast.findFirst.mockResolvedValue({
-        id: 'b1', streamId: 's-named', stream: { orgId: 'o1', slug: 'court-a' },
-      });
       mockPrisma.broadcast.update.mockResolvedValue({
         id: 'b1', title: 'New title', description: 'New desc',
       });
@@ -209,11 +206,8 @@ describe('OrgService', () => {
       const input = { title: 'New title', description: 'New desc', stream: {}, secretaryUntil: '2028-12-31' };
       const r = await service.updateBroadcast('o1', 'b1', input);
 
-      expect(mockPrisma.broadcast.findFirst).toHaveBeenCalledWith({
-        where: { id: 'b1', stream: { orgId: 'o1' } },
-      });
       expect(mockPrisma.broadcast.update).toHaveBeenCalledWith({
-        where: { id: 'b1' },
+        where: { id: 'b1', stream: { orgId: 'o1' } },
         data: { title: 'New title', description: 'New desc' },
         select: { id: true, title: true, description: true },
       });
@@ -221,11 +215,13 @@ describe('OrgService', () => {
     });
 
     it('throws NotFoundException when broadcast not found / belongs to another org', async () => {
-      mockPrisma.broadcast.findFirst.mockResolvedValue(null);
+      mockPrisma.broadcast.update.mockRejectedValueOnce({ code: 'P2025' });
       await expect(
         service.updateBroadcast('o1', 'bcast1', { title: 'X' }),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(mockPrisma.broadcast.update).not.toHaveBeenCalled();
+      expect(mockPrisma.broadcast.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'bcast1', stream: { orgId: 'o1' } } }),
+      );
     });
   });
 
@@ -272,7 +268,7 @@ describe('OrgService', () => {
       const r = await service.uploadBroadcastPreview('o1', 'b1', Buffer.from('img'));
       expect(mockImages.upload).toHaveBeenCalledWith('archive/club1/main/b1/preview.jpg', Buffer.from('img'));
       expect(mockPrisma.broadcast.update).toHaveBeenCalledWith({
-        where: { id: 'b1' },
+        where: { id: 'b1', stream: { orgId: 'o1' } },
         data: { previewImagePath: 'archive/club1/main/b1/preview.jpg' },
       });
       expect(r).toEqual({ ok: true });

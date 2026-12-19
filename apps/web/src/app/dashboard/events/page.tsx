@@ -42,7 +42,7 @@ export default function StudioEventsPage() {
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: query => query.state.data?.pages.some(page =>
-      page.delegated || page.items.some(item => item.execution?.pending)) ? 30_000 : false,
+      page.delegated || page.items.some(item => item.executions?.some(grant => grant.pending))) ? 30_000 : false,
     retry: false,
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
@@ -51,9 +51,13 @@ export default function StudioEventsPage() {
   const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
   return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
+    hasDelegatedStreams={events.data?.pages[0]?.hasDelegatedStreams}
     containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="studio-events space-y-5 py-4 sm:py-8">
-      {organizer && <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary lg:hidden">← Студия</Link>}
+      {organizer && <div className="flex items-center justify-between gap-4 text-sm text-studio-muted lg:hidden">
+        <Link className="py-3" href="/dashboard">← Студия</Link>
+        <Link className="py-3" href="/dashboard/access">Все доступы</Link>
+      </div>}
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className={delegated ? 'catalog-kicker text-studio-muted' : 'catalog-kicker hidden lg:block'}>Студия</p>
@@ -68,7 +72,7 @@ export default function StudioEventsPage() {
           </button>
         </div>}
       </header>
-      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку и проведение турнира исполнителю. Зрители увидят турнир после публикации премьеры.</p>}
+      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку исполнителям. Зрители увидят только организатора.</p>}
       <ErrorMessage error={draft.error} />
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
         {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
@@ -93,9 +97,9 @@ export default function StudioEventsPage() {
             </Link>
             <div className="flex flex-wrap gap-2">
               {organizer && <button type="button" className={buttonClass} aria-haspopup="dialog"
-                aria-label={`${event.execution ? 'Исполнитель' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
+                aria-label={`${event.executions?.length ? 'Доступы' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
                 disabled={busy} onClick={() => setAssignment({ event })}>
-                {event.execution ? 'Исполнитель' : 'Передать'}
+                {event.executions?.length ? 'Доступы' : 'Передать'}
               </button>}
               <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
               <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Секретарь</Link>
@@ -105,6 +109,6 @@ export default function StudioEventsPage() {
         {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
       </section>
     </div>
-    {organizer && assignment && <ExecutorDialog event={assignment.event} onClose={() => setAssignment(undefined)} />}
+    {organizer && assignment && <ExecutorDialog event={assignment.event} draft={!assignment.event} onClose={() => setAssignment(undefined)} />}
   </DashboardLayout>;
 }

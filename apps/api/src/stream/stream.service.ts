@@ -20,6 +20,7 @@ import { ImageService } from '../storage/image.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { newPreviewKey } from './stream-access';
+import { handleMissingStream, managedStreamFilter } from './stream-management';
 import { randomBytes } from 'crypto';
 
 const VALID_PREVIEW_MODES = ['multicam', 'cam1', 'cam2', 'cam3', 'cam4'];
@@ -290,23 +291,23 @@ export class StreamService {
     }
   }
 
-  async getStreamWithOrg(streamId: string) {
+  async getStreamWithOrg(streamId: string, scope?: ReturnType<typeof managedStreamFilter>) {
     const stream = await this.prisma.stream.findUnique({
-      where: { id: streamId },
+      where: { id: streamId, ...scope },
       include: { org: { select: { slug: true } } },
     });
     if (!stream) throw new NotFoundException('Stream not found');
     return stream;
   }
 
-  async rotateKey(streamId: string) {
-    const stream = await this.getStreamWithOrg(streamId);
+  async rotateKey(streamId: string, scope?: ReturnType<typeof managedStreamFilter>) {
+    const stream = await this.getStreamWithOrg(streamId, scope);
     const ingestKey = randomBytes(18).toString('base64url');
     const updated = await this.prisma.stream.update({
-      where: { id: streamId },
+      where: { id: streamId, ...scope },
       data: { ingestKey, ingestKeyCreatedAt: new Date() },
       select: { id: true, slug: true, ingestKey: true, ingestKeyCreatedAt: true },
-    });
+    }).catch(handleMissingStream);
     await this.mediamtx.replaceStreamPaths(stream.org.slug, stream.slug, ingestKey, stream.recordingEnabled);
     return updated;
   }
@@ -605,9 +606,9 @@ export class StreamService {
    * Cross-tenant → 404 (не палим существование).
    * reveal=true — возвращает ingestKey в DTO.
    */
-  async getByIdForOrg(orgId: string, streamId: string, reveal = false) {
+  async getByIdForOrg(orgId: string, streamId: string, reveal = false, executorAccountId?: string) {
     const stream = await this.prisma.stream.findFirst({
-      where: { id: streamId, orgId },
+      where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
       select: { ...STREAM_DTO_FIELDS, ingestKey: true },
     });
     if (!stream) throw new NotFoundException('Stream not found');
@@ -648,9 +649,9 @@ export class StreamService {
    * Загружает Stream и проверяет принадлежность орге.
    * Возвращает row или бросает 404. Используется side-effect методами.
    */
-  private async loadForOrg(orgId: string, streamId: string) {
+  private async loadForOrg(orgId: string, streamId: string, executorAccountId?: string) {
     const stream = await this.prisma.stream.findFirst({
-      where: { id: streamId, orgId },
+      where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
       include: { org: { select: { slug: true } } },
     });
     if (!stream) throw new NotFoundException('Stream not found');
@@ -660,9 +661,8 @@ export class StreamService {
   /**
    * Rotate-key с проверкой tenant. Cross-tenant → 404.
    */
-  async rotateKeyForOrg(orgId: string, streamId: string) {
-    await this.loadForOrg(orgId, streamId);
-    return this.rotateKey(streamId);
+  async rotateKeyForOrg(orgId: string, streamId: string, executorAccountId?: string) {
+    return this.rotateKey(streamId, managedStreamFilter(orgId, executorAccountId));
   }
 
   /**
@@ -854,8 +854,8 @@ export class StreamService {
    * Повторный isPublic=false у уже приватного ключ не трогает.
    * При isPublic=true previewKey обнуляется — приватный адрес гаснет.
    */
-  async updateConfig(orgId: string, streamId: string, body: UpdateStreamConfigInput) {
-    const current = await this.loadForOrg(orgId, streamId);
+  async updateConfig(orgId: string, streamId: string, body: UpdateStreamConfigInput, executorAccountId?: string) {
+    const current = await this.loadForOrg(orgId, streamId, executorAccountId);
 
     if (body.previewMode !== undefined && !VALID_PREVIEW_MODES.includes(body.previewMode)) {
       throw new BadRequestException(
@@ -883,10 +883,10 @@ export class StreamService {
     }
 
     const updated = await this.prisma.stream.update({
-      where: { id: streamId },
+      where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
       data: updateData,
       select: { ...STREAM_DTO_FIELDS, ingestKey: true },
-    });
+    }).catch(handleMissingStream);
 
     if (body.isPublic !== undefined && body.isPublic !== current.isPublic) {
       this.onAccessChanged(streamId, !body.isPublic);
@@ -900,16 +900,16 @@ export class StreamService {
    * приватного Stream'а. Старая ссылка гаснет сразу, её зрители отключаются.
    * У публичного Stream'а ссылки нет — 400.
    */
-  async rotatePreviewKeyForOrg(orgId: string, streamId: string) {
-    const current = await this.loadForOrg(orgId, streamId);
+  async rotatePreviewKeyForOrg(orgId: string, streamId: string, executorAccountId?: string) {
+    const current = await this.loadForOrg(orgId, streamId, executorAccountId);
     if (current.isPublic) {
       throw new BadRequestException('Ссылка с ключом есть только у приватной трансляции');
     }
     const updated = await this.prisma.stream.update({
-      where: { id: streamId },
+      where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
       data: { previewKey: newPreviewKey() },
       select: { ...STREAM_DTO_FIELDS, ingestKey: true },
-    });
+    }).catch(handleMissingStream);
     this.onAccessChanged(streamId, true);
     return this.toDto(updated);
   }
@@ -929,14 +929,15 @@ export class StreamService {
    * Хранится в S3 (`images/stream/<streamId>.jpg`) — ключ по Stream.id
    * (slug можно переименовать, id стабилен). Cross-tenant → 404.
    */
-  async uploadPreviewForOrg(orgId: string, streamId: string, fileBuffer: Buffer): Promise<{ ok: true; previewImagePath: string }> {
-    await this.loadForOrg(orgId, streamId);
+  async uploadPreviewForOrg(orgId: string, streamId: string, fileBuffer: Buffer, executorAccountId?: string):
+    Promise<{ ok: true; previewImagePath: string }> {
+    await this.loadForOrg(orgId, streamId, executorAccountId);
     const key = `images/stream/${streamId}.jpg`;
     await this.images.upload(key, fileBuffer);
     await this.prisma.stream.update({
-      where: { id: streamId },
+      where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
       data: { previewImagePath: key },
-    });
+    }).catch(handleMissingStream);
     return { ok: true, previewImagePath: key };
   }
 

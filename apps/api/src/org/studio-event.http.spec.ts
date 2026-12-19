@@ -1418,8 +1418,11 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       return { id: account.id, session: accessToken };
     }
 
-    async function invite(eventId?: string) {
-      const response = await send(invitations, 'POST', { nickname: '  ' + nickname + ' ', eventId });
+    const accessUrl = '/v1/org/executors';
+    const access = async (session = organizer) => (await send(accessUrl, 'GET', undefined, session)).json();
+    const grant = (eventId: string, canAssignSecretaries = false) => ({ eventId, canAssignSecretaries });
+    async function invite(eventId?: string, selection?: object) {
+      const response = await send(invitations, 'POST', { nickname: '  ' + nickname + ' ', eventId, ...selection });
       expect(response.status).toBe(201);
       expect(response.headers.get('cache-control')).toContain('no-store');
       const { id, link, expiresAt } = await response.json();
@@ -1441,8 +1444,10 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       const { id, token } = await invite();
       const path = studioUrl + '/' + id;
       const created = await prisma.event.findUniqueOrThrow({ where: { id } });
-      expect(created).toMatchObject({ title: '', publishedAt: null, orgId, executorAccountId: null, executorNickname: nickname });
-      expect(created.executorTokenHash).not.toBe(token);
+      expect(created).toMatchObject({ title: '', publishedAt: null, orgId });
+      const pending = await prisma.studioExecutor.findFirstOrThrow({ where: { orgId, events: { some: { eventId: id } } } });
+      expect(pending).toMatchObject({ accountId: null, nickname });
+      expect(pending.tokenHash).not.toBe(token);
       const ownerPage = await list(organizer);
       expect(ownerPage.items.find(row => row.id === id).execution).toMatchObject({ nickname, pending: true });
       expect(JSON.stringify(ownerPage)).not.toContain(token);
@@ -1476,17 +1481,29 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       const path = studioUrl + '/' + id;
       expect((await send(invitations, 'POST', { eventId: id, nickname }, outsider)).status).toBe(404);
       const old = await invite(id);
-      const fresh = await invite(id);
+      const executor = (await access()).executors.find(row => row.events.some(item => item.eventId === id));
+      const personPath = accessUrl + '/' + executor.id;
+      const changes = { nickname: 'Новый', version: executor.version, events: [grant(id)], streamIds: [fullStreamId] };
+      expect((await send(personPath, 'PATCH', changes, outsider)).status).toBe(404);
+      const { invitation: fresh } = await (await send(personPath, 'PATCH', changes)).json();
+      const params = new URLSearchParams(new URL(fresh.link).hash.slice(1));
+      expect(params.get('nickname')).toBe('Новый');
+      const token = params.get('executorInvitation')!;
       expect((await accept(session, old.token)).status).toBe(404);
-      expect((await accept(session, fresh.token)).status).toBe(200);
-      const replacement = await invite(id);
-      expect((await send(path, 'GET', undefined, session)).status).toBe(404);
+      expect((await accept(session, token)).status).toBe(200);
+      expect((await send(personPath, 'PATCH', changes)).status).toBe(409);
+      expect((await send(personPath + '?version=' + (executor.version + 1), 'DELETE')).status).toBe(409);
       expect((await send(path + '/executor', 'DELETE')).status).toBe(204);
-      expect((await accept(session, replacement.token)).status).toBe(404);
+      expect((await send(path, 'GET', undefined, session)).status).toBe(404);
+      const cancelled = await invite(id);
+      expect((await send(path + '/executor', 'DELETE')).status).toBe(204);
+      expect((await accept(session, cancelled.token)).status).toBe(404);
       const expired = await invite(id);
-      await prisma.event.update({ where: { id }, data: { executorExpiresAt: new Date(0) } });
+      await prisma.studioExecutor.updateMany({
+        where: { orgId, events: { some: { eventId: id } } }, data: { expiresAt: new Date(0) },
+      });
       expect((await accept(session, expired.token)).status).toBe(404);
-      expect((await list(organizer)).items.find(row => row.id === id).execution).toBeNull();
+      expect((await list(organizer)).items.find(row => row.id === id).executions).toEqual([]);
       const inactive = await invite(id);
       await prisma.organization.update({ where: { id: orgId }, data: { isActive: false } });
       try {
@@ -1496,9 +1513,109 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       }
     });
 
+    it('показывает организатору всех исполнителей и изменяет права по человеку, включая отзыв в открытой сессии', async () => {
+      const first = await personal();
+      const second = await personal();
+      const one = await create(studioUrl, input);
+      const two = await create(studioUrl, input);
+      const a = await invite(undefined, { events: [grant(one), grant(two, true)], streamIds: [fullStreamId] });
+      const b = await invite(undefined, { events: [grant(one, true)], streamIds: [compositeStreamId] });
+      expect(await (await accept(first.session, a.token)).json()).toMatchObject({ section: 'events' });
+      expect((await accept(second.session, b.token)).status).toBe(200);
+
+      const directory = await access();
+      const person = directory.executors.find(row => row.accountId === first.id);
+      expect(person).toMatchObject({ displayName: nickname, streamIds: [fullStreamId] });
+      expect(person.events).toEqual(expect.arrayContaining([grant(one), grant(two, true)]));
+      expect(directory.streams.some(s => s.id === foreignStreamId)).toBe(false);
+      expect(JSON.stringify(directory)).not.toMatch(/ingestKey|previewKey|tokenHash|passwordHash/);
+      expect((await access(outsider)).executors).toHaveLength(0);
+      expect((await send(accessUrl, 'GET', undefined, first.session)).status).toBe(403);
+      expect((await list(organizer)).items.find(item => item.id === one).executions).toHaveLength(2);
+      const mine = await list(first.session);
+      expect(mine.hasDelegatedStreams).toBe(true);
+      expect(mine.items).toHaveLength(2);
+      expect(mine.items.find(item => item.id === one).executions).toHaveLength(1);
+      expect(JSON.stringify(mine)).not.toContain(second.id);
+      const path = studioUrl + '/' + one;
+      expect((await send(path + '/executor', 'DELETE')).status).toBe(409);
+      const personPath = accessUrl + '/' + person.id;
+      const edit = { nickname: 'Ведущий', version: person.version, events: [grant(two)], streamIds: [] };
+      expect((await send(personPath, 'PATCH', edit, outsider)).status).toBe(404);
+      expect((await send(personPath + '?version=' + person.version, 'DELETE', undefined, outsider)).status).toBe(404);
+      expect((await send(personPath, 'PATCH', edit, first.session)).status).toBe(403);
+      expect((await send(personPath, 'PATCH', { ...edit, streamIds: [foreignStreamId] })).status).toBe(404);
+      expect((await send(personPath, 'PATCH', edit)).status).toBe(200);
+      expect((await send(personPath, 'PATCH', edit)).status).toBe(409);
+      expect((await send(path, 'GET', undefined, first.session)).status).toBe(404);
+      expect((await send(path, 'GET', undefined, second.session)).status).toBe(200);
+      expect(await list(first.session)).toMatchObject({ items: [{ id: two, executions: [{ canAssignSecretaries: false }] }] });
+      expect((await sessions().open(first.id, 0)).account.hasDelegatedStreams).toBeFalsy();
+      expect((await send(personPath, 'DELETE')).status).toBe(400);
+      expect((await send(personPath + '?version=' + person.version, 'DELETE')).status).toBe(409);
+      expect((await send(personPath + '?version=' + (person.version + 1), 'DELETE')).status).toBe(204);
+      expect((await list(first.session)).items).toHaveLength(0);
+      expect((await list(second.session)).items).toHaveLength(1);
+    });
+
+    it('объединяет приглашения на один аккаунт и допускает выдачу только трансляции', async () => {
+      const { id, session } = await personal();
+      const eventId = await create(studioUrl, input);
+      const channel = await invite(undefined, { events: [], streamIds: [fullStreamId] });
+      expect(await (await accept(session, channel.token)).json()).toEqual({ id: fullStreamId, section: 'channels' });
+      expect((await sessions().open(id, 0)).account).toMatchObject({ hasDelegatedStreams: true });
+      expect((await list(session)).items).toEqual([]);
+      for (const canAssign of [false, true, false]) {
+        const { token } = await invite(undefined, { events: [grant(eventId, canAssign)], streamIds: [] });
+        expect((await accept(session, token)).status).toBe(200);
+      }
+      const cards = (await access()).executors.filter(row => row.accountId === id);
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({ events: [grant(eventId, true)], streamIds: [fullStreamId] });
+    });
+
+    it('атомарно отклоняет пустой, повторный и чужой выбор, включая смешанные списки', async () => {
+      const id = await create(studioUrl, input);
+      const other = await create(studioUrl, input, outsider);
+      for (const body of [
+        { events: [], streamIds: [] }, { events: [grant(id), grant(id)] }, { events: [null] },
+        { events: [{ eventId: id, canAssignSecretaries: 'false' }] }, { streamIds: [fullStreamId, fullStreamId] },
+        { eventId: id, events: [grant(other)] }, { streamIds: null }, { events: [{}] },
+      ]) expect((await send(invitations, 'POST', { nickname, ...body })).status).toBe(400);
+      for (const body of [
+        { events: [grant(id), grant(other)] }, { streamIds: [fullStreamId, foreignStreamId], createDraft: true },
+      ]) expect((await send(invitations, 'POST', { nickname, ...body })).status).toBe(404);
+      expect(await prisma.executorEvent.count({ where: { eventId: id } })).toBe(0);
+    });
+
+    it('не раскрывает и не позволяет поменять источник ковра без явного доступа к трансляции', async () => {
+      const { id: accountId, session } = await personal();
+      const id = await create(studioUrl, input);
+      const path = studioUrl + '/' + id;
+      const venue = await create(path + '/venues', { number: 1, streamId: compositeStreamId, quad: 1 });
+      const { token } = await invite(undefined, { events: [grant(id)], streamIds: [fullStreamId] });
+      expect((await accept(session, token)).status).toBe(200);
+      const data = await (await send(path, 'GET', undefined, session)).json();
+      expect(data.venues).toEqual([expect.objectContaining({ streamLocked: true, streamId: null, quad: null })]);
+      const venuePath = path + '/venues/' + venue;
+      expect((await send(venuePath, 'PATCH', { number: 2, streamId: null }, session)).status).toBe(403);
+      expect((await send(venuePath, 'DELETE', undefined, session)).status).toBe(403);
+      expect((await send(venuePath, 'PATCH', { number: 2 }, session)).status).toBe(200);
+      expect(await prisma.venue.findUnique({ where: { id: venue } })).toMatchObject({ streamId: compositeStreamId, quad: 1 });
+      const invited = await create(path + '/venues', { number: 4 });
+      await prisma.secretaryInvitation.create({ data: {
+        eventId: id, email: 'secretary@example.test', actorId: orgId, tokenHash: randomUUID(),
+        venues: [{ id: invited, version: 0 }], expiresAt: new Date(Date.now() + 60_000),
+      } });
+      expect((await send(path + '/venues/' + invited, 'DELETE', undefined, session)).status).toBe(403);
+      const assigned = await create(path + '/venues', { number: 3 });
+      await prisma.venue.update({ where: { id: assigned }, data: { secretaryAccountId: accountId } });
+      expect((await send(path + '/venues/' + assigned, 'DELETE', undefined, session)).status).toBe(403);
+    });
+
     it('позволяет подготовить и опубликовать только переданный турнир, скрывает личность исполнителя от зрителя', async () => {
       const { id: accountId, session } = await personal();
-      const { id, token } = await invite();
+      const { id, token } = await invite(undefined, { createDraft: true, events: [], streamIds: [fullStreamId] });
       const other = await create(studioUrl, input);
       const path = studioUrl + '/' + id;
       const read = (url: string) => send(url, 'GET', undefined, session);
@@ -1521,7 +1638,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
         data: { orgId, slug: 'private-executor', ingestKey: randomUUID(), previewKey: randomUUID(), isPublic: false },
       });
       const streams = await (await read(path + '/streams')).json();
-      expect(streams.map(s => s.id)).toEqual(expect.arrayContaining([fullStreamId, compositeStreamId]));
+      expect(streams.map(s => s.id)).toEqual([fullStreamId]);
       expect(streams.map(s => s.id)).not.toContain(hidden.id);
       expect(streams.map(s => s.id)).not.toContain(foreignStreamId);
       expect(JSON.stringify(streams)).not.toMatch(/ingestKey|previewKey/);

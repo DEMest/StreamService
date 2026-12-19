@@ -47,6 +47,8 @@ export const SECTIONS: Section[] = [
     exact: /^\/dashboard\/events(?:\/(?!new$)[A-Za-z0-9_-]{1,128})?$/,
   },
   { path: '/dashboard/scoreboard', roles: ['org_admin', 'account'], exact: /^\/dashboard\/scoreboard$/ },
+  { path: '/dashboard/channels', roles: ['account'], exact: /^\/dashboard\/channels$/ },
+  { path: '/dashboard/streams/:id', roles: ['org_admin', 'account'], exact: /^\/dashboard\/streams\/[A-Za-z0-9_-]{1,128}$/ },
   { path: '/dashboard', roles: ['org_admin'], home: 'org_admin' },
 ];
 

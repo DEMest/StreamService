@@ -20,11 +20,13 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtPayload } from '../auth/auth.service';
+import { readIngestConfig } from '../org/ingest-config';
+import { ManageStream, StreamOperator } from './stream-management';
 
 /**
- * Per-Stream API для org_admin.
+ * Per-Stream API для org_admin и исполнителей выбранных каналов.
  *
- * Все endpoint'ы фильтруются по `user.orgId` — попытка доступа к Stream'у чужой
+ * У исполнителя orgId определяется по назначению на канал. Доступ к Stream чужой
  * орги возвращает 404 (не палим существование).
  *
  * Нет привилегированного «дефолтного» Stream'а — все Stream'ы орги (включая
@@ -81,12 +83,14 @@ export class StreamController {
    * `?reveal=true` возвращает ingestKey в DTO (как в /v1/org/me).
    */
   @Get(':id')
-  getById(
-    @CurrentUser() user: JwtPayload,
+  @ManageStream()
+  async getById(
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @Query('reveal') reveal?: string,
   ) {
-    return this.streams.getByIdForOrg(user.orgId!, id, reveal === 'true');
+    const stream = await this.streams.getByIdForOrg(user.orgId!, id, reveal === 'true', user.executorAccountId);
+    return { ...stream, orgSlug: user.orgSlug, delegated: user.role === 'account', ingest: readIngestConfig() };
   }
 
   /**
@@ -95,7 +99,8 @@ export class StreamController {
    * история за последние ~10 минут для графиков.
    */
   @Get(':id/stats')
-  getStats(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  @ManageStream()
+  getStats(@StreamOperator() user: StreamOperator, @Param('id') id: string) {
     return this.streams.getStatsForOrg(user.orgId!, id);
   }
 
@@ -103,7 +108,8 @@ export class StreamController {
    * GET /v1/org/streams/:id/broadcasts — завершённые трансляции Stream'а (tenant-scoped).
    */
   @Get(':id/broadcasts')
-  listBroadcasts(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  @ManageStream()
+  listBroadcasts(@StreamOperator() user: StreamOperator, @Param('id') id: string) {
     return this.streams.listBroadcastsForOrg(user.orgId!, id);
   }
 
@@ -115,12 +121,13 @@ export class StreamController {
    * Валидация описана в `StreamService.updateConfig`.
    */
   @Patch(':id')
+  @ManageStream()
   update(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @Body() body: UpdateStreamConfigInput,
   ) {
-    return this.streams.updateConfig(user.orgId!, id, body);
+    return this.streams.updateConfig(user.orgId!, id, body, user.executorAccountId);
   }
 
   /**
@@ -128,8 +135,9 @@ export class StreamController {
    * Заменяет passphrase на всех MediaMTX-путях Stream'а (`replaceStreamPaths`).
    */
   @Post(':id/rotate-key')
-  rotateKey(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.streams.rotateKeyForOrg(user.orgId!, id);
+  @ManageStream()
+  rotateKey(@StreamOperator() user: StreamOperator, @Param('id') id: string) {
+    return this.streams.rotateKeyForOrg(user.orgId!, id, user.executorAccountId);
   }
 
   /**
@@ -137,8 +145,9 @@ export class StreamController {
    * приватного Stream'а; старая перестаёт работать сразу. Ингест не трогает.
    */
   @Post(':id/rotate-preview-key')
-  rotatePreviewKey(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.streams.rotatePreviewKeyForOrg(user.orgId!, id);
+  @ManageStream()
+  rotatePreviewKey(@StreamOperator() user: StreamOperator, @Param('id') id: string) {
+    return this.streams.rotatePreviewKeyForOrg(user.orgId!, id, user.executorAccountId);
   }
 
   /**
@@ -148,7 +157,8 @@ export class StreamController {
    * Возвращает `{ alreadyOff: true }` если Stream не в live-состоянии.
    */
   @Post(':id/stop')
-  stop(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  @ManageStream()
+  stop(@StreamOperator() user: StreamOperator, @Param('id') id: string) {
     return this.streams.forceStop(user.orgId!, id);
   }
 
@@ -162,8 +172,9 @@ export class StreamController {
    *   рулит кнопкой
    */
   @Patch(':id/recording')
+  @ManageStream()
   setRecording(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @Body() body: { enabled?: boolean; mode?: 'auto' | 'manual' },
   ) {
@@ -175,9 +186,10 @@ export class StreamController {
    * (показывается зрителям когда Stream offline).
    */
   @Post(':id/preview')
+  @ManageStream()
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
   uploadPreview(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
@@ -185,7 +197,7 @@ export class StreamController {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       throw new BadRequestException('Only JPEG, PNG and WebP images are allowed');
     }
-    return this.streams.uploadPreviewForOrg(user.orgId!, id, file.buffer);
+    return this.streams.uploadPreviewForOrg(user.orgId!, id, file.buffer, user.executorAccountId);
   }
 
   /**

@@ -10,6 +10,7 @@ import { SlidingWindowLimiter } from '../feedback/rate-limiter';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { secretaryEnabled } from './secretary-access-policy';
+import { executorFilter } from './studio-event-access';
 import {
   SecretaryAccessDto, SecretaryAssignmentsDto, SecretaryInvitationInputDto, SecretaryTransferInputDto,
 } from './secretary-access.dto';
@@ -98,7 +99,7 @@ async function lock(tx: Tx, { orgId, executorAccountId }: EventScope, eventId: s
   `;
   if (!locked) throw new NotFoundException('Турнир недоступен');
   const event = await tx.event.findUnique({
-    where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: eventSelect,
+    where: { id: eventId, orgId, ...executorFilter(executorAccountId, true), org: { isActive: true } }, select: eventSelect,
   });
   if (!event) throw new NotFoundException('Турнир недоступен');
   return { event, venues };
@@ -127,7 +128,7 @@ export class SecretaryAccessService {
   async list({ orgId, executorAccountId }: Organizer, eventId: string): Promise<SecretaryAccessDto> {
     return this.prisma.$transaction(async tx => {
       const event = await tx.event.findUnique({
-        where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
+        where: { id: eventId, orgId, ...executorFilter(executorAccountId, true), org: { isActive: true } },
         select: {
           ...eventSelect,
           venues: {
@@ -220,11 +221,17 @@ export class SecretaryAccessService {
     const owner = actor.byAccount && !actor.executorAccountId;
     const event = await this.prisma.event.findUnique({
       where: {
-        id: eventId, orgId: actor.orgId, endedAt: null, executorAccountId: actor.executorAccountId,
+        id: eventId, orgId: actor.orgId, endedAt: null, ...executorFilter(actor.executorAccountId, true),
         org: { isActive: true, ownerAccountId: owner ? actor.actorId : undefined },
       },
       select: {
-        executorAccount: actor.executorAccountId ? { select: { passwordHash: true } } : false,
+        ...(actor.executorAccountId && {
+          executors: {
+            where: { executor: { accountId: actor.executorAccountId, orgId: actor.orgId }, canAssignSecretaries: true },
+            select: { executor: { select: { account: { select: { passwordHash: true } } } } },
+            take: 1,
+          },
+        }),
         org: { select: {
           id: true, passwordHash: !actor.byAccount, ownerAccount: owner ? { select: { passwordHash: true } } : false,
         } },
@@ -232,7 +239,7 @@ export class SecretaryAccessService {
     });
     if (!event) throw new NotFoundException('Турнир недоступен');
     limit(this.reauth, actor.actorId);
-    const hash = actor.executorAccountId ? event.executorAccount?.passwordHash
+    const hash = actor.executorAccountId ? event.executors?.[0]?.executor.account?.passwordHash
       : actor.byAccount ? event.org.ownerAccount?.passwordHash : event.org.passwordHash;
     if (!hash || !await bcrypt.compare(password, hash)) {
       throw new ApiException(HttpStatus.FORBIDDEN, 'REAUTH_REQUIRED', 'Проверьте пароль, с которым вы вошли.');

@@ -256,13 +256,6 @@ describe('StreamController', () => {
 
   describe('POST /:id/rotate-key', () => {
     it('generates new ingestKey and calls mediamtx.replaceStreamPaths', async () => {
-      // findFirst (loadForOrg) — для tenant-check.
-      mockPrisma.stream.findFirst.mockResolvedValue({
-        id: 'st-1', orgId: 'org-1', slug: '',
-        ingestKey: 'old', previewKey: null,
-        org: { slug: 'club' },
-      });
-      // findUnique (rotateKey → getStreamWithOrg) — основная загрузка.
       mockPrisma.stream.findUnique.mockResolvedValue({
         id: 'st-1', orgId: 'org-1', slug: '', recordingEnabled: true,
         org: { slug: 'club' },
@@ -272,6 +265,9 @@ describe('StreamController', () => {
       });
 
       const r = await controller.rotateKey(orgAdmin, 'st-1');
+      expect(mockPrisma.stream.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'st-1', orgId: 'org-1' } }),
+      );
       expect(r.ingestKey).toBe('new-key');
       expect(mockMediamtx.replaceStreamPaths).toHaveBeenCalledWith(
         'club', '', expect.any(String), true,
@@ -279,9 +275,12 @@ describe('StreamController', () => {
     });
 
     it('returns 404 for cross-tenant stream', async () => {
-      mockPrisma.stream.findFirst.mockResolvedValue(null);
+      mockPrisma.stream.findUnique.mockResolvedValue(null);
       await expect(controller.rotateKey(orgAdmin, 'st-foreign'))
         .rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.stream.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'st-foreign', orgId: 'org-1' } }),
+      );
       expect(mockMediamtx.replaceStreamPaths).not.toHaveBeenCalled();
     });
   });
@@ -662,7 +661,7 @@ describe('StreamController', () => {
 
       expect(r).toEqual({ ok: true, previewImagePath: 'images/stream/st-1.jpg' });
       expect(mockPrisma.stream.update).toHaveBeenCalledWith({
-        where: { id: 'st-1' },
+        where: { id: 'st-1', orgId: 'org-1' },
         data: { previewImagePath: 'images/stream/st-1.jpg' },
       });
     });

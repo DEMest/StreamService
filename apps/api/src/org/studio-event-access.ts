@@ -10,6 +10,14 @@ export type StudioScope = { orgId: string } | { executorAccountId: string };
 export type ParticipantAccess = EventAccess & { eventId?: string };
 export type EventAccess = { orgId: string; delegated: boolean; executorAccountId?: string };
 
+export function executorFilter(accountId?: string, requireAssignment = false) {
+  if (accountId === undefined) return {};
+  return { executors: { some: {
+    executor: { accountId },
+    ...(requireAssignment && { canAssignSecretaries: true }),
+  } } };
+}
+
 @Injectable()
 export class StudioEventAccess {
   constructor(private readonly prisma: PrismaService) {}
@@ -32,7 +40,7 @@ export class StudioEventAccess {
     if ('orgId' in scope) return { ...scope, delegated: false };
     if (!eventId) throw new NotFoundException('Турнир не найден');
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, ...scope, org: { isActive: true } }, select: { orgId: true },
+      where: { id: eventId, ...executorFilter(scope.executorAccountId), org: { isActive: true } }, select: { orgId: true },
     });
     if (!event) throw new NotFoundException('Турнир не найден');
     return { ...scope, orgId: event.orgId, delegated: true };
@@ -43,7 +51,7 @@ export class StudioEventAccess {
 export class StudioOriginGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Request>();
-    if (bearerFromAuthorization(req.headers.authorization)) return true;
+    if (req.method === 'GET' || bearerFromAuthorization(req.headers.authorization)) return true;
     const allowed = [process.env.SITE_URL, ...(process.env.CORS_ORIGIN ?? 'http://localhost:3000').split(',')];
     if (!req.headers.origin || !allowed.some(url => url?.trim().replace(/\/$/, '') === req.headers.origin)) {
       throw new ForbiddenException('Откройте Студию на сайте');

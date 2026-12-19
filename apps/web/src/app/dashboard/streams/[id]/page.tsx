@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useMeQuery } from '@/hooks/useMe';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
 import { channelName } from '@/components/dashboard/channel';
@@ -32,6 +33,9 @@ import {
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 interface StreamDetail {
+  orgSlug: string;
+  delegated: boolean;
+  ingest: IngestConfig;
   id: string;
   slug: string;
   name: string;
@@ -49,14 +53,8 @@ interface StreamDetail {
   currentBroadcastId: string | null;
 }
 
-interface OrgProfile {
-  id: string;
-  slug: string;
-  name: string;
-}
-
 /**
- * Адрес и порты для энкодера, приезжают из `GET /v1/org/ingest-config`.
+ * Параметры подключения энкодера из ответа для конкретной трансляции.
  * `host: null` — норма: значит ингест на том же хосте, где открыт дашборд,
  * и адрес надо брать из `window.location`.
  */
@@ -123,43 +121,57 @@ function formatTime(seconds: number): string {
 
 export default function StreamDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const me = useMeQuery();
+  if (!me.isSuccess) {
+    return <DashboardLayout>
+      <p role="status" className="p-6 text-sm text-studio-muted">
+        {me.isError ? 'Не удалось проверить доступ.' : 'Проверяем доступ…'}
+      </p>
+    </DashboardLayout>;
+  }
+  const delegated = me.data.role === 'account';
+  const scope = delegated ? me.data.account?.id : me.data.role === 'org_admin' ? me.data.orgId : undefined;
+  if (!scope) {
+    return <DashboardLayout><p className="p-6 text-sm text-studio-muted">Трансляция недоступна.</p></DashboardLayout>;
+  }
+  // При смене профиля закрываем открытый ключ и сбрасываем локальные формы.
+  return <StreamDetailView key={`${me.data.role}:${scope}:${id}`} id={id} scope={scope} delegated={delegated} />;
+}
+
+function StreamDetailView({ id, scope, delegated }: { id: string; scope: string; delegated: boolean }) {
+  const layout = delegated
+    ? { section: 'channels' as const, delegated, hasDelegatedStreams: true }
+    : { section: 'streams' as const };
+  const studioHref = delegated ? '/dashboard/channels' : '/dashboard';
   const qc = useQueryClient();
   const [keyVisible, setKeyVisible] = useState(false);
   const [protocol, setProtocol] = useState<'srt' | 'rtmp'>('srt');
 
   // ── Queries ──
 
-  const { data: stream, isPending: streamLoading, isPaused: streamPaused } = useQuery({
-    queryKey: ['org-stream-detail', id, keyVisible],
-    queryFn: () =>
-      api.get<StreamDetail>(`/v1/org/streams/${id}${keyVisible ? '?reveal=true' : ''}`),
+  const { data: stream, isPending: streamLoading, isPaused: streamPaused, isError: streamError } = useQuery({
+    queryKey: ['org-stream-detail', id, scope, delegated, keyVisible],
+    queryFn: ({ signal }) =>
+      api.get<StreamDetail>(`/v1/org/streams/${id}${keyVisible ? '?reveal=true' : ''}`, { signal }),
     refetchInterval: 10_000,
+    gcTime: 0,
+    retry: false,
   });
 
   const {
     data: broadcasts, isPending: loadingArchive, isPaused: archivePaused, isError: archiveError, refetch: reloadArchive,
   } = useQuery({
-    queryKey: ['org-stream-broadcasts', id],
-    queryFn: () => api.get<BroadcastItem[]>(`/v1/org/streams/${id}/broadcasts`),
-  });
-
-  const { data: profile, isPending: profileLoading, isPaused: profilePaused } = useQuery({
-    queryKey: ['org-profile'],
-    queryFn: () => api.get<OrgProfile>('/v1/org/me'),
-  });
-
-  // Конфигурация стенда, а не орги: меняется только с перезапуском API.
-  // Держим долго — перезапрашивать её на каждом заходе в стрим незачем.
-  const { data: ingest } = useQuery({
-    queryKey: ['org-ingest-config'],
-    queryFn: () => api.get<IngestConfig>('/v1/org/ingest-config'),
-    staleTime: 60 * 60 * 1000,
+    queryKey: ['org-stream-broadcasts', id, scope, delegated],
+    queryFn: ({ signal }) => api.get<BroadcastItem[]>(`/v1/org/streams/${id}/broadcasts`, { signal }),
+    enabled: stream?.delegated === delegated && !streamError,
+    gcTime: 0,
+    retry: false,
   });
 
   // ── Mutations ──
 
   const rotateKey = useMutation({
-    mutationFn: () => api.post(`/v1/org/streams/${id}/rotate-key`),
+    mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-key`); },
     onSuccess: () => {
       setKeyVisible(true);
       qc.invalidateQueries({ queryKey: ['org-stream-detail', id] });
@@ -178,7 +190,7 @@ export default function StreamDetailPage() {
   const updateAccess = useMutation(streamPatch);
 
   const rotatePreviewKey = useMutation({
-    mutationFn: () => api.post(`/v1/org/streams/${id}/rotate-preview-key`),
+    mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-preview-key`); },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
   });
 
@@ -225,16 +237,7 @@ export default function StreamDetailPage() {
     mutationFn: async ({ bid, file }: { bid: string; file: File }) => {
       const form = new FormData();
       form.append('file', file);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/org/broadcasts/${bid}/preview`, {
-        method: 'POST',
-        body: form,
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: 'Не удалось загрузить' }));
-        throw new Error(err.message ?? 'Не удалось загрузить');
-      }
-      return res.json();
+      return api.postForm(`/v1/org/broadcasts/${bid}/preview`, form);
     },
     onSuccess: () => {
       setPreviewBump(Date.now());
@@ -246,13 +249,7 @@ export default function StreamDetailPage() {
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/org/streams/${id}/preview`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-      if (!res.ok) throw new Error('Upload failed');
-      return res.json();
+      return api.postForm(`/v1/org/streams/${id}/preview`, formData);
     },
     onSuccess: () => {
       // Версия превью сдвигается фактом загрузки, а не часами: только так
@@ -284,10 +281,11 @@ export default function StreamDetailPage() {
   const [browserHost, setBrowserHost] = useState('');
   useEffect(() => setBrowserHost(window.location.hostname), []);
 
+  const ingest = stream?.ingest;
   const serverHost = ingest?.host ?? browserHost;
   const srtPort = String(ingest?.srtPort ?? '');
   const rtmpPort = String(ingest?.rtmpPort ?? '');
-  const orgSlug = profile?.slug ?? '';
+  const orgSlug = stream?.orgSlug ?? '';
   const streamSlug = stream?.slug ?? '';
 
   // У приватного стрима всё публичное (страница, превью) открывается только
@@ -318,22 +316,22 @@ export default function StreamDetailPage() {
 
   // ── Loading / 404 ──
 
-  if (streamLoading || profileLoading) {
+  if (streamLoading) {
     return (
-      <DashboardLayout section="streams">
+      <DashboardLayout {...layout}>
         <div role="status" className="max-w-[920px] mx-auto px-6 py-8 text-studio-meta text-sm">
-          {streamPaused || profilePaused ? 'Ждём подключения к сети…' : 'Загрузка...'}
+          {streamPaused ? 'Ждём подключения к сети…' : 'Загрузка...'}
         </div>
       </DashboardLayout>
     );
   }
 
-  if (!stream) {
+  if (!stream || streamError || stream.delegated !== delegated) {
     return (
-      <DashboardLayout section="streams">
+      <DashboardLayout {...layout}>
         <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
-          <p className="text-studio-muted text-sm">Стрим не найден.</p>
-          <Link href="/dashboard" className="inline-flex items-center max-sm:min-h-11 text-studio-primary text-sm hover:underline">
+          <p className="text-studio-muted text-sm">Трансляция недоступна.</p>
+          <Link href={studioHref} className="inline-flex items-center max-sm:min-h-11 text-studio-primary text-sm hover:underline">
             ← Студия
           </Link>
         </div>
@@ -342,7 +340,7 @@ export default function StreamDetailPage() {
   }
 
   return (
-    <DashboardLayout section="streams">
+    <DashboardLayout {...layout}>
       <div className="studio-stream max-w-[920px] mx-auto px-4 py-4 sm:px-6 sm:py-8 space-y-5 [overflow-wrap:anywhere]
         max-sm:[&>section]:p-4 max-sm:[&_button:not([role=switch])]:min-h-11">
 
@@ -350,7 +348,7 @@ export default function StreamDetailPage() {
         <div className="studio-heading grid grid-cols-[1fr_auto] gap-y-1 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:flex-wrap">
           <div className="contents sm:flex min-w-0 flex-col gap-1">
             <Link
-              href="/dashboard"
+              href={studioHref}
               className="studio-return inline-flex items-center gap-1 max-sm:min-h-11 text-sm text-studio-muted sm:text-xs sm:text-studio-meta hover:text-studio-label transition-colors no-underline mb-1"
             >
               <CaretLeft size={12} weight="bold" />
@@ -384,7 +382,7 @@ export default function StreamDetailPage() {
 
         {/* Section: Broadcast Parameters */}
         {/* Живые метрики эфира: битрейт, транскодер, пропуск кадров, графики */}
-        <StreamStats streamId={id} />
+        <StreamStats streamId={id} scope={scope} />
 
         <section id="broadcast" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
           <div className="flex items-center justify-between mb-4 gap-3 flex-wrap max-sm:[&>div]:ml-auto">
@@ -726,7 +724,7 @@ export default function StreamDetailPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-3 border-t max-lg:border-zinc-800/40 lg:border-studio-line">
+            {!delegated && <div className="flex items-center justify-between gap-3 pt-3 border-t max-lg:border-zinc-800/40 lg:border-studio-line">
               <span className="text-xs text-studio-meta">Удалить все сообщения чата этого стрима</span>
               <button
                 onClick={() => {
@@ -739,7 +737,7 @@ export default function StreamDetailPage() {
                 <Trash size={12} />
                 {clearChat.isPending ? 'Очистка...' : 'Очистить чат'}
               </button>
-            </div>
+            </div>}
           </div>
         </section>
 
@@ -757,12 +755,12 @@ export default function StreamDetailPage() {
                   alt="Текущее превью"
                   className="w-40 aspect-video object-cover rounded-lg border border-studio-control"
                 />
-                <button
+                {!delegated && <button
                   onClick={() => { if (confirm('Удалить превью?')) deletePreview.mutate(); }}
                   className="flex items-center gap-1 px-3 py-1.5 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <Trash size={12} /> Удалить
-                </button>
+                </button>}
               </div>
             ) : (
               <p className="text-studio-hint text-xs">Не установлено</p>
@@ -809,7 +807,7 @@ export default function StreamDetailPage() {
             </div>
           )}
 
-          {visibleBroadcasts.length > 0 && (
+          {!delegated && visibleBroadcasts.length > 0 && (
             <div className="flex flex-wrap items-center justify-between mb-3">
               <label className="flex items-center gap-2 text-xs text-studio-meta cursor-pointer select-none">
                 <input
@@ -846,7 +844,7 @@ export default function StreamDetailPage() {
             {visibleBroadcasts.map((b) => (
               <div key={b.id} className="bg-studio-inset rounded-lg p-3.5">
                 <div className="flex max-sm:flex-wrap items-center gap-3">
-                  <input
+                  {!delegated && <input
                     type="checkbox"
                     className="accent-studio-primary shrink-0"
                     aria-label={`Выбрать запись «${b.title}»`}
@@ -859,7 +857,7 @@ export default function StreamDetailPage() {
                         return next;
                       })
                     }
-                  />
+                  />}
                   <div className="relative w-28 shrink-0 aspect-video max-lg:bg-zinc-900 lg:bg-studio-soft rounded-md overflow-hidden hidden sm:block">
                     {b.hasPreview ? (
                       <img
@@ -920,7 +918,7 @@ export default function StreamDetailPage() {
                         }}
                       />
                     </label>
-                    <button
+                    {!delegated && <button
                       onClick={() => {
                         if (confirm(`Удалить запись "${b.title}"?`))
                           deleteBroadcast.mutate(b.id);
@@ -928,7 +926,7 @@ export default function StreamDetailPage() {
                       className="flex items-center gap-1 px-2.5 py-1 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
                     >
                       <Trash size={12} /> Удалить
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </div>

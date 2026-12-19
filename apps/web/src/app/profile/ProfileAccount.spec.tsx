@@ -55,7 +55,7 @@ it('сохраняет приглашение исполнителя при ре
   await render();
   expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
   expect(stored.get('executorInvitation')).toBe(token);
-  expect(byText('Принять турнир')).toBeUndefined();
+  expect(byText('Принять приглашение')).toBeUndefined();
   act(() => byText('Создать аккаунт').props.onClick());
   expect(tree.root.findByProps({ name: 'displayName' }).props.defaultValue).toBe('Лев + 2');
   await sendForm({ email: 'new@example.test', password: 'test-password', displayName: 'Лев', consent: 'on' });
@@ -72,12 +72,23 @@ it('сохраняет приглашение исполнителя при ре
   expect(post).toHaveBeenCalledTimes(1);
   expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(0);
   post.mockResolvedValueOnce({ id: 'cup' });
-  await act(async () => { byText('Принять турнир').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  await act(async () => { byText('Принять приглашение').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
   expect(post).toHaveBeenLastCalledWith('/v1/me/executor-invitations/accept', { token });
   expect(stored.size).toBe(0);
-  expect(byText('Принять турнир')).toBeUndefined();
+  expect(byText('Принять приглашение')).toBeUndefined();
   expect(tree.root.findByProps({ href: '/dashboard/events' }).children).toContain('Студия');
   expect(mockPush).toHaveBeenCalledWith('/dashboard/events/cup');
+});
+
+it.each(['events', 'channels'])('открывает список %s после принятия набора прав', async section => {
+  window.location.hash = '#executorInvitation=' + 'C'.repeat(43);
+  const updated = { ...account, hasDelegatedStreams: true, hasDelegatedEvents: section === 'events' };
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity).mockResolvedValueOnce({ ...personal, account: updated });
+  await render();
+  post.mockResolvedValueOnce({ id: 'resource', section });
+  await act(async () => { byText('Принять приглашение').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/' + section);
+  expect(tree.root.findByProps({ href: '/dashboard/' + section }).children).toContain('Студия');
 });
 
 it('принимает турнир в личном профиле и позволяет закрыть отозванное приглашение', async () => {
@@ -87,16 +98,16 @@ it('принимает турнир в личном профиле и позво
   get.mockResolvedValueOnce(organization).mockResolvedValueOnce(identity)
     .mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
   await render();
-  expect(byText('Принять турнир')).toBeUndefined();
+  expect(byText('Принять приглашение')).toBeUndefined();
   await act(async () => { byText('Личный профиль').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
   expect(post).toHaveBeenCalledWith('/v1/auth/context', { orgId: null });
   post.mockRejectedValueOnce(new ApiRequestError(404, undefined, 'Приглашение недоступно'));
-  await act(async () => { byText('Принять турнир').props.onClick(); });
+  await act(async () => { byText('Принять приглашение').props.onClick(); });
   expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Приглашение недоступно');
   expect(mockPush).not.toHaveBeenCalled();
   act(() => byText('Закрыть приглашение').props.onClick());
   expect(stored.size).toBe(0);
-  expect(byText('Принять турнир')).toBeUndefined();
+  expect(byText('Принять приглашение')).toBeUndefined();
 });
 
 it.each(['short', 'A'.repeat(43) + '&executorInvitation=' + 'B'.repeat(43)])(
@@ -104,7 +115,7 @@ it.each(['short', 'A'.repeat(43) + '&executorInvitation=' + 'B'.repeat(43)])(
     window.location.hash = '#executorInvitation=' + value;
     get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
     await render();
-    expect(byText('Принять турнир')).toBeUndefined();
+    expect(byText('Принять приглашение')).toBeUndefined();
     expect(tree.root.findByProps({ role: 'alert' }).children.join('')).toContain('Ссылка приглашения повреждена');
     expect(post).not.toHaveBeenCalled();
   },

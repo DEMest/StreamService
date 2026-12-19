@@ -1,0 +1,92 @@
+'use client';
+
+import { useState } from 'react';
+import { inputClass } from '@/components/dashboard/tournament/StudioFields';
+import { eventNames, streamName, type Access, type Executor } from './access';
+
+export type Permissions = Pick<Executor, 'events' | 'streamIds'> & {
+  createDraft?: boolean; draftCanAssignSecretaries?: boolean;
+};
+
+export function initialPermissions(person?: Executor, eventId?: string, draft?: boolean): Permissions {
+  const events = person?.events ?? [];
+  return {
+    events: eventId && !events.some(grant => grant.eventId === eventId)
+      ? [...events, { eventId, canAssignSecretaries: false }] : events,
+    streamIds: person?.streamIds ?? [],
+    ...(draft && { createDraft: true, draftCanAssignSecretaries: false }),
+  };
+}
+
+function EventChoice({ title, checked, canAssign, toggle, setSecretaries }: {
+  title: string; checked: boolean; canAssign: boolean;
+  toggle: (value: boolean) => void; setSecretaries: (value: boolean) => void;
+}) {
+  return <div className="flex flex-wrap items-center justify-between gap-x-3 px-3">
+    <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2">
+      <input type="checkbox" className="size-4 shrink-0" checked={checked} onChange={e => toggle(e.target.checked)} />
+      {title}
+    </label>
+    {checked && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs max-sm:w-full max-sm:pl-6">
+      <input type="checkbox" className="size-4 shrink-0" checked={canAssign} aria-label={`Назначать секретарей · ${title}`}
+        onChange={e => setSecretaries(e.target.checked)} />
+      Назначать секретарей
+    </label>}
+  </div>;
+}
+
+export const keyNotice = 'Скопированные ключи продолжат работать после отзыва доступа. Смените их в настройках канала.';
+
+export function PermissionsFields({ data, value, onChange, previous }: {
+  data: Access; value: Permissions; onChange: (value: Permissions) => void; previous?: Executor;
+}) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const events = Array.from(eventNames(data.events)).filter(([, title]) => !term || title.toLowerCase().includes(term));
+  const streams = data.streams.filter(item => !term || streamName(item).toLowerCase().includes(term));
+  const choices = new Map(value.events.map(grant => [grant.eventId, grant]));
+  const selected = new Set(value.streamIds);
+  const removedStreams = previous?.accountId && previous.streamIds.some(id => !selected.has(id));
+
+  function setEvent(eventId: string, checked: boolean, canAssignSecretaries = false) {
+    const next = new Map(choices);
+    if (checked) next.set(eventId, { eventId, canAssignSecretaries });
+    else next.delete(eventId);
+    onChange({ ...value, events: Array.from(next.values()) });
+  }
+
+  return <>
+    {data.events.length + data.streams.length > 6 && <input type="search" className={inputClass}
+      placeholder="Поиск по турнирам и трансляциям" aria-label="Поиск по турнирам и трансляциям"
+      value={query} onChange={e => setQuery(e.target.value)} />}
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="font-semibold text-studio-title">Турниры · {choices.size + Number(!!value.createDraft)}</legend>
+      <p className="text-studio-muted">Исполнитель сможет редактировать, публиковать и проводить выбранные турниры.</p>
+      <div className="max-h-60 divide-y divide-studio-line overflow-y-auto rounded-xl border border-studio-line">
+        <EventChoice title="Создать пустой черновик" checked={!!value.createDraft} canAssign={!!value.draftCanAssignSecretaries}
+          toggle={checked => onChange({ ...value, createDraft: checked, draftCanAssignSecretaries: false })}
+          setSecretaries={checked => onChange({ ...value, draftCanAssignSecretaries: checked })} />
+        {events.map(([id, title]) => <EventChoice key={id} title={title} checked={choices.has(id)}
+          canAssign={!!choices.get(id)?.canAssignSecretaries} toggle={checked => setEvent(id, checked)}
+          setSecretaries={checked => setEvent(id, true, checked)} />)}
+        {term && !events.length && <p className="p-3 text-studio-muted">Турниры не найдены.</p>}
+      </div>
+    </fieldset>
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="font-semibold text-studio-title">Трансляции · {selected.size}</legend>
+      {data.streams.length > 0 && <p className={selected.size ? 'text-studio-warning' : 'text-studio-muted'}>
+        Полное управление, включая настройки, ключи вещания и просмотра. Удалять каналы может только организатор.
+      </p>}
+      {streams.length ? <div className="max-h-52 divide-y divide-studio-line overflow-y-auto rounded-xl border border-studio-line">
+        {streams.map(item => <label key={item.id} className="flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2">
+          <input type="checkbox" className="size-4 shrink-0" checked={selected.has(item.id)} onChange={e => {
+            const streamIds = e.target.checked ? [...value.streamIds, item.id] : value.streamIds.filter(id => id !== item.id);
+            onChange({ ...value, streamIds });
+          }} />
+          {streamName(item)}
+        </label>)}
+      </div> : <p className="text-studio-muted">{term ? 'Трансляции не найдены.' : 'У организации пока нет каналов.'}</p>}
+      {(removedStreams || selected.size > 0) && <p className="text-studio-warning">{keyNotice}</p>}
+    </fieldset>
+  </>;
+}

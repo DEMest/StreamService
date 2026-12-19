@@ -56,8 +56,12 @@ export class StudioEventController {
   @Roles('org_admin', 'account')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: StudioEventPageDto })
-  list(@Req() req: AccountRequest, @Query() query: CursorQueryDto): Promise<StudioEventPageDto> {
-    return this.studio.list(this.access.scope(req), query);
+  async list(@Req() req: AccountRequest, @Query() query: CursorQueryDto): Promise<StudioEventPageDto> {
+    const page = await this.studio.list(this.access.scope(req), query);
+    if (page.delegated && req.accountSession.account.studioAccess.some(row => row._count.streams)) {
+      page.hasDelegatedStreams = true;
+    }
+    return page;
   }
 
   @Post()

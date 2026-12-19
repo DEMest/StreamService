@@ -15,6 +15,7 @@ const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 
 const path = '/v1/org/events';
+const access = '/v1/org/executors';
 const draft = {
   id: 'cup', title: '', sport: '', datesPending: true, startsOn: '1970-01-01', endsOn: '1970-01-01',
   level: '', timeZone: null, city: null, address: null, lat: null, lng: null, regionCode: null,
@@ -32,6 +33,7 @@ let event: ApiSchemas['StudioTournamentDto'];
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
+  confirm.mockReturnValue(true);
   Object.assign(globalThis, { window: { confirm } });
   client = new QueryClient();
   event = draft;
@@ -40,6 +42,7 @@ beforeEach(() => {
   jest.mocked(useAssistantRevision).mockReturnValue(0);
   get.mockImplementation(async url => {
     if (url === path) return { items: [event], nextCursor: null };
+    if (url === access) return { events: [draft], executors: [], streams: [] };
     if (url === path + '/cup') return event;
     if (url === '/v1/org/streams') return [];
     throw new Error(url);
@@ -91,13 +94,16 @@ it('передаёт новый черновик по нику одним зап
   await render();
   post.mockResolvedValueOnce(invitation);
   act(() => button('Передать в исполнение').props.onClick());
+  await advance();
   expect(button('Создать ссылку').props.disabled).toBe(true);
   expect(post).not.toHaveBeenCalled();
   act(() => field('nickname').props.onChange({ target: { value: ' Тренер ' } }));
   act(() => { submitInvite(); submitInvite(); });
   await advance();
   expect(post).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledWith(path + '/executor-invitations', { nickname: 'Тренер' });
+  expect(post).toHaveBeenCalledWith(path + '/executor-invitations', {
+    nickname: 'Тренер', events: [], streamIds: [], createDraft: true, draftCanAssignSecretaries: false,
+  });
   expect(mockRouter.push).not.toHaveBeenCalled();
   expect(tree.root.findByProps({ readOnly: true }).props.value).toBe(invitation.link);
   expect(text()).toContain('2027');
@@ -112,6 +118,7 @@ it('сохраняет ник после ошибки передачи суще�
   await render();
   post.mockRejectedValueOnce(new Error('Ошибка передачи')).mockResolvedValueOnce(invitation);
   act(() => button('Передать').props.onClick());
+  await advance();
   act(() => field('nickname').props.onChange({ target: { value: 'Тренер' } }));
   act(submitInvite);
   await advance();
@@ -119,22 +126,54 @@ it('сохраняет ник после ошибки передачи суще�
   expect(field('nickname').props.value).toBe('Тренер');
   act(submitInvite);
   await advance();
-  expect(post).toHaveBeenLastCalledWith(path + '/executor-invitations', { eventId: 'cup', nickname: 'Тренер' });
+  expect(post).toHaveBeenLastCalledWith(path + '/executor-invitations', {
+    events: [{ eventId: 'cup', canAssignSecretaries: false }], nickname: 'Тренер', streamIds: [],
+  });
   expect(text()).toContain(invitation.link);
 });
 
-it.each([true, false])('даёт организатору отозвать приглашение или полномочия исполнителя (pending=%s)', async pending => {
-  const execution = { nickname: 'Тренер', pending, expiresAt: pending ? invitation.expiresAt : null };
-  get.mockResolvedValueOnce({ items: [{ ...draft, execution }], delegated: false, nextCursor: null });
+it('показывает всех исполнителей турнира, отзыв одного требует подтверждения и не затрагивает остальных', async () => {
+  const active = { id: 'a', nickname: 'Тренер', pending: false, expiresAt: null, canAssignSecretaries: false };
+  const pending = { id: 'b', nickname: 'Судья', pending: true, expiresAt: invitation.expiresAt, canAssignSecretaries: true };
+  get.mockResolvedValueOnce({ items: [{ ...draft, executions: [active, pending] }], delegated: false, nextCursor: null })
+    .mockResolvedValueOnce({ events: [draft], streams: [], executors: [active, pending].map(person => ({
+      ...person, version: 1, displayName: person.nickname, accountId: person.pending ? null : 'account', streamIds: [],
+      events: [{ eventId: draft.id, canAssignSecretaries: person.canAssignSecretaries }],
+    })) });
   await render();
-  expect(text()).toContain(pending ? 'Ожидает принятия · Тренер' : 'Передан в исполнение · Тренер');
-  act(() => button('Исполнитель').props.onClick());
-  act(() => button(pending ? 'Отменить приглашение' : 'Вернуть себе').props.onClick());
+  expect(text()).toContain('Ожидает принятия · Судья');
+  expect(text()).toContain('Исполнитель · Тренер');
+  expect(text()).toContain('может назначать секретарей');
+  act(() => button('Доступы').props.onClick());
   await advance();
-  expect(remove).toHaveBeenCalledWith(path + '/cup/executor');
-  expect(get).toHaveBeenCalledTimes(2);
+  confirm.mockReturnValueOnce(false);
+  act(() => button('Отозвать весь доступ').props.onClick());
+  expect(remove).not.toHaveBeenCalled();
+  act(() => field('executor').props.onChange({ target: { value: 'b' } }));
+  act(() => button('Отменить приглашение').props.onClick());
+  await advance();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith(access + '/b?version=1');
   expect(button('Передать')).toBeDefined();
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+});
+
+it('добавляет турнир действующему исполнителю без замены других прав и новой ссылки', async () => {
+  const previous = { eventId: 'old', canAssignSecretaries: true };
+  get.mockResolvedValueOnce({ items: [draft], delegated: false, nextCursor: null })
+    .mockResolvedValueOnce({ events: [draft, { ...draft, id: 'old' }], streams: [{ id: 'stream', name: 'Эфир', slug: '' }],
+      executors: [{ id: 'active', nickname: 'Ирина', accountId: 'user', displayName: 'Ира', version: 8,
+        events: [previous], streamIds: ['stream'] }] });
+  await render();
+  act(() => button('Передать').props.onClick());
+  await advance();
+  act(() => field('executor').props.onChange({ target: { value: 'active' } }));
+  act(submitInvite);
+  await advance();
+  expect(patch).toHaveBeenCalledWith(access + '/active', {
+    version: 8, nickname: 'Ирина', streamIds: ['stream'], events: [previous, { eventId: 'cup', canAssignSecretaries: false }],
+  });
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('исполнителю показывает организацию, мастер и пульты без создания и передачи турниров', async () => {

@@ -6,9 +6,7 @@ import { LiveAccessCache } from './live-access-cache';
 import { S3Service } from '../storage/s3.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { CurrentUser } from '../auth/current-user.decorator';
-import { JwtPayload } from '../auth/auth.service';
+import { managedStreamFilter, ManageStream, StreamOperator } from '../stream/stream-management';
 import { PrismaService } from '../prisma/prisma.service';
 import { canServeMedia } from '../stream/stream-access';
 import * as fs from 'fs';
@@ -297,15 +295,15 @@ export class RecordingController {
   }
 
   @Get('v1/org/broadcasts/:broadcastId/recording/download')
+  @ManageStream('broadcast')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('org_admin')
   async downloadRecording(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('broadcastId') broadcastId: string,
     @Res() res: Response,
   ) {
     const broadcast = await this.prisma.broadcast.findFirst({
-      where: { id: broadcastId, stream: { orgId: user.orgId } },
+      where: { id: broadcastId, stream: managedStreamFilter(user.orgId!, user.executorAccountId) },
     });
     if (!broadcast) {
       res.status(404).json({ message: 'Broadcast not found' });

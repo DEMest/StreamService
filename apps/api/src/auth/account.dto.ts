@@ -74,6 +74,9 @@ export class AccountStateDto {
   @ApiPropertyOptional()
   hasDelegatedEvents?: boolean;
 
+  @ApiPropertyOptional()
+  hasDelegatedStreams?: boolean;
+
   @ApiProperty()
   id: string;
 

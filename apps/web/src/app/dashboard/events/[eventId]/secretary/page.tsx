@@ -14,9 +14,10 @@ import './secretary.css';
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
   const { board, noConnection, blocked, send, status, warning, notice } = useSecretaryBoard(eventId);
-  const admin = useSecretaryAccess(eventId, !!board.data?.organizer);
   const data = board.data;
-  const access = admin.query.isSuccess && data?.organizer ? admin.query.data : undefined;
+  const canAssign = !!data?.canAssignSecretaries;
+  const admin = useSecretaryAccess(eventId, canAssign);
+  const access = canAssign && admin.query.isSuccess ? admin.query.data : undefined;
   if (!data) return <>
     <Link href="/profile" className="text-sm text-studio-muted max-lg:hover:text-white lg:hover:text-studio-primary">← Профиль</Link>
     <h1 className="text-2xl font-semibold">Секретарь</h1>
@@ -26,7 +27,7 @@ function Secretary({ eventId }: { eventId: string }) {
       : <p role="alert">Пульт недоступен. Проверьте назначение в профиле.</p>}
   </>;
 
-  const accessTab = data.organizer && tab === 'access';
+  const accessTab = canAssign && tab === 'access';
   return <>
     <nav aria-label="Навигация секретаря" className="studio-desk-links flex flex-wrap justify-between gap-2 text-sm text-studio-muted">
       {data.organizer
@@ -55,14 +56,14 @@ function Secretary({ eventId }: { eventId: string }) {
         </p>}
       </div>
     </header>
-    {data.organizer && <div role="group" aria-label="Разделы пульта" className="studio-desk-tabs flex gap-2">
+    {canAssign && <div role="group" aria-label="Разделы пульта" className="studio-desk-tabs flex gap-2">
       <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
         aria-pressed={!accessTab} onClick={() => setTab('venues')}>Ковры</button>
       <button className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`}
         aria-pressed={accessTab} onClick={() => setTab('access')}>Доступ</button>
     </div>}
-    {data.organizer && admin.query.isPending && <p role="status">Загружаем настройки…</p>}
-    {data.organizer && admin.query.isError && <p role="alert" className="text-sm text-studio-red">
+    {canAssign && admin.query.isPending && <p role="status">Загружаем настройки…</p>}
+    {canAssign && admin.query.isError && <p role="alert" className="text-sm text-studio-red">
       Не удалось загрузить настройки. <button className="underline" onClick={() => void admin.query.refetch()}>Повторить</button>
     </p>}
     {noConnection && <p role="alert" className="text-sm text-studio-warning">
@@ -70,7 +71,11 @@ function Secretary({ eventId }: { eventId: string }) {
     </p>}
     {notice && <p role="alert" className="text-sm text-studio-warning">{notice}</p>}
     {admin.busy && <p role="status">Сохраняем настройки…</p>}
-    <ErrorMessage error={admin.error} />
+    {canAssign && <ErrorMessage error={admin.error} />}
+    {!data.enabled && data.organizer && !canAssign && <div className="space-y-3 text-sm text-studio-label">
+      <p>Пульт недоступен. Попросите организатора проверить профиль турнира и подписку.</p>
+      <Link href={basicDeskUrl(data.id)} className={buttonClass}>Базовое табло</Link>
+    </div>}
     {access && (accessTab || !data.enabled) && <fieldset className="studio-desk-access min-w-0 space-y-4" disabled={admin.busy || blocked}>
       {(!data.enabled || !access.locked) && <SecretaryProfile data={access} change={admin.change} />}
       {accessTab && <SecretaryAccess data={access} change={admin.change} />}
