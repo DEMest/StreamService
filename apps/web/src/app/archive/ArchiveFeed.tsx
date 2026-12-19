@@ -1,28 +1,18 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useCatalogDesktop } from '@/components/catalog/useCatalog';
+import { ViewerCollection } from '@/components/catalog/ViewerCollection';
+import {
+  formatDate, formatTime, recordingDetails, RecordingPoster, useRecordings,
+} from '@/components/catalog/RecordingPoster';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, retryRateLimitedRead } from '@/lib/api';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { OrgAvatar } from '@/components/OrgAvatar';
 import { AdCatalogBanner } from '@/components/AdCatalogBanner';
 import { ServiceNotice } from '@/components/ServiceNotice';
-import { API_BASE, type ArchiveFeedItem } from '@/lib/types';
+import type { ArchiveFeedItem } from '@/lib/types';
 import { Monitor, Play, VideoCamera } from '@phosphor-icons/react';
-
-function formatTime(seconds: number): string {
-  if (!isFinite(seconds) || seconds <= 0) return '0:00';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-function formatDate(iso: string, timeZone: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone });
-}
 
 /**
  * Архив — плоский список всех записей всех публичных Stream'ов, от новых к
@@ -31,17 +21,23 @@ function formatDate(iso: string, timeZone: string): string {
  * соответствующего Stream'а с `?broadcast=<id>` — она открывает плеер на
  * нужной записи (см. ArchiveView), так что сам проигрыватель не дублируется.
  */
-export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[] }) {
+export function ArchiveFeed({ initialItems, phone = false }: { initialItems?: ArchiveFeedItem[]; phone?: boolean }) {
+  const desktop = useCatalogDesktop(phone);
   const [timeZone, setTimeZone] = useState('UTC');
   useEffect(() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  const { data: items, isLoading, isPaused, isError, refetch } = useQuery({
-    queryKey: ['global-archive'],
-    queryFn: async () => (await api.get<ArchiveFeedItem[]>('/v1/public/broadcasts')).filter((item) => item.recording),
-    initialData: initialItems,
-    retry: retryRateLimitedRead,
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-  });
+  const query = useRecordings({ initialItems, refresh: true });
+  const { data: items, isLoading, isPaused, isError, refetch } = query;
+
+  if (desktop) return (
+    <ViewerCollection title="Архив трансляций" placeholder="Запись или организация" notice="archive"
+      query={query} items={items} terms={item => [item.title, item.orgName, item.streamName].join(' ')}
+      empty={<div role="status" className="catalog-empty">
+        <h2>Записей пока нет</h2>
+        <Link prefetch={false} href="/streams" className="catalog-action">К трансляциям</Link>
+      </div>}>
+      {item => <RecordingPoster key={item.id} item={item} timeZone={timeZone} />}
+    </ViewerCollection>
+  );
 
   const videos = items ?? [];
 
@@ -98,18 +94,7 @@ export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[]
 }
 
 function VideoCard({ item, timeZone }: { item: ArchiveFeedItem; timeZone: string }) {
-  const isReady = item.recording?.status === 'ready';
-  // Дефолтный Stream орги (slug='') не несёт собственного названия — подпись
-  // сокращается до одной орги, чтобы не показывать пустую вторую строку.
-  const streamLabel = item.streamSlug !== '' ? (item.streamName || item.streamSlug) : null;
-  // Пустой streamSlug — отдельный роут-сосед (см. ArchiveView): пустой
-  // URL-сегмент между двумя `/` не матчится Express'ом на бэкенде.
-  const archiveHref = item.streamSlug === ''
-    ? `/watch/${item.orgSlug}/archive?broadcast=${item.id}`
-    : `/watch/${item.orgSlug}/${item.streamSlug}/archive?broadcast=${item.id}`;
-  const previewSrc = item.streamSlug === ''
-    ? `${API_BASE}/v1/public/orgs/${item.orgSlug}/broadcasts/${item.id}/preview`
-    : `${API_BASE}/v1/public/orgs/${item.orgSlug}/streams/${item.streamSlug}/broadcasts/${item.id}/preview`;
+  const { isReady, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
 
   return (
     <Link

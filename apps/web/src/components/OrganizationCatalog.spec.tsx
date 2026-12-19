@@ -5,6 +5,8 @@ import { ArchiveFeed } from '@/app/archive/ArchiveFeed';
 import { StreamsCatalog } from '@/app/streams/StreamsCatalog';
 import OrganizationsPage from '@/app/organizations/page';
 
+let mockDesktop = true;
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: () => mockDesktop }));
 jest.mock('next/link', () => 'a');
 jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
@@ -64,3 +66,60 @@ it.each([
     }
   },
 );
+
+it('находит запись по организации, открывает прежний URL и сбрасывает пустую выдачу', () => {
+  const client = new QueryClient();
+  const first = {
+    id: 'one', title: 'Финал', startedAt: '2026-03-04T10:00:00Z', endedAt: null, description: null,
+    orgSlug: 'club', orgName: 'Клуб «Сокол»', streamSlug: 'mat', streamName: 'Ковёр', hasPreview: true,
+    recording: { id: 'r1', status: 'ready', duration: 3680, fileSize: null },
+  };
+  const second = { ...first, id: 'two', orgSlug: 'cup', orgName: 'Кубок', streamSlug: '' };
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}>
+      <ArchiveFeed initialItems={[first, second]} />
+    </QueryClientProvider>); });
+    const search = (value: string) => act(() => tree.root.findByProps({ type: 'search' }).props.onChange({ target: { value } }));
+    const links = () => tree.root.findAllByType('a').map(link => link.props.href);
+    search('  СОКОЛ  ');
+    expect(links()).toEqual(['/watch/club/mat/archive?broadcast=one']);
+    const preview = tree.root.findByType('img');
+    expect(preview.props.src).toContain('/orgs/club/streams/mat/broadcasts/one/preview');
+    act(() => preview.props.onError());
+    expect(tree.root.findAllByType('img')).toHaveLength(0);
+    expect(links()).toHaveLength(1);
+    search('Ничего похожего');
+    expect(links()).toHaveLength(0);
+    act(() => tree.root.findByProps({ role: 'status' }).findByType('button').props.onClick());
+    expect(links()).toEqual(['/watch/club/mat/archive?broadcast=one', '/watch/cup/archive?broadcast=two']);
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
+
+it('при отсутствии эфиров на десктопе даёт готовую запись из архива без признака прямого эфира', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['catalog'], [{ orgSlug: 'cup', orgName: 'Кубок', liveCount: 0, hasImage: false }]);
+  const item = { orgSlug: 'cup', orgName: 'Кубок', streamSlug: 'mat', title: 'Финал', hasPreview: true };
+  client.setQueryData(['global-archive'], [
+    { ...item, id: 'later', recording: { status: 'processing' } },
+    { ...item, id: 'final', recording: { status: 'ready' } },
+  ]);
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>); });
+    expect(tree.root.findByProps({ children: 'Сейчас нет активных трансляций' })).toBeDefined();
+    expect(tree.root.findByProps({ href: '/watch/cup/mat/archive?broadcast=final' })).toBeDefined();
+    expect(tree.root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ href: '/watch/cup' })).toHaveLength(0);
+    mockDesktop = false;
+    act(() => tree.update(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>));
+    expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual(['/archive']);
+  } finally {
+    mockDesktop = true;
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
