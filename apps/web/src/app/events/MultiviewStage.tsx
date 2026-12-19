@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import type { TournamentMultiview } from '@/components/TournamentMultiview';
 
-const message = 'fixed inset-x-4 top-1/2 -translate-y-1/2 text-center text-zinc-200';
+const message = 'viewer-stage-message fixed inset-x-4 top-1/2 -translate-y-1/2 text-center text-zinc-200';
 
 function LoadingPlayer() {
   const path = usePathname();

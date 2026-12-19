@@ -389,3 +389,8 @@
   .viewer-page .catalog-lead { grid-template-columns: minmax(0, 1fr); }
   .viewer-page .liga-catalog .catalog-title { font-size: 1.65rem; text-transform: none; }
 }
+
+@media (min-width: 1024px) {
+  body:has(.viewer-page, header[data-catalog-header]) { background-color: white; }
+  [data-route-loading] .catalog-skeleton { background-color: #f3f4f4; }
+}
