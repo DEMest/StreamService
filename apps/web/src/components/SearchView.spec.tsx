@@ -10,7 +10,8 @@ jest.mock('./Header', () => ({ Header: () => null }));
 jest.mock('./Footer', () => ({ Footer: () => null }));
 jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
 jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
-jest.mock('@phosphor-icons/react', () => ({ MagnifyingGlass: 'svg', CalendarBlank: 'svg', Buildings: 'svg' }));
+jest.mock('@phosphor-icons/react', () => ({ MagnifyingGlass: 'svg', CalendarBlank: 'svg', Buildings: 'svg',
+  FilmSlate: 'svg', Broadcast: 'svg', Play: 'svg', VideoCamera: 'svg' }));
 
 const get = jest.spyOn(api, 'get');
 let tree: ReactTestRenderer;
@@ -60,4 +61,27 @@ it('на телефоне оставляет прежний запрос и по
   expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov', expect.anything());
   expect(tree.root.findByType('input').props.placeholder).toBe('Организация, трансляция или матч');
   expect(tree.root.findByType('a').props.href).toBe('/watch/club');
+});
+
+it('открывает найденную запись по id и не предлагает воспроизвести прошедший эфир без видео', async () => {
+  const match = {
+    orgSlug: 'club', orgName: 'Клуб', streamName: 'Ковёр', streamSlug: 'mat',
+    startedAt: '2026-03-04T10:00:00Z', title: 'Кубок', hasPreview: true, recording: { status: 'ready' },
+  };
+  get.mockResolvedValueOnce({
+    query: 'Orlov', organizations: [], streams: [{ ...match, streamSlug: '', isLive: false }],
+    broadcasts: [
+      { ...match, id: 'one' }, { ...match, id: 'two', streamSlug: '' },
+      { ...match, id: 'three', recording: null }, { ...match, id: 'four', recording: { status: 'processing' } },
+    ],
+  });
+  await search();
+  const links = tree.root.findAllByType('a').map(link => link.props.href);
+  expect(links).toEqual([
+    '/watch/club', '/watch/club/mat/archive?broadcast=one', '/watch/club/archive?broadcast=two',
+    '/watch/club/mat/archive', '/watch/club/mat/archive',
+  ]);
+  expect(tree.root.findAllByProps({ className: 'catalog-play' })).toHaveLength(2);
+  expect(JSON.stringify(tree.toJSON())).toContain('Записи нет');
+  expect(JSON.stringify(tree.toJSON())).toContain('Запись готовится');
 });

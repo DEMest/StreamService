@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { api, retryRateLimitedRead } from '@/lib/api';
 import { API_BASE, type ArchiveFeedItem } from '@/lib/types';
+import { watchPath } from '@/lib/watch-path';
 import { VideoCover } from './VideoCover';
 
 export function formatTime(seconds: number): string {
@@ -34,16 +35,14 @@ export function useRecordings({ initialItems, refresh = false }: {
   });
 }
 
-export function recordingDetails(item: ArchiveFeedItem) {
+type RecordingItem = Omit<ArchiveFeedItem, 'description'>;
+
+export function recordingDetails(item: RecordingItem) {
   const isReady = item.recording?.status === 'ready';
   // Дефолтный Stream орги (slug='') не несёт собственного названия — подпись
   // сокращается до одной орги, чтобы не показывать пустую вторую строку.
   const streamLabel = item.streamSlug !== '' ? (item.streamName || item.streamSlug) : null;
-  // Пустой streamSlug — отдельный роут-сосед (см. ArchiveView): пустой
-  // URL-сегмент между двумя `/` не матчится Express'ом на бэкенде.
-  const archiveHref = item.streamSlug === ''
-    ? `/watch/${item.orgSlug}/archive?broadcast=${item.id}`
-    : `/watch/${item.orgSlug}/${item.streamSlug}/archive?broadcast=${item.id}`;
+  const archiveHref = `${watchPath(item.orgSlug, item.streamSlug)}/archive?broadcast=${encodeURIComponent(item.id)}`;
   const previewSrc = item.streamSlug === ''
     ? `${API_BASE}/v1/public/orgs/${item.orgSlug}/broadcasts/${item.id}/preview`
     : `${API_BASE}/v1/public/orgs/${item.orgSlug}/streams/${item.streamSlug}/broadcasts/${item.id}/preview`;
@@ -52,7 +51,7 @@ export function recordingDetails(item: ArchiveFeedItem) {
 }
 
 export function RecordingPoster({ item, timeZone, lead = false }: {
-  item: ArchiveFeedItem; timeZone?: string; lead?: boolean;
+  item: RecordingItem; timeZone?: string; lead?: boolean;
 }) {
   const { isReady, streamLabel, archiveHref, previewSrc } = recordingDetails(item);
   const duration = item.recording?.duration;

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { watchPath } from '@/lib/watch-path';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ordered, type Preset } from '@/lib/viewer-layout';
@@ -143,17 +144,13 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
               const thumbUrl = s.isLive || s.hasCustomPreview
                 ? `${API_BASE}/v1/public/orgs/${orgSlug}/streams/${s.streamSlug}/thumbnail`
                 : null;
-              // Дефолтный Stream орги (streamSlug='') — отдельный роут-сосед без
-              // сегмента streamSlug (пустой URL-сегмент между двумя `/` не
-              // матчится Express'ом на бэкенде); см. ArchiveView.tsx.
-              const archiveHref = s.streamSlug === ''
-                ? `/watch/${orgSlug}/archive`
-                : `/watch/${orgSlug}/${s.streamSlug}/archive`;
+              const streamHref = watchPath(orgSlug, s.streamSlug);
+              const archiveHref = `${streamHref}/archive`;
               if (desktop) {
                 // У старого потока без slug нет отдельной страницы эфира.
                 const archive = archiveMode || !s.streamSlug;
                 return <article key={s.streamSlug} className="catalog-poster">
-                  <Link prefetch={false} href={archive ? archiveHref : `/watch/${orgSlug}/${s.streamSlug}`}>
+                  <Link prefetch={false} href={archive ? archiveHref : streamHref}>
                     <VideoCover src={s.streamSlug ? thumbUrl : null}
                       status={archive ? 'archive' : s.isLive ? 'live' : 'offline'} />
                     <strong>{s.streamName || s.streamSlug || org?.orgName || orgSlug}</strong>
@@ -163,7 +160,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: { orgSlug: string;
               return (
                 <Link
                   key={s.streamSlug}
-                  href={archiveMode ? archiveHref : `/watch/${orgSlug}/${s.streamSlug}`}
+                  href={archiveMode ? archiveHref : streamHref}
                   className="no-underline group"
                 >
                   <article className={`rounded-xl overflow-hidden border transition-all duration-200 active:scale-[0.99] ${

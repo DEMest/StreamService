@@ -76,6 +76,7 @@
   min-height: 2.9em;
 }
 .catalog-search:focus-within { outline: 2px solid var(--copper); }
+.catalog-search:focus-within input:focus-visible { outline: none; }
 .catalog-search input[type=search] {
   flex: 1;
   background: transparent;
@@ -594,15 +595,32 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 }
 
 /* Глобальный поиск сохраняет результаты по организациям, эфирам и архиву. */
-.catalog-site-search { background: white; }
-.catalog-site-search main h1 { font-size: 1.8em; margin-bottom: .35em; }
-.catalog-site-search main h2 { font-size: 1.28em; text-transform: none; }
-.catalog-site-search main :is(.text-zinc-50,.text-zinc-100,.text-zinc-300) { color: #191a1c; }
-.catalog-site-search main :is(.text-zinc-500,.text-zinc-600,.text-zinc-700) { color: #606264; }
-.catalog-site-search main .text-brand { color: #995539; }
-.catalog-site-search main .bg-surface-elevated { background: var(--wash); border-color: var(--line); }
-.catalog-site-search main label input[type=search] { font-size: 1em; }
-.catalog-site-search main label input[type=search]:focus { outline: 2px solid var(--copper); box-shadow: none; }
+.catalog-site-search .viewer-heading { margin-bottom: .15em; }
+.catalog-site-search .catalog-search { width: min(58%, 40em); }
+.catalog-site-search .search-group { gap: 1em; }
+.catalog-site-search .search-group h2 { text-transform: none; color: var(--ink); }
+.catalog-site-search .search-group h2 svg { display: none; }
+.catalog-site-search .search-group > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85em; }
+.catalog-site-search .search-hit {
+  background: var(--paper);
+  border-color: var(--line);
+  padding: 1em;
+  gap: .5em;
+  height: 100%;
+}
+.catalog-site-search .search-hit:hover { background: var(--wash); }
+.catalog-site-search .search-hit .truncate { white-space: normal; }
+.catalog-site-search .search-caption { color: var(--low); font-size: .88em; }
+.catalog-site-search .search-title {
+  font-size: 1.05em;
+  color: var(--ink);
+  font-weight: 650;
+  margin-bottom: .35em;
+}
+.catalog-site-search .search-hit:hover .search-title { color: var(--copper); }
+.catalog-site-search .search-hit small { color: var(--low); }
+.catalog-site-search .search-hit .text-brand { color: var(--ruby); }
+.catalog-site-search .search-hit .bg-brand { background: currentColor; }
 .catalog-event-result { display: grid; align-items: center; grid-template-columns: 35% minmax(0, 1fr); gap: 1em; }
 .catalog-event-result strong { display: block; margin: .26em 0; }
 .catalog-event-result:hover strong { color: var(--copper); }

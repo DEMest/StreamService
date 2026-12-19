@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { watchPath } from '@/lib/watch-path';
 import { api } from '@/lib/api';
 import MatPlayer, { type MatPlayerHandle } from '@/components/MatPlayer';
 import ViewSwitcher, { type ViewMode } from '@/components/ViewSwitcher';
@@ -132,7 +133,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     }
   }, [desktop, selectedId, recordingUrl]);
 
-  const watchBasePath = isDefaultStream ? `/watch/${orgSlug}` : `/watch/${orgSlug}/${streamSlug}`;
+  const watchBasePath = watchPath(orgSlug, streamSlug);
   const watchLink = previewKey ? `${watchBasePath}?key=${previewKey}` : watchBasePath;
 
   useEffect(() => {
