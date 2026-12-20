@@ -38,7 +38,7 @@ class Video extends EventTarget {
   readyState = 0;
   videoWidth = 1280;
   videoHeight = 720;
-  seekable = { length: 0 };
+  seekable = { length: 0, end: () => 0 };
   currentTime = 0;
   play = jest.fn(async () => {});
   canPlayType = () => 'probably';
@@ -142,6 +142,51 @@ it('показывает четыре табло с одного плеера, �
   act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="posters" />));
   advance(200);
   expect(tree.root.findByProps({ 'aria-label': 'Счёт на видео 1 : 0' })).toBeDefined();
+});
+
+it('возвращает табло одного ковра после трёхминутного разрыва без перезагрузки плееров', () => {
+  const start = Date.now();
+  ['c', 'd'].forEach((venueId, index) => {
+    mockExtra.push({ id: venueId, number: index + 3, hlsUrl: `/${venueId}.m3u8` });
+    mockTimelines.set(venueId, {
+      offsetMs: 0, history: [{
+        at: start - 30_000, delayMs: 8_000, venueId, venueNumber: index + 3,
+        boutId: `fight-${venueId}`, redScore: 0, blueScore: 0, redWarnings: 0, blueWarnings: 0, overlay: true,
+      }],
+    });
+  });
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  const [, , c, d] = videos;
+  for (const video of [c, d]) {
+    video.readyState = 4;
+    video.currentTime = 8_000;
+    video.seekable = { length: 1, end: () => video.currentTime + 20 };
+  }
+  advance(200);
+  const boards = () => tree.root.findAll(node => node.props['aria-label']?.startsWith('Счёт на видео'))
+    .map(node => node.props['aria-label']);
+  expect(boards()).toEqual(['Счёт на видео 0 : 0', 'Счёт на видео 0 : 0']);
+
+  jest.setSystemTime(start + 180_000);
+  d.currentTime += 180;
+  mockTimelines.forEach((timeline, id) => {
+    const point = timeline.history[0];
+    timeline.history = [
+      { ...point, at: Date.now() - 30_000, redScore: id === 'c' ? 2 : 0, blueScore: id === 'd' ? 4 : 0 },
+      { ...point, at: Date.now() - 5_000, redScore: 7 },
+    ];
+  });
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  advance(200);
+  expect(boards()).toEqual(['Счёт на видео 0 : 0', 'Счёт на видео 0 : 4']);
+  for (let segment = 0; segment < 2; segment++) {
+    advance(1_800);
+    c.currentTime += 2;
+    d.currentTime += 2;
+    advance(200);
+  }
+  expect(boards()).toEqual(['Счёт на видео 2 : 0', 'Счёт на видео 0 : 4']);
+  expect(videos).toHaveLength(4);
 });
 
 it('панель позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {

@@ -60,25 +60,44 @@ export interface FrameTime {
   mediaMs: number;
   programMs?: number;
   latencyMs?: number;
+  /** Конец опубликованного видео на шкале плеера, без экстраполяции по часам. */
+  liveEdgeMs?: number;
 }
 
 interface Position {
   mediaMs: number;
   at: number;
+  calibrationMs?: number;
+  anchor?: { edgeMs: number; offsetMs: number };
 }
 
 /**
- * Без PROGRAM-DATE-TIME опорой служит отставание от живого края. Продвигаемся
- * только с кадрами, включая паузы, перемотку и ускоренный догон. Не переносим
- * счёт вперёд при временно заниженной оценке задержки hls.js.
+ * Без PROGRAM-DATE-TIME следуем за кадрами. После сна вкладки или разрыва HLS
+ * шкала видео может отстать от часов сервера на всё время разрыва. Для новой
+ * привязки берём более раннюю из оценок двух последовательных плейлистов.
  */
 export function playbackPosition(frame: FrameTime, serverNow: number, delayMs: number, last?: Position): Position {
-  const { mediaMs, programMs, latencyMs } = frame;
+  const { mediaMs, programMs, latencyMs, liveEdgeMs } = frame;
   if (last?.mediaMs === mediaMs) return last;
-  const estimate = serverNow - Math.max(delayMs, latencyMs ?? 0);
+  if (programMs != null) return { mediaMs, at: Math.min(programMs, serverNow - delayMs) };
+
+  // Часть ручной задержки сверх отставания плеера компенсирует камеру.
+  // При паузе увеличивается только отставание плеера.
+  const calibrationMs = last?.calibrationMs ?? (latencyMs == null ? undefined : Math.max(0, delayMs - latencyMs));
+  const estimate = serverNow - Math.max(delayMs, (latencyMs ?? 0) + (calibrationMs ?? 0));
   const projected = last ? last.at + mediaMs - last.mediaMs : estimate;
-  const at = programMs == null ? Math.min(estimate, projected) : Math.min(programMs, serverNow - delayMs);
-  return { mediaMs, at };
+  const at = Math.min(estimate, projected);
+  if (liveEdgeMs == null || latencyMs == null || (last && mediaMs < last.mediaMs)) {
+    return { mediaMs, at, calibrationMs };
+  }
+
+  const previous = last?.anchor;
+  if (previous?.edgeMs === liveEdgeMs) return { mediaMs, at, calibrationMs, anchor: previous };
+  return {
+    mediaMs, calibrationMs,
+    at: previous && liveEdgeMs > previous.edgeMs ? Math.min(estimate, previous.offsetMs + mediaMs) : at,
+    anchor: { edgeMs: liveEdgeMs, offsetMs: estimate - mediaMs },
+  };
 }
 
 export function timingAt(timeline: Timeline, at: number) {

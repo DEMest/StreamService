@@ -11,8 +11,30 @@ jest.mock('hls.js', () => class {
   attachMedia() {}
   on() {}
   destroy() {}
+  latestLevelDetails = { edge: 8_080, age: 0.25 };
+  latency = 190;
   startLoad = mockStart;
   stopLoad = mockStop;
+});
+
+it('после скачка видео измеряет отставание от последнего сегмента по текущему кадру', () => {
+  const ref = createRef<MatPlayerHandle>();
+  const video = { readyState: 4, currentTime: 8_060, seeking: false };
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(<MatPlayer ref={ref} streamUrl="/test.m3u8" viewMode="multicam" />, {
+        createNodeMock: node => node.type === 'video' ? video : null,
+      });
+    });
+    expect(ref.current!.getFrameTime()).toMatchObject({
+      mediaMs: 8_060_000, liveEdgeMs: 8_080_000, latencyMs: 20_250,
+    });
+    video.seeking = true;
+    expect(ref.current!.getFrameTime()).toBeNull();
+  } finally {
+    act(() => tree?.unmount());
+  }
 });
 
 it.each([false, true])('на ручной паузе не даёт HLS сдвинуть кадр, архив = %s', isArchive => {

@@ -270,13 +270,17 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       if (isArchive || !video || video.readyState < 2 || video.seeking) return null;
       const hls = primaryHlsRef.current;
       const program = hls?.playingDate?.getTime();
-      let latency = hls?.latency;
-      if ((!latency || !Number.isFinite(latency)) && video.seekable.length) {
-        latency = video.seekable.end(video.seekable.length - 1) - video.currentTime;
-      }
+      // После перехода к эфиру hls.latency до следующего timeupdate может
+      // относиться к старому кадру. Сверяем границу плейлиста и кадр одновременно.
+      const details = hls?.latestLevelDetails;
+      const ranges = video.seekable;
+      const edge = details?.edge ?? (ranges?.length ? ranges.end(ranges.length - 1) : undefined);
+      const media = video.currentTime;
+      const latency = edge == null ? hls?.latency : edge + (details?.age ?? 0) - media;
       return {
-        mediaMs: video.currentTime * 1000,
+        mediaMs: media * 1000,
         programMs: Number.isFinite(program) ? program : undefined,
+        liveEdgeMs: edge != null && Number.isFinite(edge) ? edge * 1000 : undefined,
         latencyMs: latency && Number.isFinite(latency) && latency > 0 ? latency * 1000 : undefined,
       };
     },

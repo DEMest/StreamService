@@ -48,3 +48,38 @@ it('без меток следует времени кадра даже при �
   expect(playbackPosition({ mediaMs: 63_000 }, 115_000, 8_000, first).at).toBe(102_000);
   expect(playbackPosition({ mediaMs: 20_000 }, 80_000, 12_000).at).toBe(68_000);
 });
+
+it('после разрыва сверяет время по двум обновлениям плейлиста и соблюдает задержку оператора', () => {
+  const first = playbackPosition({ mediaMs: 40_000, liveEdgeMs: 60_000, latencyMs: 20_000 }, 80_000, 25_000);
+  const frozen = playbackPosition({ mediaMs: 40_000, liveEdgeMs: 62_000, latencyMs: 22_000 }, 260_000, 25_000, first);
+  expect(frozen.at).toBe(55_000);
+  const resumed = playbackPosition({ mediaMs: 42_000, liveEdgeMs: 62_000, latencyMs: 20_000 }, 262_000, 25_000, frozen);
+  expect(resumed.at).toBe(57_000);
+  const samePlaylist = playbackPosition(
+    { mediaMs: 43_000, liveEdgeMs: 62_000, latencyMs: 19_000 }, 263_000, 25_000, resumed,
+  );
+  expect(samePlaylist.at).toBe(58_000);
+  const recovered = playbackPosition(
+    { mediaMs: 44_000, liveEdgeMs: 64_000, latencyMs: 20_000 }, 264_000, 25_000, samePlaylist,
+  );
+  expect(recovered.at).toBe(239_000);
+});
+
+it('одиночный скачок оценки задержки не раскрывает новые баллы после перемотки', () => {
+  const first = playbackPosition({ mediaMs: 40_000, liveEdgeMs: 60_000, latencyMs: 20_000 }, 80_000, 8_000);
+  const rewind = playbackPosition({ mediaMs: 10_000, liveEdgeMs: 62_000, latencyMs: 20_000 }, 82_000, 8_000, first);
+  expect(rewind.at).toBe(30_000);
+  const playing = playbackPosition({ mediaMs: 12_000, liveEdgeMs: 64_000, latencyMs: 52_000 }, 84_000, 8_000, rewind);
+  expect(playing.at).toBe(32_000);
+  const outlier = playbackPosition({ mediaMs: 14_000, liveEdgeMs: 66_000, latencyMs: 10_000 }, 86_000, 8_000, playing);
+  expect(outlier.at).toBe(34_000);
+  const next = playbackPosition({ mediaMs: 16_000, liveEdgeMs: 68_000, latencyMs: 52_000 }, 88_000, 8_000, outlier);
+  expect(next.at).toBe(36_000);
+});
+
+it('после паузы сохраняет ручную поправку на задержку камеры при обновлении плейлиста', () => {
+  const first = playbackPosition({ mediaMs: 40_000, liveEdgeMs: 60_000, latencyMs: 20_000 }, 80_000, 25_000);
+  const resumed = playbackPosition({ mediaMs: 42_000, liveEdgeMs: 70_000, latencyMs: 28_000 }, 90_000, 25_000, first);
+  const next = playbackPosition({ mediaMs: 44_000, liveEdgeMs: 72_000, latencyMs: 28_000 }, 92_000, 25_000, resumed);
+  expect(next.at).toBe(first.at + 4_000);
+});
