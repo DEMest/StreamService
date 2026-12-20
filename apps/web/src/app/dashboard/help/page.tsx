@@ -6,7 +6,7 @@ import { DashboardLayout } from '@/components/DashboardLayout';
 import { FormLoading } from '@/components/FormLoading';
 import { inputClass, panelClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
-import { searchArticles } from './search';
+import { searchArticles } from '../../../../../api/src/common/studio-search';
 
 type Article = ApiSchemas['StudioArticleDto'];
 
