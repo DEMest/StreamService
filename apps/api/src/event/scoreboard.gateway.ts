@@ -1,4 +1,4 @@
-import type { TimingDto } from '../bridge/bridge.dto';
+import type { TimingDto, VenueOverlayDto } from '../bridge/bridge.dto';
 import { Logger } from '@nestjs/common';
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
@@ -14,6 +14,10 @@ export class ScoreboardGateway {
   private readonly pendingUpdates = new Map<string, Promise<void>>();
 
   constructor(private readonly scoreboard: ScoreboardService) {}
+
+  publishOverlay(eventId: string, settings: VenueOverlayDto) {
+    this.server.to(`event:${eventId}`).emit('overlay_update', { eventId, ...settings });
+  }
 
   publishTiming(eventId: string, point: TimingDto) {
     this.scoreboard.remember(point);

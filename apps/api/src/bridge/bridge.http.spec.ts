@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
+import * as sharp from 'sharp';
 import { io, Socket } from 'socket.io-client';
 import { configureApi } from '../common/api/configure-api';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
@@ -15,7 +16,9 @@ import { StudioExecutorService } from '../org/studio-executor.service';
 import { StudioScoreboardController } from '../org/studio-scoreboard.controller';
 import { StudioScoreboardService } from '../org/studio-scoreboard.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { BridgeController, StudioBridgeController } from './bridge.controller';
+import { ImageService } from '../storage/image.service';
+import { S3Service } from '../storage/s3.service';
+import { BridgeController, PublicOverlayController, StudioBridgeController } from './bridge.controller';
 import { BridgeService } from './bridge.service';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -34,6 +37,12 @@ postgres('Bridge, Студия и публичное табло', () => {
   let sessionId: string;
   let sequence: number;
   let socket: Socket;
+  const images = new Map<string, Buffer>();
+  const s3 = {
+    putObject: async (key: string, value: Buffer) => images.set(key, value),
+    getObjectBuffer: async (key: string) => images.get(key),
+    deleteObject: async (key: string) => images.delete(key),
+  };
   const events = [{ id: 'cup', name: 'Кубок' }];
   const mats = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
   const fight = {
@@ -50,8 +59,9 @@ postgres('Bridge, Студия и публичное табло', () => {
   async function boot() {
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'bridge-test' }), ScoreboardModule],
-      controllers: [StudioBridgeController, BridgeController, StudioScoreboardController, SecretaryController],
-      providers: [StudioEventAccess, StudioExecutorService, StudioScoreboardService, SecretaryService, EventLifecycleService, BridgeService],
+      controllers: [StudioBridgeController, PublicOverlayController, BridgeController, StudioScoreboardController, SecretaryController],
+      providers: [StudioEventAccess, StudioExecutorService, StudioScoreboardService, SecretaryService, EventLifecycleService,
+        BridgeService, ImageService, { provide: S3Service, useValue: s3 }],
     }).useMocker(token => token === PrismaService ? db : {}).compile();
     jwt = moduleRef.get(JwtService);
     app = moduleRef.createNestApplication();
@@ -149,16 +159,78 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect((await read()).redScore).toBe(4);
   });
 
+  it('сохраняет оформление одного ковра, ограничивает файлы и не дублирует судейские снимки', async () => {
+    await connect();
+    await sync({ states: [state()] });
+    const style = { position: 'bottom-right', scale: 105, redColor: '#aa0033', blueColor: '#123456',
+      panelColor: '#212121', caption: 'Лига' };
+    const config = { venueId, assignmentVersion: 2, source: 'uww', matId: 'a', overlay: true, delayMs: 4400, overlayStyle: style };
+    for (const bad of [{ scale: 500 }, { position: 'center' }, { panelColor: 'url(https://example.org)' },
+      { templateUrl: 'http://example.org' }, { templateUrl: 'https://127.0.0.1/x' }, { templateUrl: 'javascript:alert(1)' }]) {
+      expect((await post(studio() + '/venue', { ...config, overlayStyle: { ...style, ...bad } })).status).toBe(400);
+    }
+    const png = await sharp({ create: { width: 20, height: 20, channels: 4, background: '#ff00ff80' } }).png().toBuffer();
+    const send = async (logo: Buffer, background: Buffer, token = owner) => {
+      const body = new FormData();
+      body.set('settings', JSON.stringify(config));
+      body.set('logo', new Blob([new Uint8Array(logo)], { type: 'image/png' }), '../logo.png');
+      body.set('background', new Blob([new Uint8Array(background)], { type: 'image/png' }), 'bg.png');
+      return fetch(url + studio() + '/venue/graphics', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body });
+    };
+    const foreign = jwt.sign({ sub: 'other', orgId: 'other', role: 'org_admin' });
+    expect((await send(png, png, foreign)).status).toBe(404);
+    expect((await send(png, Buffer.from('fake'))).status).toBe(400);
+    expect((await send(Buffer.alloc(2 * 1024 * 1024 + 1), png)).status).toBe(413);
+    expect(images.size).toBe(0);
+    socket = io((await app.getUrl()) + '/scoreboard', { transports: ['websocket'] });
+    await new Promise<void>(resolve => socket.once('connect', resolve));
+    await socket.emitWithAck('join', { eventId, compact: true });
+    const changed = new Promise(resolve => socket.once('overlay_update', resolve));
+    expect((await send(png, png)).status).toBe(200);
+    expect(await changed).toMatchObject({ eventId, venueId, overlayStyle: style, assignmentVersion: 3 });
+    expect((await send(png, png)).status).toBe(409);
+    expect(images.size).toBe(2);
+    const settings = (await current()).overlays[0];
+    expect(settings).toMatchObject({ venueId, overlayStyle: style, delayMs: 4400 });
+    const [first, second] = (await get(studio())).venues;
+    expect(second.overlayStyle).toBeNull();
+    expect(second.logoUrl).toBeUndefined();
+    expect(first.overlayStyle).toEqual(style);
+    const readImage = (path: string, token?: string) => fetch(url.replace(/\/v1$/, '') + path.slice(4), {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    expect((await readImage(first.logoUrl, foreign)).status).toBe(404);
+    expect((await readImage(first.logoUrl, owner)).status).toBe(200);
+    const logo = await readImage(settings.logoUrl);
+    expect(logo.headers.get('content-type')).toContain('image/webp');
+    expect((await sharp(Buffer.from(await logo.arrayBuffer())).metadata()).hasAlpha).toBe(true);
+    expect((await readImage(settings.backgroundUrl.replace(venueId, second.id))).status).toBe(404);
+    await sync({ states: [state(2, 3)] });
+    expect(await db.timingPoint.count({ where: { venueId } })).toBe(1);
+    expect((await post(studio() + '/venue', { ...config, assignmentVersion: 3, overlayStyle: null,
+      removeLogo: true, removeBackground: true })).status).toBe(200);
+    expect(images.size).toBe(0);
+    expect((await readImage(settings.logoUrl)).status).toBe(404);
+  });
+
   it('повторное назначение исполнителя не активирует отозванный ключ', async () => {
     const account = await db.account.create({ data: {
       email: randomUUID() + '@example.org', displayName: 'Оператор', passwordHash: 'fixture',
     } });
     const assign = () => db.event.update({ where: { id: eventId }, data: { executorAccountId: account.id } });
     await assign();
-    const { code } = await app.get(BridgeService).code({ orgId, delegated: true, executorAccountId: account.id }, eventId);
+    const executor = { orgId, delegated: true, executorAccountId: account.id };
+    const { code } = await app.get(BridgeService).code(executor, eventId);
+    const setDesign = (assignmentVersion: number) => app.get(BridgeService).venue(executor, eventId, {
+      venueId, assignmentVersion, source: 'manual', matId: null, delayMs: 8000, overlay: true,
+      overlayStyle: { position: 'top-right', scale: 100, caption: 'Кубок', panelColor: '#010203',
+        redColor: '#aa0033', blueColor: '#112277', templateUrl: '/overlays/score.html' },
+    });
+    await expect(setDesign(0)).resolves.toEqual({ ok: true });
     const { token } = await (await post('/bridge/pair', { code })).json();
     expect((await post('/bridge/session', {}, token)).status).toBe(200);
     await app.get(StudioExecutorService).revoke(orgId, eventId);
+    await expect(setDesign(1)).rejects.toMatchObject({ status: 404 });
     await assign();
     expect((await post('/bridge/session', {}, token)).status).toBe(401);
     expect((await post(studio() + '/code')).status).toBe(200);

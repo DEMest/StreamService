@@ -80,7 +80,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     refetchInterval: 5_000,
     retry: retryRateLimitedRead,
   });
-  const { bouts, snapshot, timelines } = usePublicScoreboard(eventId, !mini);
+  const { bouts, snapshot, timelines } = usePublicScoreboard(eventId);
   const [selected, setSelected] = useState<string>();
   const [lastChannel, setLastChannel] = useState<string>();
   const [audible, setAudible] = useState<string>();
@@ -225,7 +225,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                 {mini ? <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>Вернуться в эфир</Link>
                   : <button className="absolute inset-0 w-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
                     aria-label={label} onClick={() => select(venue)} />}
-                {!mini && timeline && position !== 'hidden' && <TimingOverlay key={venue.id}
+                {timeline && <TimingOverlay key={venue.id}
                   timeline={timeline} player={source.player} venueName={name} bottom={phone || position === 'overlayBottom'} />}
               </div> : <div className={styles.noVideo}>
                 <span className="text-xs text-zinc-400">Ковёр без видео</span>

@@ -222,13 +222,14 @@ export function BoutCard({
         {showVideo && !expanded && !sidePanel && (
           <BoutVideoScore eventId={eventId} bout={bout} active={active} timing={timed} venueName={venueName} />
         )}
-        <div className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
+        <div data-bout-media={expanded ? 'full' : 'inline'}
+          className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
           {showVideo && active && timed && timeline && <TimingOverlay
             timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
             venueName={venueName} onPosition={onPosition} />}
           {!back && partner && (active || warm) && (
-            <div className={`absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
+            <div className={`bout-partner absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
               <PartnerLogo partner={partner} />
             </div>
           )}

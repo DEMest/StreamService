@@ -235,6 +235,11 @@
   border-color: #ffffff60;
 }
 
+.mini .video:has([data-board-position]) .back {
+  color: transparent;
+  background: none;
+}
+
 .back {
   position: absolute;
   inset: 0;
@@ -333,6 +338,8 @@
     height: 100%;
     aspect-ratio: auto;
   }
+
+  .phone .video > [data-board-position^="top"] { top: 44px; }
 
   .phone .score {
     inset: auto 0 0;

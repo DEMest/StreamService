@@ -244,7 +244,7 @@ export class StudioEventService {
   }
 
   async deleteEvent(orgId: string, eventId: string) {
-    const logoPath = await this.inOrg(orgId, async (tx) => {
+    const retired = await this.inOrg(orgId, async (tx) => {
       const [event] = await tx.$queryRaw<Pick<Event, 'startedAt' | 'endedAt' | 'posterPath' | 'partnerLogoPath'>[]>`
         SELECT "startedAt", "endedAt", "posterPath", "partnerLogoPath" FROM "Event"
         WHERE id = ${eventId} AND "orgId" = ${orgId} FOR UPDATE
@@ -253,10 +253,13 @@ export class StudioEventService {
       if (event.startedAt && !event.endedAt) throw new ConflictException('Завершите турнир перед удалением');
       if (event.posterPath) await this.s3.deleteObject(event.posterPath);
       await this.deleteBoutMedia(tx, eventId);
+      const venues = await tx.venue.findMany({
+        where: { eventId, event: { orgId } }, select: { overlayLogoPath: true, overlayBackgroundPath: true },
+      });
       await tx.event.delete({ where: { id: eventId, orgId } });
-      return event.partnerLogoPath;
+      return [event.partnerLogoPath, ...venues.flatMap(v => [v.overlayLogoPath, v.overlayBackgroundPath])];
     });
-    if (logoPath) await this.images.delete(logoPath);
+    await Promise.all(retired.filter(Boolean).map(key => this.images.delete(key)));
   }
 
   saveLayout(access: EventAccess, eventId: string, { preset, panel, tiles }: MultiviewLayoutDto) {
@@ -307,14 +310,15 @@ export class StudioEventService {
     });
   }
 
-  deleteVenue(access: EventAccess, eventId: string, venueId: string) {
-    return this.inEvent(access, eventId, async (tx) => {
+  async deleteVenue(access: EventAccess, eventId: string, venueId: string) {
+    const retired = await this.inEvent(access, eventId, async (tx) => {
       await this.venue(tx, eventId, venueId);
       if (await tx.bout.findFirst({ where: { venueId }, select: { id: true } })) {
         throw new ConflictException('Перенесите или удалите схватки этого ковра');
       }
-      await tx.venue.delete({ where: { id: venueId, eventId } });
+      return tx.venue.delete({ where: { id: venueId, eventId }, select: { overlayLogoPath: true, overlayBackgroundPath: true } });
     });
+    await Promise.all([retired.overlayLogoPath, retired.overlayBackgroundPath].filter(Boolean).map(key => this.images.delete(key)));
   }
 
   async saveBout(access: EventAccess, eventId: string, input: StudioBoutInputDto, boutId?: string) {

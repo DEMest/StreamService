@@ -284,6 +284,22 @@ html:has([data-player-full]) { overflow: hidden; }
   color-scheme: dark;
 }
 [data-player-full] .watch-video { border-radius: 0; }
+[data-bout-media="full"] > [data-board-position] {
+  top: calc(3.5rem + env(safe-area-inset-top));
+  right: max(4rem, env(safe-area-inset-right));
+}
+[data-bout-media] > [data-board-position="top-left"] ~ .bout-partner {
+  left: auto;
+  right: .5rem;
+}
+.catalog-player > [data-board-position="bottom-right"] { bottom: max(64px, env(safe-area-inset-bottom)); }
+.watch-timing:has([data-board-position="top-right"]) + .watch-count {
+  right: auto;
+  left: max(8px, env(safe-area-inset-left));
+}
+.watch-video:has(.player-controls[data-visible=true]) .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: min(var(--controls-height, 56px), 65%);
+}
 .watch-count {
   position: absolute;
   top: 12px;
@@ -364,6 +380,8 @@ html:has([data-player-full]) { overflow: hidden; }
 .recording-title > div:last-child { color: #ddd; }
 
 @media (width < 1024px) {
+  .watch-video { --controls-height: 90px; }
+  .watch-timing:has([data-quad] [data-board-position]) + .watch-count { display: none; }
   .viewer-watch {
     --gutter: clamp(12px, 3.8vw, 26px);
     min-height: 0;
@@ -498,8 +516,8 @@ html:has([data-player-full]) { overflow: hidden; }
   .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
 }
 @media (width < 390px) {
-  .watch-timing:has(button) + .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
-  .watch-timing:has(button) + .watch-count::before { content: none; }
+  .watch-timing:has([data-board-position]) + .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
+  .watch-timing:has([data-board-position]) + .watch-count::before { content: none; }
 }
 @media (width < 650px) and (orientation: portrait) {
   .viewer-watch [data-player-full] { flex-direction: column; }

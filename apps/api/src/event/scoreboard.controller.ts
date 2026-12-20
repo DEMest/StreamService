@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { TimingDto } from '../bridge/bridge.dto';
+import { TimingDto, VenueOverlayDto } from '../bridge/bridge.dto';
 import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
 import { EventParamsDto } from './event-feed.dto';
@@ -11,6 +11,7 @@ class CurrentScoreboardDto {
   @ApiProperty({ type: [PublicScoreboardBoutDto] }) items: PublicScoreboardBoutDto[];
   @ApiProperty({ type: [TimingDto] }) timing: TimingDto[];
   @ApiProperty({ type: [String] }) timingVenueIds: string[];
+  @ApiProperty({ type: [VenueOverlayDto] }) overlays: VenueOverlayDto[];
   @ApiProperty() serverTime: number;
 }
 

@@ -6,6 +6,7 @@ import {
   Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { BOUT_CORNERS, VICTORY_METHODS } from '../event/scoreboard.dto';
+import { EventVenueParamsDto } from '../event/event-feed.dto';
 
 export const sources = ['legacy', 'manual', 'secretary', 'uww'] as const;
 const optional = () => ValidateIf((_, value) => value !== undefined);
@@ -51,6 +52,44 @@ export class BridgeSavedDto {
 export class SelectArenaDto {
   @id() arenaEventId: string;
 }
+
+const positions = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+const color = () => applyDecorators(ApiProperty({ type: String, pattern: '^#[A-Fa-f0-9]{6}$' }), Matches(/^#[A-Fa-f0-9]{6}$/));
+
+export class OverlayStyleDto {
+  @ApiProperty({ enum: positions }) @IsIn(positions) position: typeof positions[number];
+  @ApiProperty({ type: 'integer', minimum: 75, maximum: 125 }) @IsInt() @Min(75) @Max(125) scale: number;
+  @color() redColor: string;
+  @color() blueColor: string;
+  @color() panelColor: string;
+  @ApiProperty({ maxLength: 32 }) @IsString() @MaxLength(32) @Matches(/^[^\x00-\x1f<>]*$/u) caption: string;
+  @text(512) templateUrl?: string;
+}
+
+export class OverlayImageParamsDto extends EventVenueParamsDto {
+  @ApiProperty({ enum: ['logo', 'background'] }) @IsIn(['logo', 'background']) slot: 'logo' | 'background';
+}
+
+export class OverlayFilesDto {
+  @text(4096, false) settings: string;
+  @ApiPropertyOptional({ type: 'string', format: 'binary' }) logo?: unknown;
+  @ApiPropertyOptional({ type: 'string', format: 'binary' }) background?: unknown;
+}
+
+export class OverlayDto {
+  @ApiProperty() overlay: boolean;
+  @ApiProperty() delayMs: number;
+  @ApiProperty({ type: OverlayStyleDto, nullable: true }) overlayStyle: OverlayStyleDto | null;
+  @ApiPropertyOptional() logoUrl?: string;
+  @ApiPropertyOptional() backgroundUrl?: string;
+}
+
+export class VenueOverlayDto extends OverlayDto {
+  @ApiProperty() venueId: string;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+  @ApiProperty() assignmentVersion: number;
+}
+
 export class MappingDto {
   @id() venueId: string;
   @integer(2147483647) assignmentVersion: number;
@@ -59,6 +98,11 @@ export class MappingDto {
   @ApiProperty({ enum: sources }) @IsIn(sources) source: typeof sources[number];
   @integer(90000) delayMs: number;
   @ApiProperty() @IsBoolean() overlay: boolean;
+  @ApiPropertyOptional({ type: OverlayStyleDto, nullable: true })
+  @ValidateIf((_, value) => value != null) @IsObject() @Type(() => OverlayStyleDto) @ValidateNested()
+  overlayStyle?: OverlayStyleDto | null;
+  @flag() removeLogo?: boolean;
+  @flag() removeBackground?: boolean;
 }
 
 export class ArenaItemDto {
@@ -169,6 +213,9 @@ export class BridgeVenueDto {
 export class StudioBridgeVenueDto extends BridgeVenueDto {
   @ApiProperty() delayMs: number;
   @ApiProperty() overlay: boolean;
+  @ApiProperty({ type: OverlayStyleDto, nullable: true }) overlayStyle: OverlayStyleDto | null;
+  @ApiPropertyOptional() logoUrl?: string;
+  @ApiPropertyOptional() backgroundUrl?: string;
   @ApiPropertyOptional() preview?: PreviewDto;
   @ApiPropertyOptional() error?: string;
 }

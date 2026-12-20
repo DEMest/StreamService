@@ -107,7 +107,7 @@ function showComposite() {
   return streams[0];
 }
 
-it('показывает четыре независимых оверлея с одного плеера, скрывает по выбору зрителя и организатора', () => {
+it('показывает четыре табло с одного плеера, отключить отдельное табло может только Студия', () => {
   ['a', 'b', 'c', 'd'].forEach((venueId, index) => {
     mockTimelines.set(venueId, {
       offsetMs: 2000, history: [{
@@ -122,13 +122,26 @@ it('показывает четыре независимых оверлея с �
   for (const score of [1, 2, 3, 4]) {
     expect(tree.root.findByProps({ 'aria-label': `Счёт на видео ${score} : 0` })).toBeDefined();
   }
-  const toggle = tree.root.findAllByProps({ 'aria-label': 'Скрыть счёт с видео' })[0];
-  act(() => toggle.props.onClick({ stopPropagation: () => {} }));
-  expect(tree.root.findAllByProps({ 'aria-label': 'Счёт на видео 1 : 0' })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Скрыть счёт с видео' })).toHaveLength(0);
+  const first = mockTimelines.get('a')!;
+  const original = first.history[0];
+  video.readyState = 1;
+  first.history = [{ ...original, at: Date.now() + 1000, redScore: 7 }];
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  advance(500);
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт на видео 1 : 0' })).toBeDefined();
+  video.readyState = 2;
+  first.history = [original, ...first.history];
   mockTimelines.get('b')!.history[0].overlay = false;
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
-  expect(tree.root.findAllByProps({ 'aria-label': 'Скрыть счёт с видео' })).toHaveLength(2);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Счёт на видео 2 : 0' })).toHaveLength(0);
+  for (const score of [1, 3, 4]) {
+    expect(tree.root.findByProps({ 'aria-label': `Счёт на видео ${score} : 0` })).toBeDefined();
+  }
   expect(tree.root.findAllByType('video')).toHaveLength(1);
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="posters" />));
+  advance(200);
+  expect(tree.root.findByProps({ 'aria-label': 'Счёт на видео 1 : 0' })).toBeDefined();
 });
 
 it('панель позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {

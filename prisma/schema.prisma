@@ -478,6 +478,10 @@ model Venue {
   arenaMatId         String?
   overlayDelayMs     Int      @default(8000)
   overlayEnabled     Boolean  @default(true)
+  /// NULL — базовое оформление. Не дублируем стили в каждом судейском снимке.
+  overlayStyle       Json?
+  overlayLogoPath    String?
+  overlayBackgroundPath String?
   timing             TimingPoint[]
   // Relations
   bouts    Bout[]

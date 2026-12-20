@@ -9750,6 +9750,134 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/bridge/venue/{venueId}/overlay/{slot}": {
+      "get": {
+        "operationId": "studioBridgeImage",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "logo",
+                "background"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/venue/graphics": {
+      "post": {
+        "operationId": "studioBridgeGraphics",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayFilesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}/bridge/import": {
       "post": {
         "operationId": "studioBridgeImportSchedule",
@@ -9795,6 +9923,68 @@
         ],
         "tags": [
           "studio-bridge"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/scoreboard/{venueId}/overlay/{slot}": {
+      "get": {
+        "operationId": "publicOverlayImage",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "logo",
+                "background"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "scoreboard"
         ]
       }
     }
@@ -11611,6 +11801,96 @@
           "overlay"
         ]
       },
+      "OverlayStyleDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 75,
+            "maximum": 125
+          },
+          "redColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "blueColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "panelColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "templateUrl": {
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "position",
+          "scale",
+          "redColor",
+          "blueColor",
+          "panelColor",
+          "caption"
+        ]
+      },
+      "VenueOverlayDto": {
+        "type": "object",
+        "properties": {
+          "overlay": {
+            "type": "boolean"
+          },
+          "delayMs": {
+            "type": "number"
+          },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "logoUrl": {
+            "type": "string"
+          },
+          "backgroundUrl": {
+            "type": "string"
+          },
+          "venueId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignmentVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "overlay",
+          "delayMs",
+          "overlayStyle",
+          "venueId",
+          "name",
+          "assignmentVersion"
+        ]
+      },
       "CurrentScoreboardDto": {
         "type": "object",
         "properties": {
@@ -11632,6 +11912,12 @@
               "type": "string"
             }
           },
+          "overlays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VenueOverlayDto"
+            }
+          },
           "serverTime": {
             "type": "number"
           }
@@ -11640,6 +11926,7 @@
           "items",
           "timing",
           "timingVenueIds",
+          "overlays",
           "serverTime"
         ]
       },
@@ -15356,6 +15643,20 @@
           "overlay": {
             "type": "boolean"
           },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "logoUrl": {
+            "type": "string"
+          },
+          "backgroundUrl": {
+            "type": "string"
+          },
           "preview": {
             "$ref": "#/components/schemas/PreviewDto"
           },
@@ -15371,7 +15672,8 @@
           "source",
           "assignmentVersion",
           "delayMs",
-          "overlay"
+          "overlay",
+          "overlayStyle"
         ]
       },
       "BridgeStatusDto": {
@@ -15496,6 +15798,20 @@
           },
           "overlay": {
             "type": "boolean"
+          },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "removeLogo": {
+            "type": "boolean"
+          },
+          "removeBackground": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -15505,6 +15821,26 @@
           "source",
           "delayMs",
           "overlay"
+        ]
+      },
+      "OverlayFilesDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "logo": {
+            "type": "string",
+            "format": "binary"
+          },
+          "background": {
+            "type": "string",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "settings"
         ]
       }
     }

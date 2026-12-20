@@ -1,15 +1,19 @@
 import {
   BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
-import type { BridgeConnection, Event, Prisma, Venue } from '@prisma/client';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { Prisma, type BridgeConnection, type Event, type Venue } from '@prisma/client';
+import { publicEventWhere } from '../event/event-visibility';
+import { ImageService } from '../storage/image.service';
+import { S3Service } from '../storage/s3.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
 import type { EventAccess } from '../org/studio-event-access';
 import { inStudioOrg } from '../org/studio-transaction';
 import { PrismaService } from '../prisma/prisma.service';
 import { arenaPrefix, ArenaSync } from './arena-sync';
-import type { ArenaItemDto, BridgeStatusDto, MappingDto, PreviewDto, SyncDto, SyncResponseDto, TimingDto } from './bridge.dto';
+import type { ArenaItemDto, BridgeStatusDto, MappingDto, OverlayImageParamsDto, PreviewDto, SyncDto, SyncResponseDto, TimingDto } from './bridge.dto';
+import { checkTemplate, overlayImage, overlaySettings, publicOverlay, type OverlayFiles } from './overlay';
 import { persistTiming, resetTiming } from './timing';
 
 type Tournament = Event & { bridge: BridgeConnection | null; venues: Venue[] };
@@ -47,6 +51,8 @@ export class BridgeService {
     private readonly prisma: PrismaService,
     private readonly lifecycle: EventLifecycleService,
     private readonly gateway: ScoreboardGateway,
+    private readonly images: ImageService,
+    private readonly s3: S3Service,
   ) {}
 
   private async tournament(tx: Prisma.TransactionClient, { orgId, executorAccountId }: EventAccess, id: string) {
@@ -84,7 +90,7 @@ export class BridgeService {
       events: session?.events ?? [], mats: session?.mats ?? [], arenaEventId, imported,
       importVersion: bridge?.importVersion ?? 0,
       venues: venues.map(v => ({
-        ...mapping(v), delayMs: v.overlayDelayMs, overlay: v.overlayEnabled,
+        ...mapping(v), ...overlaySettings(v, true),
         preview: session?.preview.get(v.id), error: session?.errors.get(v.arenaMatId),
       })),
     };
@@ -154,9 +160,62 @@ export class BridgeService {
     });
   }
 
-  async venue(access: EventAccess, id: string, input: MappingDto) {
+  async image({ eventId, venueId, slot }: OverlayImageParamsDto, access?: EventAccess) {
+    const venue = await this.prisma.venue.findFirst({
+      where: {
+        id: venueId, eventId, ...(access
+          ? { event: { orgId: access.orgId, executorAccountId: access.executorAccountId, org: { isActive: true } } }
+          : { event: publicEventWhere, scoreSource: 'uww', overlayEnabled: true, overlayStyle: { not: Prisma.DbNull } }),
+      },
+      select: { overlayLogoPath: true, overlayBackgroundPath: true },
+    });
+    const key = slot === 'logo' ? venue?.overlayLogoPath : venue?.overlayBackgroundPath;
+    const image = key?.startsWith(`images/overlay/${venueId}/`) && await this.images.serve(key);
+    if (!image) throw new NotFoundException('Изображение не найдено');
+    return image;
+  }
+
+  async venue(access: EventAccess, id: string, input: MappingDto, files: OverlayFiles = {}) {
+    checkTemplate(input.overlayStyle?.templateUrl);
+    const uploaded: string[] = [];
+    const result = await this.saveVenue(access, id, input, files, uploaded).catch(async (err: unknown) => {
+      await Promise.all(uploaded.map(key => this.images.delete(key)));
+      throw err;
+    });
+    const session = this.sessions.get(id);
+    if (result.remapped) session?.preview.delete(input.venueId);
+    if (result.point) {
+      session?.latest.set(input.venueId, result.point);
+      this.gateway.publishTiming(id, result.point);
+    }
+    if (result.settings) this.gateway.publishOverlay(id, result.settings);
+    await Promise.all(result.retired.map(key => this.images.delete(key)));
+    return { ok: true };
+  }
+
+  private async saveVenue(access: EventAccess, id: string, input: MappingDto, files: OverlayFiles, uploaded: string[]) {
     const { venueId, assignmentVersion, source, matId, delayMs, overlay } = input;
-    const result = await this.change(access, id, async (tx, event) => {
+    const assets: { overlayLogoPath?: string | null; overlayBackgroundPath?: string | null } = {};
+    if (input.removeLogo) assets.overlayLogoPath = null;
+    if (input.removeBackground) assets.overlayBackgroundPath = null;
+    // Загрузка не должна удерживать блокировки ковров и задерживать судейские пакеты.
+    if (files.logo || files.background) {
+      const event = await this.tournament(this.prisma, access, id);
+      const venue = event.venues.find(v => v.id === venueId);
+      if (!venue) throw new NotFoundException('Ковёр не найден');
+      if (venue.assignmentVersion !== assignmentVersion) throw new ConflictException('Назначение изменилось');
+      if (!input.overlayStyle) throw new BadRequestException('Выберите своё оформление');
+      for (const slot of ['logo', 'background'] as const) {
+        const file = files[slot]?.[0];
+        if (!file) continue;
+        const key = `images/overlay/${venueId}/${randomUUID()}.webp`;
+        const bytes = await overlayImage(file, slot === 'logo');
+        uploaded.push(key);
+        await this.s3.putObject(key, bytes, 'image/webp');
+        assets[slot === 'logo' ? 'overlayLogoPath' : 'overlayBackgroundPath'] = key;
+      }
+    }
+    return this.change(access, id, async (tx, event) => {
       const current = event.venues.find(v => v.id === venueId);
       if (!current) throw new NotFoundException('Ковёр не найден');
       if (current.assignmentVersion !== assignmentVersion) throw new ConflictException('Назначение изменилось');
@@ -180,6 +239,8 @@ export class BridgeService {
         where: { id: venueId, eventId: id, assignmentVersion },
         data: {
           arenaMatId: matId, scoreSource: source, overlayDelayMs: delayMs, overlayEnabled: overlay,
+          ...assets, overlayStyle: input.overlayStyle === undefined ? undefined
+            : input.overlayStyle === null ? Prisma.DbNull : { ...input.overlayStyle },
           assignmentVersion: { increment: 1 },
         },
       });
@@ -188,15 +249,11 @@ export class BridgeService {
       if (current.scoreSource === 'uww' && source !== 'uww') point = resetTiming(updated);
       else if (source === 'uww' && last?.boutId) point = { ...last, delayMs, overlay };
       if (point && !point.boutId) await persistTiming(tx, point);
-      return { point, remapped };
+      const retired = (['overlayLogoPath', 'overlayBackgroundPath'] as const)
+        .flatMap(key => current[key] && current[key] !== updated[key] ? [current[key]] : []);
+      const settings = source === 'uww' && event.publishedAt ? publicOverlay(updated) : undefined;
+      return { point, remapped, retired, settings };
     });
-    const session = this.sessions.get(id);
-    if (result.remapped) session?.preview.delete(venueId);
-    if (result.point) {
-      session?.latest.set(venueId, result.point);
-      this.gateway.publishTiming(id, result.point);
-    }
-    return { ok: true };
   }
 
   async pair(code: string) {

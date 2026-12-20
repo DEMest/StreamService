@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { createScoreboardSocket } from '@/lib/socket';
-import { mergeTiming, type Timeline, type Timing } from '@/lib/timing';
+import { mergeTiming, type OverlaySettings, type Timeline, type Timing } from '@/lib/timing';
 
 type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 type BoutUpdate = Bout & { eventId: string };
@@ -43,6 +43,7 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
   const [connectedEvent, setConnectedEvent] = useState<string>();
   const [updates, setUpdates] = useState<Map<string, BoutUpdate>>(() => new Map());
   const [points, setPoints] = useState<{ eventId: string; history: Timing[] }>();
+  const [overlays, setOverlays] = useState(new Map<string, OverlaySettings & { eventId: string }>());
   const connected = enabled && connectedEvent === eventId;
   // Полный список нужен только на отдельной странице табло. Обрыв сокета
   // не должен заставлять телефон снова скачать все листы расписания.
@@ -65,6 +66,7 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
       return {
         serverTime: next.serverTime,
         timingVenueIds: next.timingVenueIds,
+        overlays: next.overlays,
         offsetMs: next.serverTime - (start + Date.now()) / 2,
         timing: mergeTiming(previous?.timing.filter(p => next.timingVenueIds?.includes(p.venueId) ?? true) ?? [], next.timing),
         items: Array.from(mergeBouts(previous?.items ?? [], next.items).values()),
@@ -85,6 +87,7 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
     setConnectedEvent(undefined);
     setUpdates(new Map());
     setPoints(undefined);
+    setOverlays(new Map());
 
     function applyBatch(message: BridgeUpdate) {
       if (message.eventId !== eventId) return;
@@ -136,6 +139,11 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
     });
     socket.on('bout_score', update).on('bout_status', update);
     socket.on('bridge_update', applyBatch);
+    socket.on('overlay_update', (settings: OverlaySettings & { eventId: string }) => {
+      if (settings.eventId !== eventId) return;
+      setOverlays(previous => (previous.get(settings.venueId)?.assignmentVersion ?? -1) >= settings.assignmentVersion
+        ? previous : new Map(previous).set(settings.venueId, settings));
+    });
     socket.on('timing_update', (point: Timing & { eventId: string }) =>
       applyBatch({ eventId: point.eventId, bouts: [], points: [point] }));
     socket.on('schedule_changed', (message: { eventId: string }) => {
@@ -174,13 +182,20 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
       if (synced?.timingVenueIds && !synced.timingVenueIds.includes(point.venueId) && point.at <= synced.serverTime) continue;
       let row = rows.get(point.venueId);
       if (!row) {
-        row = { history: [], offsetMs: snapshot.data?.offsetMs ?? 0 };
+        const saved = synced?.overlays?.find(v => v.venueId === point.venueId);
+        const change = overlays.get(point.venueId);
+        // Запрос снимка мог начаться до сохранения оформления в Студии.
+        const settings = change?.eventId === eventId && (!saved || change.assignmentVersion > saved.assignmentVersion)
+          ? change : saved;
+        row = { history: [], offsetMs: synced?.offsetMs ?? 0, settings };
         rows.set(point.venueId, row);
       }
-      row.history.push(point);
+      const settings = row.settings;
+      row.history.push(settings && point.boutId && (settings.overlay !== point.overlay || settings.delayMs !== point.delayMs)
+        ? { ...point, overlay: settings.overlay, delayMs: settings.delayMs } : point);
     }
     return rows;
-  }, [snapshot.data, points, eventId, unavailable]);
+  }, [snapshot.data, points, overlays, eventId, unavailable]);
 
   return { snapshot, connected, bouts, timelines, schedule };
 }

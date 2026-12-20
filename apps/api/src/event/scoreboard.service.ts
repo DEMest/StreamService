@@ -1,4 +1,5 @@
 import type { TimingDto } from '../bridge/bridge.dto';
+import { publicOverlay } from '../bridge/overlay';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
@@ -128,7 +129,10 @@ export class ScoreboardService {
     const serverTime = Date.now();
     const event = await this.prisma.event.findFirst({
       where: { id: eventId, ...publicEventWhere },
-      select: { orgId: true, venues: { select: { id: true, scoreSource: true, overlayDelayMs: true, overlayEnabled: true } } },
+      select: { orgId: true, venues: { select: {
+        id: true, eventId: true, name: true, assignmentVersion: true, scoreSource: true, overlayDelayMs: true,
+        overlayEnabled: true, overlayStyle: true, overlayLogoPath: true, overlayBackgroundPath: true,
+      } } },
     });
     if (!event) throw new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
     // По две следующие пары и последняя завершённая на каждом ковре. Не обходим
@@ -157,7 +161,8 @@ export class ScoreboardService {
     });
     const timing: TimingDto[] = [];
     const cutoff = Math.max(serverTime - 120000, since ? from - 2000 : 0);
-    const ids = event.venues.filter(v => v.scoreSource === 'uww').map(v => v.id);
+    const overlays = event.venues.filter(v => v.scoreSource === 'uww').map(publicOverlay);
+    const ids = overlays.map(v => v.venueId);
     // Включаем опорный снимок до границы окна, если секундомер давно остановлен.
     if (ids.length) {
       const rows = await this.prisma.$queryRaw<{ state: TimingDto }[]>`
@@ -181,7 +186,7 @@ export class ScoreboardService {
           .map(p => ({ ...p, overlay: venue.overlayEnabled, delayMs: venue.overlayDelayMs })));
       }
     }
-    return { serverTime, timingVenueIds: ids, items: bouts.map(b => toPublicBout(b, event.orgId)), timing };
+    return { serverTime, timingVenueIds: ids, overlays, items: bouts.map(b => toPublicBout(b, event.orgId)), timing };
   }
 
   async isPublic(eventId: string): Promise<boolean> {

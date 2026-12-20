@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { startApi } from './api.mjs';
+import { graphicsStore } from './graphics.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const apiDir = join(root, 'apps/api');
@@ -23,6 +24,7 @@ const container = 'liga-uww-' + randomBytes(8).toString('hex');
 const code = randomBytes(6).toString('hex').toUpperCase();
 const jwt = randomBytes(32).toString('hex');
 let app;
+let graphics;
 let dbStarted = false;
 let stopping = false;
 
@@ -49,6 +51,7 @@ async function stop(exitCode, message) {
     proc.kill('SIGTERM');
   }));
   if (app) await app.close().catch(() => {});
+  graphics?.close();
   await Promise.race([Promise.all(closed), sleep(4000)]);
   if (dbStarted && spawnSync(runtime, ['stop', '-t', '3', container], { stdio: 'ignore' }).status !== 0) {
     console.error(`Проверьте остановку контейнера ${container}`);
@@ -131,8 +134,9 @@ try {
   Object.assign(process.env, {
     DATABASE_URL: db, JWT_SECRET: jwt, COOKIE_SECURE: 'false', CORS_ORIGIN: web, SITE_URL: web,
     SUPERADMIN_PASSWORD: randomBytes(32).toString('hex'),
-    CAPACITY_DEMO: 'true', MEDIAMTX_API_URL: 'http://127.0.0.1:1', S3_ENDPOINT: 'http://127.0.0.1:1',
+    CAPACITY_DEMO: 'true', MEDIAMTX_API_URL: 'http://127.0.0.1:1',
   });
+  graphics = await graphicsStore();
   video(ffmpeg);
   console.log('Запускаем API, Студию, Bridge и симулятор…');
   app = await startApi({ api, web, mediaDir, code });

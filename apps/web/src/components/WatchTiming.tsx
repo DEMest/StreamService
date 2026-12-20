@@ -15,7 +15,7 @@ function EventTiming({ venues, player, split }: { venues: WatchVenue[]; player: 
   return <>{venues.map(({ venueId, quad }) => {
     const timeline = timelines.get(venueId);
     if (!timeline) return null;
-    return <div key={venueId} className="absolute inset-0" style={split && quad ? {
+    return <div key={venueId} className="absolute inset-0" data-quad={split ? quad : undefined} style={split && quad ? {
       width: '50%', height: '50%', left: quad % 2 === 0 ? '50%' : 0, top: quad > 2 ? '50%' : 0,
     } : undefined}>
       <TimingOverlay timeline={timeline} player={player} />

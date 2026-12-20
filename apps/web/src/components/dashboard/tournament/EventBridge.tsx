@@ -7,6 +7,8 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { clockText, periodText, STALE_MS } from '@/lib/timing';
 import { basicDeskUrl } from '../secretary/secretary';
 import { channelName } from '../channel';
+import { OverlayEditor, withGraphics, type OverlayDraft } from './OverlayEditor';
+import { templateAllowed } from '../../ExternalScoreboard';
 import { buttonClass, ErrorMessage, Field, inputClass, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
 type Tournament = ApiSchemas['StudioTournamentDto'];
@@ -43,16 +45,20 @@ function MatPreview({ preview, now, online }: { preview: Preview; now: number; o
 
 function MatSettings({ venue, status, now, online, event, stream, save, busy }: {
   venue: Venue; status: Status; now: number; online: boolean; event: Tournament; stream?: Stream;
-  save: (input: ApiSchemas['MappingDto']) => Promise<void>; busy: boolean;
+  save: (input: ApiSchemas['MappingDto'] | FormData) => Promise<void>; busy: boolean;
 }) {
   const [mat, setMat] = useState(venue.matId ?? '');
   const [source, setSource] = useState(venue.source);
   const [delay, setDelay] = useState(String(venue.delayMs / 1000));
   const [overlay, setOverlay] = useState(venue.overlay);
+  const [open, setOpen] = useState(!venue.matId);
+  const [draft, setDraft] = useState<OverlayDraft>();
+  const invalidTemplate = overlay && draft?.mode === 'external' && !templateAllowed(draft.style.templateUrl ?? '');
   const [error, setError] = useState<unknown>();
   const video = event.venues.find(v => v.id === venue.id);
   const delayMs = Math.round(Number(delay) * 1000);
-  const changed = mat !== (venue.matId ?? '') || source !== venue.source || delayMs !== venue.delayMs || overlay !== venue.overlay;
+  const changed = mat !== (venue.matId ?? '') || source !== venue.source || delayMs !== venue.delayMs ||
+    overlay !== venue.overlay || (overlay && !!draft);
   const publishing = source === 'uww' && (source !== venue.source || mat !== venue.matId);
   const canPublish = online && !event.endedAt && status.importVersion > 0 && !!venue.preview &&
     now - venue.preview.at <= STALE_MS && !venue.error && !!mat && mat === venue.matId;
@@ -60,13 +66,15 @@ function MatSettings({ venue, status, now, online, event, stream, save, busy }: 
   const label = venue.name || `Ковёр ${venue.number}`;
 
   async function submit() {
-    if (!changed || busy || (publishing && !canPublish)) return;
+    if (!changed || invalidTemplate || busy || (publishing && !canPublish)) return;
     if (publishing && !window.confirm(`Публиковать счёт с табло «${label}»? Ввод вручную и через секретаря будет заблокирован.`)) return;
     if (venue.source === 'uww' && source !== 'uww' &&
       !window.confirm(`Отключить публикацию UWWTiming на ковре «${label}»? Последний подтверждённый счёт сохранится.`)) return;
     setError(null);
     try {
-      await save({ venueId: venue.id, assignmentVersion: venue.assignmentVersion, matId: mat || null, source, delayMs, overlay });
+      await save(withGraphics({
+        venueId: venue.id, assignmentVersion: venue.assignmentVersion, matId: mat || null, source, delayMs, overlay,
+      }, draft));
     } catch (reason) {
       setError(reason);
     }
@@ -94,10 +102,10 @@ function MatSettings({ venue, status, now, online, event, stream, save, busy }: 
     {venue.error && <p role="alert" className="text-sm text-studio-red">{venue.error}</p>}
     {venue.source === 'manual' && <Link className="inline-block text-sm text-studio-label underline" prefetch={false}
       href={`${basicDeskUrl(event.id)}&venueId=${encodeURIComponent(venue.id)}`}>Открыть ручной ввод</Link>}
-    <details open={!venue.matId} className="space-y-3">
+    <details open={open} onToggle={e => setOpen(e.currentTarget.open)} className="space-y-3">
       <summary className="cursor-pointer text-sm font-medium text-studio-label">
-        Настроить{matLabel && ` · Arena ${matLabel}`}
-        {venue.overlay ? ` · задержка ${venue.delayMs / 1000} с` : ' · оверлей выключен'}
+        Настроить табло{matLabel && ` · Arena ${matLabel}`}
+        {venue.overlay ? ` · ${venue.overlayStyle?.templateUrl ? 'по ссылке' : venue.overlayStyle ? 'своё' : 'базовое'} · ${venue.delayMs / 1000} с` : ' · выключено'}
       </summary>
       <form aria-label={`Настройки · ${label}`} className="space-y-3"
         onSubmit={e => { e.preventDefault(); void submit(); }} onChange={() => setError(null)}>
@@ -119,13 +127,19 @@ function MatSettings({ venue, status, now, online, event, stream, save, busy }: 
         </p>}
         <label className="flex items-center gap-2 text-sm text-studio-label">
           <input type="checkbox" className="h-4 w-4" checked={overlay} onChange={e => setOverlay(e.target.checked)} />
-          Показывать счёт поверх видео
+          Накладывать табло на видео в Liga Live
         </label>
-        {overlay && <Field label="Задержка счёта на видео, с"><input className={inputClass} type="number" min={0} max={90}
-          step="0.001" required value={delay} onChange={e => setDelay(e.target.value)} /></Field>}
+        {overlay && <>
+          <Field label="Минимальная задержка счёта на видео, с"><input className={inputClass} type="number" min={0} max={90}
+            step="0.001" required value={delay} onChange={e => setDelay(e.target.value)} /></Field>
+          <p className="text-xs text-studio-muted">
+            В эфире Liga Live синхронизирует счёт UWWTiming с кадром. Без меток времени учитывается и задержка плеера.
+          </p>
+          <OverlayEditor venue={venue} now={now} open={open} draft={draft} onChange={setDraft} />
+        </>}
         <ErrorMessage error={error} />
         <button type="submit" className={publishing ? primaryClass : buttonClass}
-          disabled={busy || !changed || (publishing && !canPublish)}>
+          disabled={busy || !changed || invalidTemplate || (publishing && !canPublish)}>
           {publishing ? 'Включить публикацию'
             : venue.source === 'uww' && source !== 'uww' ? 'Отключить публикацию' : 'Сохранить настройки'}
         </button>
@@ -174,6 +188,7 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
     setNotice('');
     try {
       if (action === 'code') setPair(await api.post<PairCode>(`${path}/code`, {}));
+      else if (action === 'venue' && body instanceof FormData) await api.postForm(`${path}/venue/graphics`, body);
       else await api.post(`${path}/${action}`, body);
       if (action === 'revoke') setPair(undefined);
       await query.refetch();

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
+import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { PublicScoreboard } from './PublicScoreboard';
 
 jest.mock('next/link', () => 'a');
@@ -17,6 +18,53 @@ const mockSocket = {
   disconnect() {},
   removeAllListeners() { handlers.clear(); return this; },
 };
+
+beforeEach(() => { mockSocket.emitWithAck.mockClear(); });
+
+it('применяет оформление к истории нужного ковра и не откатывает его запоздавшим ответом', async () => {
+  jest.useFakeTimers();
+  const client = new QueryClient();
+  let tree!: ReactTestRenderer;
+  const timing = ['a', 'b'].map(venueId => ({
+    venueId, boutId: 'live', at: Date.now() - 15000, overlay: true, delayMs: 8000, redScore: 2,
+  }));
+  let version = 1;
+  jest.spyOn(api, 'get').mockImplementation(async () => ({
+    serverTime: Date.now(), timing, timingVenueIds: ['a', 'b'], items: [],
+    overlays: [{ venueId: 'a', assignmentVersion: version, delayMs: 8000, overlay: true }],
+  }));
+  function Current() {
+    const { timelines } = usePublicScoreboard('cup');
+    return <p>{JSON.stringify(Array.from(timelines.values()))}</p>;
+  }
+  const read = () => JSON.parse(String(tree.root.findByType('p').children[0]));
+  const flush = () => act(async () => { await jest.advanceTimersByTimeAsync(30); });
+  const send = (eventId: string, assignmentVersion: number, overlay: boolean) => act(() => {
+    handlers.get('overlay_update')?.({ eventId, venueId: 'a', assignmentVersion, overlay, delayMs: 10000 });
+  });
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><Current /></QueryClientProvider>); });
+    await flush();
+    send('cup', 3, false);
+    send('cup', 2, true);
+    send('elsewhere', 4, true);
+    await client.invalidateQueries({ queryKey: ['public-scoreboard', 'cup'] });
+    await flush();
+    expect(read()).toMatchObject([
+      { history: [{ venueId: 'a', overlay: false, delayMs: 10000, redScore: 2 }], settings: { assignmentVersion: 3 } },
+      { history: [{ venueId: 'b', overlay: true, delayMs: 8000, redScore: 2 }] },
+    ]);
+    version = 4;
+    await client.invalidateQueries({ queryKey: ['public-scoreboard', 'cup'] });
+    await flush();
+    expect(read()[0].history).toMatchObject([{ overlay: true, delayMs: 8000 }]);
+  } finally {
+    act(() => tree?.unmount());
+    client.clear();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
 
 const live: ApiSchemas['PublicScoreboardBoutDto'] = {
   id: 'one', venueNumber: 1, revision: 1, redScore: 3, blueScore: 1, status: 'live',

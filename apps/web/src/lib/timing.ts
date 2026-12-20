@@ -2,10 +2,13 @@ import type { ApiSchemas } from './api';
 
 /** Публичный снимок одного ковра. Все метки времени приведены API к часам сервера. */
 export type Timing = ApiSchemas['TimingDto'];
+export type OverlayStyle = ApiSchemas['OverlayStyleDto'];
+export type OverlaySettings = ApiSchemas['VenueOverlayDto'];
 
 export interface Timeline {
   offsetMs: number;
   history: Timing[];
+  settings?: OverlaySettings;
 }
 
 export const STALE_MS = 20_000;

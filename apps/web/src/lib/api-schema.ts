@@ -1481,6 +1481,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/{eventId}/bridge/venue/{venueId}/overlay/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioBridgeImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/bridge/venue/graphics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioBridgeGraphics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/events/{eventId}/bridge/import": {
         parameters: {
             query?: never;
@@ -1491,6 +1523,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["studioBridgeImportSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/scoreboard/{venueId}/overlay/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publicOverlayImage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2009,10 +2057,31 @@ export interface components {
             discipline?: string;
             stage?: string;
         };
+        OverlayStyleDto: {
+            /** @enum {string} */
+            position: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+            scale: number;
+            redColor: string;
+            blueColor: string;
+            panelColor: string;
+            caption: string;
+            templateUrl?: string;
+        };
+        VenueOverlayDto: {
+            overlay: boolean;
+            delayMs: number;
+            overlayStyle: components["schemas"]["OverlayStyleDto"] | null;
+            logoUrl?: string;
+            backgroundUrl?: string;
+            venueId: string;
+            name: string | null;
+            assignmentVersion: number;
+        };
         CurrentScoreboardDto: {
             items: components["schemas"]["PublicScoreboardBoutDto"][];
             timing: components["schemas"]["TimingDto"][];
             timingVenueIds: string[];
+            overlays: components["schemas"]["VenueOverlayDto"][];
             serverTime: number;
         };
         ScoreboardPageDto: {
@@ -3003,6 +3072,9 @@ export interface components {
             assignmentVersion: number;
             delayMs: number;
             overlay: boolean;
+            overlayStyle: components["schemas"]["OverlayStyleDto"] | null;
+            logoUrl?: string;
+            backgroundUrl?: string;
             preview?: components["schemas"]["PreviewDto"];
             error?: string;
         };
@@ -3035,6 +3107,16 @@ export interface components {
             source: "legacy" | "manual" | "secretary" | "uww";
             delayMs: number;
             overlay: boolean;
+            overlayStyle?: components["schemas"]["OverlayStyleDto"] | null;
+            removeLogo?: boolean;
+            removeBackground?: boolean;
+        };
+        OverlayFilesDto: {
+            settings: string;
+            /** Format: binary */
+            logo?: string;
+            /** Format: binary */
+            background?: string;
         };
     };
     responses: never;
@@ -8613,6 +8695,60 @@ export interface operations {
             };
         };
     };
+    studioBridgeImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                slot: "logo" | "background";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+        };
+    };
+    studioBridgeGraphics: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OverlayFilesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeSavedDto"];
+                };
+            };
+        };
+    };
     studioBridgeImportSchedule: {
         parameters: {
             query?: never;
@@ -8633,6 +8769,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BridgeSavedDto"];
+                };
+            };
+        };
+    };
+    publicOverlayImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                slot: "logo" | "background";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
                 };
             };
         };

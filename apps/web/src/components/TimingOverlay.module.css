@@ -11,26 +11,39 @@
   display: flex;
   align-items: flex-start;
   padding: 2%;
-  gap: .25em;
+  user-select: none;
 }
 
-.area[data-bottom] {
+.area[data-board-position^="bottom"] {
   align-items: flex-end;
 }
 
 .board {
-  order: -1;
+  position: relative;
   width: 21em;
-  max-width: calc(100% - 34px);
-  font-size: clamp(11px, min(2.6cqw, 5cqh), 22px);
+  max-width: 100%;
+  font-size: clamp(10px, calc(clamp(11px, min(2.6cqw, 5cqh), 22px) * var(--scale)), 28px);
   font-weight: 680;
-  background: #101725f5;
+  color: var(--panel-text);
+  background: var(--panel) center / cover;
   box-shadow: 0 2px 9px #0007;
   border-radius: .28em;
   overflow: hidden;
 }
 
-.strip, .name {
+.area[data-board-position$="right"] { justify-content: flex-end; }
+
+.external {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  border: 0;
+  pointer-events: none;
+}
+
+.strip, .strip span, .name {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -38,7 +51,7 @@
 
 .strip {
   padding: .3em .65em;
-  color: #e6ecf9;
+  color: inherit;
   font-size: .73em;
 }
 
@@ -50,14 +63,16 @@
 .corner {
   display: flex;
   align-items: center;
-  background: #b40e31;
+  background: var(--red);
+  color: var(--red-text);
   font-size: .81em;
   gap: .5em;
   padding-left: .55em;
 }
 
 .corner[data-side="blue"] {
-  background: #094fae;
+  background: var(--blue);
+  color: var(--blue-text);
 }
 
 .name {
@@ -73,9 +88,8 @@
   line-height: 1.32;
 }
 
-.advantage, .clock[data-stopped] time {
-  color: #ffe15a;
-}
+.advantage { color: inherit; }
+.clock[data-stopped] time { color: var(--pause); }
 
 .warning {
   background: #ffe15a;
@@ -94,31 +108,28 @@
 
 .clock span {
   font-size: .65em;
-  color: #e6ecf9;
+  color: inherit;
 }
 
 .clock time {
   font-size: 1.44em;
 }
 
-.area .toggle {
-  position: static;
-  background: #101725cd;
-  color: white;
-  border-radius: 6px;
-  pointer-events: auto;
-  font-size: 14px;
-  padding: 0 .4em;
-  min-width: 28px;
-  min-height: 28px;
+.strip:first-child {
+  display: flex;
+  align-items: center;
+  gap: .65em;
 }
 
-.area .toggle:hover {
-  background: black;
+.logo {
+  max-width: 22%;
+  height: 1.8em;
+  object-fit: contain;
+  flex: none;
 }
 
 @container (width < 285px) {
-  .board { font-size: 9px; }
+  .board { font-size: clamp(8px, calc(9px * var(--scale)), 10px); }
   .corner > span:first-child:not(.name), .strip:first-child { display: none; }
   .layout { grid-template-columns: minmax(0, 1fr) 4em; }
   .clock time { font-size: 1.2em; }

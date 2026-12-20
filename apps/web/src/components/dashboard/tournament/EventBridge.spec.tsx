@@ -99,6 +99,46 @@ it('спрашивает подтверждение и привязывает и
   }) }));
 });
 
+it('передаёт дизайн и картинку только выбранного ковра одной операцией', async () => {
+  const second = { ...venue, id: 'second', number: 2, matId: 'B' };
+  status = { ...connected, venues: [venue, second] };
+  await update();
+  const [a, b] = tree.root.findAllByType('form');
+  act(() => button('Своё').props.onClick());
+  act(() => a.findByProps({ maxLength: 32 }).props.onChange({ target: { value: '  Кубок  ' } }));
+  act(() => a.findByProps({ type: 'range' }).props.onChange({ target: { value: '120' } }));
+  act(() => a.findAllByType('select')[2].props.onChange({ target: { value: 'bottom-left' } }));
+  const logo = new File(['image'], 'logo.png', { type: 'image/png' });
+  act(() => a.findAllByProps({ type: 'file' })[0].props.onChange({ target: { files: [logo] } }));
+  expect(b.findByProps({ type: 'submit' }).props.disabled).toBe(true);
+  act(() => a.props.onSubmit({ preventDefault() {} }));
+  await advance();
+  const [, options] = request.mock.calls.find(([url]) => url === path + '/venue/graphics')!;
+  const data = options!.body as FormData;
+  expect(data.get('logo')).toBe(logo);
+  expect(data.get('background')).toBeNull();
+  expect(JSON.parse(String(data.get('settings')))).toMatchObject({
+    venueId: 'mat', assignmentVersion: 3, source: 'manual', overlay: true,
+    overlayStyle: { scale: 120, caption: 'Кубок', position: 'bottom-left' },
+  });
+});
+
+it('проверяет адрес до встраивания и позволяет вернуться к базовому оформлению', async () => {
+  act(() => button('По ссылке').props.onClick());
+  const url = form().findByProps({ inputMode: 'url' });
+  expect(url.props.value).toBe('/overlays/score.html');
+  act(() => url.props.onChange({ target: { value: 'http://localhost:9000/' } }));
+  expect(button('Проверить шаблон').props.disabled).toBe(true);
+  expect(button('Сохранить настройки').props.disabled).toBe(true);
+  act(submit);
+  expect(request.mock.calls.some(([url]) => url === path + '/venue')).toBe(false);
+  act(() => button('Базовое').props.onClick());
+  act(submit);
+  await advance();
+  const [, options] = request.mock.calls.find(([url]) => url === path + '/venue')!;
+  expect(JSON.parse(String(options?.body))).toMatchObject({ venueId: 'mat', overlay: true, overlayStyle: null });
+});
+
 it('разрешает выключить UWWTiming после потери связи и не переходит на ручной ввод автоматически', async () => {
   status = { ...connected, lastSeen: now - 60_000, venues: [{ ...venue, source: 'uww', assignmentVersion: 4 }] };
   await update();
