@@ -5,7 +5,7 @@ import { Footer } from './Footer';
 interface DashboardProps {
   children: React.ReactNode;
   containerClassName?: string;
-  section?: 'streams' | 'events';
+  section?: 'streams' | 'events' | 'help';
   delegated?: boolean;
 }
 
@@ -13,6 +13,7 @@ export function DashboardLayout({ children, section, delegated, containerClassNa
   const links = [
     { id: 'streams', href: '/dashboard', title: 'Каналы' },
     { id: 'events', href: '/dashboard/events', title: 'Турниры' },
+    { id: 'help', href: '/dashboard/help', title: 'Справка' },
   ].filter(link => !delegated || link.id === 'events');
   return (
     <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-studio-panel text-studio-body">

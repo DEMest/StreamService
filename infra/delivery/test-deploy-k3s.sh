@@ -90,6 +90,9 @@ check() {
 from=$(git rev-parse HEAD)
 echo later >> apps/web/page
 check web '- built-web - old-studio'
+mkdir -p docs/knowledge-base
+echo article > docs/knowledge-base/help.md
+check apps 'built-server built-web old-media built-server'
 echo later >> apps/api/src/studio-assistant/main.ts
 check studio '- built-web - built-server'
 echo change >> apps/api/src/stream.ts

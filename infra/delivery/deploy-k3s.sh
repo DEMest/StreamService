@@ -74,7 +74,7 @@ if [[ -f "$ledger" ]]; then
     exit 1
   }
   base=${previous[0]}
-  # С прошлого выпуска могли накопиться коммиты из paths-ignore в ci.yml.
+  # С прошлого выпуска могли накопиться коммиты, исключённые фильтром paths в ci.yml.
   other=(. ':(exclude,glob)apps/web/**' ':(exclude,glob).github/workflows/**'
     ':(exclude,glob)services/telegram-github-issues-bot/**' ':(exclude).env.example'
     ':(exclude,glob)docs/**' ':(exclude,glob).claude/**' ':(exclude).github/CODEOWNERS'
@@ -97,7 +97,7 @@ if [[ -f "$ledger" ]]; then
     component=studio
   elif git diff --quiet "$base" "$sha" -- infra/mediamtx; then
     component=apps
-    if git diff --quiet "$base" "$sha" -- apps/web/package.json; then
+    if git diff --quiet "$base" "$sha" -- apps/web/package.json docs/knowledge-base; then
       if git diff --quiet "$base" "$sha" -- "${other[@]}"; then
         component=web
       elif git diff --quiet "$base" "$sha" -- "${other[@]}" "${studio[@]}"; then
