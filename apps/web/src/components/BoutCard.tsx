@@ -217,7 +217,7 @@ export function BoutCard({
       pl-[env(safe-area-inset-left)] pr-[calc(4rem+env(safe-area-inset-right))]`;
     const frame = (
       <div className={back ? 'hidden' : expanded ? 'h-full' : showVideo && !sidePanel
-        ? 'flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
+        ? 'bout-frame flex flex-col gap-3 landscape:max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-center'
         : ''}>
         {showVideo && !expanded && !sidePanel && (
           <BoutVideoScore eventId={eventId} bout={bout} active={active} timing={timed} venueName={venueName} />
@@ -301,7 +301,7 @@ export function BoutCard({
 
       <dialog
         ref={chatDialog}
-        className={`bout-chat max-h-none max-w-none bg-surface-elevated text-zinc-100 backdrop:bg-black/70 [&_input]:min-w-0 [&_input]:text-base ${expanded
+        className={`viewer-page bout-chat max-h-none max-w-none backdrop:bg-black/70 ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
           : 'w-[min(calc(100%-2rem),30rem)] rounded-2xl'}`}
         aria-label="Чат ковра"

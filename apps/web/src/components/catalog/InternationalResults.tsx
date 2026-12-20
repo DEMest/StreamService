@@ -9,10 +9,13 @@ type Athlete = ApiSchemas['CatalogCompetitorDto'];
 export function Competitor({ athlete }: { athlete?: Athlete }) {
   if (!athlete) return <span>Участник уточняется</span>;
   const name = `${athlete.lastName} ${athlete.firstName}`.trim();
-  return <div className="catalog-competitor">
-    {athlete.id ? <Link prefetch={false} href={athletePath(athlete.id)}>{name}</Link> : <strong>{name}</strong>}
+  const person = <>
+    <strong>{name}</strong>
     {athlete.country && <small>{flag(athlete.countryCode)} {athlete.country}</small>}
-  </div>;
+  </>;
+  return athlete.id
+    ? <Link prefetch={false} className="catalog-competitor" href={athletePath(athlete.id)}>{person}</Link>
+    : <div className="catalog-competitor">{person}</div>;
 }
 
 const rounds: Record<string, string> = {

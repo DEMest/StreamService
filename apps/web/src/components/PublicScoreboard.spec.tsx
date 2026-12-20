@@ -104,7 +104,7 @@ it('сбрасывает судейские часы после перехода
   };
   let enabled = true;
   jest.spyOn(api, 'get').mockImplementation(async path => {
-    if (path === url) return { title: 'Кубок' };
+    if (path === url) return { title: 'Кубок', venues: [{ id: 'v', number: 1, name: 'Ковёр A' }] };
     if (path === url + '/scoreboard?limit=100') return { items: [row], nextCursor: null };
     if (path.startsWith(url + '/scoreboard/current')) return {
       items: [row], serverTime: Date.now(), timing: enabled ? [initial] : [], timingVenueIds: enabled ? ['v'] : [],
@@ -118,6 +118,7 @@ it('сбрасывает судейские часы после перехода
   try {
     act(() => { tree = create(<QueryClientProvider client={client}><PublicScoreboard eventId="cup" /></QueryClientProvider>); });
     await flush();
+    expect(tree.root.findByType('h2').children).toContain('Ковёр A');
     expect(tree.root.findByType('time').children).toContain('01:57');
     const batch = {
       eventId: 'cup',

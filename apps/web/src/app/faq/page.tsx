@@ -74,8 +74,7 @@ export default function FaqPage() {
           <section className="mt-10 bg-surface-elevated border border-zinc-800/60 rounded-xl p-5 flex flex-col gap-2">
             <h2 className="text-sm font-semibold text-zinc-100">Не нашли ответ?</h2>
             <p className="text-sm leading-relaxed text-zinc-400">
-              Нажмите <span className="lg:hidden">«Обратная связь» в шапке сайта</span>
-              <span className="hidden lg:inline">«<FeedbackButton />»</span> — к обращению автоматически приложится
+              Нажмите «<FeedbackButton variant="panel" />» — к обращению автоматически приложится
               техническая информация о странице, и разобраться получится быстрее. Или напишите на{' '}
               <a
                 href={`mailto:${LEGAL.email}`}

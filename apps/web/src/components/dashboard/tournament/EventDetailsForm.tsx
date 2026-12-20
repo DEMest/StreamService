@@ -81,11 +81,11 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
   }
 
   return <section className={`${panelClass} studio-event-details space-y-5`}>
-    <h2 className="text-xl font-semibold text-studio-title lg:sr-only">Событие</h2>
+    <h2 className="sr-only">Событие</h2>
     <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="studio-event-form space-y-4">
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <fieldset disabled={busy} aria-label="О турнире" className="studio-event-group contents">
-          <h3 className="hidden lg:block">О турнире</h3>
+        <fieldset disabled={busy} aria-label="О турнире" className="studio-event-group">
+          <h3>О турнире</h3>
           <CatalogLinkPicker name="catalogRef" kind="event" initial={event?.catalogRef} onEdit={onEdit} prefill={(form, item) => {
             if (!('title' in item)) return;
             const info = item.catalog;
@@ -109,8 +109,8 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
           <Field label="Возрастная категория"><input name="ageGroup" defaultValue={event?.ageGroup} maxLength={40}
             placeholder="U17" className={inputClass} /></Field>
         </fieldset>
-        <fieldset disabled={busy} aria-label="Дата и время" className="studio-event-group contents">
-          <h3 className="hidden lg:block">Дата и время</h3>
+        <fieldset disabled={busy} aria-label="Дата и время" className="studio-event-group">
+          <h3>Дата и время</h3>
           <Field label={range ? 'Дата начала' : 'Дата турнира'}>
             <input type="date" name="startsOn" defaultValue={event?.datesPending ? '' : event?.startsOn} className={inputClass} />
           </Field>
@@ -130,8 +130,8 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
           <p className="text-sm text-studio-muted sm:col-span-2">Дату и время можно пропустить. Время ориентировочное.
             Например, при выборе 14:00–18:00 турнир не остановится сам в 18:00.</p>
         </fieldset>
-        <fieldset disabled={busy} aria-label="Место проведения" className="studio-event-group contents">
-          <h3 className="hidden lg:block">Место проведения</h3>
+        <fieldset disabled={busy} aria-label="Место проведения" className="studio-event-group">
+          <h3>Место проведения</h3>
           <Field label="Часовой пояс места">
             <input name="timeZone" list="studio-time-zones" value={timeZone} onChange={e => { setZoneEdited(true); setTimeZone(e.target.value); }}
               maxLength={64} className={inputClass} />
@@ -198,7 +198,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
     </form>
     {event && refresh && <EventPartnerForm event={event} refresh={refresh} onDirtyChange={onPartnerDirtyChange} />}
     {event && refresh && <div className="studio-poster border-t border-studio-line pt-4">
-      <h3 className="hidden lg:block">Афиша</h3>
+      <h3>Афиша</h3>
       <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
     </div>}
   </section>;

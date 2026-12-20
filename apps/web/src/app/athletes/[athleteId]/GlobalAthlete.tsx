@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, ArrowSquareOut, Medal, PlayCircle } from '@phosphor-icons/react';
+import { CatalogBack } from '@/components/catalog/CatalogReturn';
+import { ArrowSquareOut, Medal, PlayCircle } from '@phosphor-icons/react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { revealItem } from '@/components/catalog/revealItem';
 import { useSearchParams } from 'next/navigation';
 import { AthleteAvatar } from '@/components/AthleteFace';
 import { AthleteBout } from '@/components/AthleteProfile';
 import { CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
 import { Coverage } from '@/components/catalog/CatalogStatus';
-import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { InternationalMatch } from '@/components/catalog/InternationalResults';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import type { operations } from '@/lib/api-schema';
@@ -134,7 +135,6 @@ const tabs = [
 ] as const;
 
 export function GlobalAthlete({ athleteId }: { athleteId: string }) {
-  const desktop = useCatalogDesktop(false);
   const params = useSearchParams();
   const section = tabs.find(item => item.id === params.get('section'))?.id;
   const path = athletePath(athleteId);
@@ -149,11 +149,11 @@ export function GlobalAthlete({ athleteId }: { athleteId: string }) {
     initialPageParam: null as string | null, getNextPageParam: page => page.bouts.nextCursor,
     // При смене вкладки сохраняем шапку и фокус. Чужой профиль и список
     // схваток от предыдущей вкладки показывать даже на время запроса нельзя.
-    placeholderData: (data, previous) => desktop && previous?.queryKey[1] === athleteId ? data : undefined,
+    placeholderData: (data, previous) => previous?.queryKey[1] === athleteId ? data : undefined,
     retry: retryRateLimitedRead, gcTime: 0,
   });
   const first = result.data?.pages[0];
-  const back = <Link prefetch={false} className="catalog-link" href="/athletes"><ArrowLeft aria-hidden />Спортсмены</Link>;
+  const back = <CatalogBack list="/athletes" />;
   if (result.isPending) return <>{back}<CatalogLoading compact label="Загружаем профиль…" /></>;
   if (result.error instanceof ApiRequestError && result.error.status === 404) {
     return <>{back}<p className="catalog-note" role="status">Профиль спортсмена недоступен.</p></>;
@@ -168,7 +168,7 @@ export function GlobalAthlete({ athleteId }: { athleteId: string }) {
       {first.athlete.source === 'local' && <section>
         <h2>Выступления на Liga Live</h2>
         <nav className="catalog-tabs" aria-label="Схватки спортсмена">
-          {tabs.map(({ id, label }) => <button key={label} type="button" aria-current={section === id ? 'page' : undefined}
+          {tabs.map(({ id, label }) => <button key={label} type="button" ref={section === id ? revealItem : undefined} aria-current={section === id ? 'page' : undefined}
             onClick={() => window.history.replaceState(null, '', id ? `${path}?section=${id}` : path)}>
             {id === 'recordings' && <PlayCircle weight="fill" className="inline" aria-hidden />} {label}
           </button>)}

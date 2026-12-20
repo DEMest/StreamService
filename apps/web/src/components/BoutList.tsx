@@ -9,6 +9,7 @@ type Bout = ApiSchemas['BoutCardDto'];
 
 interface BoutListProps {
   bouts: Bout[];
+  venueNames: Map<string, string | null>;
   currentId?: string;
   hideScoreFor?: string;
   onOpen: (id: string) => void;
@@ -16,7 +17,7 @@ interface BoutListProps {
   loadingMore: boolean;
 }
 
-export function BoutList({ bouts, currentId, hideScoreFor, onOpen, onLoadMore, loadingMore }: BoutListProps) {
+export function BoutList({ bouts, venueNames, currentId, hideScoreFor, onOpen, onLoadMore, loadingMore }: BoutListProps) {
   const list = useRef<HTMLElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
 
@@ -64,7 +65,7 @@ export function BoutList({ bouts, currentId, hideScoreFor, onOpen, onLoadMore, l
                   )}
                 </span>
                 <span className="mt-1 block break-words text-xs text-zinc-400">
-                  {[`Ковёр ${bout.venueNumber}`, bout.weightClass].filter(Boolean).join(' · ')} ·{' '}
+                  {[venueNames.get(bout.venueId) || `Ковёр ${bout.venueNumber}`, bout.weightClass].filter(Boolean).join(' · ')} ·{' '}
                   <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : ''}>{status}</span>
                 </span>
                 {currentId && bout.status === 'finished' && <BoutResult bout={bout} className="mt-1" />}

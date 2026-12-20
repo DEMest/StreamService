@@ -3,6 +3,7 @@
 import { createRef, useEffect, useMemo, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { MobileSheet } from './MobileSheet';
 import { ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
@@ -85,6 +86,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   const [audible, setAudible] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [schedule, setSchedule] = useState(false);
   const [atBottom, setAtBottom] = useState(false);
   const missing = unavailable(event.error) || unavailable(snapshot.error);
   const layout = event.data?.multiviewLayout;
@@ -140,17 +142,32 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
     }
   }
 
+  const queue = !mini && details && <>
+    <h3 className="mt-4 text-sm font-semibold text-zinc-300">Дальше на ковре · {details.waiting.length}</h3>
+    <ul className="mt-1 divide-y divide-white/10">
+      {details.waiting.map(bout => <li key={bout.id}>
+        <Link prefetch={false} href={`${parent}?boutId=${encodeURIComponent(bout.id)}`}
+          className="block rounded-lg px-1 py-3 text-sm hover:bg-white/5 [overflow-wrap:anywhere]">
+          {bout.redLastName ?? 'Красный'} — {bout.blueLastName ?? 'Синий'}
+        </Link>
+      </li>)}
+    </ul>
+  </>;
   return (
     <div role={mini ? 'complementary' : 'main'} aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'}
-      data-multiview={!mini && phone ? '' : undefined} data-bottom={mini && atBottom ? '' : undefined}
-      className={mini ? styles.mini : `${styles.screen} ${phone ? styles.phone : 'viewer-page'}`}>
+      data-multiview={!mini && phone ? '' : undefined}
+      data-mini-view={mini} data-bottom={mini && atBottom ? '' : undefined}
+      className={mini ? styles.mini : `viewer-page ${styles.screen} ${phone ? styles.phone : ''}`}>
       <div className={styles.content} data-panel={mini ? undefined : layout?.panel}
         data-split={!phone && !mini && !showChat && active ? '' : undefined}>
         {!mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
-          <Link prefetch={false} href={parent} className={control}><CaretLeft size={16} /> К схваткам</Link>
+          <Link prefetch={false} href={`${parent}?feed=1`} className={control}><CaretLeft size={16} /> К схваткам</Link>
           <Link prefetch={false} href={`${parent}/scoreboard`} className={control}>Табло</Link>
           <Link prefetch={false} href={`${parent}?feed=score`} className={control}>Только счёт</Link>
-          {focus && <button className={control} onClick={() => setExpanded(false)}><SquaresFour size={18} /> К сетке ковров</button>}
+          {focus && <button className={control} aria-label="К сетке ковров" onClick={() => setExpanded(false)}>
+            <SquaresFour size={18} /><span className="hidden sm:inline">К сетке ковров</span>
+          </button>}
+          {active && <button className={`${control} lg:hidden`} onClick={() => setSchedule(true)}>Дальше</button>}
           {active && <button className={`${control} ml-auto`} disabled={!chat} aria-expanded={!!showChat}
             aria-label={`Чат · ${venueName(active)}`} onClick={() => setChatOpen(!chatOpen)}>
             <ChatCircle size={21} /><span className="hidden sm:inline">Чат</span>
@@ -241,23 +258,29 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
             {details.id && <Link prefetch={false} className={`${control} bg-white/10`} href={`${parent}?boutId=${encodeURIComponent(details.id)}`}>Карточка схватки</Link>}
             <Link prefetch={false} className={control} href={`${parent}?venueNumber=${active.number}`}>Схватки этого ковра</Link>
           </div>
-          {!phone && details.waiting.length > 0 && <div className={styles.queue}>
-            <h3 className="mt-4 text-sm font-semibold text-zinc-300">Дальше на ковре · {details.waiting.length}</h3>
-            <ul className="mt-1 divide-y divide-white/10">
-              {details.waiting.map(bout => <li key={bout.id}>
-                <Link prefetch={false} href={`${parent}?boutId=${encodeURIComponent(bout.id)}`}
-                  className="block rounded-lg px-1 py-3 text-sm hover:bg-white/5 [overflow-wrap:anywhere]">
-                  {bout.redLastName ?? 'Красный'} — {bout.blueLastName ?? 'Синий'}
-                </Link>
-              </li>)}
-            </ul>
-          </div>}
+          {!phone && !!details.waiting.length && <div className={styles.queue}>{queue}</div>}
           {focus && venues.length > 1 && <div className={`${styles.compact} mt-2 flex flex-wrap gap-2`}>
             {venues.filter(v => v !== active).map(v => <button key={v.id} className={`${control} border border-white/10`}
               onClick={() => select(v)}>{venueName(v)} · {summary(v)}</button>)}
           </div>}
         </section>}
       </div>
+      {schedule && !mini && active && details && <MobileSheet title="На ковре" onClose={() => setSchedule(false)}>
+        <div className={styles.schedule}>
+          {venues.length > 1 && <select className="catalog-select" aria-label="Ковёр" value={active.id}
+            onChange={event => {
+              const next = venues.find(v => v.id === event.target.value);
+              if (!next) return;
+              setSelected(next.id);
+              setAudible(audible && next.hlsUrl ? channel(next) : undefined);
+            }}>
+            {venues.map(v => <option key={v.id} value={v.id}>{venueName(v)}</option>)}
+          </select>}
+          <VenueScore info={details} loading={snapshot.isPending} />
+          {details.waiting.length ? queue : <p className="catalog-note">Следующих схваток пока нет.</p>}
+          <Link className="catalog-link" prefetch={false} href={`${parent}?tab=schedule`}>Всё расписание</Link>
+        </div>
+      </MobileSheet>}
       {showChat && <aside aria-label="Чат эфира" className={styles.chat}>
         <div className="flex items-center justify-between pl-3 font-semibold">
           <span className="truncate">Чат · {venueName(active)}</span>

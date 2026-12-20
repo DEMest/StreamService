@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { markSessionChanged, SESSION_CHANGE_KEY, SESSION_REFRESH_EVENT } from '@/lib/api';
+import { useMobileViewport } from '@/hooks/useMobileViewport';
 import { sectionFor } from '@/lib/sections';
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  useMobileViewport();
   const [client] = useState(() => new QueryClient());
   useEffect(() => {
     if (typeof window === 'undefined') return;

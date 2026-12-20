@@ -23,7 +23,7 @@ function VenueCard({ venue, operator, selected, select }: {
   const bout = nextBout(venue);
   const live = bout?.status === 'live';
   return <button type="button" aria-pressed={selected} onClick={select}
-    className="studio-venue-card min-w-0 rounded-xl border border-studio-control bg-studio-panel p-3 text-left max-lg:hover:border-zinc-500 max-lg:aria-pressed:border-amber-300 max-lg:aria-pressed:bg-amber-300/5">
+    className="studio-venue-card min-w-0 rounded-xl border border-studio-control bg-studio-panel p-3 text-left">
     <span className="block truncate text-sm font-semibold">{venueLabel(venue)}</span>
     <span className="mt-1 flex items-center justify-between gap-2 text-sm tabular-nums">
       <span className={live ? 'font-semibold text-studio-success' : 'text-studio-muted'}>
@@ -38,7 +38,7 @@ function VenueCard({ venue, operator, selected, select }: {
     <span className="block truncate text-xs text-studio-muted">
       {venue.video === 'live' ? 'Эфир идёт' : venue.video === 'offline' ? 'Эфир выключен' : 'Без видео'}
     </span>
-    <span className={`mt-1 block text-xs font-medium ${selected ? 'max-lg:text-amber-200 lg:text-studio-warning' : 'text-studio-muted'}`}>
+    <span className={`mt-1 block text-xs font-medium ${selected ? 'text-studio-warning' : 'text-studio-muted'}`}>
       {selected ? '✓ Выбран' : 'Выбрать'}
     </span>
   </button>;
@@ -60,8 +60,8 @@ function PairHeader({ board, venue, bout, status, warning }: Pick<Props, 'board'
       {bout.weightClass && ` · ${bout.weightClass}`}
     </h2>
     <div role="group" aria-label="Участники схватки" className="grid grid-cols-2 gap-3 sm:gap-5">
-      {corners.map(corner => <div key={corner} className={`flex min-w-0 flex-col rounded-xl border p-2 sm:p-3 lg:text-white ${corner === 'red'
-        ? 'border-rose-700 max-lg:bg-rose-950/60 max-lg:text-rose-200 lg:bg-rose-800' : 'border-blue-700 max-lg:bg-blue-950/60 max-lg:text-sky-200 lg:bg-blue-800'}`}>
+      {corners.map(corner => <div key={corner} className={`flex min-w-0 flex-col rounded-xl border p-2 sm:p-3 text-white ${corner === 'red'
+        ? 'border-rose-700 bg-rose-800' : 'border-blue-700 bg-blue-800'}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs">
           {bout[`${corner}LastName`] && cornerLabel[corner]}
           {live && bout.leader === corner && <span className="font-bold text-white">Лидер</span>}

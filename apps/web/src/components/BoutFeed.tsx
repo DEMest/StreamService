@@ -116,8 +116,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
 }) {
   const id = encodeURIComponent(eventId);
   const profileOpen = !!usePathname()?.includes('/athletes/');
-  const boutId = new URLSearchParams(incomingQuery).get('boutId');
+  const params = new URLSearchParams(incomingQuery);
+  const boutId = params.get('boutId');
   const singleBout = boutId && /^[A-Za-z0-9_-]{1,128}$/.test(boutId) ? boutId : undefined;
+  const fromPosters = params.get('from') === 'posters';
+  const backLabel = singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
@@ -354,17 +357,17 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
 
   return (
     <main aria-label="Схватки турнира" data-bout-expanded={expanded || undefined}
-      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${wide && !expanded
+      className={`flex min-h-0 flex-1 flex-col overflow-hidden ${!expanded
         ? 'viewer-page viewer-fights' : 'bg-zinc-950 text-zinc-100'}`}>
       <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950" hidden={expanded}
         onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
-            href={singleBout ? `/events/${id}` : '/events'}
-            aria-label={singleBout ? 'К ленте турнира' : 'К турнирам'}
+            href={singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`}
+            aria-label={backLabel}
             onClick={() => {
-              if (singleBout || missing || !event.data) return;
+              if (!fromPosters || singleBout || missing || !event.data) return;
               try {
                 sessionStorage.setItem('tournament-feed:selected-event', eventId);
               } catch {
@@ -374,9 +377,9 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
           >
             <CaretLeft size={16} aria-hidden />
-            <span className="hidden sm:inline">{singleBout ? 'К ленте турнира' : 'К турнирам'}</span>
+            <span className="hidden sm:inline">{backLabel}</span>
           </Link>
-          <h1 className="min-w-0 flex-1 truncate font-semibold sm:text-lg">
+          <h1 className="min-w-0 flex-1 font-semibold max-sm:line-clamp-2 sm:truncate sm:text-lg">
             {!missing && (event.data?.title || initialTitle) || 'Схватки турнира'}
           </h1>
           {!missing && event.data && <>
@@ -386,32 +389,35 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
               <ListNumbers size={18} aria-hidden /><span className="hidden sm:inline">Табло</span>
             </Link>
             {event.data.isLive && <Link prefetch={false} href={`/events/${id}/multiview`}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
-              <SquaresFour size={18} aria-hidden /> Мультивью
+              aria-label="Мультивью" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
+              <SquaresFour size={18} aria-hidden /><span className="hidden sm:inline">Мультивью</span>
             </Link>}
           </>}
         </div>
-        {!missing && <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-3 pb-2 lg:max-w-[1600px]">
-          <div className="bout-mode inline-flex gap-1 text-sm font-semibold" role="group" aria-label="Режим просмотра">
-            <button type="button" className="min-h-10 rounded-lg bg-zinc-800 px-3 aria-pressed:bg-white aria-pressed:text-black"
-              aria-pressed={video} onClick={() => watch(activeId)}>Видео</button>
-            <button type="button" className="min-h-10 rounded-lg bg-zinc-800 px-3 aria-pressed:bg-white aria-pressed:text-black"
-              aria-pressed={mode === 'score'} onClick={() => select('score')}>Только счёт</button>
-          </div>
-          {video && suggest && <button type="button" className="text-sm text-orange-200 underline"
-            onClick={() => select('score')}>Видео зависает. Следить за счётом без видео</button>}
-          {mode === 'score' && (snapshot?.isError || snapshot?.isPaused || connected === false) &&
-            <span className="text-xs text-zinc-300" role="status">Обновления могут задерживаться</span>}
-        </div>}
-        {!missing && event.data && filters && <BoutFeedControls
-          eventUrl={eventUrl}
-          venues={event.data.venues}
-          filters={filters}
-          chosenAthlete={chosenAthlete}
-          viewingResults={!video || showResults || desktop}
-          onChange={changeFilters}
-          onShowResults={() => setShowResults(true)}
-        />}
+        <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
+          {!missing && <div className="flex flex-wrap items-center gap-2 px-3 pb-2 sm:max-w-[40%] sm:self-start">
+            <div className="bout-mode inline-flex gap-1 whitespace-nowrap text-sm font-semibold" role="group" aria-label="Режим просмотра">
+              <button type="button" className="min-h-10 rounded-lg px-3"
+                aria-pressed={video} onClick={() => watch(activeId)}>Видео</button>
+              <button type="button" className="min-h-10 rounded-lg px-3"
+                aria-pressed={mode === 'score'} onClick={() => select('score')}>Только счёт</button>
+            </div>
+            {video && suggest && <button type="button" className="text-sm text-orange-200 underline"
+              onClick={() => select('score')}>Видео зависает. Следить за счётом без видео</button>}
+            {mode === 'score' && (snapshot?.isError || snapshot?.isPaused || connected === false) &&
+              <span className="text-xs text-zinc-300" role="status">Обновления могут задерживаться</span>}
+          </div>}
+          {!missing && event.data && filters && <BoutFeedControls
+            eventUrl={eventUrl}
+            compact={!wide}
+            venues={event.data.venues}
+            filters={filters}
+            chosenAthlete={chosenAthlete}
+            viewingResults={!video || showResults || desktop}
+            onChange={changeFilters}
+            onShowResults={() => setShowResults(true)}
+          />}
+        </div>
       </header>
 
       {missing ? (
@@ -485,7 +491,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             {hasBouts && (showResults || sidePanel) && (
               <div className={sidePanel
                 ? 'bout-results my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
-                : 'contents'}>
+                : 'bout-results contents'}>
                 {sidePanel && (
                   <>
                     {source && activeBout && (
@@ -500,6 +506,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                 <BoutList
                   key={filterQuery}
                   bouts={playing && playing !== selected ? bouts.map(row => row.id === playing.id ? playing : row) : bouts}
+                  venueNames={venueNames}
                   hideScoreFor={activeBout && timed && source ? activeBout.id : undefined}
                   currentId={sidePanel ? selected?.id : undefined}
                   onOpen={openBout}

@@ -1,14 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
-import { MagnifyingGlass, Broadcast, TelevisionSimple, Buildings, FilmSlate } from '@phosphor-icons/react';
+import { MagnifyingGlass, Broadcast, Buildings } from '@phosphor-icons/react';
 import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { watchPath } from '@/lib/watch-path';
 import { RecordingPoster } from '@/components/catalog/RecordingPoster';
-import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { CatalogError, CatalogLoading } from '@/components/catalog/CatalogStates';
 import { AthleteCard } from '@/components/catalog/AthleteCards';
 import { EventStatus } from '@/components/catalog/CatalogStatus';
@@ -16,7 +14,6 @@ import { EventImage } from '@/components/catalog/EventCover';
 import { eventPath, shortDates } from '@/lib/catalog';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
-import { fadeUp, staggerContainer, cardFadeUp } from '@/lib/motion';
 
 /** Ответ `GET /v1/public/search` — из контракта API, а не своя копия. */
 type SearchResults = ApiSchemas['SearchResultsDto'];
@@ -24,9 +21,7 @@ type SearchResults = ApiSchemas['SearchResultsDto'];
 /** Пауза перед запросом: печатающий человек делает 3–5 нажатий в секунду. */
 const DEBOUNCE_MS = 300;
 
-export function SearchView({ phone = false }: { phone?: boolean }) {
-  const desktop = useCatalogDesktop(phone);
-  const router = useRouter();
+export function SearchView() {
   const params = useSearchParams();
   const initial = params.get('q') ?? '';
 
@@ -41,17 +36,16 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
       const next = input.trim() ? `/search?q=${encodeURIComponent(input.trim())}` : '/search';
       // Как в каталоге, выдачу уже загружает React Query. Переход через роутер
       // при потере сети заменил бы интерфейс страницей ошибки браузера.
-      if (desktop) window.history.replaceState(null, '', next);
-      else router.replace(next, { scroll: false });
+      window.history.replaceState(null, '', next);
     }, DEBOUNCE_MS);
     return () => clearTimeout(id);
-  }, [input, router, desktop]);
+  }, [input]);
 
   const trimmed = query.trim();
   const { data, isFetching, isPaused, isError, refetch } = useQuery({
-    queryKey: ['search', trimmed, desktop],
+    queryKey: ['search', trimmed],
     queryFn: ({ signal }) => api.get<SearchResults>(
-      `/v1/public/search?q=${encodeURIComponent(trimmed)}${desktop ? '&catalog=world' : ''}`, { signal },
+      `/v1/public/search?q=${encodeURIComponent(trimmed)}&catalog=world`, { signal },
     ),
     retry: retryRateLimitedRead,
     enabled: trimmed.length >= 2,
@@ -61,36 +55,20 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
     + (data.events?.length ?? 0) + (data.athletes?.length ?? 0) : 0;
 
   return (
-    <div className={desktop ? "min-h-[100dvh] flex flex-col viewer-page catalog-site-search" : "min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200"}>
-      <Header phone={phone} />
-
-      <main className={desktop ? "liga-catalog catalog-main w-full flex-1" : "flex-1 max-w-[1000px] mx-auto px-4 sm:px-6 py-8 w-full"}>
-        <motion.section initial={desktop ? false : 'hidden'} animate={desktop ? undefined : 'visible'}
-          variants={desktop ? undefined : staggerContainer} className="flex flex-col gap-6">
-          <motion.div variants={fadeUp} className={desktop ? 'catalog-heading viewer-heading' : 'flex flex-col gap-2'}>
-            <h1 className={desktop ? undefined : 'flex items-center gap-2 text-lg font-semibold text-zinc-50 tracking-tight'}>
-              {!desktop && <MagnifyingGlass size={18} weight="bold" className="text-brand" />}
-              Поиск
-            </h1>
-            <label className={desktop ? 'catalog-search' : 'relative block'}>
+    <div className="min-h-dvh flex flex-col viewer-page catalog-site-search">
+      <Header />
+      <main className="liga-catalog catalog-main w-full flex-1">
+        <section className="flex flex-col gap-6">
+          <div className="catalog-heading viewer-heading">
+            <h1>Поиск</h1>
+            <label className="catalog-search">
               <span className="sr-only">Что ищем</span>
-              <MagnifyingGlass
-                size={18}
-                aria-hidden className={desktop ? undefined : 'absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none'}
-              />
-              <input
-                autoFocus
-                type="search"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                maxLength={desktop ? 100 : undefined}
-                placeholder={desktop ? 'Турнир, спортсмен, организация или трансляция' : 'Организация, трансляция или матч'}
-                className={desktop ? undefined : 'w-full rounded-xl bg-surface-elevated border border-zinc-800/60 pl-11 pr-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/40 transition-colors'}
-              />
+              <MagnifyingGlass size={18} aria-hidden />
+              <input autoFocus type="search" value={input} onChange={(e) => setInput(e.target.value)}
+                maxLength={100} placeholder="Турнир, спортсмен, организация или трансляция" />
             </label>
-          </motion.div>
-
-          {desktop && !trimmed && <nav aria-label="Разделы поиска" className="catalog-buttons">
+          </div>
+          {!trimmed && <nav aria-label="Разделы поиска" className="catalog-buttons">
             <Link href="/events" className="catalog-outline">Турниры</Link>
             <Link href="/athletes" className="catalog-outline">Спортсмены</Link>
             <Link href="/organizations" className="catalog-outline">Организации</Link>
@@ -98,27 +76,17 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
             <Link href="/archive" className="catalog-outline">Архив</Link>
           </nav>}
           {trimmed.length > 0 && trimmed.length < 2 && (
-            <motion.p variants={fadeUp} role="status" className={desktop ? 'catalog-note' : 'text-sm text-zinc-500'}>
-              Введите хотя бы два символа.
-            </motion.p>
+            <p role="status" className="catalog-note">Введите хотя бы два символа.</p>
           )}
-
-          {desktop && (isPaused && !data ? <p role="status" className="catalog-note">Ждём подключения к сети…</p>
+          {isPaused && !data ? <p role="status" className="catalog-note">Ждём подключения к сети…</p>
             : isError && !data ? <CatalogError retry={() => void refetch()} />
             : isFetching && !data ? <CatalogLoading compact label="Ищем совпадения…" />
-            : data && <CatalogGroups data={data} />)}
-
-          {trimmed.length >= 2 && !isFetching && (!desktop || (data && !isError)) && total === 0 && (
-            <motion.div
-              variants={fadeUp}
-              role="status" className={desktop ? 'catalog-empty' : 'flex flex-col items-center justify-center py-16 gap-3 rounded-xl bg-surface-elevated border border-zinc-800/50'}
-            >
-              {!desktop && <TelevisionSimple size={40} className="text-zinc-700" weight="thin" />}
-              <p className={desktop ? undefined : 'text-zinc-500 text-sm'}>По запросу «{trimmed}» ничего не нашлось</p>
-              <Link href="/archive" className={desktop ? 'catalog-action' : 'text-brand text-sm no-underline hover:text-brand-hover transition-colors'}>
-                Посмотреть весь архив
-              </Link>
-            </motion.div>
+            : data && <CatalogGroups data={data} />}
+          {trimmed.length >= 2 && !isFetching && data && !isError && total === 0 && (
+            <div role="status" className="catalog-empty">
+              <p>По запросу «{trimmed}» ничего не нашлось</p>
+              <Link href="/archive" className="catalog-action">Посмотреть весь архив</Link>
+            </div>
           )}
 
           {data && data.organizations.length > 0 && (
@@ -149,20 +117,8 @@ export function SearchView({ phone = false }: { phone?: boolean }) {
             </Group>
           )}
 
-          {desktop && data && <RecordingResults broadcasts={data.broadcasts} />}
-          {!desktop && data && data.broadcasts.length > 0 && (
-            <Group title="Записи" icon={<FilmSlate size={16} weight="fill" className="text-zinc-500" />}>
-              {data.broadcasts.map((b) => (
-                <Row
-                  key={b.id}
-                  href={`${watchPath(b.orgSlug, b.streamSlug)}/archive`}
-                  title={b.title}
-                  subtitle={`${b.orgName} · ${new Date(b.startedAt).toLocaleDateString('ru-RU')}`}
-                />
-              ))}
-            </Group>
-          )}
-        </motion.section>
+          {data && <RecordingResults broadcasts={data.broadcasts} />}
+        </section>
       </main>
       <Footer />
     </div>
@@ -224,21 +180,21 @@ function RecordingResults({ broadcasts }: Pick<SearchResults, 'broadcasts'>) {
 
 function Group({ title, icon, children }: { title: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <motion.div variants={fadeUp} className="search-group flex flex-col gap-2">
+    <div className="search-group flex flex-col gap-2">
       <h2 className="flex items-center gap-2 text-xs uppercase tracking-wider text-zinc-500 font-medium">
         {icon}
         {title}
       </h2>
-      <motion.div variants={staggerContainer} className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         {children}
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
 
 function Row({ href, title, subtitle, live, note }: { href: string; title: string; subtitle: string; live?: boolean; note?: string }) {
   return (
-    <motion.div variants={cardFadeUp}>
+    <div>
       <Link
         href={href} prefetch={false}
         className="search-hit flex items-center justify-between gap-4 rounded-xl bg-surface-elevated border border-zinc-800/50 px-4 py-3 no-underline hover:border-zinc-700 transition-colors"
@@ -255,6 +211,6 @@ function Row({ href, title, subtitle, live, note }: { href: string; title: strin
           </span>
         )}
       </Link>
-    </motion.div>
+    </div>
   );
 }

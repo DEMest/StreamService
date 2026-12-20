@@ -1,15 +1,15 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowSquareOut, CalendarBlank, MapPin, MapTrifold, Play, SquaresFour, Timer } from '@phosphor-icons/react';
+import { CatalogBack } from '@/components/catalog/CatalogReturn';
+import { ArrowSquareOut, CalendarBlank, MapPin, MapTrifold, Play, SquaresFour, Timer } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { revealItem } from '@/components/catalog/revealItem';
 import { useSearchParams } from 'next/navigation';
-import { BoutFeed } from '@/components/BoutFeed';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { CatalogError, CatalogLoading } from '@/components/catalog/CatalogStates';
 import { EventStatus } from '@/components/catalog/CatalogStatus';
 import { EventCover } from '@/components/catalog/EventCover';
-import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { eventPath, flag, mapLink, videoLink } from '@/lib/catalog';
 import { levels, tournamentDates } from '@/lib/tournament';
@@ -108,7 +108,7 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
     refetchInterval: query => query.state.data?.isLive ? 10_000 : 60_000,
     retry: retryRateLimitedRead,
   });
-  const back = <Link prefetch={false} className="catalog-link" href="/events"><ArrowLeft aria-hidden />Турниры</Link>;
+  const back = <CatalogBack list="/events" />;
   if (detail.isPending) return <>{back}{initialTitle && <h1 className="catalog-title">{initialTitle}</h1>}<CatalogLoading label="Загружаем турнир…" /></>;
   if (detail.error instanceof ApiRequestError && detail.error.status === 404) {
     return <>{back}<p className="catalog-empty" role="status">Турнир недоступен.</p></>;
@@ -156,7 +156,7 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
       </div>}
     </header>
     <nav className="catalog-tabs" aria-label="Разделы турнира">
-      {tabs.map(key => <button key={key} type="button" aria-current={section === key ? 'page' : undefined}
+      {tabs.map(key => <button key={key} type="button" ref={section === key ? revealItem : undefined} aria-current={section === key ? 'page' : undefined}
         onClick={() => changeTab(key)}>
         {labels[key]}
         {key === 'broadcasts' && <span>{info.liveCount}</span>}
@@ -180,12 +180,8 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
   </>;
 }
 
-export function TournamentPage({ eventId, phone, initialTitle, incomingQuery }: {
-  eventId: string; phone: boolean; initialTitle?: string; incomingQuery: string;
-}) {
-  const desktop = useCatalogDesktop(phone);
-  if (!desktop && !eventId.includes(':')) return <BoutFeed eventId={eventId} initialTitle={initialTitle} incomingQuery={incomingQuery} />;
-  return <main className={`liga-catalog catalog-scroll${desktop ? '' : ' catalog-mobile'}`}>
+export function TournamentPage({ eventId, initialTitle }: { eventId: string; initialTitle?: string }) {
+  return <main className="liga-catalog catalog-scroll">
     <div className="catalog-main"><Tournament eventId={eventId} initialTitle={initialTitle} /></div>
   </main>;
 }

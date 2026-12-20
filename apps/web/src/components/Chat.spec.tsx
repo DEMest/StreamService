@@ -5,7 +5,6 @@ import { Chat } from './Chat';
 import { NicknameModal } from './NicknameModal';
 
 jest.mock('socket.io-client', () => ({ io: jest.fn() }));
-jest.mock('./NicknameModal', () => ({ NicknameModal: () => null }));
 jest.mock('@phosphor-icons/react', () => ({
   ChatCircle: 'svg', PaperPlaneRight: 'svg', Lock: 'svg', X: 'svg',
 }));
@@ -29,6 +28,7 @@ class ChatSocket extends EventEmitter {
 
 let tree: ReactTestRenderer;
 let sockets: ChatSocket[];
+let list: { scrollTop: number; scrollHeight: number };
 const first = { orgSlug: 'cup', streamSlug: 'a', authorName: 'Автор' };
 const message = { id: '1', nickname: 'Гость', content: 'Ковёр А', createdAt: new Date().toISOString() };
 const input = () => tree.root.findByType('input').props;
@@ -44,12 +44,26 @@ beforeEach(() => {
     if (options.autoConnect !== false) socket.connect();
     return socket;
   });
-  act(() => { tree = create(<Chat {...first} />); });
+  list = { scrollTop: 0, scrollHeight: 0 };
+  act(() => {
+    tree = create(<Chat {...first} />, {
+      createNodeMock: ({ props }) => props.className?.includes('chat-messages') ? list : null,
+    });
+  });
 });
 
 afterEach(() => {
   act(() => tree.unmount());
   Reflect.deleteProperty(globalThis, 'localStorage');
+});
+
+it('при получении истории и нового сообщения прокручивает только список чата', () => {
+  list.scrollHeight = 570;
+  sockets[0].receive('history', [message]);
+  expect(list.scrollTop).toBe(570);
+  list.scrollHeight = 625;
+  sockets[0].receive('message', { ...message, id: '2' });
+  expect(list.scrollTop).toBe(625);
 });
 
 it('при смене ковра сразу убирает историю и черновик, не принимает запоздалые ответы', () => {
@@ -108,6 +122,21 @@ it('проверяет приватную ссылку заново при см�
   expect(retry.emit).toHaveBeenCalledWith('join', expect.objectContaining({ key: 'private' }));
   retry.receive('error', { message: 'Stream not found' });
   expect(tree.root.findByType('button').props.disabled).toBe(true);
+});
+
+it('позволяет ввести ник отдельно от сообщения и вернуться к черновику без отправки', () => {
+  act(() => tree.update(<Chat orgSlug="cup" streamSlug="guest" />));
+  const socket = sockets[1];
+  socket.receive('history', []);
+  act(() => input().onChange({ target: { value: 'Черновик' } }));
+  submit();
+  const nickname = tree.root.findByProps({ 'aria-label': 'Ваш никнейм' });
+  act(() => nickname.props.onChange({ target: { value: 'Анна' } }));
+  expect(nickname.props.value).toBe('Анна');
+  expect(tree.root.findByProps({ 'aria-label': 'Сообщение в чат' }).props.value).toBe('Черновик');
+  act(() => tree.root.findByProps({ 'aria-label': 'Закрыть' }).props.onClick());
+  expect(input().value).toBe('Черновик');
+  expect(socket.emit).toHaveBeenCalledTimes(1);
 });
 
 it('не ставит анонимное сообщение в очередь при обрыве связи в окне никнейма', () => {

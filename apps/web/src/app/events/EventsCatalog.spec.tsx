@@ -3,11 +3,15 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
 import { catalogParams, mapLink } from '@/lib/catalog';
 import { quickFilter } from '@/components/catalog/CatalogFilters';
+import { TimingOverlay } from '@/components/TimingOverlay';
+import { VenueVideo } from '@/components/VenueVideo';
+import type { Timeline } from '@/lib/timing';
 import { mapResults, markerTitle, pinType, mapPointLabel, focusZoom } from '../map/world-marker';
 import { EventsCatalog, Headliner } from './EventsCatalog';
 import { TournamentPage } from './[eventId]/TournamentPage';
 
 const mockParams = new URLSearchParams();
+const mockTimelines = new Map<string, Timeline>();
 let mockDesktop = true;
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ usePathname: () => '/events', useSearchParams: () => mockParams }));
@@ -15,11 +19,9 @@ jest.mock('@/components/catalog/useCatalog', () => ({
   ...jest.requireActual('@/components/catalog/useCatalog'), useCatalogDesktop: () => mockDesktop,
 }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'svg' }));
-jest.mock('./TournamentFeed', () => ({ TournamentFeed: () => <div>Лента</div> }));
-jest.mock('@/components/BoutFeed', () => ({ BoutFeed: () => <div>Схватки в ленте</div> }));
 jest.mock('@/components/TournamentSubscription', () => ({ TournamentSubscription: () => <button>Подписаться</button> }));
 jest.mock('@/components/VenueVideo', () => ({ VenueVideo: () => <video /> }));
-jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map() }) }));
+jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map(), timelines: mockTimelines }) }));
 
 const card = {
   id: 'cup', title: 'Кубок Сибири', level: 'regional', city: 'Омск', sport: 'Борьба', regionCode: null,
@@ -41,6 +43,9 @@ const button = (label: string) => tree.root.findAllByType('button').find(b => b.
 beforeEach(() => {
   jest.useFakeTimers();
   mockDesktop = true;
+  mockTimelines.clear();
+  Object.assign(globalThis, { window: { history: { replaceState: jest.fn() } } });
+  mockParams.delete('all');
   mockParams.delete('tab');
   mockParams.delete('q');
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -49,6 +54,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => tree?.unmount());
   client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'document');
   jest.useRealTimers();
 });
 afterAll(() => get.mockRestore());
@@ -66,6 +73,9 @@ it('сразу открывает эфир с указанного ковра, �
   expect(hrefs()).toContain('/events/c0/multiview');
   expect(tree.root.findAllByProps({ className: 'catalog-poster' })).toHaveLength(3);
   act(() => button('Все турниры').props.onClick());
+  expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/events?all=1');
+  mockParams.set('all', '1');
+  act(() => tree.update(<QueryClientProvider client={client}><EventsCatalog initial={page} fetchedAt={Date.now()} /></QueryClientProvider>));
   expect(tree.root.findAllByProps({ className: 'catalog-poster' })).toHaveLength(6);
   expect(hrefs().filter(href => href === '/events/c0')).toHaveLength(1);
 });
@@ -131,17 +141,21 @@ it('разрешает повторить запрос при ошибке, не
   expect(text()).toContain('Ждём новые турниры');
 });
 
-it('оставляет старую ленту на узком экране', async () => {
+it('на узком экране открывает каталог, отдельные афиши и фильтры в диалоге', async () => {
   mockDesktop = false;
-  await render(<><EventsCatalog fetchedAt={Date.now()} /><TournamentPage eventId="cup" phone incomingQuery="" /></>);
-  expect(text()).toContain('Лента');
-  expect(text()).toContain('Схватки в ленте');
-  expect(get).not.toHaveBeenCalled();
+  get.mockResolvedValueOnce({ items: [card], nextCursor: null });
+  await render(<EventsCatalog fetchedAt={Date.now()} />);
+  expect(hrefs()).toContain('/events?feed=1');
+  expect(hrefs()).toContain('/events/cup');
+  act(() => button('Фильтры').props.onClick());
+  expect(tree.root.findByType('dialog').props['aria-label']).toBe('Фильтры');
+  act(() => button('Сбросить фильтры').props.onClick());
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
 });
 
 it('не запрашивает состав, записи или протокол при открытии обзора', async () => {
   get.mockResolvedValueOnce({ ...card, partner: null });
-  await render(<TournamentPage eventId="cup" phone={false} incomingQuery="" />);
+  await render(<TournamentPage eventId="cup" />);
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith('/v1/public/events/cup?catalog=world', expect.anything());
   expect(button('Трансляции')).toBeDefined();
@@ -149,6 +163,24 @@ it('не запрашивает состав, записи или протоко
   expect(button('Записи')).toBeUndefined();
   expect(button('Медальный зачёт')).toBeUndefined();
   expect(tree.root.findAllByType('video')).toHaveLength(0);
+});
+
+it('в разделе трансляций меняет табло вместе с плеером ковра', async () => {
+  Object.assign(globalThis, { document: new EventTarget() });
+  mockParams.set('tab', 'broadcasts');
+  const venues = ['A', 'B'].map((id, i) => ({ id, name: `Ковёр ${id}`, number: i + 1, hlsUrl: `/${id}.m3u8` }));
+  for (const { id } of venues) mockTimelines.set(id, { offsetMs: 0, history: [] });
+  get.mockResolvedValueOnce({ ...card, venues });
+  await render(<TournamentPage eventId="cup" />);
+  expect(hrefs()).toContain('/events/cup?feed=score');
+  for (const { id, name, hlsUrl } of venues) {
+    act(() => button(name).props.onClick());
+    const video = tree.root.findByType(VenueVideo);
+    const overlay = tree.root.findByType(TimingOverlay);
+    expect(video.props.src).toBe(hlsUrl);
+    expect(overlay.props.timeline).toBe(mockTimelines.get(id));
+    expect(overlay.props.player).toBe(video.props.playerRef);
+  }
 });
 
 it('для сетки читает только нужный вес, сохраняет нулевой счёт, победителя и фактическое покрытие', async () => {
@@ -160,7 +192,7 @@ it('для сетки читает только нужный вес, сохра�
     red: { firstName: 'Иван', lastName: 'Иванов', id: 'one' }, blue: { firstName: 'Антон', lastName: 'Петров' },
     round: 'Final 1-2', finished: true, winner: 'blue', redScore: 0, blueScore: 2, durationSeconds: 30,
   }] });
-  await render(<TournamentPage eventId="cup" phone={false} incomingQuery="" />);
+  await render(<TournamentPage eventId="cup" />);
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
   expect(get).toHaveBeenCalledTimes(2);
   expect(get).toHaveBeenLastCalledWith('/v1/public/events/cup/protocol?part=matches&category=fs%3Aa', expect.anything());

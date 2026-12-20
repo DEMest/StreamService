@@ -5,12 +5,7 @@ import { ArchiveFeed } from '@/app/archive/ArchiveFeed';
 import { StreamsCatalog } from '@/app/streams/StreamsCatalog';
 import OrganizationsPage from '@/app/organizations/page';
 
-let mockDesktop = true;
-let mockPhone = false;
-jest.mock('@/lib/phone-request', () => ({ isPhoneRequest: () => mockPhone }));
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => mockDesktop && !phone }));
 jest.mock('next/link', () => 'a');
-jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: () => <header /> }));
 jest.mock('./Footer', () => ({ Footer: () => <footer /> }));
@@ -116,11 +111,7 @@ it('при отсутствии эфиров на десктопе даёт го
     expect(tree.root.findByProps({ href: '/watch/cup/mat/archive?broadcast=final' })).toBeDefined();
     expect(tree.root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
     expect(tree.root.findAllByProps({ href: '/watch/cup' })).toHaveLength(0);
-    mockDesktop = false;
-    act(() => tree.update(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>));
-    expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual(['/archive']);
   } finally {
-    mockDesktop = true;
     act(() => tree.unmount());
     client.clear();
   }
@@ -147,15 +138,13 @@ it('в общем архиве не выдаёт сбой обработки з�
   }
 });
 
-it('для телефона выбирает узкую разметку организаций до измерения окна', () => {
+it('выводит общий каталог организаций до измерения окна', () => {
   const client = new QueryClient();
   let tree!: ReactTestRenderer;
-  mockPhone = true;
   try {
     act(() => { tree = create(<QueryClientProvider client={client}><OrganizationsPage /></QueryClientProvider>); });
-    expect(tree.root.findByType('main').props.className).not.toContain('liga-catalog');
+    expect(tree.root.findByType('main').props.className).toContain('liga-catalog');
   } finally {
-    mockPhone = false;
     act(() => tree.unmount());
     client.clear();
   }

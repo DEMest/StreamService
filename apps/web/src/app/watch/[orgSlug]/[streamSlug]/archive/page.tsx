@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { isPhoneRequest } from '@/lib/phone-request';
 import { ArchiveView } from '@/components/ArchiveView';
 import { fetchPageMeta, ogImages, siteUrlForPage } from '@/lib/seo';
 
@@ -52,5 +51,5 @@ export default function ArchiveStreamPage({
 }: {
   params: { orgSlug: string; streamSlug: string };
 }) {
-  return <ArchiveView phone={isPhoneRequest()} orgSlug={params.orgSlug} streamSlug={params.streamSlug} />;
+  return <ArchiveView orgSlug={params.orgSlug} streamSlug={params.streamSlug} />;
 }

@@ -3,7 +3,8 @@
 import { useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Play, SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
+import { usePlayerScreen } from '@/hooks/usePlayerScreen';
+import { CornersIn, CornersOut, Play, SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
 import { BoutResult, boutLastNames, boutScoreText } from '@/components/BoutResult';
 import { BoutLike } from '@/components/BoutLike';
 import { VenueVideo } from '@/components/VenueVideo';
@@ -63,10 +64,11 @@ function scheduled(bout: Bout, zone: string | null) {
   catch { return time.toLocaleString('ru-RU', { ...options, timeZone: 'UTC' }); }
 }
 
-export function Bouts({ event, section }: {
+export function Bouts({ event, section, initialMat }: {
+  initialMat?: number;
   event: Detail; section: 'matches' | 'schedule' | 'recordings' | 'results';
 }) {
-  const [mat, setMat] = useState('');
+  const [mat, setMat] = useState(initialMat ? String(initialMat) : '');
   const [weight, setWeight] = useState('');
   const path = eventPath(event.id);
   const options = useQuery({
@@ -134,6 +136,8 @@ export function Broadcasts({ event, initial }: { event: Detail; initial: number 
   const venues = event.venues.filter(v => v.hlsUrl);
   const [selected, setSelected] = useState(initial);
   const [sound, setSound] = useState(false);
+  const [schedule, setSchedule] = useState(false);
+  const screen = usePlayerScreen();
   const venue = venues.find(v => v.number === selected) ?? venues[0];
   if (!venue?.hlsUrl) return <p role="status">Эфир завершён.</p>;
   const timeline = timelines?.get(venue.id);
@@ -141,11 +145,15 @@ export function Broadcasts({ event, initial }: { event: Detail; initial: number 
     ? b.venueId === venue.id : b.venueNumber === venue.number));
   return <div className="catalog-tv">
     <div>
-      <div className="catalog-player">
+      <div className="catalog-player" ref={screen.frame} data-player-full={screen.full || undefined}>
         <VenueVideo key={venue.id} playerRef={player} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active
           pending={<p role="status">Загружаем эфир…</p>} fallback={<p role="status">Ждём видео с ковра…</p>}
           volume={sound ? 1 : 0} onMutedFallback={() => setSound(false)} />
         {timeline && <TimingOverlay key={`timing-${venue.id}`} timeline={timeline} player={player} venueName={venue.name} />}
+        <button type="button" className="venue-screen lg:hidden" onClick={screen.toggle}
+          aria-label={screen.full ? 'Выйти из полноэкранного режима' : 'На весь экран'}>
+          {screen.full ? <CornersIn aria-hidden /> : <CornersOut aria-hidden />}
+        </button>
         <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)}
           aria-label={sound ? 'Выключить звук' : 'Включить звук'}>
           {sound ? <SpeakerHigh aria-hidden /> : <SpeakerSlash aria-hidden />}
@@ -163,5 +171,11 @@ export function Broadcasts({ event, initial }: { event: Detail; initial: number 
         <SquaresFour aria-hidden />Открыть плеер с чатом
       </Link>
     </aside>
+    {!!event.catalog?.boutCount && <div className="venue-schedule lg:hidden">
+      <button type="button" className="catalog-outline" aria-expanded={schedule} onClick={() => setSchedule(!schedule)}>
+        {schedule ? 'Скрыть расписание' : 'Расписание ковра'}
+      </button>
+      {schedule && <Bouts key={venue.id} event={event} section="schedule" initialMat={venue.number} />}
+    </div>}
   </div>;
 }

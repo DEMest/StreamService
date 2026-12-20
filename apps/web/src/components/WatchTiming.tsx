@@ -48,7 +48,7 @@ export function WatchTiming({ venues, player, composite, viewMode, inset }: {
     events.set(venue.eventId, group);
   }
 
-  return <div className="pointer-events-none absolute inset-0 grid place-items-center [container-type:size]">
+  return <div className="watch-timing pointer-events-none absolute inset-0 grid place-items-center [container-type:size]">
     <div className="relative h-full w-full" style={split
       ? { width: `min(100%, ${aspect * 100}cqh)`, height: `min(100%, ${100 / aspect}cqw)` }
       : { height: inset ? 'calc(100% - 7rem)' : '100%' }}>
