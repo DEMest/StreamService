@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { MobileSheet } from './MobileSheet';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { api, type ApiSchemas } from '@/lib/api';
 import { boutFilterParams, type BoutFilters } from '@/lib/bout-filters';
@@ -9,7 +10,7 @@ import { boutFilterParams, type BoutFilters } from '@/lib/bout-filters';
 type EventDetail = ApiSchemas['EventDetailDto'];
 type Suggestion = ApiSchemas['BoutAthleteSuggestionDto'];
 
-const fieldClass = 'min-h-10 w-full rounded-lg border border-white/15 bg-zinc-900 px-2.5 text-sm text-zinc-100';
+const fieldClass = 'catalog-select w-full';
 
 function SelectFilter({
   label, value, options, onChange,
@@ -33,13 +34,14 @@ function SelectFilter({
 }
 
 export function BoutFeedControls({
-  eventUrl, venues, filters, chosenAthlete, viewingResults, onChange, onShowResults,
+  eventUrl, venues, filters, chosenAthlete, viewingResults, onChange, onShowResults, compact,
 }: {
   eventUrl: string;
   venues: EventDetail['venues'];
   filters: BoutFilters;
   chosenAthlete?: Suggestion;
   viewingResults: boolean;
+  compact?: boolean;
   onChange: (filters: BoutFilters, showResults?: boolean) => void;
   onShowResults: () => void;
 }) {
@@ -86,6 +88,46 @@ export function BoutFeedControls({
     setEditing(false);
     onChange({ ...filters, q: undefined, athleteId: undefined }, false);
   }
+
+  const fields = expanded && (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <SelectFilter
+          label="Ковёр"
+          value={filters.venueNumber}
+          options={venues.map(({ number, name }) => ({ value: String(number), label: name ? `${number} · ${name}` : String(number) }))}
+          onChange={(venueNumber) => onChange({ ...filters, venueNumber })}
+        />
+        <SelectFilter
+          label="Вес"
+          value={filters.weightClass}
+          options={(options.data?.weightClasses ?? []).map((value) => ({ value, label: value }))}
+          onChange={(weightClass) => onChange({ ...filters, weightClass })}
+        />
+        <SelectFilter
+          label="Школа"
+          value={filters.school}
+          options={(options.data?.schools ?? []).map((value) => ({ value, label: value }))}
+          onChange={(school) => onChange({ ...filters, school })}
+        />
+      </div>
+      {options.isPending && <p className="mt-1 text-xs text-zinc-400" role="status">Загружаем фильтры…</p>}
+      {options.isError && <button type="button" className="mt-1 text-xs text-orange-200" onClick={() => void options.refetch()}>
+        Не удалось загрузить фильтры. Повторить
+      </button>}
+      {(filterCount > 0 || filters.q) && <button
+        type="button"
+        className="mt-1 min-h-8 text-xs text-sky-300"
+        onClick={() => {
+          setDraft('');
+          setEditing(false);
+          onChange({}, false);
+        }}
+      >
+        Сбросить фильтры
+      </button>}
+    </>
+  );
 
   return (
     <div className="mx-auto max-w-3xl lg:max-w-[1600px] space-y-2 px-3 pb-2">
@@ -180,43 +222,12 @@ export function BoutFeedControls({
       )}
       <div id="bout-filter-options" hidden={!expanded}>
         {expanded && (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <SelectFilter
-                label="Ковёр"
-                value={filters.venueNumber}
-                options={venues.map(({ number, name }) => ({ value: String(number), label: name ? `${number} · ${name}` : String(number) }))}
-                onChange={(venueNumber) => onChange({ ...filters, venueNumber })}
-              />
-              <SelectFilter
-                label="Вес"
-                value={filters.weightClass}
-                options={(options.data?.weightClasses ?? []).map((value) => ({ value, label: value }))}
-                onChange={(weightClass) => onChange({ ...filters, weightClass })}
-              />
-              <SelectFilter
-                label="Школа"
-                value={filters.school}
-                options={(options.data?.schools ?? []).map((value) => ({ value, label: value }))}
-                onChange={(school) => onChange({ ...filters, school })}
-              />
+          compact ? <MobileSheet title="Фильтры схваток" onClose={() => setExpanded(false)}>
+            <div className="bout-filter-sheet">
+              {fields}
+              <button type="button" className="catalog-action" onClick={() => setExpanded(false)}>Готово</button>
             </div>
-            {options.isPending && <p className="mt-1 text-xs text-zinc-400" role="status">Загружаем фильтры…</p>}
-            {options.isError && <button type="button" className="mt-1 text-xs text-orange-200" onClick={() => void options.refetch()}>
-              Не удалось загрузить фильтры. Повторить
-            </button>}
-            {(filterCount > 0 || filters.q) && <button
-              type="button"
-              className="mt-1 min-h-8 text-xs text-sky-300"
-              onClick={() => {
-                setDraft('');
-                setEditing(false);
-                onChange({}, false);
-              }}
-            >
-              Сбросить фильтры
-            </button>}
-          </>
+          </MobileSheet> : fields
         )}
       </div>
     </div>

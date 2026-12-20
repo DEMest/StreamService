@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ViewerLoading } from '@/components/catalog/ViewerLoading';
-import { isPhoneRequest } from '@/lib/phone-request';
 
 /**
  * Отдельная группа лендинга задаёт canonical и экран ожидания. Корневой
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function LandingLayout({ children }: { children: React.ReactNode }) {
-  return isPhoneRequest() ? <>{children}</> : (
+  return (
     <Suspense fallback={<ViewerLoading section="home" />}>{children}</Suspense>
   );
 }

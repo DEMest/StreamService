@@ -155,9 +155,9 @@ it.each([personal, organization])('открывает только опубли�
 });
 afterAll(() => jest.restoreAllMocks());
 
-async function render() {
+async function render(options?: Parameters<typeof create>[1]) {
   await act(async () => {
-    tree = create(<QueryClientProvider client={client}><ProfileAccount /></QueryClientProvider>);
+    tree = create(<QueryClientProvider client={client}><ProfileAccount /></QueryClientProvider>, options);
     await jest.advanceTimersByTimeAsync(1);
   });
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
@@ -268,6 +268,19 @@ it('регистрирует только с явным согласием, не
   expect(tree.root.findByProps({ role: 'status' }).children.join('')).toContain('24 часа');
   expect(byText('Войти')).toBeDefined();
   expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('показывает ответ формы, даже если на маленьком экране видна только кнопка отправки', async () => {
+  get.mockRejectedValue(guest);
+  post.mockRejectedValueOnce(guest);
+  const scrollIntoView = jest.fn();
+  await render({ createNodeMock: ({ type }) => type === 'p' ? { scrollIntoView } : null });
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  await sendForm({ login: 'user', password: 'bad-password' });
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  act(() => byText('Создать аккаунт').props.onClick());
+  await sendForm({ email: 'new@example.test', displayName: 'Анна', password: 'test-password', consent: 'on' });
+  expect(scrollIntoView).toHaveBeenCalledTimes(2);
 });
 
 it('убирает токен из адреса, при ошибке даёт повторить подтверждение, затем открывает профиль', async () => {

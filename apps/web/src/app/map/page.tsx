@@ -1,6 +1,6 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { Header } from '@/components/Header';
-import { isPhoneRequest } from '@/lib/phone-request';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { TournamentMap } from './TournamentMap';
 
@@ -14,11 +14,15 @@ export const metadata: Metadata = {
 };
 
 export default function MapPage() {
-  const phone = isPhoneRequest();
   return (
-    <div className="flex h-dvh flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-      <Header phone={phone} />
-      <TournamentMap phone={phone} />
+    <div className="flex h-dvh flex-col bg-white">
+      <Header />
+      <Suspense fallback={<div className="liga-catalog catalog-map" role="status">
+        <span className="sr-only">Загружаем карту…</span>
+        <div className="catalog-skeleton flex-1 m-4" />
+      </div>}>
+        <TournamentMap />
+      </Suspense>
     </div>
   );
 }

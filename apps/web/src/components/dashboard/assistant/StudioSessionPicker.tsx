@@ -43,7 +43,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
 
   return <div className="space-y-4 pt-4">
     <button type="button" onClick={onNew} disabled={busy}
-      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl max-lg:bg-[#f7d155] lg:bg-studio-primary font-semibold max-lg:text-zinc-950 lg:text-white max-lg:hover:bg-[#ffde78] lg:hover:bg-studio-primary-hover disabled:opacity-50">
+      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-studio-primary font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-50">
       <Plus size={18} weight="bold" aria-hidden />Новый чат
     </button>
     {!items.length && !error && <p role="status" className="py-4 text-center text-studio-muted">
@@ -58,7 +58,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
         const subject = item.streamName || item.title;
         const context = subject && subject !== item.name ? `${type} · ${subject}` : type;
         return <li key={item.id} className={`rounded-xl border ${active
-          ? 'max-lg:border-[#f7d155]/40 max-lg:bg-[#f7d155]/5 lg:border-studio-primary lg:bg-studio-soft' : 'border-transparent max-lg:hover:bg-white/5 lg:hover:bg-studio-soft'}`}>
+          ? 'border-studio-primary bg-studio-soft' : 'border-transparent hover:bg-studio-soft'}`}>
           <div className="flex items-center">
             <button type="button" disabled={busy} aria-current={active || undefined} onClick={() => onSelect(item.id)}
               className="min-w-0 flex-1 space-y-1 rounded-xl p-3 pr-1 text-left disabled:opacity-50">
@@ -85,7 +85,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
             <p className="text-xs leading-relaxed text-studio-label">Переписка исчезнет у всей организации. Трансляции и турниры останутся без изменений.</p>
             <div className="flex justify-end gap-2">
               <button type="button" autoFocus disabled={busy} onClick={() => setDeleting(undefined)}
-                className="min-h-11 rounded-xl px-3 max-lg:hover:bg-white/5 lg:hover:bg-studio-soft">Отмена</button>
+                className="min-h-11 rounded-xl px-3 hover:bg-studio-soft">Отмена</button>
               <button type="button" disabled={busy} onClick={() => { setDeleting(undefined); onDelete(deleting); }}
                 className="min-h-11 rounded-xl bg-rose-500/15 px-3 font-medium text-studio-red hover:bg-rose-500/25">Удалить</button>
             </div>

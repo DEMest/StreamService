@@ -76,9 +76,9 @@ it.each([
   expect(tree.root.findByType('button')).toBeDefined();
 });
 
-it('восстанавливает вкладку карты на телефоне после ошибки чанка', () => {
-  window.location.pathname = '/map';
-  window.location.href = 'https://example.test/map';
+it.each(['/map', '/archive'])('восстанавливает %s на телефоне после ошибки чанка', path => {
+  window.location.pathname = path;
+  window.location.href = 'https://example.test' + path;
   render();
   act(() => jest.runAllTimers());
   expect(reload).toHaveBeenCalledTimes(1);

@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import StudioHelpPage from './page';
 
-jest.mock('next/link', () => 'a');
 jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 
 const get = jest.spyOn(api, 'get');

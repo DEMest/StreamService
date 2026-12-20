@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { FormLoading } from '@/components/FormLoading';
 import { studioHref } from '@/components/studioHref';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
@@ -35,7 +36,7 @@ function Identity({ accountId }: { accountId: string }) {
     retry: false,
     gcTime: 0,
   });
-  if (profile.isPending) return <p role="status">Загружаем профиль…</p>;
+  if (profile.isPending) return <FormLoading rows={1}>Загружаем профиль…</FormLoading>;
   if (profile.isError) return <Retry retry={() => void profile.refetch()} />;
   const { displayName, email, avatarUrl } = profile.data;
   async function save(change: { displayName: string } | { photo: File | null }) {
@@ -106,6 +107,11 @@ function Identity({ accountId }: { accountId: string }) {
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     </div>
   );
+}
+
+// После отправки длинная форма сменяется короткой, и ответ может оказаться выше экрана.
+function revealResponse(message: HTMLParagraphElement | null) {
+  message?.scrollIntoView({ block: 'nearest' });
 }
 
 export function ProfileAccount() {
@@ -213,7 +219,7 @@ export function ProfileAccount() {
         className="rounded-2xl bg-surface-elevated px-6 py-4 text-white backdrop:bg-black/60">
         Подождите…
       </dialog>
-      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {notice && <p ref={revealResponse} role="status" className="scroll-my-4 text-sm">{notice}</p>}
       {(executor.token || executor.error) && !('token' in access) && (
         <section className="space-y-2 border-b border-white/10 pb-3 text-sm">
           <h2 className="break-words font-semibold text-white">
@@ -239,7 +245,7 @@ export function ProfileAccount() {
       )}
       <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
-      {session.isPending ? <p role="status">Проверяем сессию…</p> : guest || 'token' in access ? (
+      {session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
         <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
         <>
@@ -303,7 +309,7 @@ export function ProfileAccount() {
           </button>
         </>
       )}
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {error && <p ref={revealResponse} role="alert" className="scroll-my-4 text-sm text-red-300">{error}</p>}
     </div>
   );
 }

@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { catalogRouteId } from '@/lib/catalog';
 import { readBoutFilters } from '@/lib/bout-filters';
-import { isPhoneRequest } from '@/lib/phone-request';
 import { TournamentPage } from './TournamentPage';
 import { BoutFeed } from '@/components/BoutFeed';
 import type { ApiSchemas } from '@/lib/api';
@@ -48,5 +47,5 @@ export default async function EventPage({ params, searchParams }: {
       !incoming.has('tab') && Object.keys(readBoutFilters(incoming)).length > 0)) {
     return <BoutFeed key={`${eventId}:${query}`} eventId={eventId} incomingQuery={query} initialTitle={initialTitle} />;
   }
-  return <TournamentPage key={eventId} eventId={eventId} phone={isPhoneRequest()} initialTitle={initialTitle} incomingQuery={query} />;
+  return <TournamentPage key={eventId} eventId={eventId} initialTitle={initialTitle} />;
 }

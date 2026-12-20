@@ -34,7 +34,7 @@ export function PublicScoreboard({ eventId }: { eventId: string }) {
       <header className="space-y-1.5">
         <Link
           prefetch={false}
-          href={`/events/${encodeURIComponent(eventId)}`}
+          href={`/events/${encodeURIComponent(eventId)}?feed=1`}
           className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
         >
           <CaretLeft size={16} aria-hidden /> К схваткам

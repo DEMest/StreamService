@@ -9,8 +9,6 @@ jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => mockRouter }));
 jest.mock('./Header', () => ({ Header: () => null }));
 jest.mock('./Footer', () => ({ Footer: () => null }));
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
-jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
 jest.mock('@phosphor-icons/react', () => ({ MagnifyingGlass: 'svg', CalendarBlank: 'svg', Buildings: 'svg',
   FilmSlate: 'svg', Broadcast: 'svg', Play: 'svg', VideoCamera: 'svg' }));
 
@@ -33,8 +31,8 @@ afterEach(() => {
 });
 afterAll(() => get.mockRestore());
 
-async function search(phone = false) {
-  act(() => { tree = create(<QueryClientProvider client={client}><SearchView phone={phone} /></QueryClientProvider>); });
+async function search() {
+  act(() => { tree = create(<QueryClientProvider client={client}><SearchView /></QueryClientProvider>); });
   const input = tree.root.findByType('input');
   act(() => input.props.onChange({ target: { value: 'Orl' } }));
   act(() => input.props.onChange({ target: { value: 'Orlov' } }));
@@ -60,13 +58,13 @@ it('связывает результаты общего поиска с кат�
   expect(JSON.stringify(tree.toJSON())).toContain('Часть международных данных');
 });
 
-it('на телефоне оставляет прежний запрос и подсказку', async () => {
+it('сохраняет запрос в URL без повторной навигации', async () => {
   get.mockResolvedValueOnce({ organizations: [{ orgSlug: 'club', orgName: 'Клуб' }], streams: [], broadcasts: [] });
-  await search(true);
-  expect(mockRouter.replace).toHaveBeenCalledWith('/search?q=Orlov', { scroll: false });
-  expect(replaceState).not.toHaveBeenCalled();
-  expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov', expect.anything());
-  expect(tree.root.findByType('input').props.placeholder).toBe('Организация, трансляция или матч');
+  await search();
+  expect(mockRouter.replace).not.toHaveBeenCalled();
+  expect(replaceState).toHaveBeenCalledWith(null, '', '/search?q=Orlov');
+  expect(get).toHaveBeenCalledWith('/v1/public/search?q=Orlov&catalog=world', expect.anything());
+  expect(tree.root.findByType('input').props.placeholder).toContain('спортсмен');
   expect(tree.root.findByType('a').props.href).toBe('/watch/club');
 });
 

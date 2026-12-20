@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/DashboardLayout';
+import { FormLoading } from '@/components/FormLoading';
 import { inputClass, panelClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
 import { searchArticles } from './search';
@@ -48,11 +48,12 @@ export default function StudioHelpPage({ searchParams }: { searchParams: { artic
     setReading(true);
   }
 
-  return <DashboardLayout section="help" containerClassName="max-w-6xl px-4 sm:px-6">
-    <div className="space-y-5 py-5 text-studio-body sm:py-8 [overflow-wrap:anywhere]">
-      <Link href="/dashboard" className="inline-flex min-h-11 items-center text-sm text-studio-muted lg:hidden">← Студия</Link>
-      <h1 className="text-2xl font-semibold text-studio-title">Справка Студии</h1>
-      {help.isPending && <p role="status">{help.isPaused ? 'Ждём подключения к сети…' : 'Загружаем статьи…'}</p>}
+  return <DashboardLayout section="help">
+    <div className="space-y-5">
+      <h1>Справка Студии</h1>
+      {help.isPending && (help.isPaused
+        ? <p role="status">Ждём подключения к сети…</p>
+        : <FormLoading>Загружаем статьи…</FormLoading>)}
       {help.isError && <p role="alert">Не удалось обновить справку. <button className="underline"
         onClick={() => void help.refetch()}>Повторить</button></p>}
       {help.data && <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">

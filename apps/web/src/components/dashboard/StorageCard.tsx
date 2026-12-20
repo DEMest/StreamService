@@ -89,14 +89,14 @@ function plural(n: number, one: string, few: string, many: string): string {
  * Цвет зависит только от свободного места и сохраняет смысл при смене темы.
  */
 function barTone(freeRatio: number): { bar: string; text: string } {
-  if (freeRatio < 0.1) return { bar: 'bg-red-500', text: 'max-lg:text-red-300 lg:text-studio-danger' };
+  if (freeRatio < 0.1) return { bar: 'bg-red-500', text: 'text-studio-danger' };
   if (freeRatio < 0.25) return { bar: 'bg-amber-500', text: 'text-studio-warning' };
   return { bar: 'bg-emerald-500', text: 'text-studio-title' };
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="studio-storage-stat flex flex-col gap-0.5 p-3 rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line">
+    <div className="studio-storage-stat flex flex-col gap-0.5 p-3 rounded-lg bg-studio-inset border border-studio-line">
       <span className="text-[11px] text-studio-meta">{label}</span>
       <span className="text-sm font-medium text-studio-title tabular-nums">{value}</span>
       {hint && <span className="text-[11px] text-studio-hint">{hint}</span>}
@@ -134,7 +134,7 @@ export function StorageCard() {
   const bitrateLabel = storage ? String(storage.estimate.bitrateMbps).replace('.', ',') : '';
 
   return (
-    <section id="storage" className="studio-storage scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+    <section id="storage" className="studio-storage scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
       <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
         <HardDrives size={18} className="text-studio-muted" />
         Хранилище
@@ -219,7 +219,7 @@ export function StorageCard() {
           </div>
 
           <div className="flex items-start gap-2 text-[11px] text-studio-hint leading-relaxed">
-            <Info size={14} className="shrink-0 mt-px max-lg:text-zinc-700 lg:text-studio-muted" />
+            <Info size={14} className="shrink-0 mt-px text-studio-muted" />
             <p>
               Записи не удаляются сами — освобождайте место, удаляя ненужные трансляции.{' '}
               {storage.estimate.fromHistory

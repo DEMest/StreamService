@@ -46,7 +46,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
     }
   }
 
-  return <form aria-label={venue ? `Ковёр ${venue.number}` : 'Новый ковёр'} onSubmit={submit} className="studio-schedule-form space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
+  return <form aria-label={venue ? `Ковёр ${venue.number}` : 'Новый ковёр'} onSubmit={submit} className="studio-schedule-form space-y-4 rounded-lg border border-studio-line bg-studio-soft p-4">
     <h3 className="font-medium text-studio-title">{venue ? `Ковёр ${venue.number}` : 'Новый ковёр'}</h3>
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Номер ковра"><input name="number" type="number" min={1} max={2147483647} defaultValue={venue?.number ?? nextNumber} required className={inputClass} /></Field>
