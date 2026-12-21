@@ -12,10 +12,14 @@ async function seedTournament(db, now, mode) {
   const previous = new Date(+start - 86400000);
   const event = {
     orgId: 'bars', sport: 'Вольная борьба', city: 'Новосибирск', regionCode: 'RU-NVS',
+    lat: 55.02, lng: 82.92, discipline: 'Вольная борьба', ageGroup: 'U16',
     level: 'regional', timeZone: 'Asia/Novosibirsk', birthYearFrom: 2011, birthYearTo: 2014,
   };
   await db.event.createMany({ data: [
     { ...event, id: eventId, title: 'Кубок Сибири', startsOn: today, endsOn: today, publishedAt: start, startedAt: start },
+    { ...event, id: 'open-cup', title: 'Открытый межрегиональный турнир по вольной борьбе среди юношей и девушек',
+      city: 'Бердск', lat: 54.76, lng: 83.1, startsOn: new Date(+today + 86400000),
+      endsOn: new Date(+today + 172800000), publishedAt: start },
     { ...event, id: archiveId, title: 'Первенство Новосибирска', startsOn: yesterday, endsOn: yesterday,
       partnerText: 'Клуб «Барс»', partnerLink: 'https://example.org/', partnerLogoPath: 'club',
       publishedAt: previous, startedAt: previous, endedAt: new Date(+previous + 120000) },
@@ -26,7 +30,8 @@ async function seedTournament(db, now, mode) {
     const quad = mode === 'composite' ? n : null;
     if (mode === 'single' || n === 1) {
       await db.stream.create({ data: {
-        id: slug, orgId: 'bars', slug, name: slug, isLive: true, ingestKey: randomBytes(24).toString('hex'),
+        id: slug, orgId: 'bars', slug, name: mode === 'composite' ? 'Все ковры' : `Ковёр ${n}`,
+        isLive: true, ingestKey: randomBytes(24).toString('hex'),
         feedMode: mode, currentBroadcastId: slug, previewImagePath: slug,
         broadcasts: { create: { id: slug, title: slug, startedAt: start } },
       } });
@@ -62,7 +67,8 @@ async function seedTournament(db, now, mode) {
         const old = await db.venue.create({ data: { eventId: archiveId, number: n } });
         await db.broadcast.create({ data: {
           id: archiveId, streamId: slug, title: 'Первенство Новосибирска',
-          startedAt: previous, endedAt: new Date(+previous + 120000),
+          startedAt: previous, endedAt: new Date(+previous + 32000), previewImagePath: slug,
+          recordings: { create: { status: 'ready', duration: 32, manifestPath: `${slug}/vod.m3u8` } },
         } });
         await record(db, { ...bout, id: 'final', eventId: archiveId, venueId: old.id }, previous, slug, archiveId, quad);
       }
@@ -85,7 +91,7 @@ async function record(db, bout, startedAt, slug, broadcastId, quad) {
 async function tick(db, studio) {
   const bouts = await db.bout.findMany({ where: { eventId, startedAt: { not: null }, endedAt: null } });
   for (const bout of bouts) {
-    await studio.applyAction('bars', eventId, bout.id, {
+    await studio.applyAction({ orgId: 'bars', delegated: false }, eventId, bout.id, {
       kind: 'score', revision: bout.scoreboardRevision,
       redScore: (bout.redScore + 1) % 12, blueScore: (bout.blueScore + bout.redScore % 2) % 12,
     });

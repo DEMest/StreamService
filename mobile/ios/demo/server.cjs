@@ -7,12 +7,10 @@ const { AuthModule } = require('../../../apps/api/src/auth/auth.module');
 const { configureApi } = require('../../../apps/api/src/common/api/configure-api');
 const { version } = require('../../../apps/api/src/common/legal-version.json');
 const { BoutHighlightsModule } = require('../../../apps/api/src/event/bout-highlights.controller');
-const { EventFeedController } = require('../../../apps/api/src/event/event-feed.controller');
-const { EventFeedService } = require('../../../apps/api/src/event/event-feed.service');
+const { ChatModule } = require('../../../apps/api/src/chat/chat.module');
+const { SearchModule } = require('../../../apps/api/src/search/search.module');
 const { EventLifecycleService } = require('../../../apps/api/src/event/event-lifecycle.service');
 const { ScoreboardModule } = require('../../../apps/api/src/event/scoreboard.module');
-const { TournamentEngagementController } = require('../../../apps/api/src/event/tournament-engagement.controller');
-const { TournamentEngagementService } = require('../../../apps/api/src/event/tournament-engagement.service');
 const { MailService } = require('../../../apps/api/src/notify/mail.service');
 const { StudioScoreboardService } = require('../../../apps/api/src/org/studio-scoreboard.service');
 const { PrismaModule } = require('../../../apps/api/src/prisma/prisma.module');
@@ -59,15 +57,16 @@ async function start() {
     files.set(key, await sharp(Buffer.from(badge)).jpeg().toBuffer());
   }
   const moduleRef = await Test.createTestingModule({
-    imports: [PrismaModule, AuthModule, StorageModule, ScoreboardModule, BoutHighlightsModule],
-    controllers: [EventFeedController, TournamentEngagementController],
-    providers: [EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService,
-      { provide: ThumbnailService, useValue: { getSnapshot: async () => null } }],
+    imports: [PrismaModule, AuthModule, StorageModule, ScoreboardModule, BoutHighlightsModule, SearchModule, ChatModule],
+    providers: [StudioScoreboardService, EventLifecycleService],
+  }).overrideProvider(ThumbnailService).useValue({
+    getSnapshot: async key => files.get(key.split('/').at(-1)) ?? null,
   }).overrideProvider(S3Service).useValue({
     getObjectText: async key => files.get(key),
     getObjectBuffer: async key => files.get(key),
   }).overrideProvider(MailService).useValue({
     canSendToRecipient: () => true,
+    send: async () => {},
     sendTo: async (to, subject, body) => console.log(`\n${subject} → ${to}\n${body}\n`),
   }).compile();
   const app = moduleRef.createNestApplication({ logger: ['error'] });

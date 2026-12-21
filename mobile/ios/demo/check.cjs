@@ -103,3 +103,35 @@ test('изменение счёта на четырёх коврах', async () 
     assert.equal(changed.recentActions[0].kind, 'score');
   }
 });
+
+test('каталог, карта, глобальный поиск и история спортсмена', async () => {
+  const { items } = await json(events + '?catalog=world');
+  assert.equal(items.find(row => row.id === 'siberia-cup').catalog.liveCount, 4);
+  assert.ok(items.some(row => row.catalog.marker === 'upcoming'));
+  assert.ok(items.some(row => row.catalog.marker === 'finished'));
+  const map = await json('/v1/public/map/events?catalog=world&bbox=81,53,85,57&zoom=10');
+  assert.equal(map.points.length + map.clusters.reduce((sum, group) => sum + group.count, 0), 3);
+  const hits = await json('/v1/public/search?catalog=world&q=Волков');
+  const athlete = hits.athletes.find(item => item.firstName === 'Иван' && item.hasRecordings);
+  assert.ok(athlete);
+  const profile = await json('/v1/public/athletes/' + athlete.id);
+  assert.ok(profile.bouts.items.some(item => item.id === 'final' && item.hasRecording));
+});
+
+test('эфир и общий архив открываются через адреса канала', async () => {
+  const { items } = await json('/v1/public/streams/live');
+  const { venues } = await json(cup);
+  assert.equal(items.length, venues[0].quad ? 1 : 4);
+  for (const stream of items) {
+    const route = '/v1/public/orgs/' + stream.orgSlug + '/streams/' + stream.streamSlug;
+    const source = await json(route + '/stream');
+    assert.equal(source.feedMode, venues[0].quad ? 'composite' : 'single');
+    assert.ok(venues.some(venue => venue.hlsUrl === source.hlsUrl));
+    assert.equal((await request(stream.thumbnailUrl)).headers.get('content-type'), 'image/jpeg');
+  }
+  const [recording] = await json('/v1/public/broadcasts');
+  assert.equal(recording.recording.status, 'ready');
+  const route = '/v1/public/orgs/' + recording.orgSlug + '/streams/' + recording.streamSlug + '/broadcasts';
+  const records = await json(route);
+  await video(records.find(row => row.id === recording.id).hlsUrl, false);
+});

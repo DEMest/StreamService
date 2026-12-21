@@ -38,7 +38,12 @@ function installMedia(router, root, files) {
     }
     router.get(`${base}/master.m3u8`, (_, res) => res.type('application/vnd.apple.mpegurl').send(master.join('\n') + '\n'));
     // У архива те же фрагменты, но фиксированная шкала времени без повторов.
-    files.set(`${slug}/vod.m3u8`, playlist(0, `/api${base}/${high}/`));
+    const vod = playlist(0, `/api${base}/${high}/`);
+    files.set(`${slug}/vod.m3u8`, vod);
+    if (slug === 'mat-1' || slug === 'composite') {
+      const archive = `/v1/public/orgs/bars/streams/${slug}/broadcasts/novosibirsk-open/recording/hls`;
+      router.get(`${archive}/master.m3u8`, (_, res) => res.type('application/vnd.apple.mpegurl').send(vod));
+    }
   }
 }
 
