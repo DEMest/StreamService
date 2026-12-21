@@ -294,6 +294,7 @@ private struct PictureButton: View {
     .opacity(available || active ? 1 : 0)
     .accessibilityHidden(!available && !active)
     .accessibilityLabel("Картинка в картинке")
+    .accessibilityAddTraits(active ? .isSelected : [])
     .onReceive(controller.publisher(for: \.isPictureInPicturePossible)) { available = $0 }
     .onReceive(controller.publisher(for: \.isPictureInPictureActive)) { active = $0 }
   }

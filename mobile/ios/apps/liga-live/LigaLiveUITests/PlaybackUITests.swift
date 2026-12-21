@@ -1,4 +1,5 @@
 #if DEMO
+import AVKit
 import XCTest
 
 @MainActor
@@ -103,10 +104,42 @@ final class PlaybackUITests: ViewerTestCase {
     XCTAssertTrue(frame.waitForExistence(timeout: 10))
     Thread.sleep(forTimeInterval: 2)
     playerControls()
-    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForExistence(timeout: 5))
+    // Читаем позицию после остановки: во время просмотра панель скрывается по таймеру.
+    tap("Пауза")
     XCTAssertGreaterThan(elapsedSeconds(), target + 1)
     if isComposite { XCTAssertTrue(app.buttons["Камера 3"].isSelected) }
+    tap("Смотреть")
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForExistence(timeout: 5))
     capture("background-playing")
+  }
+
+  func testSystemPictureInPictureOnlyForCompatibleStreams() {
+    launch()
+    tap(isComposite ? "channel-bars/composite" : "channel-bars/mat-1")
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    playerControls()
+    let button = app.buttons["Картинка в картинке"].firstMatch
+    if isComposite || !AVPictureInPictureController.isPictureInPictureSupported() {
+      XCTAssertFalse(button.exists)
+      checkMat(1, in: frame.frame)
+      return
+    }
+    XCTAssertTrue(button.waitForExistence(timeout: 5))
+    button.tap()
+    let active = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: button)
+    XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 5), .completed)
+    capture("picture-in-picture")
+    XCUIDevice.shared.press(.home)
+    Thread.sleep(forTimeInterval: 2)
+    app.activate()
+    playerControls()
+    XCTAssertTrue(button.isSelected)
+    button.tap()
+    let stopped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == false"), object: button)
+    XCTAssertEqual(XCTWaiter.wait(for: [stopped], timeout: 5), .completed)
+    XCTAssertTrue(frame.waitForExistence(timeout: 10))
+    capture("picture-return", delay: 1)
+    checkMat(1, in: frame.frame)
   }
 
   func testQuickSwitchingAndPlayerPanel() {
