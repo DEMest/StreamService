@@ -192,13 +192,12 @@ struct MatchPlayer: View {
       if !live, session.duration > 0, session.failure == nil {
         HStack {
           Text(clock(scrub ?? session.position)).accessibilityIdentifier("elapsed")
-          Slider(value: Binding(get: { scrub ?? session.position }, set: { scrub = $0 }),
-                 in: 0...session.duration) { editing in
-            if !editing, let target = scrub { session.seek(to: target); scrub = nil; reveal() }
+          RecordingSlider(duration: session.duration, position: session.position, preview: $scrub) {
+            session.seek(to: $0)
+            reveal()
           }
-          .frame(minHeight: 44).contentShape(Rectangle())
-          .tint(.white).accessibilityLabel("Позиция в записи")
-          .accessibilityValue(clock(scrub ?? session.position))
+          .onDisappear { scrub = nil }
+          .frame(maxWidth: .infinity, minHeight: 44)
           Text(clock(session.duration))
         }
         .font(.caption.monospacedDigit()).padding(.horizontal, 12)

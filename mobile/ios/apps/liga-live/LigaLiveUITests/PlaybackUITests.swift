@@ -75,6 +75,26 @@ final class PlaybackUITests: ViewerTestCase {
     capture("resume-camera")
   }
 
+  func testSeekDuringPlaybackKeepsClockMoving() {
+    launch()
+    tab("Архив")
+    tap("recording-novosibirsk-open")
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    playerControls()
+    let slider = app.sliders["Позиция в записи"].firstMatch
+    XCTAssertTrue(slider.waitForExistence(timeout: 6))
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.isHittable)
+    slider.adjust(toNormalizedSliderPosition: 0.38)
+    let target = elapsedSeconds()
+    XCTAssertGreaterThan(target, 6)
+    XCTAssertLessThan(target, 22)
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForNonExistence(timeout: 10))
+    frame.tap()
+    tap("Пауза")
+    XCTAssertGreaterThan(elapsedSeconds(), target + 1)
+    capture("playing-seek")
+  }
+
   func testBackgroundPreservesPausedAndPlayingRecording() {
     launch()
     tab("Архив")

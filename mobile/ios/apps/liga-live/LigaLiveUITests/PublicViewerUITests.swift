@@ -95,19 +95,39 @@ final class PublicViewerUITests: ViewerTestCase {
     item.tap()
     let slider = app.sliders["Позиция в записи"].firstMatch
     XCTAssertTrue(slider.waitForExistence(timeout: 28))
+    // Предыдущий просмотр мог сохранить вторую камеру. Каждый раз
+    // проверяем переход между двумя разными участками одной записи.
+    tap("Камера 1")
+    XCTAssertTrue(app.buttons["Камера 1"].isSelected)
+    if !slider.isHittable { frame.tap() }
     slider.adjust(toNormalizedSliderPosition: 0.28)
     XCTAssertTrue(frame.waitForExistence(timeout: 30))
-    capture("video-seek", delay: 3)
+    if !slider.isHittable { frame.tap() }
+    let position = elapsedSeconds()
+    XCTAssertGreaterThan(position, 0)
+    capture("video-seek", delay: 0.6)
+    XCTAssertTrue(slider.waitForNonExistence(timeout: 18))
+    frame.tap()
+    XCTAssertGreaterThan(elapsedSeconds(), position)
     tap("Камера 2")
     XCTAssertTrue(app.buttons["Камера 2"].isSelected)
     capture("camera-two", delay: 1)
-    if !app.buttons["На весь экран"].firstMatch.isHittable { frame.tap() }
+    XCTAssertTrue(slider.waitForNonExistence(timeout: 10))
+    frame.tap()
     tap("На весь экран")
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(frame.waitForExistence(timeout: 12))
     capture("fullscreen", delay: 1.5)
     XCUIDevice.shared.orientation = .portrait
-    if app.buttons["Свернуть"].firstMatch.isHittable { tap("Свернуть") }
+    // На iPad обе ориентации имеют обычную высоту. Полноэкранный
+    // плеер остаётся открытым, а его панель могла скрыться за время поворота.
+    let camera = app.buttons["Камера 2"].firstMatch
+    if !camera.isHittable {
+      if !app.buttons["Свернуть"].firstMatch.exists { frame.tap() }
+      tap("Свернуть")
+    }
+    XCTAssertTrue(camera.isHittable)
+    XCTAssertTrue(camera.isSelected)
     back()
     XCTAssertTrue(item.waitForExistence(timeout: 6))
     XCTAssertEqual(query.value as? String, "mir")
