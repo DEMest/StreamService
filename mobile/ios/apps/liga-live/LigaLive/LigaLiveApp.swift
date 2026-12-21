@@ -3,7 +3,7 @@ import SwiftUI
 enum Route: Hashable {
   case event(String)
   case feed(eventID: String?, boutID: String? = nil, recordings: Bool = false)
-  case multiview(String)
+  case multiview(String, venue: Int? = nil)
   case channel(Channel)
   case recording(ArchiveItem)
   case athlete(String)
@@ -19,13 +19,13 @@ final class Viewer {
     let tab: Tab
     let route: Route
     let title: String
+    var resumeRoute: Route?
   }
 
   var tab: Tab = .home
   var paths: [Tab: [Route]] = [:]
   var scrollToTop = 0
   var currentLive: Live?
-  var selectedVenue: Int?
   var subscriptionsChanged = 0
 
   func select(_ next: Tab) {
@@ -53,9 +53,9 @@ final class Viewer {
   }
 
   func watch(_ event: Event, venue: Int? = nil) {
-    selectedVenue = venue
-    open(.multiview(event.id))
-    currentLive = Live(tab: tab, route: .multiview(event.id), title: event.title)
+    let route = Route.multiview(event.id, venue: venue)
+    open(route)
+    currentLive = Live(tab: tab, route: route, title: event.title)
   }
 
   func resume(_ live: Live) {
@@ -63,7 +63,9 @@ final class Viewer {
     if let index = paths[tab]?.lastIndex(of: live.route) {
       paths[tab]?.removeSubrange((index + 1)...)
     } else {
-      open(live.route)
+      let route = live.resumeRoute ?? live.route
+      open(route)
+      currentLive = Live(tab: tab, route: route, title: live.title)
     }
   }
 }
@@ -105,7 +107,8 @@ struct LigaLiveApp: App {
       .environment(\.locale, Locale(identifier: "ru_RU"))
       .tint(.copper)
       .environment(\.colorScheme, .light)
-      .preferredColorScheme(viewer.paths[viewer.tab, default: []].isEmpty ? .dark : .light)
+      .preferredColorScheme(UIDevice.current.userInterfaceIdiom == .phone &&
+                            viewer.paths[viewer.tab, default: []].isEmpty ? .dark : .light)
       .task { await account.restore() }
       .onChange(of: account.profileID) {
         viewer.subscriptionsChanged += 1
@@ -147,7 +150,7 @@ private struct ViewerStack<Root: View>: View {
     case let .event(id): EventDetail(id: id).navigationTitle("Турнир")
     case let .feed(eventID, boutID, recordings):
       FeedDestination(eventID: eventID, boutID: boutID, recordings: recordings)
-    case let .multiview(id): BroadcastView(id: id).navigationTitle("Мультивью")
+    case let .multiview(id, venue): BroadcastView(id: id, venue: venue).navigationTitle("Мультивью")
     case let .channel(channel): ChannelView(channel: channel).navigationTitle("Трансляция")
     case let .recording(item): ReplayView(item: item).navigationTitle("Запись")
     case let .athlete(id): AthleteDetail(id: id).navigationTitle("Спортсмен")
@@ -171,7 +174,7 @@ private struct Masthead: View {
   var body: some View {
     HStack(spacing: 0) {
       Button { viewer.root(.home) } label: {
-        Text("Liga Live").font(.title3.bold()).tracking(-0.5).frame(minHeight: 44)
+        Text("Liga Live").font(.title3.bold()).tracking(-0.5).frame(minHeight: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Liga Live, на главную")
       #if DEMO
@@ -179,22 +182,23 @@ private struct Masthead: View {
       #endif
       Spacer(minLength: 4)
       Button { viewer.open(.search) } label: {
-        Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+        Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Поиск").accessibilityIdentifier("openSearch")
       Button { viewer.open(.profile) } label: {
         Image(systemName: account.profileID == nil ? "person" : "person.crop.circle.fill")
-          .frame(width: 44, height: 44)
+          .frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Профиль").accessibilityIdentifier("openProfile")
     }
     .font(.title3)
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .buttonStyle(.plain)
     .foregroundStyle(.white)
     .padding(.leading, Layout.gutter).padding(.trailing, 6)
     .frame(maxWidth: 1056, minHeight: 52)
     .frame(maxWidth: .infinity)
-    .background(Color.graphite.ignoresSafeArea(edges: .top))
+    .background(Color.graphite, ignoresSafeAreaEdges: UIDevice.current.userInterfaceIdiom == .phone ? .top : [])
   }
 }
 
@@ -216,7 +220,7 @@ private struct ReturnToLive: View {
       }
       .accessibilityLabel("Вернуться в эфир").accessibilityValue(live.title)
       Button { viewer.currentLive = nil } label: {
-        Image(systemName: "xmark").frame(width: 44, height: 44)
+        Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Скрыть эфир")
     }

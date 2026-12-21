@@ -16,7 +16,7 @@ struct ChannelChat: View {
           Label(String(viewers), systemImage: "eye").accessibilityLabel("Зрителей — \(viewers)")
         }
       }
-      .font(.subheadline.bold()).frame(minWidth: 44, minHeight: 44)
+      .font(.subheadline.bold()).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
     }
     .accessibilityIdentifier("openChat")
     .sheet(isPresented: $visible) {
@@ -117,7 +117,7 @@ private struct ChatSheet: View {
           draft = nickname
           editing = true
         } label: {
-          Image(systemName: "person.crop.circle").font(.title2).frame(width: 44, height: 44)
+          Image(systemName: "person.crop.circle").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Имя в чате").accessibilityValue(name)
       }
@@ -129,7 +129,7 @@ private struct ChatSheet: View {
         if name.nonEmpty == nil { editing = true }
         else { Task { await send() } }
       } label: {
-        Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44)
+        Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .accessibilityLabel("Отправить сообщение")
       .disabled(input.nonEmpty == nil || input.utf16.count > 500 || sending)

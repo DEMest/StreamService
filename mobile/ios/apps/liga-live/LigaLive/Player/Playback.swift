@@ -35,6 +35,9 @@ final class Playback {
   let player = AVPlayer()
   private(set) var playing = false
   private(set) var buffering = false
+  private(set) var hasSound = false {
+    didSet { player.isMuted = !hasSound }
+  }
   private(set) var failure: PlaybackFailure?
   private(set) var duration: Double = 0
   private(set) var position: Double = 0
@@ -88,15 +91,15 @@ final class Playback {
   func setSound(_ enabled: Bool, for viewer: UUID) {
     viewers[viewer] = enabled
     if enabled {
-      Self.audible?.player.isMuted = true
+      if Self.audible !== self { Self.audible?.hasSound = false }
       Self.audible = self
     }
     updateAudio()
   }
 
   private func updateAudio() {
-    player.isMuted = Self.audible !== self || !viewers.values.contains(true)
-    if player.isMuted && Self.audible === self { Self.audible = nil }
+    hasSound = Self.audible === self && viewers.values.contains(true)
+    if !hasSound && Self.audible === self { Self.audible = nil }
   }
 
   func close(viewer: UUID) {

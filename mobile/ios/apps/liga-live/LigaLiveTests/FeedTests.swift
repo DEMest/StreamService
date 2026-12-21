@@ -23,6 +23,25 @@ struct FeedTests {
     #expect(!pager.failed)
   }
 
+  @Test func refreshingLiveListPreservesPagingAndIsAtomic() async {
+    struct Row: Identifiable, Decodable { let id: String }
+    let pager = CardPager<Row>()
+    await pager.load { _ in PageResult(items: [Row(id: "a")], nextCursor: "next") }
+    await pager.load(more: true) { _ in PageResult(items: [Row(id: "b")], nextCursor: nil) }
+    pager.selected = "b"
+    await pager.load(keep: true, refreshPages: true) { cursor in
+      if cursor != nil { throw URLError(.timedOut) }
+      return PageResult(items: [Row(id: "c")], nextCursor: "another")
+    }
+    #expect(pager.items.map(\.id) == ["a", "b"] && pager.failed)
+    await pager.load(keep: true, refreshPages: true) { cursor in
+      if cursor == "another" { return PageResult(items: [Row(id: "c"), Row(id: "b")], nextCursor: nil) }
+      return PageResult(items: [Row(id: "c")], nextCursor: "another")
+    }
+    #expect(pager.items.map(\.id) == ["c", "b"])
+    #expect(pager.selected == "b" && !pager.failed && pager.pages == 2)
+  }
+
   @Test func fallbackCombinesNameAndYearOnOneAthlete() async throws {
     let events = """
       {"items":[{"id":"cup","title":"Кубок","sport":"Борьба","regionCode":"RU-NVS","startsOn":"2026-10-10",

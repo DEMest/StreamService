@@ -61,6 +61,22 @@ struct CatalogTests {
     await #expect(throws: APIError.self) { try await api.replay(record) }
   }
 
+  @MainActor @Test func unavailableServerIsRetryableButRevocationDropsMedia() async {
+    let source = Resource<String>()
+    await source.load { "Эфир" }
+    await source.load(force: true) { throw APIError(status: 503, code: nil) }
+    #expect(source.value == "Эфир")
+    #expect(source.error == "Не удалось загрузить данные")
+    await source.load(force: true) { "Продолжение" }
+    #expect(source.error == nil && source.value == "Продолжение")
+    for code in [401, 403, 404, 410] {
+      await source.load(force: true) { throw APIError(status: code, code: nil) }
+      #expect(source.value == nil && source.error != nil)
+      await source.load { "Новый доступ" }
+      #expect(source.value == "Новый доступ")
+    }
+  }
+
   @MainActor @Test func refreshingRetainsUsableContentAndRejectsLateResponses() async {
     let resource = Resource<String>()
     await resource.load { "Эфир" }

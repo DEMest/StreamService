@@ -54,8 +54,7 @@ final class ChatRoom {
   func watch(channel: Channel, account: AccountSession, onRevoke: () -> Void) async {
     let run = UUID()
     generation = run
-    messages = []
-    state = .joining
+    beginJoin()
     defer {
       if generation == run {
         socket = nil
@@ -83,6 +82,7 @@ final class ChatRoom {
               if let access { auth = try Self.json(["token": access]) }
               try await ws.send(.string("40/chat,\(auth)"))
             } else if value.hasPrefix("40/chat,") {
+              beginJoin()
               try await ws.send(.string("42/chat,[\"join\",\(try Self.json(channel))]"))
             } else if let event = ChatEvent.parse(value) {
               apply(event)
@@ -103,6 +103,16 @@ final class ChatRoom {
         try? await Task.sleep(for: .seconds(4))
       }
     }
+  }
+
+  // После переподключения список заново определяет сервер. За время разрыва
+  // модератор мог очистить историю, а срок жизни сообщений мог измениться.
+  func beginJoin() {
+    messages = []
+    enabled = false
+    viewers = nil
+    ttl = nil
+    state = .joining
   }
 
   func send(name: String, text: String) async throws {

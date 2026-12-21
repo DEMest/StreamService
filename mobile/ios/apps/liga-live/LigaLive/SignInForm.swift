@@ -53,19 +53,19 @@ struct SignInForm: View {
         .padding(.bottom, 4)
       if let hint { Text(hint).font(.callout).foregroundStyle(.secondary) }
       if mode == .register {
-        TextField("Имя", text: $name)
+        TextField("Имя", text: $name, prompt: Text("Имя").foregroundColor(.muted))
           .textContentType(.name)
           .accessibilityIdentifier("displayName")
           .fieldStyle()
       }
       if mode == .verify || mode == .reset {
-        TextField("Ссылка из письма", text: $link)
+        TextField("Ссылка из письма", text: $link, prompt: Text("Ссылка из письма").foregroundColor(.muted))
           .keyboardType(.URL)
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
           .fieldStyle()
       } else {
-        TextField("Электронная почта", text: $email)
+        TextField("Электронная почта", text: $email, prompt: Text("Электронная почта").foregroundColor(.muted))
           .textContentType(.emailAddress)
           .keyboardType(.emailAddress)
           .textInputAutocapitalization(.never)
@@ -74,7 +74,8 @@ struct SignInForm: View {
           .fieldStyle()
       }
       if mode != .forgot {
-        SecureField(mode == .reset ? "Новый пароль" : "Пароль", text: $password)
+        let passwordLabel = mode == .reset ? "Новый пароль" : "Пароль"
+        SecureField(passwordLabel, text: $password, prompt: Text(passwordLabel).foregroundColor(.muted))
           .textContentType(passwordType)
           #if DEMO
           // При русской раскладке XCTest пропускает латиницу в защищённом поле.
@@ -88,6 +89,9 @@ struct SignInForm: View {
           .font(.footnote).foregroundStyle(.secondary)
       }
       if mode == .register { Agreement(accepted: $agreed) }
+      if let message = account.message {
+        Text(message).font(.subheadline).foregroundStyle(Color.liveRed)
+      }
       Button(mode.rawValue, action: submit)
         .buttonStyle(PrimaryButton())
         .disabled(!valid)
@@ -96,13 +100,14 @@ struct SignInForm: View {
         Button("Создать аккаунт") { show(.register) }
           .buttonStyle(PrimaryButton(outlined: true))
           .accessibilityIdentifier("registerMode")
-        Button("Забыли пароль?") { show(.forgot) }.frame(maxWidth: .infinity, minHeight: 44)
-        Button("Есть ссылка из письма") { show(.verify, "Вставьте ссылку и введите пароль регистрации.") }.frame(maxWidth: .infinity, minHeight: 44)
+        Button("Забыли пароль?") { show(.forgot) }.foregroundStyle(Color.copper).buttonStyle(TextAction())
+          .frame(maxWidth: .infinity)
+        Button("Есть ссылка из письма") { show(.verify, "Вставьте ссылку и введите пароль регистрации.") }.buttonStyle(TextAction()).frame(maxWidth: .infinity)
       } else {
         if mode == .verify || mode == .forgot {
-          Button("Есть ссылка для смены пароля") { show(.reset) }.frame(maxWidth: .infinity, minHeight: 44)
+          Button("Есть ссылка для смены пароля") { show(.reset) }.buttonStyle(TextAction()).frame(maxWidth: .infinity)
         }
-        Button("Вернуться ко входу") { show(.login) }.frame(maxWidth: .infinity, minHeight: 44)
+        Button("Вернуться ко входу") { show(.login) }.buttonStyle(TextAction()).frame(maxWidth: .infinity)
       }
     }
     .font(.callout)

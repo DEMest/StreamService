@@ -22,20 +22,27 @@ struct AthleteList: View {
   @State private var version = -1
 
   var body: some View {
-    ForEach(pager.items) { athlete in
-      AthleteRow(athlete: athlete)
-      Divider()
-    }
-    if !pager.initial && pager.items.isEmpty && !pager.loading && !pager.failed {
-      EmptyState(title: filters.empty ? "Спортсменов пока нет" : "Спортсмены не найдены",
-                 description: filters.empty ? "Здесь появятся участники опубликованных турниров." : "Проверьте фамилию или измените фильтры.")
-    }
-    PageEnd(pager: pager, load: load)
-      .task(id: Request(query: filters, version: refresh)) {
-        guard loaded != filters || version != refresh else { return }
-        if loaded?.text != filters.text && !filters.text.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-        if !Task.isCancelled { await load(false) }
+    LazyVStack(alignment: .leading, spacing: 16) {
+      ForEach(pager.items) { athlete in
+        AthleteRow(athlete: athlete).separatedRow()
       }
+      if !pager.initial && pager.items.isEmpty && !pager.loading && !pager.failed {
+        if eventID == nil && filters.empty {
+          EmptyCatalog(title: "Пока нет спортсменов",
+                       detail: "Здесь появятся профили спортсменов, когда организаторы опубликуют составы турниров.",
+                       tournaments: true)
+        } else {
+          EmptyState(title: filters.empty ? "Спортсменов пока нет" : "Спортсмены не найдены",
+                     description: filters.empty ? nil : "Проверьте фамилию или измените фильтры.")
+        }
+      }
+      PageEnd(pager: pager, load: load)
+    }
+    .task(id: Request(query: filters, version: refresh)) {
+      guard loaded != filters || version != refresh else { return }
+      if loaded?.text != filters.text && !filters.text.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+      if !Task.isCancelled { await load(false) }
+    }
   }
 
   private struct Request: Equatable {
@@ -105,12 +112,11 @@ struct AthleteDetail: View {
         }
         if let record = detail.localRecord { totals("Liga Live", record) }
         if let record = detail.internationalRecord { totals("Международные турниры", record) }
-        if let url = API.media(detail.officialUrl) { Link("Официальный профиль", destination: url).frame(minHeight: 44) }
+        if let url = API.media(detail.officialUrl) { Link("Официальный профиль", destination: url).buttonStyle(TextAction()) }
         SectionTitle("Схватки")
         ChoiceBar(choices: [("", "Все"), ("schedule", "Расписание"), ("recordings", "С записями")], selection: $part)
         ForEach(pager.items) { match in
-          HistoryRow(match: match)
-          Divider()
+          HistoryRow(match: match).separatedRow()
         }
         if pager.items.isEmpty && !pager.loading && !pager.failed {
           Text("В этом разделе пока нет схваток").foregroundStyle(Color.muted)
@@ -123,7 +129,7 @@ struct AthleteDetail: View {
           let entry = appearances[i]
           VStack(alignment: .leading, spacing: 6) {
             if let eventID = entry.eventId {
-              Button(entry.title) { viewer.open(.event(eventID)) }.frame(minHeight: 44)
+              Button(entry.title) { viewer.open(.event(eventID)) }.buttonStyle(TextAction())
             } else { Text(entry.title).font(.headline) }
             Text(summary([String(entry.startsOn.prefix(4)), entry.weightClass, entry.place.map { "Место \($0.formatted())" }]))
               .font(.subheadline).foregroundStyle(Color.muted)

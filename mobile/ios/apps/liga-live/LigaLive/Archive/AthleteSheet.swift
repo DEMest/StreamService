@@ -49,16 +49,15 @@ struct AthleteSheet: View {
           .frame(minHeight: 44)
           Text("Схватки").font(.title2.bold()).padding(.top, 12)
           ForEach(pager.items) { match in
-            HistoryRow(match: match, fallbackID: eventID) { dismiss() }
-            Divider()
+            HistoryRow(match: match, fallbackID: eventID) { dismiss() }.separatedRow()
           }
           if pager.loading {
             ProgressView().frame(maxWidth: .infinity)
           } else if pager.failed {
             Text("Не удалось загрузить схватки").foregroundStyle(.secondary)
-            Button("Повторить") { Task { await load() } }
+            Button("Повторить") { Task { await load() } }.buttonStyle(TextAction())
           } else if pager.cursor != nil {
-            Button("Показать ещё") { Task { await load() } }
+            Button("Показать ещё") { Task { await load() } }.buttonStyle(TextAction())
               .frame(maxWidth: .infinity, minHeight: 44)
           } else if person != nil && pager.items.isEmpty {
             Text("Пока нет схваток").foregroundStyle(.secondary)

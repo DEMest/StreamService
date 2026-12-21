@@ -84,6 +84,7 @@ struct CatalogControls: View {
     .sheet(isPresented: $editing) {
       CatalogFilterSheet(draft: filters) { filters = $0 }
         .presentationDragIndicator(.visible)
+        .preferredColorScheme(.light)
     }
   }
 }
@@ -113,10 +114,10 @@ private struct CatalogFilterSheet: View {
           }
         }
         Section("Соревнования") {
-          TextField("Страна или код", text: field("country", max: 80))
+          TextField("Страна или код", text: field("country", max: 80), prompt: Text("Страна или код").foregroundColor(.muted))
           if draft.kind != .athletes {
-            TextField("Код региона", text: field("regionCode", max: 32))
-            TextField("Город", text: field("city"))
+            TextField("Код региона", text: field("regionCode", max: 32), prompt: Text("Код региона").foregroundColor(.muted))
+            TextField("Город", text: field("city"), prompt: Text("Город").foregroundColor(.muted))
             Picker("Уровень", selection: field("level")) {
               Text("Все").tag("")
               Text("Международный").tag("international")
@@ -124,12 +125,12 @@ private struct CatalogFilterSheet: View {
               Text("Местный").tag("local")
             }
           }
-          TextField("Вид спорта", text: field("sport"))
-          TextField("Дисциплина", text: field("discipline"))
-          TextField("Возрастная категория", text: field("ageGroup", max: 50))
-          if draft.kind != .map { TextField("Весовая категория", text: field("weightClass")) }
+          TextField("Вид спорта", text: field("sport"), prompt: Text("Вид спорта").foregroundColor(.muted))
+          TextField("Дисциплина", text: field("discipline"), prompt: Text("Дисциплина").foregroundColor(.muted))
+          TextField("Возрастная категория", text: field("ageGroup", max: 50), prompt: Text("Возрастная категория").foregroundColor(.muted))
+          if draft.kind != .map { TextField("Весовая категория", text: field("weightClass"), prompt: Text("Весовая категория").foregroundColor(.muted)) }
           if draft.kind == .events {
-            TextField("Фамилия", text: field("lastName"))
+            TextField("Фамилия", text: field("lastName"), prompt: Text("Фамилия").foregroundColor(.muted))
             year("Год рождения", "birthYear")
           }
           if draft.kind == .map {
@@ -181,7 +182,7 @@ private struct CatalogFilterSheet: View {
   }
 
   private func year(_ label: String, _ key: String) -> some View {
-    TextField(label, text: field(key, max: 4)).keyboardType(.numberPad)
+    TextField(label, text: field(key, max: 4), prompt: Text(label).foregroundColor(.muted)).keyboardType(.numberPad)
   }
 
   private func toggle(_ label: String, _ key: String) -> some View {
@@ -198,7 +199,7 @@ private struct CatalogFilterSheet: View {
         DatePicker(label, selection: Binding(get: { date }, set: { draft.values[key] = format.string(from: $0) }),
                    in: format.date(from: "1896-01-01")!...format.date(from: "2100-12-31")!, displayedComponents: .date)
         Button { draft.values[key] = nil } label: {
-          Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+          Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel("Убрать «\(label)»")
       } else {

@@ -58,7 +58,7 @@ struct BoutBack: View {
             }
           } else if failed {
             Text("Не удалось загрузить моменты").foregroundStyle(.secondary)
-            Button("Повторить") { retry += 1 }
+            Button("Повторить") { retry += 1 }.buttonStyle(TextAction())
           } else {
             ProgressView()
           }
@@ -90,7 +90,7 @@ struct BoutBack: View {
           if let url = API.media(partner.link) {
             Link(destination: url) {
               Label("Перейти к партнёру", systemImage: "arrow.up.right.square")
-                .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44)
+                .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
             }
           }
         }

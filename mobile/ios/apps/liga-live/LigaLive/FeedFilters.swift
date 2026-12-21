@@ -90,7 +90,7 @@ struct FilterButton: View {
     Button(action: action) {
       Image(systemName: "slider.horizontal.3")
         .foregroundStyle(active ? Color.white : Color.ink)
-        .frame(width: 44, height: 44)
+        .frame(width: 44, height: 44).contentShape(Rectangle())
         .background(active ? Color.copper : Color.panel, in: Circle())
     }
     .accessibilityLabel("Фильтры")
@@ -112,7 +112,7 @@ struct FilterSheet: View {
     NavigationStack {
       Form {
         if mode == .event {
-          TextField("Фамилия спортсмена", text: $draft.surname)
+          TextField("Фамилия спортсмена", text: $draft.surname, prompt: Text("Фамилия спортсмена").foregroundColor(.muted))
         }
         if mode == .bouts {
           picker("Ковёр", values: venues.map { String($0.number) }, selection: $draft.venue)
@@ -147,7 +147,7 @@ struct FilterSheet: View {
 
   @ViewBuilder private func picker(_ label: String, values: [String], selection: Binding<String>) -> some View {
     if values.isEmpty {
-      TextField(label, text: selection).onChange(of: selection.wrappedValue) {
+      TextField(label, text: selection, prompt: Text(label).foregroundColor(.muted)).onChange(of: selection.wrappedValue) {
         selection.wrappedValue = String(selection.wrappedValue.prefix(100))
       }
     } else {

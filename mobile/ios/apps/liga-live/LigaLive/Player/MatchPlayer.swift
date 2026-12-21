@@ -24,8 +24,9 @@ struct MatchPlayer: View {
   @State private var displayed = false
   @State private var controls = true
   @State private var scrub: Double?
-  @State private var audible = false
   @State private var interaction = 0
+  @State private var choosingSpeed = false
+  @State private var choosingQuality = false
 
   private struct Source: Equatable {
     let url: URL
@@ -43,8 +44,8 @@ struct MatchPlayer: View {
       }
       .onAppear { if session == nil { open() } }
       .onChange(of: fullscreen) { reveal() }
-      .task(id: "\(interaction)/\(session?.playing == true)/\(session?.buffering == true)/\(scrub != nil)/\(voiceOver)") {
-        guard controls, !compact, !voiceOver, session?.playing == true,
+      .task(id: "\(interaction)/\(session?.playing == true)/\(session?.buffering == true)/\(scrub != nil)/\(voiceOver)/\(choosingSpeed)/\(choosingQuality)") {
+        guard controls, !compact, !voiceOver, !choosingSpeed, !choosingQuality, session?.playing == true,
               session?.buffering == false, scrub == nil else { return }
         try? await Task.sleep(for: .seconds(5))
         if !Task.isCancelled {
@@ -76,9 +77,8 @@ struct MatchPlayer: View {
     displayed = false
     controls = true
     scrub = nil
-    audible = !live && !compact
     session = Playback.open(url: video.url, live: live, compact: compact, viewer: viewer,
-                            sound: sound?.wrappedValue ?? audible, startAt: startAt, archiveID: archiveID)
+                            sound: sound?.wrappedValue ?? (!live && !compact), startAt: startAt, archiveID: archiveID)
     if layer == nil { layer = AVPlayerLayer() }
     layer?.player = session?.player
     session?.setBackground(phase == .background)
@@ -131,7 +131,7 @@ struct MatchPlayer: View {
             } else {
               VStack(spacing: 8) {
                 Text(failure == .network ? "Нет соединения" : "Видео недоступно")
-                Button("Повторить") { reveal(); session.play() }.tint(.white).frame(minHeight: 44)
+                Button("Повторить") { reveal(); session.play() }.tint(.white).buttonStyle(TextAction())
               }
               .font(.subheadline.bold()).padding().background(.black.opacity(0.8), in: .rect(cornerRadius: 12))
             }
@@ -139,6 +139,7 @@ struct MatchPlayer: View {
             ProgressView().tint(.white).accessibilityLabel("Загрузка видео")
           } else if !compact && !session.playing {
             icon("play.circle.fill", "Смотреть", size: 44) { session.play() }
+              .padding(.bottom, !live && session.duration > 0 ? 56 : 0)
           }
         }
         .overlay(alignment: .top) {
@@ -149,7 +150,13 @@ struct MatchPlayer: View {
               .padding(.horizontal, 12).padding(.vertical, 6)
               .background(.black.opacity(0.7), in: Capsule())
               .padding(8)
+              .padding(.horizontal, picture != nil && !live && session.sizes.count > 1 ? 44 : 0)
               .allowsHitTesting(false)
+          }
+        }
+        .overlay(alignment: .topTrailing) {
+          if let picture, !live, session.sizes.count > 1, controls || !session.playing || voiceOver {
+            PictureButton(controller: picture)
           }
         }
         .overlay(alignment: .bottom) {
@@ -180,6 +187,7 @@ struct MatchPlayer: View {
                  in: 0...session.duration) { editing in
             if !editing, let target = scrub { session.seek(to: target); scrub = nil; reveal() }
           }
+          .frame(minHeight: 44).contentShape(Rectangle())
           .tint(.white).accessibilityLabel("Позиция в записи")
           .accessibilityValue(clock(scrub ?? session.position))
           Text(clock(session.duration))
@@ -188,16 +196,15 @@ struct MatchPlayer: View {
       }
       HStack(spacing: 0) {
         if session.playing { icon("pause.fill", "Пауза") { session.pause() } }
-        let enabled = sound?.wrappedValue ?? audible
+        let enabled = session.hasSound
         icon(enabled ? "speaker.wave.2.fill" : "speaker.slash.fill", enabled ? "Выключить звук" : "Включить звук") {
-          audible = !enabled
           sound?.wrappedValue = !enabled
           session.setSound(!enabled, for: viewer)
         }
         if live {
           if session.playing {
             Button { session.goLive(); reveal() } label: {
-              Text("К эфиру").padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
+              Text("К эфиру").padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Вернуться к прямому эфиру")
           }
@@ -207,26 +214,32 @@ struct MatchPlayer: View {
         }
         Spacer(minLength: 0)
         if !live {
-          Menu {
+          Button { choosingSpeed = true } label: {
+            Text(rateLabel(session.speed)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+          }
+          .accessibilityLabel("Скорость воспроизведения").accessibilityValue(rateLabel(session.speed))
+          .confirmationDialog("Скорость воспроизведения", isPresented: $choosingSpeed, titleVisibility: .visible) {
             ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { speed in
               Button(rateLabel(speed)) { session.speed = speed }
             }
-          } label: { Text(rateLabel(session.speed)).frame(minWidth: 44, minHeight: 44) }
-          .accessibilityLabel("Скорость воспроизведения").accessibilityValue(rateLabel(session.speed))
+            Button("Отмена", role: .cancel) {}
+          }
         }
         if session.sizes.count > 1 {
-          Menu {
+          let current = session.resolution == .zero ? "Авто" : "\(Int(session.resolution.height))p"
+          Button { choosingQuality = true } label: {
+            Text(current).frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
+          }
+          .accessibilityLabel("Качество видео").accessibilityValue(current)
+          .confirmationDialog("Качество видео", isPresented: $choosingQuality, titleVisibility: .visible) {
             Button("Авто") { session.resolution = .zero }
             ForEach(session.sizes, id: \.height) { size in
-              Button("До \(Int(size.height))p") { session.resolution = size }
+              Button("До " + String(Int(size.height)) + "p") { session.resolution = size }
             }
-          } label: {
-            Text(session.resolution == .zero ? "Авто" : "\(Int(session.resolution.height))p")
-              .frame(minWidth: 48, minHeight: 44)
+            Button("Отмена", role: .cancel) {}
           }
-          .accessibilityLabel("Качество видео")
         }
-        if let picture { PictureButton(controller: picture) }
+        if let picture, live || session.sizes.count <= 1 { PictureButton(controller: picture) }
         icon(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
              fullscreen ? "Свернуть" : "На весь экран") { fullscreen.toggle() }
       }
@@ -241,7 +254,7 @@ struct MatchPlayer: View {
       reveal()
       action()
     } label: {
-      Image(systemName: symbol).font(.system(size: size)).frame(minWidth: 44, minHeight: 44)
+      Image(systemName: symbol).font(.system(size: size)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
     }.accessibilityLabel(label)
   }
 
@@ -265,8 +278,9 @@ private struct PictureButton: View {
         controller.startPictureInPicture()
       }
     } label: {
-      Image(systemName: active ? "pip.exit" : "pip.enter").font(.body).frame(width: 44, height: 44)
+      Image(systemName: active ? "pip.exit" : "pip.enter").font(.body).frame(width: 44, height: 44).contentShape(Rectangle())
     }
+    .background(.black.opacity(0.35), in: Circle())
     .disabled(!available && !active)
     .opacity(available || active ? 1 : 0)
     .accessibilityHidden(!available && !active)

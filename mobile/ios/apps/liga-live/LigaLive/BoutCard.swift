@@ -10,6 +10,8 @@ struct BoutCard: View {
 
   @Environment(Viewer.self) private var viewer
   @Environment(AccountSession.self) private var account
+  @Environment(\.dynamicTypeSize) private var type
+  @State private var contentHeight: CGFloat = 0
   @State private var athlete: Athlete?
   @State private var flipped = false
   @State private var revoked = false
@@ -19,32 +21,40 @@ struct BoutCard: View {
 
   var body: some View {
     GeometryReader { area in
+      let compact = area.size.height < 550 && !type.isAccessibilitySize
       ScrollView {
-        VStack(spacing: 14) {
+        VStack(spacing: compact ? 6 : 14) {
           HStack {
-            Text("Ковёр \(bout.venueNumber)").font(.headline)
-            if let weight = bout.weightClass { Text(weight).foregroundStyle(.secondary) }
-            Spacer()
-            status
+            let headings = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            headings {
+              Text("Ковёр \(bout.venueNumber)").font(.headline)
+              if let weight = bout.weightClass { Text(weight).foregroundStyle(Color.muted) }
+            }
+            Spacer(minLength: 4)
+            status.fixedSize(horizontal: true, vertical: false)
           }
           .font(.subheadline)
           .padding(.horizontal, 18)
           HStack(alignment: .top, spacing: 4) {
-            corner(bout.redAthlete, label: bout.redLabel, color: .liveRed)
-            score
-            corner(bout.blueAthlete, label: bout.blueLabel, color: .blueCorner)
+            corner(bout.redAthlete, label: bout.redLabel, color: .liveRed, compact: compact)
+            if !type.isAccessibilitySize { score }
+            corner(bout.blueAthlete, label: bout.blueLabel, color: .blueCorner, compact: compact)
           }
           .padding(.horizontal, 8)
-          front
+          if type.isAccessibilitySize { score }
+          front.padding(.horizontal, compact ? 12 : 0)
           Spacer(minLength: 0)
           if failed {
             Text("Не удалось изменить лайк. Попробуйте ещё раз.").font(.footnote).foregroundStyle(.red)
           }
           toolbar
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, compact ? 4 : 12)
         .frame(minHeight: area.size.height)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
       }
+      // На коротком экране не перехватываем свайп ленты, если карточка помещается целиком.
+      .scrollDisabled(contentHeight <= area.size.height + 1)
       .scrollBounceBehavior(.basedOnSize)
     }
     .sensoryFeedback(.selection, trigger: bout.liked)
@@ -82,14 +92,14 @@ struct BoutCard: View {
     }
   }
 
-  private func corner(_ person: Athlete?, label: String?, color: Color) -> some View {
+  private func corner(_ person: Athlete?, label: String?, color: Color, compact: Bool) -> some View {
     Button { athlete = person } label: {
-      VStack(spacing: 6) {
-        AthleteAvatar(athlete: person, color: color, size: 66)
+      VStack(spacing: compact ? 3 : 6) {
+        AthleteAvatar(athlete: person, color: color, size: compact ? 46 : 66)
         Text(person?.lastName ?? label ?? "—").font(.headline).lineLimit(2).minimumScaleFactor(0.8)
         if let person {
-          Text([person.firstName, person.school].compactMap { $0 }.joined(separator: " · "))
-            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+          Text([person.firstName, person.school].compactMap { $0 }.joined(separator: type.isAccessibilitySize ? "\n" : " · "))
+            .font(.caption).foregroundStyle(Color.muted).lineLimit(type.isAccessibilitySize ? nil : 2)
         }
       }
       .frame(maxWidth: .infinity)
@@ -168,7 +178,7 @@ struct BoutCard: View {
       .background(Color.panel, in: RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 16)
     }
     VStack(alignment: .leading, spacing: 5) {
-      Text(event.title).font(.headline)
+      Text(event.title).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
       Text(event.sport).font(.subheadline).foregroundStyle(.secondary)
       if bout.status == "finished", let side = bout.winner,
          let winner = side == "red" ? bout.redAthlete : side == "blue" ? bout.blueAthlete : nil {
@@ -187,7 +197,7 @@ struct BoutCard: View {
         Label(String(bout.likeCount), systemImage: bout.liked ? "heart.fill" : "heart")
           .foregroundStyle(bout.liked ? Color.liveRed : Color.ink)
       }
-      .frame(minWidth: 44, minHeight: 44)
+      .buttonStyle(TextAction())
       .accessibilityLabel(bout.liked ? "Убрать лайк" : "Поставить лайк")
       .disabled(account.busy)
       if let partner = event.partner, !flipped {
@@ -199,7 +209,7 @@ struct BoutCard: View {
       Spacer()
       if bout.status == "finished" && bout.video != nil {
         Button("Моменты", systemImage: "play.rectangle.on.rectangle") { flipped = true }
-          .frame(minHeight: 44).accessibilityIdentifier("flipBout")
+          .buttonStyle(TextAction()).accessibilityIdentifier("flipBout")
       } else if active, !revoked, bout.status == "live", let channel = Channel.live(bout.video?.url) {
         ChannelChat(channel: channel) { revoked = true }.id(channel)
       }

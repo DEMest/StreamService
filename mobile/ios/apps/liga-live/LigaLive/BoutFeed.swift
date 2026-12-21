@@ -57,6 +57,12 @@ struct BoutFeed: View {
 
   private var currentID: String? { event?.id ?? pager.current?.eventId }
   private var currentEvent: Event? { detail?.id == currentID ? detail : event }
+  private var liveBoutID: String? {
+    guard let current = pager.current else { return nil }
+    let bout = current.updating(board.scores[current.id])
+    return bout.status == "live" && bout.video != nil ? bout.id : nil
+  }
+
   private var watching: String? {
     guard phase == .active, viewer.tab == tab, currentEvent?.status != "finished" else { return nil }
     return currentID
@@ -76,7 +82,7 @@ struct BoutFeed: View {
             }
           }
         } else if detailFailed {
-          Button("Повторить") { Task { await loadDetail() } }
+          Button("Повторить") { Task { await loadDetail() } }.buttonStyle(TextAction())
         } else { ProgressView() }
       }
     }
@@ -101,6 +107,9 @@ struct BoutFeed: View {
         boutOptions = values
       }
     }
+    .onChange(of: liveBoutID) { rememberLive() }
+    .onChange(of: currentEvent?.id) { rememberLive() }
+    .onAppear { rememberLive() }
     .task(id: watching) { if let watching { await board.watch(watching) } }
     .task(id: board.statusChanges) {
       if board.statusChanges > 0 { await load(false) }
@@ -118,6 +127,16 @@ struct BoutFeed: View {
         guard !Task.isCancelled, let bout = pager.current, !pager.loading else { continue }
         if bout.status == "live", bout.video == nil { await load(false) }
       }
+    }
+  }
+
+  private func rememberLive() {
+    guard viewer.tab == tab, let route = viewer.paths[tab]?.last, case .feed = route else { return }
+    if let liveBoutID, let currentID {
+      viewer.currentLive = .init(tab: tab, route: route, title: currentEvent?.title ?? "Схватка",
+                                 resumeRoute: .feed(eventID: currentID, boutID: liveBoutID))
+    } else if viewer.currentLive?.route == route && viewer.currentLive?.tab == tab && !pager.loading {
+      viewer.currentLive = nil
     }
   }
 

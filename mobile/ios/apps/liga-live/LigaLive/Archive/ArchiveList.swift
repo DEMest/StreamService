@@ -33,7 +33,7 @@ struct ArchiveList: View {
     }
     .task { await library.archive() }
     .task(id: input) {
-      guard loaded != input || tournaments.stale else { return }
+      guard loaded != input || (tournaments.stale && tournaments.pages <= 1) else { return }
       if !input.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
       if !Task.isCancelled { await load(false) }
     }
@@ -58,15 +58,15 @@ struct ArchiveList: View {
 struct ReplayView: View {
   let item: ArchiveItem
   @State private var source = Resource<LiveSource>()
+  @Environment(\.scenePhase) private var phase
   @Environment(Viewer.self) private var viewer
 
   var body: some View {
     Page(width: 920) {
       if let video = source.value {
         ChannelVideo(source: video, live: false, title: item.name, recordingID: item.id)
-      } else if let error = source.error {
-        RetryNotice(message: error, retry: load)
-      } else { LoadingIndicator() }
+      } else if source.error == nil { LoadingIndicator() }
+      if let error = source.error { RetryNotice(message: error, retry: load) }
       VStack(alignment: .leading, spacing: 6) {
         Text(item.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
         Text(summary([item.date, item.streamName != item.name ? item.streamName : nil])).foregroundStyle(Color.muted)
@@ -74,10 +74,10 @@ struct ReplayView: View {
       }
       Shortcut(title: item.orgName, symbol: "building.2") { viewer.open(.organization(item.orgSlug)) }
       if !item.streamSlug.isEmpty {
-        Button("Перейти к трансляции", systemImage: "video") { viewer.openChannel(item.channel) }.frame(minHeight: 44)
+        Button("Перейти к трансляции", systemImage: "video") { viewer.openChannel(item.channel) }.buttonStyle(TextAction())
       }
     }
-    .task { await load() }
+    .task(id: phase) { if phase == .active { await load() } }
   }
 
   private func load() async {

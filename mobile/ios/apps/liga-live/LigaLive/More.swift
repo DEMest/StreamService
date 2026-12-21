@@ -103,7 +103,7 @@ struct Questions: View {
       question("Почему пропадают сообщения?",
                "Организатор может ограничить время хранения сообщений, очистить историю или отключить чат.")
       MenuRow("Обратная связь", symbol: "bubble.left", route: .feedback)
-      Link("Все вопросы на сайте Liga Live", destination: URL(string: "https://liga-live.ru/faq")!).frame(minHeight: 44)
+      Link("Все вопросы на сайте Liga Live", destination: URL(string: "https://liga-live.ru/faq")!).buttonStyle(TextAction())
     }
   }
 
@@ -154,14 +154,14 @@ struct Feedback: View {
     } else {
       Form {
         Section("Тема") {
-          TextField("От 3 до 120 символов", text: $topic, axis: .vertical)
+          TextField("От 3 до 120 символов", text: $topic, prompt: Text("От 3 до 120 символов").foregroundColor(.muted), axis: .vertical)
         }
         Section("Сообщение") {
-          TextField("Опишите вопрос или проблему", text: $message, axis: .vertical).lineLimit(4...12)
+          TextField("Опишите вопрос или проблему", text: $message, prompt: Text("Опишите вопрос или проблему").foregroundColor(.muted), axis: .vertical).lineLimit(4...12)
           Text("От 5 символов · \(message.utf16.count) из 4000").font(.footnote).foregroundStyle(Color.muted)
         }
         Section("Как с вами связаться") {
-          TextField("Почта или телефон, необязательно", text: $contact)
+          TextField("Почта или телефон, необязательно", text: $contact, prompt: Text("Почта или телефон, необязательно").foregroundColor(.muted))
             .autocorrectionDisabled().textInputAutocapitalization(.never)
           if contact.utf16.count > 200 { Text("Не более 200 символов").foregroundStyle(Color.liveRed) }
         }

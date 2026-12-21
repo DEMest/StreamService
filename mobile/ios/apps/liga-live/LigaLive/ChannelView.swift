@@ -68,7 +68,7 @@ struct ChannelView: View {
         let detail = try await api.publicChannel(channel)
         let video: LiveSource? = detail.isLive ? try await api.request("\(channel.path)/stream") : nil
         return Watch(detail: detail, video: video)
-      } catch let error as APIError where [401, 403, 404].contains(error.status) {
+      } catch let error as APIError where error.accessRevoked {
         return nil
       }
     }
@@ -102,7 +102,7 @@ struct ChannelVideo: View {
           Text("Камера").font(.subheadline.bold())
           ForEach(1...4, id: \.self) { number in
             Button { camera = number } label: {
-              Text(String(number)).font(.headline).frame(minWidth: 44, minHeight: 44)
+              Text(String(number)).font(.headline).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 .foregroundStyle(camera == number ? Color.white : Color.ink)
                 .background(camera == number ? Color.ink : Color.panel, in: Circle())
             }

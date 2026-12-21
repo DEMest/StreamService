@@ -65,12 +65,30 @@ struct Page<Content: View>: View {
         .id("top")
       }
       .scrollDismissesKeyboard(.interactively)
-      .scrollBounceBehavior(.basedOnSize)
       .onChange(of: viewer.scrollToTop) {
         guard viewer.tab == tab else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { reader.scrollTo("top", anchor: .top) }
       }
     }
+  }
+}
+
+extension View {
+  // Один элемент ForEach соответствует одной строке даже при смене фильтра в LazyVStack.
+  func separatedRow(spacing: CGFloat = 16) -> some View {
+    padding(.bottom, spacing)
+      .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+  }
+}
+
+struct TextAction: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+      .opacity(!enabled ? 0.53 : configuration.isPressed ? 0.64 : 1)
   }
 }
 
@@ -118,7 +136,7 @@ struct SectionTitle: View {
       Spacer(minLength: 4)
       if let action, let open {
         Button(action, systemImage: "arrow.right", action: open)
-          .labelStyle(.trailingIcon).font(.subheadline.bold()).frame(minHeight: 44)
+          .labelStyle(.trailingIcon).font(.subheadline.bold()).buttonStyle(TextAction())
       }
     }
   }
@@ -148,8 +166,8 @@ struct ChoiceBar: View {
               selection = choice.key
             } label: {
               Text(choice.label)
-                .font(.subheadline.weight(.semibold))
-                .fixedSize().padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                .font(.footnote.weight(.semibold))
+                .fixedSize().padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 .foregroundStyle(active ? Color.white : Color.ink)
                 .background(active ? Color.ink : .clear, in: Capsule())
                 .contentShape(Capsule())
@@ -219,6 +237,29 @@ struct EmptyState: View {
   }
 }
 
+struct EmptyCatalog: View {
+  let title: String
+  let detail: String
+  var tournaments = false
+  @Environment(Viewer.self) private var viewer
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Layout.gap) {
+      Text("LIGA LIVE").font(.caption.bold()).tracking(1).foregroundStyle(Color.copper)
+      Heading(title)
+      Text(detail).font(.callout).foregroundStyle(Color.muted)
+      AdaptiveRow {
+        Button(tournaments ? "К турнирам" : "К трансляциям", systemImage: "arrow.right") {
+          viewer.root(tournaments ? .events : .live)
+        }
+        .labelStyle(.trailingIcon).buttonStyle(PrimaryButton())
+        Button("Архив записей") { viewer.root(.archive) }.buttonStyle(PrimaryButton(outlined: true))
+      }
+    }
+    .padding(.top, 12)
+  }
+}
+
 struct LoadingIndicator: View {
   var body: some View {
     ProgressView("Загрузка…").font(.subheadline)
@@ -233,7 +274,7 @@ struct PageEnd<Item: Identifiable & Decodable>: View where Item.ID == String {
   var body: some View {
     if let error = pager.error {
       RetryNotice(message: error) { await load(pager.cursor != nil) }
-    } else if pager.initial || pager.loading {
+    } else if pager.initial || (pager.loading && (pager.items.isEmpty || pager.cursor != nil)) {
       LoadingIndicator()
     } else if pager.cursor != nil {
       Button("Показать ещё") { Task { await load(true) } }
@@ -248,9 +289,11 @@ struct PageEnd<Item: Identifiable & Decodable>: View where Item.ID == String {
 struct CatalogGrid<Content: View>: View {
   @ViewBuilder let content: () -> Content
   @Environment(\.dynamicTypeSize) private var type
+  @Environment(\.horizontalSizeClass) private var size
 
   var body: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 540 : 300), spacing: 16)],
+    let width: GridItem.Size = type.isAccessibilitySize || size == .compact ? .flexible() : .adaptive(minimum: 300)
+    LazyVGrid(columns: [GridItem(width, spacing: 16)],
               alignment: .leading, spacing: Layout.cardGap) {
       content()
     }

@@ -70,6 +70,8 @@ struct API {
 struct APIError: Error {
   let status: Int
   let code: String?
+
+  var accessRevoked: Bool { [401, 403, 404, 410].contains(status) }
 }
 
 struct Registration: Encodable {

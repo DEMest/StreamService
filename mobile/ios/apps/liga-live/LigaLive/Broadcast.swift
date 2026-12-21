@@ -53,19 +53,27 @@ struct LiveList: View {
 
 struct BroadcastView: View {
   let id: String
+  @Environment(\.viewerTab) private var tab
   @Environment(Viewer.self) private var viewer
   @Environment(AccountSession.self) private var account
   @Environment(\.scenePhase) private var phase
   @State private var detail = Resource<Event>()
   @State private var board = Scoreboard()
-  @State private var expanded = false
+  @State private var selectedVenue: Int?
+  @State private var expanded: Bool
   @State private var sound = false
   @State private var page = 0
+
+  init(id: String, venue: Int?) {
+    self.id = id
+    _selectedVenue = State(initialValue: venue)
+    _expanded = State(initialValue: venue != nil)
+  }
 
   var body: some View {
     Page(width: 880) {
       if let event = detail.value {
-        let selected = event.venues.first { $0.number == viewer.selectedVenue }
+        let selected = event.venues.first { $0.number == selectedVenue }
         Text(event.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
         if event.status == "finished" {
           EmptyState(title: "Турнир завершён", action: "К результатам") { viewer.open(.event(event.id)) }
@@ -79,16 +87,15 @@ struct BroadcastView: View {
           }
           if let selected { panel(event, venue: selected) }
           else { Text("Выберите ковёр. Нажмите ещё раз, чтобы развернуть видео.").font(.callout).foregroundStyle(Color.muted) }
-          Button("О турнире", systemImage: "calendar") { viewer.open(.event(event.id)) }.frame(minHeight: 44)
+          Button("О турнире", systemImage: "calendar") { viewer.open(.event(event.id)) }.buttonStyle(TextAction())
         }
       } else if detail.error == nil {
         LoadingIndicator()
       }
       if let error = detail.error { RetryNotice(message: error, retry: refresh) }
     }
-    .onAppear {
-      if let number = viewer.selectedVenue, detail.value == nil { expanded = number > 0 }
-    }
+    .onChange(of: selectedVenue) { rememberSelection() }
+    .onChange(of: expanded) { rememberSelection() }
     .task(id: phase) { if phase == .active { await board.watch(id) } }
     .task(id: "\(phase == .active)/\(board.statusChanges)") {
       guard phase == .active else { return }
@@ -99,28 +106,28 @@ struct BroadcastView: View {
       }
     }
     .refreshable { await refresh() }
-    .sensoryFeedback(.selection, trigger: viewer.selectedVenue)
+    .sensoryFeedback(.selection, trigger: selectedVenue)
   }
 
   @ViewBuilder private func grid(_ event: Event) -> some View {
     let count = (event.venues.count + 3) / 4
     if count > 1 {
       HStack {
-        Button("Назад") { page -= 1; viewer.selectedVenue = nil }.disabled(page == 0)
+        Button("Назад") { page -= 1; selectedVenue = nil }.disabled(page == 0).buttonStyle(TextAction())
         Spacer()
         Text("\(page + 1) из \(count)").font(.subheadline)
         Spacer()
-        Button("Далее") { page += 1; viewer.selectedVenue = nil }.disabled(page + 1 >= count)
+        Button("Далее") { page += 1; selectedVenue = nil }.disabled(page + 1 >= count).buttonStyle(TextAction())
       }
       .frame(minHeight: 44)
     }
     let columns = event.venues.count == 1 ? 1 : 2
     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 10) {
       ForEach(event.venues.dropFirst(page * 4).prefix(4)) { venue in
-        let active = venue.number == viewer.selectedVenue
+        let active = venue.number == selectedVenue
         Button {
           if active { expanded = true }
-          else { viewer.selectedVenue = venue.number; sound = true }
+          else { selectedVenue = venue.number; sound = true }
         } label: {
           tile(venue, active: active)
         }
@@ -163,11 +170,11 @@ struct BroadcastView: View {
   @ViewBuilder private func player(_ event: Event, venue: Venue) -> some View {
     HStack {
       Button("Все ковры", systemImage: "square.grid.2x2") { expanded = false }
-        .accessibilityIdentifier("broadcastGrid").frame(minHeight: 44)
+        .accessibilityIdentifier("broadcastGrid").buttonStyle(TextAction())
       Spacer()
       Menu(venue.title) {
         ForEach(event.venues) { item in
-          Button(item.title) { viewer.selectedVenue = item.number }
+          Button(item.title) { selectedVenue = item.number }
         }
       }
       .frame(minHeight: 44)
@@ -189,13 +196,13 @@ struct BroadcastView: View {
         } else if !expanded {
           Button(sound ? "Выключить звук" : "Включить звук",
                  systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill") { sound.toggle() }
-            .font(.subheadline).frame(minHeight: 44).accessibilityIdentifier("venueSound")
+            .font(.subheadline).buttonStyle(TextAction()).accessibilityIdentifier("venueSound")
         }
       }
       score(venue)
       if let live = venue.liveBout {
         Button("Открыть схватку") { viewer.open(.feed(eventID: id, boutID: live.id)) }
-          .font(.subheadline.bold()).frame(minHeight: 44)
+          .font(.subheadline.bold()).buttonStyle(TextAction())
       }
       if let channel = Channel.live(venue.video?.url) {
         ChannelChat(channel: channel) {
@@ -219,17 +226,26 @@ struct BroadcastView: View {
     }
   }
 
+  private func rememberSelection() {
+    guard viewer.tab == tab, let route = viewer.paths[tab]?.last,
+          case .multiview(id, _) = route, let event = detail.value, event.status != "finished" else { return }
+    // При смене вкладки стек сохраняет сетку. После «Назад» возвращаемся к развёрнутому ковру.
+    viewer.currentLive = .init(tab: tab, route: route, title: event.title,
+                               resumeRoute: .multiview(id, venue: expanded ? selectedVenue : nil))
+  }
+
   private func refresh() async {
     await detail.load(force: true) { try await API().event(id, access: account.personalizedAccess()) }
-    guard !Task.isCancelled, let event = detail.value else { return }
-    if event.status == "finished" {
-      if viewer.currentLive?.route == .multiview(id) { viewer.currentLive = nil }
+    guard !Task.isCancelled else { return }
+    guard let event = detail.value, event.status != "finished" else {
+      if case .multiview(id, _) = viewer.currentLive?.route, detail.value != nil { viewer.currentLive = nil }
       return
     }
+    rememberSelection()
     page = min(page, max(0, (event.venues.count - 1) / 4))
-    if let selected = viewer.selectedVenue {
+    if let selected = selectedVenue {
       if let index = event.venues.firstIndex(where: { $0.number == selected }) { page = index / 4 }
-      else { viewer.selectedVenue = nil; expanded = false }
+      else { selectedVenue = nil; expanded = false }
     }
   }
 }

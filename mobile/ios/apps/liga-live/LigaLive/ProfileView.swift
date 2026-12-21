@@ -15,7 +15,7 @@ struct ProfileView: View {
         HelpLinks()
       case .unavailable:
         Text("Не удалось открыть профиль")
-        Button("Повторить") { Task { await account.restore() } }
+        Button("Повторить") { Task { await account.restore() } }.buttonStyle(TextAction())
         logout
       case .consent(let user):
         Text("Документы обновились").font(.title2.bold())
@@ -38,7 +38,7 @@ struct ProfileView: View {
           .id(profile.id)
       }
       if account.busy { ProgressView() }
-      if let message = account.message {
+      if let message = account.message, !account.isGuest {
         Text(message).foregroundStyle(.red).font(.callout)
       }
     }
@@ -50,7 +50,7 @@ struct ProfileView: View {
       accepted = false
       Task { await account.logout() }
     }
-    .frame(minHeight: 44)
+    .foregroundStyle(Color.liveRed).buttonStyle(TextAction())
   }
 
   private func select(_ id: String?) {
@@ -131,7 +131,7 @@ private struct SignedInProfile<Logout: View>: View {
             Task { await unsubscribe(event) }
           } label: {
             Label("Отписаться", systemImage: "bell.slash")
-              .labelStyle(.iconOnly).frame(width: 44, height: 44)
+              .labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
           }
           .accessibilityValue(event.title)
         }
@@ -195,8 +195,8 @@ struct Agreement: View {
       .buttonStyle(.plain)
       .accessibilityAddTraits(accepted ? .isSelected : [])
       .accessibilityIdentifier("consent")
-      Link("Политика конфиденциальности", destination: URL(string: "https://liga-live.ru/legal/privacy")!).frame(minHeight: 44)
-      Link("Пользовательское соглашение", destination: URL(string: "https://liga-live.ru/legal/terms")!).frame(minHeight: 44)
+      Link("Политика конфиденциальности", destination: URL(string: "https://liga-live.ru/legal/privacy")!).buttonStyle(TextAction())
+      Link("Пользовательское соглашение", destination: URL(string: "https://liga-live.ru/legal/terms")!).buttonStyle(TextAction())
     }
     .font(.callout)
   }

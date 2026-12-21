@@ -32,6 +32,11 @@ final class Resource<Value> {
       updatedAt = .now
     } catch {
       guard !Task.isCancelled, current == generation else { return }
+      if let api = error as? APIError, api.accessRevoked {
+        // Отзыв доступа должен убрать уже открытый плеер, в отличие от потери сети.
+        value = nil
+        updatedAt = .distantPast
+      }
       self.error = loadError(error)
     }
   }
@@ -39,7 +44,7 @@ final class Resource<Value> {
 
 func loadError(_ error: Error) -> String {
   if let code = (error as? APIError)?.status {
-    if code == 404 { return "Материал недоступен" }
+    if [403, 404, 410].contains(code) { return "Материал недоступен" }
     if code == 429 { return "Слишком много запросов. Попробуйте чуть позже." }
     if code == 401 { return "Войдите в аккаунт ещё раз" }
   }
@@ -72,7 +77,7 @@ final class ViewerLibrary {
 
   func live(_ account: AccountSession, more: Bool = false, force: Bool = false) async {
     guard more || force || streams.stale else { return }
-    await streams.load(more: more, keep: true) { cursor in
+    await streams.load(more: more, keep: true, refreshPages: true) { cursor in
       var query = [URLQueryItem]()
       query.add("cursor", cursor)
       return try await API().request("public/streams/live", access: account.personalizedAccess(), query: query)
@@ -81,7 +86,7 @@ final class ViewerLibrary {
 
   func eventsOnAir(_ account: AccountSession, more: Bool = false, force: Bool = false) async {
     guard more || force || liveEvents.stale else { return }
-    await liveEvents.load(more: more, keep: true) { cursor in
+    await liveEvents.load(more: more, keep: true, refreshPages: true) { cursor in
       var query = [URLQueryItem(name: "mode", value: "live")]
       query.add("cursor", cursor)
       return try await API().request("public/events", access: account.personalizedAccess(), query: query)

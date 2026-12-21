@@ -19,8 +19,8 @@ struct Home: View {
     Page {
       if size == .regular {
         HStack(spacing: 24) {
-          lead
           intro
+          lead
         }
       } else {
         lead

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GlobalSearch: View {
+  @Environment(Viewer.self) private var viewer
   @State private var input = ""
   @State private var scope = ""
   @State private var data = Resource<SearchResults>()
@@ -10,10 +11,18 @@ struct GlobalSearch: View {
 
   var body: some View {
     Page(width: 720) {
-      SearchBox(label: "Турнир, спортсмен или организация", text: $input).focused($focus)
-      if query.count < 2 {
-        Text("Введите не менее двух символов. Можно искать по названию трансляции или записи.")
-          .font(.callout).foregroundStyle(Color.muted)
+      SearchBox(label: "Турнир, спортсмен или эфир", text: $input).focused($focus)
+      if query.isEmpty {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 10)], spacing: 10) {
+          Button("Турниры") { viewer.root(.events) }
+          Button("Спортсмены") { viewer.open(.athletes) }
+          Button("Организации") { viewer.open(.organizations) }
+          Button("Трансляции") { viewer.root(.live) }
+          Button("Архив") { viewer.root(.archive) }
+        }
+        .buttonStyle(PrimaryButton(outlined: true))
+      } else if query.count < 2 {
+        Text("Введите не менее двух символов.").font(.callout).foregroundStyle(Color.muted)
       } else if let result = data.value {
         ChoiceBar(choices: [("", "Все"), ("events", "Турниры"), ("athletes", "Спортсмены"),
                             ("organizations", "Организации"), ("streams", "Трансляции"), ("records", "Записи")],
@@ -79,16 +88,13 @@ struct Organizations: View {
   @State private var input = ""
 
   var body: some View {
-    Page(width: 720) {
+    Page {
       SearchBox(label: "Название организации", text: $input)
       if let list = library.organizations.value {
         let visible = list.filter { org in
           input.nonEmpty.map { org.orgName.localizedCaseInsensitiveContains($0) } ?? true
         }
-        ForEach(visible) { org in
-          OrganizationRow(org: org)
-          Divider()
-        }
+        CatalogGrid { ForEach(visible) { OrganizationCard(org: $0) } }
         if visible.isEmpty { EmptyState(title: "Организации не найдены") }
       } else if library.organizations.error == nil { LoadingIndicator() }
       if let error = library.organizations.error { RetryNotice(message: error) { await load(true) } }
@@ -99,6 +105,32 @@ struct Organizations: View {
 
   private func load(_ force: Bool) async {
     await library.organizations.load(force: force) { try await API().request("public/orgs") }
+  }
+}
+
+private struct OrganizationCard: View {
+  let org: Organization
+  @Environment(Viewer.self) private var viewer
+
+  var body: some View {
+    Button { viewer.open(.organization(org.orgSlug)) } label: {
+      VStack(alignment: .leading, spacing: 8) {
+        Cover(image: org.imageURL, badge: org.liveCount > 0 ? "В эфире · \(org.liveCount)" : "",
+              live: org.liveCount > 0, initials: String(org.orgName.prefix(1)).uppercased())
+          .accessibilityHidden(true)
+        HStack {
+          Text(org.orgName).font(.headline)
+          Spacer()
+          Image(systemName: "arrow.up.right").font(.subheadline).foregroundStyle(Color.copper)
+        }
+        Text("Трансляции и записи").font(.subheadline).foregroundStyle(Color.muted)
+      }
+      .multilineTextAlignment(.leading).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(org.orgName)
+    .accessibilityValue(org.liveCount > 0 ? "В эфире — \(org.liveCount)" : "Трансляции и записи")
+    .accessibilityIdentifier("organization-\(org.orgSlug)")
   }
 }
 

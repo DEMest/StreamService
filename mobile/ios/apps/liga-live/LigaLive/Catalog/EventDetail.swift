@@ -41,7 +41,7 @@ struct EventDetail: View {
           actions(event)
           if !event.venues.isEmpty { venues(event) }
           if let partner = event.partner, let link = API.media(partner.link) {
-            Link(partner.text, destination: link).frame(minHeight: 44)
+            Link(partner.text, destination: link).buttonStyle(TextAction())
           }
           ChoiceBar(choices: [("matches", "Схватки"), ("schedule", "Расписание"), ("results", "Результаты"),
                               ("recordings", "Записи"), ("participants", "Участники")], selection: $part)
@@ -128,7 +128,7 @@ struct EventDetail: View {
           .disabled(live == nil && venue.video == nil)
           if venue.video != nil {
             Button { viewer.watch(event, venue: venue.number) } label: {
-              Image(systemName: "play.circle.fill").font(.title).frame(width: 44, height: 44)
+              Image(systemName: "play.circle.fill").font(.title).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Смотреть \(venue.title)").accessibilityIdentifier("watchVenue-\(venue.number)")
           }
@@ -194,62 +194,78 @@ private struct EventBouts: View {
   @State private var mat: Int?
   @State private var weight = ""
   @State private var options = BoutOptions()
+  @State private var revision: String?
+  @State private var loadedOptions = false
+  private var request: String { "\(key)/\(refresh)/\(board.statusChanges)" }
 
   private var key: String { "\(part)/\(mat ?? 0)/\(weight)" }
 
   var body: some View {
-    HStack {
-      if event.venues.count > 1 {
-        Picker("Ковёр", selection: $mat) {
-          Text("Все ковры").tag(Int?.none)
-          ForEach(event.venues) { Text($0.title).tag(Optional($0.number)) }
-        }
-        .frame(minHeight: 44)
-      }
-      if !options.weightClasses.isEmpty {
-        Picker("Вес", selection: $weight) {
-          Text("Все веса").tag("")
-          ForEach(options.weightClasses, id: \.self) { Text($0).tag($0) }
-        }
-        .frame(minHeight: 44)
-      }
-    }
-    .task { if let values: BoutOptions = try? await API().request("\(event.path)/bout-filters") { options = values } }
-    .task(id: "\(key)/\(refresh)/\(board.statusChanges)") { await load(false) }
-    if pager.items.isEmpty && !pager.initial && !pager.failed && !pager.loading {
-      Text(part == "recordings" ? "Записей пока нет" : "В этом разделе пока нет схваток").foregroundStyle(Color.muted)
-    }
-    ForEach(pager.items) { item in
-      let bout = item.updating(board.scores[item.id])
-      Button { viewer.open(.feed(eventID: event.id, boutID: item.id)) } label: {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack {
-            Text(summary(["Ковёр \(bout.venueNumber)", bout.weightClass,
-                          Date.server(bout.scheduledAt)?.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ru_RU")))]))
-              .font(.footnote).foregroundStyle(Color.muted)
-            Spacer()
-            if bout.status == "live" { LiveBadge() }
-            else if bout.recording != nil { Label("Запись", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(Color.copper) }
+    VStack(alignment: .leading, spacing: 16) {
+      HStack {
+        if event.venues.count > 1 {
+          Picker("Ковёр", selection: $mat) {
+            Text("Все ковры").tag(Int?.none)
+            ForEach(event.venues) { Text($0.title).tag(Optional($0.number)) }
           }
-          let waiting = bout.status == "waiting"
-          MatchSummary(red: bout.redAthlete?.name ?? bout.redLabel, blue: bout.blueAthlete?.name ?? bout.blueLabel,
-                       redScore: waiting ? nil : bout.redScore, blueScore: waiting ? nil : bout.blueScore)
-          if let winner = bout.winner {
-            let name = winner == "red" ? bout.redAthlete?.name : bout.blueAthlete?.name
-            Label(summary([name ?? "Победитель", bout.victoryMethod]), systemImage: "trophy")
-              .font(.footnote).foregroundStyle(Color.muted)
-          }
+          .frame(minHeight: 44)
         }
-        .multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(Rectangle())
+        if !options.weightClasses.isEmpty {
+          Picker("Вес", selection: $weight) {
+            Text("Все веса").tag("")
+            ForEach(options.weightClasses, id: \.self) { Text($0).tag($0) }
+          }
+          .frame(minHeight: 44)
+        }
       }
-      .buttonStyle(.plain).accessibilityIdentifier("bout-\(item.id)")
-      Divider()
+      if pager.items.isEmpty && !pager.initial && !pager.failed && !pager.loading {
+        Text(part == "recordings" ? "Записей пока нет" : "В этом разделе пока нет схваток").foregroundStyle(Color.muted)
+      }
+      LazyVStack(alignment: .leading, spacing: 14) {
+        ForEach(pager.items) { item in
+          let bout = item.updating(board.scores[item.id])
+          Button { viewer.open(.feed(eventID: event.id, boutID: item.id)) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+              HStack {
+                Text(summary(["Ковёр \(bout.venueNumber)", bout.weightClass,
+                              Date.server(bout.scheduledAt)?.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ru_RU")))]))
+                  .font(.footnote).foregroundStyle(Color.muted)
+                Spacer()
+                if bout.status == "live" { LiveBadge() }
+                else if bout.recording != nil { Label("Запись", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(Color.copper) }
+              }
+              let waiting = bout.status == "waiting"
+              MatchSummary(red: bout.redAthlete?.name ?? bout.redLabel, blue: bout.blueAthlete?.name ?? bout.blueLabel,
+                           redScore: waiting ? nil : bout.redScore, blueScore: waiting ? nil : bout.blueScore)
+              if let winner = bout.winner {
+                let name = winner == "red" ? bout.redAthlete?.name : bout.blueAthlete?.name
+                Label(summary([name ?? "Победитель", bout.victoryMethod]), systemImage: "trophy")
+                  .font(.footnote).foregroundStyle(Color.muted)
+              }
+            }
+            .multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).accessibilityIdentifier("bout-\(item.id)")
+          .separatedRow(spacing: 14)
+        }
+      }
+      PageEnd(pager: pager, load: load)
     }
-    PageEnd(pager: pager, load: load)
+    .task {
+      if !loadedOptions, let values: BoutOptions = try? await API().request("\(event.path)/bout-filters") {
+        options = values
+        loadedOptions = true
+      }
+    }
+    .task(id: request) {
+      guard revision != request || (pager.stale && pager.pages <= 1) else { return }
+      await load(false)
+    }
   }
 
   private func load(_ more: Bool) async {
     let requested = key
+    let change = request
     await pager.load(more: more, keep: requested == loaded) { cursor in
       var query = [URLQueryItem(name: "section", value: part)]
       query.add("venueNumber", mat.map(String.init))
@@ -257,6 +273,9 @@ private struct EventBouts: View {
       query.add("cursor", cursor)
       return try await API().request("\(event.path)/bouts", access: account.personalizedAccess(), query: query)
     }
-    if !Task.isCancelled && key == requested && !pager.failed { loaded = requested }
+    if !Task.isCancelled && key == requested && !pager.failed {
+      loaded = requested
+      revision = change
+    }
   }
 }

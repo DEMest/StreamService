@@ -12,9 +12,9 @@ struct InternationalResults: View {
     if catalog.unavailable == true {
       Text("Часть данных турнира временно недоступна").foregroundStyle(Color.muted)
     }
-    if let url = API.media(catalog.officialUrl) { Link("Сайт турнира", destination: url).frame(minHeight: 44) }
-    if let url = API.media(catalog.scheduleUrl) { Link("Официальное расписание", destination: url).frame(minHeight: 44) }
-    if let url = API.media(catalog.resultsUrl) { Link("Протоколы соревнований", destination: url).frame(minHeight: 44) }
+    if let url = API.media(catalog.officialUrl) { Link("Сайт турнира", destination: url).buttonStyle(TextAction()) }
+    if let url = API.media(catalog.scheduleUrl) { Link("Официальное расписание", destination: url).buttonStyle(TextAction()) }
+    if let url = API.media(catalog.resultsUrl) { Link("Протоколы соревнований", destination: url).buttonStyle(TextAction()) }
     if let categories = catalog.categories, !categories.isEmpty {
       Picker("Категория", selection: $category) {
         ForEach(categories) { Text($0.label).tag($0.id) }

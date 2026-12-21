@@ -17,35 +17,25 @@ struct Tournaments: View {
         Button(posters ? "Список" : "Афиши", systemImage: posters ? "list.bullet" : "square.grid.2x2") {
           posters.toggle()
         }
-        .font(.subheadline.bold()).frame(minHeight: 44)
+        .font(.subheadline.bold()).foregroundStyle(Color.copper).buttonStyle(TextAction())
       }
       CatalogControls(filters: $filters)
       if !pager.items.isEmpty {
         Button("Все схватки", systemImage: "rectangle.stack") {
           viewer.open(.feed(eventID: nil))
         }
-        .font(.subheadline.bold()).frame(minHeight: 44)
+        .font(.subheadline.bold()).foregroundStyle(Color.copper).buttonStyle(TextAction())
         if posters {
           CatalogGrid { ForEach(pager.items) { EventCard(event: $0) } }
         } else {
           ForEach(pager.items) { event in
-            EventRow(event: event)
-            Divider()
+            EventRow(event: event).separatedRow()
           }
         }
       } else if pager.error == nil && !pager.initial && !pager.loading {
         if filters.empty {
-          VStack(alignment: .leading, spacing: 12) {
-            Text("LIGA LIVE").font(.caption.bold()).tracking(1).foregroundStyle(Color.copper)
-            Heading("Ждём новые турниры")
-            Text("Здесь появятся даты и места соревнований, когда организаторы опубликуют турниры.")
-              .font(.callout).foregroundStyle(Color.muted)
-            AdaptiveRow {
-              Button("К трансляциям") { viewer.root(.live) }.buttonStyle(PrimaryButton())
-              Button("Архив записей") { viewer.root(.archive) }.buttonStyle(PrimaryButton(outlined: true))
-            }
-          }
-          .padding(.top, 12)
+          EmptyCatalog(title: "Ждём новые турниры",
+                       detail: "Здесь появятся даты и места соревнований, когда организаторы опубликуют турниры.")
         } else {
           EmptyState(title: "Турниров не найдено", description: "Измените запрос или условия поиска.",
                      action: "Сбросить фильтры") { filters = CatalogQuery(kind: .events) }
@@ -55,7 +45,7 @@ struct Tournaments: View {
     }
     .onChange(of: account.profileID) { if account.profileID == nil { filters.values["subscriptions"] = nil } }
     .task(id: CatalogRequest(filters: filters, version: viewer.subscriptionsChanged)) {
-      if filters != loaded || version != viewer.subscriptionsChanged || pager.stale && pager.cursor == nil {
+      if filters != loaded || version != viewer.subscriptionsChanged || pager.stale && pager.pages <= 1 {
         if filters.text != loaded?.text && !filters.text.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
         if !Task.isCancelled { await load(false) }
       }

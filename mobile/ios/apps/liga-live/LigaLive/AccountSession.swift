@@ -21,6 +21,11 @@ final class AccountSession {
     self.token = token
   }
 
+  var isGuest: Bool {
+    if case .guest = screen { return true }
+    return false
+  }
+
   var feedAccess: String? {
     if case .profile = screen { return session?.accessToken }
     return nil

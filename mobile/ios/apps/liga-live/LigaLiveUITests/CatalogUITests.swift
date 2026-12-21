@@ -64,6 +64,7 @@ final class CatalogUITests: ViewerTestCase {
     XCTAssertTrue(frame.waitForExistence(timeout: 20))
     if isComposite { tap("Камера 3") }
     capture("channel")
+    checkMat(isComposite ? 3 : 1, in: frame.frame)
     tap("openChat")
     XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 10))
     capture("chat")
@@ -86,13 +87,18 @@ final class CatalogUITests: ViewerTestCase {
     tap("venue-4")
     XCTAssertTrue(app.buttons["venueSound"].waitForExistence(timeout: 8))
     capture("live-grid", delay: 2)
+    for number in 1...4 {
+      checkMat(number, in: app.buttons["venue-\(number)"].firstMatch.frame)
+    }
     tap("venue-4")
     XCTAssertTrue(frame.waitForExistence(timeout: 15))
     capture("selected-mat")
+    checkMat(4, in: frame.frame)
     tap("На весь экран")
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(frame.waitForExistence(timeout: 12))
     capture("landscape", delay: 1.2)
+    checkMat(4, in: frame.frame)
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(frame.waitForExistence(timeout: 12))
     if app.buttons["Свернуть"].firstMatch.isHittable { tap("Свернуть") }
