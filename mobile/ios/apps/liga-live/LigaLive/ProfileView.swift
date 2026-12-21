@@ -107,7 +107,7 @@ private struct SignedInProfile<Logout: View>: View {
             Button(organization.name) { select(organization.id) }
           }
         } label: {
-          Label("Сменить профиль", systemImage: "person.2").frame(minHeight: 44)
+          Label("Сменить профиль", systemImage: "person.2").frame(minHeight: 44).contentShape(Rectangle())
         }
       }
       logout

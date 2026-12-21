@@ -43,6 +43,12 @@ class ViewerTestCase: XCTestCase {
     XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: timeout), text, file: file, line: line)
   }
 
+  func elapsedSeconds() -> Int {
+    let time = app.staticTexts["elapsed"].firstMatch
+    XCTAssertTrue(time.waitForExistence(timeout: 5))
+    return time.label.split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
+  }
+
   func capture(_ name: String, delay: TimeInterval = 0.4) {
     if delay > 0 { Thread.sleep(forTimeInterval: delay) }
     let screenshot = XCUIScreen.main.screenshot()

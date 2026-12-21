@@ -56,11 +56,19 @@ struct MatchPlayer: View {
       .onChange(of: Source(url: video.url, live: live, compact: compact)) {
         if session != nil { open() }
       }
-      .onChange(of: video.quad) { configurePicture() }
+      .onChange(of: video.quad) {
+        session?.archiveCamera = video.quad
+        configurePicture()
+      }
       .onChange(of: sound?.wrappedValue) {
         if let sound { session?.setSound(sound.wrappedValue, for: viewer) }
       }
-      .onChange(of: startAt) { if let startAt { session?.play(from: startAt) } }
+      .onChange(of: startAt) {
+        if let startAt {
+          reveal()
+          session?.play(from: startAt)
+        }
+      }
       .onChange(of: vertical) {
         guard scoreboard != nil, !compact, session != nil else { return }
         fullscreen = vertical == .compact
@@ -79,6 +87,7 @@ struct MatchPlayer: View {
     scrub = nil
     session = Playback.open(url: video.url, live: live, compact: compact, viewer: viewer,
                             sound: sound?.wrappedValue ?? (!live && !compact), startAt: startAt, archiveID: archiveID)
+    session?.archiveCamera = video.quad
     if layer == nil { layer = AVPlayerLayer() }
     layer?.player = session?.player
     session?.setBackground(phase == .background)

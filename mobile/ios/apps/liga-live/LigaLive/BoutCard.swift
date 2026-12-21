@@ -62,6 +62,8 @@ struct BoutCard: View {
       if abs(gesture.translation.width) > 2 * abs(gesture.translation.height),
          gesture.startLocation.x > 28, gesture.startLocation.y < 172, bout.status == "finished" { flipped.toggle() }
     })
+    // Одну и ту же отметку можно выбрать повторно, в том числе после паузы.
+    .onChange(of: flipped) { if flipped { offset = nil } }
     .sheet(isPresented: $flipped) {
       NavigationStack {
         Page(width: 620) {

@@ -210,7 +210,7 @@ struct RetryNotice: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(message).font(.subheadline).foregroundStyle(Color.muted)
       Button { Task { await retry() } } label: {
-        Label("Повторить", systemImage: "arrow.clockwise").frame(minHeight: 44)
+        Label("Повторить", systemImage: "arrow.clockwise").frame(minHeight: 44).contentShape(Rectangle())
       }
       .font(.subheadline.bold())
     }

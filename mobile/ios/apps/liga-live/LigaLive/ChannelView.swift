@@ -12,6 +12,12 @@ struct ChannelView: View {
   @Environment(\.viewerTab) private var tab
   @Environment(\.scenePhase) private var phase
   @State private var model = Resource<Watch?>()
+  @State private var camera: Int
+
+  init(channel: Channel, camera: Int) {
+    self.channel = channel
+    _camera = State(initialValue: camera)
+  }
 
   var body: some View {
     Page(width: 920) {
@@ -19,7 +25,7 @@ struct ChannelView: View {
         if let watch {
           let detail = watch.detail
           if let source = watch.video {
-            ChannelVideo(source: source, live: true, title: detail.streamTitle)
+            ChannelVideo(source: source, live: true, title: detail.streamTitle, camera: $camera)
           } else {
             Cover(image: API.base.appending(path: "v1/\(channel.path)/thumbnail"), badge: "Вне эфира")
             Text("Когда эфир начнётся, видео появится автоматически.").foregroundStyle(Color.muted)
@@ -50,6 +56,7 @@ struct ChannelView: View {
         RetryNotice(message: error) { await load(force: true) }
       }
     }
+    .onChange(of: camera) { rememberSelection() }
     .task(id: phase) {
       guard phase == .active else { return }
       while !Task.isCancelled {
@@ -72,15 +79,20 @@ struct ChannelView: View {
         return nil
       }
     }
-    guard !Task.isCancelled, let value = model.value else { return }
-    if let watch = value, watch.video != nil {
-      if viewer.tab == tab && viewer.paths[tab]?.last == .channel(channel) {
-        viewer.currentLive = .init(tab: tab, route: .channel(channel), title: watch.detail.streamTitle)
-      }
-    } else if viewer.currentLive?.route == .channel(channel) {
+    if !Task.isCancelled { rememberSelection() }
+    await archive
+  }
+
+  private func rememberSelection() {
+    guard let value = model.value else { return }
+    if let watch = value, let source = watch.video {
+      guard viewer.tab == tab, let route = viewer.paths[tab]?.last, case .channel(channel, _) = route else { return }
+      let selected = source.feedMode == .composite ? camera : 1
+      viewer.currentLive = .init(tab: tab, route: route, title: watch.detail.streamTitle,
+                                 resumeRoute: .channel(channel, camera: selected))
+    } else if case .channel(channel, _) = viewer.currentLive?.route {
       viewer.currentLive = nil
     }
-    await archive
   }
 }
 
@@ -89,7 +101,7 @@ struct ChannelVideo: View {
   let live: Bool
   let title: String
   var recordingID: String? = nil
-  @State private var camera = 1
+  @Binding var camera: Int
 
   var body: some View {
     let composite = source.feedMode == .composite

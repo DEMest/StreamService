@@ -4,7 +4,7 @@ enum Route: Hashable {
   case event(String)
   case feed(eventID: String?, boutID: String? = nil, recordings: Bool = false)
   case multiview(String, venue: Int? = nil)
-  case channel(Channel)
+  case channel(Channel, camera: Int = 1)
   case recording(ArchiveItem)
   case athlete(String)
   case organization(String)
@@ -151,7 +151,7 @@ private struct ViewerStack<Root: View>: View {
     case let .feed(eventID, boutID, recordings):
       FeedDestination(eventID: eventID, boutID: boutID, recordings: recordings)
     case let .multiview(id, venue): BroadcastView(id: id, venue: venue).navigationTitle("Мультивью")
-    case let .channel(channel): ChannelView(channel: channel).navigationTitle("Трансляция")
+    case let .channel(channel, camera): ChannelView(channel: channel, camera: camera).navigationTitle("Трансляция")
     case let .recording(item): ReplayView(item: item).navigationTitle("Запись")
     case let .athlete(id): AthleteDetail(id: id).navigationTitle("Спортсмен")
     case let .organization(slug): OrganizationView(slug: slug).navigationTitle("Организация")

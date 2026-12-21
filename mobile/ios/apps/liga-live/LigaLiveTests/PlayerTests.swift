@@ -77,6 +77,23 @@ struct PlayerTests {
     #expect(first.player.isMuted)
   }
 
+  @Test func cameraBelongsToTheUnfinishedRecording() throws {
+    let suite = "camera-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ResumeStore(storage: defaults)
+    defaults.set(Data(#"[{"id":"old","seconds":18}]"#.utf8), forKey: "archive.recent")
+    #expect(store.position(for: "old") == 18 && store.camera(for: "old") == 1)
+    store.save("match", seconds: 16, duration: 35, camera: 3)
+    #expect(ResumeStore(storage: defaults).camera(for: "match") == 3)
+    #expect(store.camera(for: "other") == 1)
+    store.save("match", seconds: 18, duration: 35, camera: 0)
+    #expect(store.camera(for: "match") == 1)
+    store.save("match", seconds: 21, duration: 35, camera: 2)
+    store.save("match", seconds: 34, duration: 35, camera: 2)
+    #expect(store.position(for: "match") == 0 && store.camera(for: "match") == 1)
+  }
+
   @Test func resumeOnlyIncompleteRecordingsAndBoundHistory() throws {
     let suite = "archive-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

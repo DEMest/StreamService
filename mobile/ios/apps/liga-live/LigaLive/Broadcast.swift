@@ -172,12 +172,17 @@ struct BroadcastView: View {
       Button("Все ковры", systemImage: "square.grid.2x2") { expanded = false }
         .accessibilityIdentifier("broadcastGrid").buttonStyle(TextAction())
       Spacer()
-      Menu(venue.title) {
+      Menu {
         ForEach(event.venues) { item in
           Button(item.title) { selectedVenue = item.number }
         }
+      } label: {
+        Label(venue.title, systemImage: "chevron.down")
+          .labelStyle(.trailingIcon).lineLimit(2)
+          .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
       }
-      .frame(minHeight: 44)
+      .accessibilityLabel("Выбрать ковёр").accessibilityValue(venue.title)
+      .accessibilityIdentifier("switchMat")
     }
     .font(.subheadline.bold())
     if let video = venue.video {

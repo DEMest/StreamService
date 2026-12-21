@@ -76,6 +76,9 @@ final class CatalogUITests: ViewerTestCase {
     back()
     tap("Вернуться в эфир")
     XCTAssertTrue(frame.waitForExistence(timeout: 15))
+    if isComposite { XCTAssertTrue(app.buttons["Камера 3"].isSelected) }
+    checkMat(isComposite ? 3 : 1, in: frame.frame)
+    capture("resume-channel")
   }
 
   func testLiveListToGridAndLandscape() {
@@ -102,6 +105,19 @@ final class CatalogUITests: ViewerTestCase {
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(frame.waitForExistence(timeout: 12))
     if app.buttons["Свернуть"].firstMatch.isHittable { tap("Свернуть") }
+    let menu = app.buttons["switchMat"].firstMatch
+    XCTAssertTrue(menu.waitForExistence(timeout: 8))
+    XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+    XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
+    menu.tap()
+    tap("Ковёр 2")
+    XCTAssertTrue(frame.waitForExistence(timeout: 15))
+    capture("switched-mat", delay: 1.5)
+    checkMat(2, in: frame.frame)
+    back()
+    tap("Вернуться в эфир")
+    XCTAssertTrue(frame.waitForExistence(timeout: 15))
+    checkMat(2, in: frame.frame)
     tap("broadcastGrid")
     XCTAssertTrue(app.buttons["venue-1"].waitForExistence(timeout: 8))
   }

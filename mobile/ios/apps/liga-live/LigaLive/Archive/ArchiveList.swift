@@ -58,13 +58,14 @@ struct ArchiveList: View {
 struct ReplayView: View {
   let item: ArchiveItem
   @State private var source = Resource<LiveSource>()
+  @State private var camera = 1
   @Environment(\.scenePhase) private var phase
   @Environment(Viewer.self) private var viewer
 
   var body: some View {
     Page(width: 920) {
       if let video = source.value {
-        ChannelVideo(source: video, live: false, title: item.name, recordingID: item.id)
+        ChannelVideo(source: video, live: false, title: item.name, recordingID: item.id, camera: $camera)
       } else if source.error == nil { LoadingIndicator() }
       if let error = source.error { RetryNotice(message: error, retry: load) }
       VStack(alignment: .leading, spacing: 6) {
@@ -81,6 +82,7 @@ struct ReplayView: View {
   }
 
   private func load() async {
+    if source.value == nil { camera = ResumeStore().camera(for: item.id) }
     await source.load(maxAge: 0) { try await API().replay(item) }
   }
 }

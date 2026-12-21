@@ -158,12 +158,15 @@ struct BoutFeed: View {
         ScrollView(.horizontal) {
           HStack {
             ForEach(suggestions) { athlete in
-              Button([athlete.lastName, athlete.firstName, athlete.school].compactMap { $0 }.joined(separator: " ")) {
+              Button {
                 filters.athlete = athlete
                 filters.surname = athlete.lastName
                 searching = false
+              } label: {
+                Text([athlete.lastName, athlete.firstName, athlete.school].compactMap { $0 }.joined(separator: " "))
+                  .font(.footnote.bold()).padding(.horizontal, 12)
               }
-              .buttonStyle(.bordered).font(.footnote.bold()).frame(minHeight: 44)
+              .buttonStyle(TextAction()).background(Color.panel, in: Capsule())
             }
           }
         }

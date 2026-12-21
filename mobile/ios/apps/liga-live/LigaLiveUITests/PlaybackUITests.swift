@@ -17,12 +17,6 @@ final class PlaybackUITests: ViewerTestCase {
     XCTAssertEqual(button.value as? String, value, file: file, line: line)
   }
 
-  private func position() -> Int {
-    let time = app.staticTexts["elapsed"].firstMatch
-    XCTAssertTrue(time.waitForExistence(timeout: 5))
-    return time.label.split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
-  }
-
   func testArchiveSeekSpeedRotateAndResume() {
     launch()
     tab("Архив")
@@ -36,7 +30,7 @@ final class PlaybackUITests: ViewerTestCase {
     XCTAssertTrue(app.buttons["Включить звук"].exists)
     tap("Включить звук")
     slider.adjust(toNormalizedSliderPosition: 0.53)
-    let target = position()
+    let target = elapsedSeconds()
     XCTAssertGreaterThan(target, 10)
     XCTAssertLessThan(target, 24)
     capture("replay-paused")
@@ -48,28 +42,36 @@ final class PlaybackUITests: ViewerTestCase {
       tap("Камера 2")
       XCTAssertTrue(app.buttons["Камера 2"].isSelected)
     }
-    XCTAssertEqual(position(), target, accuracy: 1)
+    XCTAssertEqual(elapsedSeconds(), target, accuracy: 1)
     tap("На весь экран")
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(frame.waitForExistence(timeout: 10))
-    XCTAssertEqual(position(), target, accuracy: 1)
+    XCTAssertEqual(elapsedSeconds(), target, accuracy: 1)
     XCTAssertTrue(app.buttons["Выключить звук"].exists)
     capture("archive-landscape")
     checkMat(isComposite ? 2 : 1, in: frame.frame)
     XCUIDevice.shared.orientation = .portrait
     if app.buttons["Свернуть"].firstMatch.isHittable { tap("Свернуть") }
-    XCTAssertEqual(position(), target, accuracy: 1)
+    XCTAssertEqual(elapsedSeconds(), target, accuracy: 1)
     back()
     tap("recording-novosibirsk-open")
     XCTAssertTrue(frame.waitForExistence(timeout: 15))
     playerControls()
     tap("Пауза")
-    XCTAssertGreaterThanOrEqual(position(), target - 1)
+    XCTAssertGreaterThanOrEqual(elapsedSeconds(), target - 1)
+    if isComposite { XCTAssertTrue(app.buttons["Камера 2"].isSelected) }
     capture("resume")
     tap("Назад на 15 секунд")
-    XCTAssertLessThan(position(), target)
+    XCTAssertLessThan(elapsedSeconds(), target)
     tap("Вперёд на 15 секунд")
-    XCTAssertGreaterThanOrEqual(position(), target - 1)
+    XCTAssertGreaterThanOrEqual(elapsedSeconds(), target - 1)
+    // На компактных экранах ползунок перекрывает нижние точки проверки кадра.
+    tap("Смотреть")
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForExistence(timeout: 5))
+    frame.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.2)).tap()
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForNonExistence(timeout: 3))
+    checkMat(isComposite ? 2 : 1, in: frame.frame)
+    capture("resume-camera")
   }
 
   func testQuickSwitchingAndPlayerPanel() {

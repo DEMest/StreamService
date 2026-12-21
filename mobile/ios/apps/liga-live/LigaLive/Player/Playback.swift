@@ -59,6 +59,7 @@ final class Playback {
   private var connectivity: NWPathMonitor?
   private var wasOffline = false
   private var archiveID: String?
+  var archiveCamera: Int?
   private var lastSave: Double = 0
 
   private init(url: URL, live: Bool, compact: Bool) {
@@ -221,7 +222,7 @@ final class Playback {
   private func persist() {
     guard let archiveID, pendingSeek == nil, duration > 0 else { return }
     lastSave = position
-    ResumeStore().save(archiveID, seconds: ended ? 0 : position, duration: duration)
+    ResumeStore().save(archiveID, seconds: ended ? 0 : position, duration: duration, camera: archiveCamera)
   }
 
   private func update() {

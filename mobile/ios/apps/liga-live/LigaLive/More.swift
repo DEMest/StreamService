@@ -17,7 +17,7 @@ struct More: View {
       MenuRow(account.displayName ?? "Войти", symbol: "person.crop.circle", route: .profile)
       if account.profileID != nil {
         Button(role: .destructive) { Task { await account.logout() } } label: {
-          Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right").frame(minHeight: 44)
+          Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right").frame(minHeight: 44).contentShape(Rectangle())
         }
         .disabled(account.busy)
       }
@@ -78,7 +78,7 @@ struct Documents: View {
         Spacer()
         Image(systemName: "arrow.up.right")
       }
-      .multilineTextAlignment(.leading).frame(minHeight: 44)
+      .multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(Rectangle())
     }
   }
 }
