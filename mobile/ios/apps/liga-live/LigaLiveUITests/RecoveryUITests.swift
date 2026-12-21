@@ -57,6 +57,7 @@ final class RecoveryUITests: ViewerTestCase {
     XCTAssertFalse(app.staticTexts["Видео недоступно"].exists)
     capture("recovered-live")
     checkMat(1, in: frame.frame)
+    checkClockMoves(in: frame.frame)
   }
 }
 #endif

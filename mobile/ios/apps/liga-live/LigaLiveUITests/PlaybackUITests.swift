@@ -74,6 +74,41 @@ final class PlaybackUITests: ViewerTestCase {
     capture("resume-camera")
   }
 
+  func testBackgroundPreservesPausedAndPlayingRecording() {
+    launch()
+    tab("Архив")
+    tap("recording-novosibirsk-open")
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    playerControls()
+    tap("Пауза")
+    let slider = app.sliders["Позиция в записи"].firstMatch
+    XCTAssertTrue(slider.waitForExistence(timeout: 6))
+    slider.adjust(toNormalizedSliderPosition: 0.30)
+    let target = elapsedSeconds()
+    XCTAssertGreaterThan(target, 4)
+    if isComposite { tap("Камера 3") }
+    XCUIDevice.shared.press(.home)
+    Thread.sleep(forTimeInterval: 2)
+    app.activate()
+    XCTAssertTrue(frame.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Смотреть"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertEqual(elapsedSeconds(), target, accuracy: 1)
+    if isComposite { XCTAssertTrue(app.buttons["Камера 3"].isSelected) }
+    capture("background-paused")
+    tap("Смотреть")
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForExistence(timeout: 5))
+    XCUIDevice.shared.press(.home)
+    Thread.sleep(forTimeInterval: 2)
+    app.activate()
+    XCTAssertTrue(frame.waitForExistence(timeout: 10))
+    Thread.sleep(forTimeInterval: 2)
+    playerControls()
+    XCTAssertTrue(app.buttons["Пауза"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertGreaterThan(elapsedSeconds(), target + 1)
+    if isComposite { XCTAssertTrue(app.buttons["Камера 3"].isSelected) }
+    capture("background-playing")
+  }
+
   func testQuickSwitchingAndPlayerPanel() {
     launch()
     tab("Турниры")

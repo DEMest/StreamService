@@ -79,6 +79,7 @@ final class CatalogUITests: ViewerTestCase {
     if isComposite { XCTAssertTrue(app.buttons["Камера 3"].isSelected) }
     checkMat(isComposite ? 3 : 1, in: frame.frame)
     capture("resume-channel")
+    checkClockMoves(in: frame.frame)
   }
 
   func testLiveListToGridAndLandscape() {

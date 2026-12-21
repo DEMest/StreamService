@@ -16,6 +16,34 @@ extension ViewerTestCase {
     }
   }
 
+  // Белые цифры секунд нарисованы внутри тестового HLS. Сравнение их
+  // контуров отличает живой поток от оставшегося на экране старого кадра.
+  func checkClockMoves(in bounds: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+    func digits() -> [Bool] {
+      let box = CGRect(x: bounds.minX + bounds.width * 0.64, y: bounds.midY - bounds.height * 0.08,
+                       width: bounds.width * 0.14, height: bounds.height * 0.16).integral
+      let image = XCUIScreen.main.screenshot().image
+      let width = Int(box.width), height = Int(box.height)
+      guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                    bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+            let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return [] }
+      UIGraphicsPushContext(context)
+      image.draw(at: CGPoint(x: -box.minX, y: -box.minY))
+      UIGraphicsPopContext()
+      return (0..<(width * height)).map { i in
+        min(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]) > 200
+      }
+    }
+
+    let before = digits()
+    Thread.sleep(forTimeInterval: 2.2)
+    let after = digits()
+    XCTAssertGreaterThan(before.filter { $0 }.count, 10, file: file, line: line)
+    XCTAssertGreaterThan(after.filter { $0 }.count, 10, file: file, line: line)
+    XCTAssertGreaterThan(zip(before, after).filter { $0 != $1 }.count, 8, file: file, line: line)
+  }
+
   private func mat(in image: UIImage, at point: CGPoint) -> Int? {
     guard let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
