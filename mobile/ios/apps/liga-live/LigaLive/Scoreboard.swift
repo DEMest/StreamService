@@ -23,12 +23,14 @@ struct Score: Decodable {
   let startedAt: String?
   let endedAt: String?
   let status: String
+  let winner: String?
+  let victoryMethod: String?
   let recentActions: [ScoreAction]?
   let clock: BoutClock?
   var receivedAt = Date()
 
   enum CodingKeys: CodingKey {
-    case eventId, id, revision, venueNumber, redScore, blueScore, startedAt, endedAt, status, recentActions, clock
+    case eventId, id, revision, venueNumber, redScore, blueScore, startedAt, endedAt, status, recentActions, clock, winner, victoryMethod
   }
 }
 
@@ -86,11 +88,7 @@ final class Scoreboard {
   }
 
   private func subscribe(_ id: String, run: UUID) async throws {
-    var url = URLComponents(url: API.base, resolvingAgainstBaseURL: false)!
-    url.scheme = url.scheme == "https" ? "wss" : "ws"
-    url.path = "/socket.io/"
-    url.query = "EIO=4&transport=websocket"
-    let ws = URLSession.shared.webSocketTask(with: url.url!)
+    let ws = API.viewerSocket()
     ws.resume()
     defer { ws.cancel(with: .goingAway, reason: nil) }
     try await withTaskCancellationHandler {

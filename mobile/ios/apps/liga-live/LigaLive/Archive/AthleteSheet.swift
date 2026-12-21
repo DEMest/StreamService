@@ -4,6 +4,10 @@ struct AthleteHistory: Decodable {
   struct Match: Decodable, Identifiable {
     let id: String
     let eventTitle: String
+    let eventId: String?
+    let hasRecording: Bool?
+    let weightClass: String?
+    let winner: String?
     let venueNumber: Int
     let status: String
     let startedAt: String?
@@ -28,6 +32,7 @@ struct AthleteSheet: View {
   let eventID: String
   let athlete: Athlete
 
+  @Environment(Viewer.self) private var viewer
   @Environment(\.dismiss) private var dismiss
   @State private var person: Athlete?
   @State private var pager = CardPager<AthleteHistory.Match>()
@@ -37,9 +42,15 @@ struct AthleteSheet: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 12) {
           profile(person ?? athlete)
+          Button("Профиль спортсмена") {
+            dismiss()
+            viewer.open(.athlete(athlete.id))
+          }
+          .frame(minHeight: 44)
           Text("Схватки").font(.title2.bold()).padding(.top, 12)
           ForEach(pager.items) { match in
-            row(match)
+            HistoryRow(match: match, fallbackID: eventID) { dismiss() }
+            Divider()
           }
           if pager.loading {
             ProgressView().frame(maxWidth: .infinity)
@@ -57,7 +68,7 @@ struct AthleteSheet: View {
         .padding(20)
         .frame(maxWidth: .infinity)
       }
-      .background(Color.ink)
+      .background(Color.white)
       .navigationTitle("Спортсмен")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { Button("Закрыть") { dismiss() } }
@@ -67,7 +78,7 @@ struct AthleteSheet: View {
 
   private func profile(_ person: Athlete) -> some View {
     HStack(spacing: 16) {
-      AthleteAvatar(athlete: person, color: .gold, size: 78)
+      AthleteAvatar(athlete: person, color: .graphite, size: 78)
       VStack(alignment: .leading, spacing: 4) {
         Text("\(person.firstName) \(person.lastName)").font(.title2.bold())
         if let school = person.school { Text(school).foregroundStyle(.secondary) }
@@ -76,38 +87,6 @@ struct AthleteSheet: View {
         }
       }
     }
-  }
-
-  private func row(_ match: AthleteHistory.Match) -> some View {
-    let active = match.status == "live"
-    let finished = match.status == "finished"
-    return VStack(alignment: .leading, spacing: 10) {
-      Text(match.eventTitle).font(.subheadline.weight(.semibold))
-      HStack {
-        Text(match.redAthlete?.lastName ?? "—")
-          .foregroundStyle(Color.red).frame(maxWidth: .infinity, alignment: .leading)
-        if active || finished {
-          Text("\(match.redScore) : \(match.blueScore)").monospacedDigit()
-        } else {
-          Text("—").foregroundStyle(.secondary)
-        }
-        Text(match.blueAthlete?.lastName ?? "—")
-          .foregroundStyle(Color.blue).frame(maxWidth: .infinity, alignment: .trailing)
-      }
-      .font(.headline)
-      HStack {
-        Text(active ? "LIVE" : finished ? "Завершена" : "Ожидание")
-          .foregroundStyle(active ? Color.red : Color.secondary)
-        Text("Ковёр \(match.venueNumber)")
-        Spacer()
-        if let date = Date.server(match.startedAt ?? match.scheduledAt) {
-          Text(date, format: .dateTime.day().month().year().hour().minute().locale(Locale(identifier: "ru_RU")))
-        }
-      }
-      .font(.caption).foregroundStyle(.secondary)
-    }
-    .padding(16)
-    .background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
   }
 
   private func load() async {

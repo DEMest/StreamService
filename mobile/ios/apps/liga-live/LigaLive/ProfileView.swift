@@ -5,12 +5,14 @@ struct ProfileView: View {
   @State private var accepted = false
 
   var body: some View {
-    Page(title: "Профиль") {
+    Page(width: 620) {
       switch account.screen {
       case .restoring:
         Text("Проверяем сессию").foregroundStyle(.secondary)
       case .guest:
         SignInForm(account: account)
+        SectionTitle("Помощь")
+        HelpLinks()
       case .unavailable:
         Text("Не удалось открыть профиль")
         Button("Повторить") { Task { await account.restore() } }
@@ -72,7 +74,7 @@ private struct SignedInProfile<Logout: View>: View {
   @State private var unsubscribeFailed = false
 
   private var pendingVersion: Int? {
-    guard viewer.tab == .profile, preparing || !account.busy else { return nil }
+    guard preparing || !account.busy else { return nil }
     return viewer.subscriptionsChanged
   }
 
@@ -84,18 +86,28 @@ private struct SignedInProfile<Logout: View>: View {
             Image(uiImage: avatar).resizable().scaledToFill()
           } else {
             let initials = profile.displayName.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first)
-            Text(String(initials).uppercased()).font(.title2.bold()).foregroundStyle(Color.gold)
+            Text(String(initials).uppercased()).font(.title2.bold()).foregroundStyle(Color.copper)
           }
         }
         .frame(width: 72, height: 72)
-        .background(Color.gold.opacity(0.13)).clipShape(Circle())
+        .background(Color.copper.opacity(0.13)).clipShape(Circle())
         .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 6) {
           Text(profile.displayName).font(.title2.bold())
           Text(profile.email).foregroundStyle(.secondary)
           if let organization {
-            Label(organization, systemImage: "building.2").foregroundStyle(Color.gold)
+            Label(organization, systemImage: "building.2").foregroundStyle(Color.copper)
           }
+        }
+      }
+      if !account.organizations.isEmpty {
+        Menu {
+          Button("Личный профиль") { select(nil) }
+          ForEach(account.organizations) { organization in
+            Button(organization.name) { select(organization.id) }
+          }
+        } label: {
+          Label("Сменить профиль", systemImage: "person.2").frame(minHeight: 44)
         }
       }
       logout
@@ -104,8 +116,7 @@ private struct SignedInProfile<Logout: View>: View {
       ForEach(pager.items) { event in
         HStack {
           Button {
-            viewer.tournament = event
-            viewer.tab = .feed
+            viewer.open(.event(event.id))
           } label: {
             VStack(alignment: .leading, spacing: 6) {
               Text(event.title).font(.headline)
@@ -127,11 +138,8 @@ private struct SignedInProfile<Logout: View>: View {
         .padding(14).background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
       }
       if unsubscribeFailed { Text("Не удалось отписаться").foregroundStyle(.red) }
-      if pager.failed {
-        Button("Не удалось загрузить подписки · Повторить") { Task { await load(more: pager.cursor != nil) } }
-      } else if pager.cursor != nil {
-        Button("Показать ещё") { Task { await load(more: true) } }
-      } else if pager.items.isEmpty && loadedVersion != nil && !pager.loading {
+      PageEnd(pager: pager) { await load(more: $0) }
+      if pager.items.isEmpty && !pager.failed && !pager.initial && !pager.loading {
         Text("Вы пока не подписаны на турниры").foregroundStyle(.secondary)
       }
     }
@@ -148,8 +156,13 @@ private struct SignedInProfile<Logout: View>: View {
     }
   }
 
+  private func select(_ id: String?) {
+    guard account.organizationID != id else { return }
+    Task { await account.perform { try await account.select(orgId: id) } }
+  }
+
   private func load(more: Bool) async {
-    await pager.load(more: more) { cursor in
+    await pager.load(more: more, keep: true) { cursor in
       var query = [URLQueryItem]()
       query.add("cursor", cursor)
       return try await account.viewerRequest("me/event-subscriptions", query: query)
@@ -182,22 +195,9 @@ struct Agreement: View {
       .buttonStyle(.plain)
       .accessibilityAddTraits(accepted ? .isSelected : [])
       .accessibilityIdentifier("consent")
-      Link("Политика конфиденциальности", destination: URL(string: "https://liga-live.ru/legal/privacy")!)
-      Link("Пользовательское соглашение", destination: URL(string: "https://liga-live.ru/legal/terms")!)
+      Link("Политика конфиденциальности", destination: URL(string: "https://liga-live.ru/legal/privacy")!).frame(minHeight: 44)
+      Link("Пользовательское соглашение", destination: URL(string: "https://liga-live.ru/legal/terms")!).frame(minHeight: 44)
     }
     .font(.callout)
-  }
-}
-
-struct PrimaryButton: ButtonStyle {
-  @Environment(\.isEnabled) private var enabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.headline)
-      .frame(maxWidth: .infinity, minHeight: 50)
-      .foregroundStyle(enabled ? Color.ink : Color.secondary)
-      .background(enabled ? Color.gold : Color.panel, in: Capsule())
-      .opacity(configuration.isPressed ? 0.75 : 1)
   }
 }

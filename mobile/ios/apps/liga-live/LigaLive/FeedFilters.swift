@@ -89,9 +89,9 @@ struct FilterButton: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: "slider.horizontal.3")
-        .foregroundStyle(active ? Color.ink : Color.white)
+        .foregroundStyle(active ? Color.white : Color.ink)
         .frame(width: 44, height: 44)
-        .background(active ? Color.gold : Color.panel, in: Circle())
+        .background(active ? Color.copper : Color.panel, in: Circle())
     }
     .accessibilityLabel("Фильтры")
   }
@@ -166,7 +166,7 @@ struct FilterSheet: View {
             if !selection.wrappedValue.insert(value).inserted { selection.wrappedValue.remove(value) }
           } label: {
             HStack {
-              Text(value).foregroundStyle(.white)
+              Text(value).foregroundStyle(Color.ink)
               Spacer()
               if selection.wrappedValue.contains(value) { Image(systemName: "checkmark") }
             }

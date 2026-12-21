@@ -6,7 +6,24 @@ final class CardPager<Item: Decodable & Identifiable> where Item.ID == String {
   var selected: String?
   private(set) var cursor: String?
   private(set) var loading = false
-  private(set) var failed = false
+  private(set) var error: String?
+  private(set) var coverage: Coverage?
+  private(set) var updatedAt = Date.distantPast
+  var failed: Bool { error != nil }
+  var stale: Bool { Date.now.timeIntervalSince(updatedAt) >= 30 }
+  var initial: Bool { updatedAt == .distantPast && error == nil }
+
+  func reset() {
+    generation = UUID()
+    items = []
+    cursor = nil
+    selected = nil
+    error = nil
+    coverage = nil
+    loading = false
+    updatedAt = .distantPast
+  }
+
   private var generation = UUID()
 
   var current: Item? { items.first { $0.id == selected } ?? items.first }
@@ -19,9 +36,11 @@ final class CardPager<Item: Decodable & Identifiable> where Item.ID == String {
       items = []
       cursor = nil
       selected = nil
+      coverage = nil
+      updatedAt = .distantPast
     }
     loading = true
-    failed = false
+    error = nil
     defer { if generation == request { loading = false } }
     do {
       let page: PageResult<Item>
@@ -35,10 +54,12 @@ final class CardPager<Item: Decodable & Identifiable> where Item.ID == String {
       var seen = Set(more ? items.map(\.id) : [])
       let incoming = page.items.filter { seen.insert($0.id).inserted }
       items = more ? items + incoming : incoming
+      coverage = page.coverage
+      updatedAt = .now
       cursor = page.nextCursor
       if selected.map({ !seen.contains($0) }) ?? true { selected = items.first?.id }
     } catch {
-      if !Task.isCancelled, generation == request { failed = true }
+      if !Task.isCancelled, generation == request { self.error = loadError(error) }
     }
   }
 }
@@ -52,10 +73,10 @@ struct CardPages<Item: Identifiable & Decodable, Content: View>: View where Item
   var body: some View {
     if pager.items.isEmpty {
       VStack(spacing: 16) {
-        if pager.loading {
+        if pager.loading || pager.initial {
           ProgressView()
         } else {
-          Text(pager.failed ? "Не удалось загрузить ленту" : empty)
+          Text(pager.error ?? empty)
             .foregroundStyle(.secondary).multilineTextAlignment(.center)
           Button(pager.failed ? "Повторить" : "Обновить") { Task { await load(false) } }
         }
@@ -105,19 +126,25 @@ struct SearchBox: View {
   let label: String
   @Binding var text: String
 
+  @FocusState private var active: Bool
+
   var body: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").foregroundStyle(Color.muted).accessibilityHidden(true)
       TextField(label, text: $text)
-        .autocorrectionDisabled().submitLabel(.search)
+        .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+        .focused($active)
         .onChange(of: text) { text = String(text.prefix(100)) }
       if !text.isEmpty {
-        Button("Очистить", systemImage: "xmark.circle.fill") { text = "" }
-          .labelStyle(.iconOnly).foregroundStyle(.secondary)
+        Button { text = "" } label: {
+          Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Очистить").foregroundStyle(Color.muted)
       }
     }
-    .padding(.horizontal, 14).frame(minHeight: 44)
-    .background(Color.panel, in: Capsule())
+    .padding(.leading, 12).padding(.trailing, text.isEmpty ? 12 : 0).frame(minHeight: 46)
+    .background(Color.panel, in: .rect(cornerRadius: Layout.radius))
+    .overlay { if active { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Color.copper, lineWidth: 2) } }
   }
 }
 
@@ -127,17 +154,12 @@ struct AthleteAvatar: View {
   let size: CGFloat
 
   var body: some View {
-    AsyncImage(url: API.media(athlete?.photoUrl)) { phase in
-      if let image = phase.image {
-        image.resizable().scaledToFill()
-      } else {
-        Text(athlete.map { String($0.firstName.prefix(1)) + $0.lastName.prefix(1) } ?? "–")
-          .font(.system(size: size * 0.32, weight: .bold))
-          .foregroundStyle(.white)
-      }
+    RemoteImage(url: API.media(athlete?.photoUrl), pixels: 256) {
+      Text(athlete.map { String($0.firstName.prefix(1)) + $0.lastName.prefix(1) } ?? "–")
+        .font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(color)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(color.opacity(0.11))
     }
-    .frame(width: size, height: size)
-    .background(color.opacity(0.18)).clipShape(Circle())
+    .frame(width: size, height: size).clipShape(Circle())
     .overlay(Circle().strokeBorder(color, lineWidth: 2))
   }
 }

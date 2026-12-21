@@ -59,4 +59,39 @@ struct PlayerTests {
     #expect(first.player.currentItem == nil)
     #expect(!first.playing)
   }
+
+  @Test func onlyOneStreamCanOwnAudio() {
+    let a = UUID(), b = UUID()
+    let first = Playback.open(url: URL(filePath: "/one.m3u8"), live: false, compact: false,
+                              viewer: a, sound: true, startAt: nil)
+    let second = Playback.open(url: URL(filePath: "/two.m3u8"), live: false, compact: false,
+                               viewer: b, sound: true, startAt: nil)
+    #expect(first.player.isMuted)
+    #expect(!second.player.isMuted)
+    first.setSound(true, for: a)
+    #expect(!first.player.isMuted)
+    #expect(second.player.isMuted)
+    second.close(viewer: b)
+    #expect(!first.player.isMuted)
+    first.close(viewer: a)
+    #expect(first.player.isMuted)
+  }
+
+  @Test func resumeOnlyIncompleteRecordingsAndBoundHistory() throws {
+    let suite = "archive-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ResumeStore(storage: defaults)
+    store.save("a", seconds: 1, duration: 35)
+    #expect(store.position(for: "a") == 0)
+    store.save("a", seconds: 18.5, duration: 35)
+    #expect(ResumeStore(storage: defaults).position(for: "a") == 18.5)
+    store.save("a", seconds: .nan, duration: 35)
+    #expect(store.position(for: "a") == 18.5)
+    store.save("a", seconds: 34, duration: 35)
+    #expect(store.position(for: "a") == 0)
+    for i in 0...50 { store.save(String(i), seconds: 10, duration: 20) }
+    #expect(store.position(for: "0") == 0)
+    #expect(store.position(for: "1") == 10)
+  }
 }

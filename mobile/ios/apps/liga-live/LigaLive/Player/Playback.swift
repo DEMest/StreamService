@@ -1,6 +1,7 @@
 import AVKit
 import Combine
 import Observation
+import Network
 
 enum PlaybackFailure: Equatable {
   case network, unavailable
@@ -26,6 +27,7 @@ enum PlaybackFailure: Equatable {
 @MainActor @Observable
 final class Playback {
   private static var previews: [URL: Playback] = [:]
+  private static weak var audible: Playback?
 
   let url: URL
   let live: Bool
@@ -51,6 +53,10 @@ final class Playback {
   private var observations = Set<AnyCancellable>()
   private var timer: Task<Void, Never>?
   private var variants: Task<Void, Never>?
+  private var connectivity: NWPathMonitor?
+  private var wasOffline = false
+  private var archiveID: String?
+  private var lastSave: Double = 0
 
   private init(url: URL, live: Bool, compact: Bool) {
     self.url = url
@@ -61,7 +67,8 @@ final class Playback {
   }
 
   // Квадранты одного эфира делят декодер и звуковую дорожку только в сетке.
-  static func open(url: URL, live: Bool, compact: Bool, viewer: UUID, sound: Bool, startAt: Double?) -> Playback {
+  static func open(url: URL, live: Bool, compact: Bool, viewer: UUID, sound: Bool, startAt: Double?,
+                   archiveID: String? = nil) -> Playback {
     if compact, live, let existing = previews[url] {
       existing.setSound(sound, for: viewer)
       return existing
@@ -69,22 +76,38 @@ final class Playback {
     let session = Playback(url: url, live: live, compact: compact)
     if compact && live { previews[url] = session }
     session.setSound(sound, for: viewer)
-    if live || startAt != nil { session.play(from: startAt) }
+    if let archiveID, !live {
+      session.archiveID = archiveID
+      session.play(from: ResumeStore().position(for: archiveID))
+    } else if live || startAt != nil {
+      session.play(from: startAt)
+    }
     return session
   }
 
   func setSound(_ enabled: Bool, for viewer: UUID) {
     viewers[viewer] = enabled
-    player.isMuted = !viewers.values.contains(true)
+    if enabled {
+      Self.audible?.player.isMuted = true
+      Self.audible = self
+    }
+    updateAudio()
+  }
+
+  private func updateAudio() {
+    player.isMuted = Self.audible !== self || !viewers.values.contains(true)
+    if player.isMuted && Self.audible === self { Self.audible = nil }
   }
 
   func close(viewer: UUID) {
     viewers[viewer] = nil
-    player.isMuted = !viewers.values.contains(true)
+    updateAudio()
     guard viewers.isEmpty else { return }
     if Self.previews[url] === self { Self.previews[url] = nil }
     observations.removeAll()
     variants?.cancel()
+    connectivity?.cancel()
+    connectivity = nil
     pause()
     player.replaceCurrentItem(with: nil)
   }
@@ -100,6 +123,7 @@ final class Playback {
   }
 
   func pause() {
+    persist()
     timer?.cancel()
     timer = nil
     buffering = false
@@ -108,6 +132,9 @@ final class Playback {
   }
 
   func play(from offset: Double? = nil) {
+    guard !viewers.isEmpty else { return }
+    connectivity?.cancel()
+    connectivity = nil
     timer?.cancel()
     buffering = false
     let reload = player.currentItem == nil || failure != nil || (live && ended)
@@ -134,6 +161,15 @@ final class Playback {
     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
   }
 
+  func goLive() {
+    guard live else { return }
+    if !playing { play() }
+    guard let window = player.currentItem?.seekableTimeRanges.last?.timeRangeValue else { return }
+    let edge = CMTimeRangeGetEnd(window)
+    guard edge.isNumeric else { return }
+    player.seek(to: CMTimeSubtract(edge, CMTime(seconds: 1, preferredTimescale: 600)))
+  }
+
   private func load() {
     observations.removeAll()
     variants?.cancel()
@@ -156,8 +192,9 @@ final class Playback {
       .sink { [weak self] _ in self?.update() }.store(in: &observations)
     NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: item)
       .receive(on: DispatchQueue.main).sink { [weak self] _ in
-        self?.ended = true
-        self?.pause()
+        guard let self else { return }
+        self.ended = true
+        self.pause()
       }.store(in: &observations)
     NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
       .receive(on: DispatchQueue.main).sink { [weak self] note in
@@ -172,7 +209,16 @@ final class Playback {
   private func progress() {
     if let length = player.currentItem?.duration.seconds, length.isFinite { duration = length }
     let seconds = player.currentTime().seconds
-    if seconds.isFinite { position = seconds }
+    if seconds.isFinite {
+      position = seconds
+      if abs(position - lastSave) >= 5 { persist() }
+    }
+  }
+
+  private func persist() {
+    guard let archiveID, pendingSeek == nil, duration > 0 else { return }
+    lastSave = position
+    ResumeStore().save(archiveID, seconds: ended ? 0 : position, duration: duration)
   }
 
   private func update() {
@@ -202,9 +248,11 @@ final class Playback {
 
   private func fail(_ reason: PlaybackFailure) {
     guard failure == nil else { return }
+    let resumeVOD = !live && reason == .network && playing
     let delay = reason.retryDelay(live: live, playing: playing, attempt: attempt)
     failure = reason
     pause()
+    if resumeVOD { watchConnection() }
     guard let delay else { return }
     timer = Task { [weak self] in
       try? await Task.sleep(for: delay)
@@ -212,5 +260,20 @@ final class Playback {
       self?.attempt += 1
       self?.play()
     }
+  }
+
+  // Для архива повторяем автоматически только после подтверждённого возврата сети.
+  private func watchConnection() {
+    let path = NWPathMonitor()
+    wasOffline = false
+    connectivity = path
+    path.pathUpdateHandler = { [weak self, weak path] update in
+      Task { @MainActor in
+        guard let self, let path, self.connectivity === path, self.failure == .network else { return }
+        if update.status != .satisfied { self.wasOffline = true }
+        else if self.wasOffline { self.play() }
+      }
+    }
+    path.start(queue: DispatchQueue(label: "LigaLive.playback.path"))
   }
 }

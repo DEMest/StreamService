@@ -1,0 +1,103 @@
+#if DEMO
+import XCTest
+
+@MainActor
+final class CatalogUITests: ViewerTestCase {
+  func testLookupAthleteAndOpenRecordedMatch() {
+    launch()
+    tap("openSearch")
+    let field = app.textFields.firstMatch
+    enter("Волков\n", in: field)
+    tap("Спортсмены")
+    XCTAssertTrue(app.buttons["athlete-athlete-1-0-0"].waitForExistence(timeout: 10))
+    capture("search")
+    tap("athlete-athlete-1-0-0")
+    wait("Иван Волков")
+    XCTAssertTrue(app.buttons["history-final"].waitForExistence(timeout: 10))
+    capture("athlete")
+    tap("history-final")
+    wait("Ковёр 1")
+    tap("Смотреть")
+    XCTAssertTrue(frame.waitForExistence(timeout: 15))
+    back()
+    wait("Иван Волков")
+    back()
+    XCTAssertEqual(field.value as? String, "Волков")
+  }
+
+  func testCatalogFiltersAndTabHistory() {
+    launch()
+    tab("Турниры")
+    XCTAssertTrue(app.buttons["event-siberia-cup"].waitForExistence(timeout: 8))
+    capture("events")
+    tap("Афиши")
+    capture("posters")
+    tap("Предстоящие")
+    let future = app.buttons["event-open-cup"]
+    XCTAssertTrue(future.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["event-siberia-cup"].waitForNonExistence(timeout: 5))
+    tap("event-open-cup")
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Открытый межрегиональный'")).firstMatch.waitForExistence(timeout: 6))
+    capture("long-title")
+    tab("Архив")
+    XCTAssertTrue(app.buttons["recording-novosibirsk-open"].waitForExistence(timeout: 8))
+    tab("Турниры")
+    XCTAssertTrue(app.navigationBars["Турнир"].waitForExistence(timeout: 6))
+    back()
+    XCTAssertTrue(future.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["event-siberia-cup"].exists)
+    tap("catalogFilters")
+    capture("filters")
+    tap("Отмена")
+    enter("Кубок\n", in: app.textFields["Турнир или город"])
+    wait("Турниров не найдено")
+    tap("Сбросить фильтры")
+    tap("event-siberia-cup")
+    tab("Турниры")
+    XCTAssertTrue(app.buttons["event-open-cup"].waitForExistence(timeout: 8))
+  }
+
+  func testPublicStreamChatAndBackground() {
+    launch()
+    let id = isComposite ? "channel-bars/composite" : "channel-bars/mat-1"
+    tap(id)
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    if isComposite { tap("Камера 3") }
+    capture("channel")
+    tap("openChat")
+    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 10))
+    capture("chat")
+    tap("Закрыть")
+    XCTAssertTrue(frame.waitForExistence(timeout: 10))
+    XCUIDevice.shared.press(.home)
+    app.activate()
+    XCTAssertTrue(frame.waitForExistence(timeout: 10))
+    back()
+    tap("Вернуться в эфир")
+    XCTAssertTrue(frame.waitForExistence(timeout: 15))
+  }
+
+  func testLiveListToGridAndLandscape() {
+    launch()
+    tab("Эфир")
+    XCTAssertTrue(app.buttons["Кубок Сибири"].firstMatch.waitForExistence(timeout: 8))
+    capture("live")
+    tap("Кубок Сибири")
+    tap("venue-4")
+    XCTAssertTrue(app.buttons["venueSound"].waitForExistence(timeout: 8))
+    capture("live-grid", delay: 2)
+    tap("venue-4")
+    XCTAssertTrue(frame.waitForExistence(timeout: 15))
+    capture("selected-mat")
+    tap("На весь экран")
+    XCUIDevice.shared.orientation = .landscapeLeft
+    XCTAssertTrue(frame.waitForExistence(timeout: 12))
+    capture("landscape", delay: 1.2)
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(frame.waitForExistence(timeout: 12))
+    if app.buttons["Свернуть"].firstMatch.isHittable { tap("Свернуть") }
+    tap("broadcastGrid")
+    XCTAssertTrue(app.buttons["venue-1"].waitForExistence(timeout: 8))
+  }
+}
+#endif

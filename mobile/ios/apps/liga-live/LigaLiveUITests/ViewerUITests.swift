@@ -2,81 +2,72 @@
 import XCTest
 
 @MainActor
-final class ViewerUITests: XCTestCase {
-  private let app = XCUIApplication()
-
-  private func launch() {
-    continueAfterFailure = false
-    app.launch()
-    XCTAssertTrue(app.staticTexts["Кубок Сибири"].waitForExistence(timeout: 12))
-  }
-
-  private func tap(_ id: String) {
-    let button = app.buttons[id].firstMatch
-    XCTAssertTrue(button.waitForExistence(timeout: 8), id)
-    button.tap()
-  }
-
-  private func capture(_ name: String) {
-    let shot = XCTAttachment(screenshot: app.screenshot())
-    shot.name = name
-    shot.lifetime = .keepAlways
-    add(shot)
+final class ViewerUITests: ViewerTestCase {
+  private func tournament() {
+    tab("Турниры")
+    tap("event-siberia-cup")
+    wait("Кубок Сибири")
   }
 
   func testLiveSwipeSoundAndMultiview() {
     launch()
     XCTAssertTrue(app.tabBars.buttons["Эфир"].exists)
-    capture("Турнир")
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel-bars/'")).firstMatch.waitForExistence(timeout: 10))
+    capture("home")
+    tournament()
+    capture("event")
     tap("openTournament")
-    XCTAssertTrue(app.staticTexts["Ковёр 1"].waitForExistence(timeout: 8))
+    wait("Ковёр 1")
     XCTAssertTrue(app.buttons["Качество видео"].firstMatch.waitForExistence(timeout: 12))
-    XCTAssertTrue(app.descendants(matching: .any)["videoFrame"].firstMatch.waitForExistence(timeout: 20))
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
     tap("Включить звук")
-    capture("Схватка")
+    capture("live-bout")
     app.swipeUp()
-    XCTAssertTrue(app.staticTexts["Ковёр 2"].waitForExistence(timeout: 5))
+    wait("Ковёр 2", timeout: 5)
     tap("Выключить звук")
     tap("На весь экран")
+    XCTAssertTrue(frame.waitForExistence(timeout: 12))
+    capture("bout-fullscreen")
     tap("Свернуть")
     tap("Мультивью")
     tap("venue-2")
     XCTAssertTrue(app.buttons["venueSound"].waitForExistence(timeout: 8))
-    capture("Мультивью")
+    capture("multiview", delay: 2)
     tap("venue-2")
     tap("broadcastGrid")
-    app.tabBars.buttons["Лента"].tap()
+    tab("Главная")
     tap("Вернуться в эфир")
     XCTAssertTrue(app.buttons["venue-1"].waitForExistence(timeout: 8))
   }
 
   func testArchiveAthleteAndMoment() {
     launch()
-    tap("Архив")
-    XCTAssertTrue(app.staticTexts["Первенство Новосибирска"].waitForExistence(timeout: 8))
-    tap("openTournament")
+    tab("Архив")
+    XCTAssertTrue(app.buttons["recording-novosibirsk-open"].waitForExistence(timeout: 10))
+    capture("archive")
+    tap("event-replays-novosibirsk-open")
     tap("Иван Волков")
-    XCTAssertTrue(app.staticTexts["Схватки"].waitForExistence(timeout: 8))
-    XCTAssertTrue(app.staticTexts["Кубок Сибири"].firstMatch.waitForExistence(timeout: 8))
+    wait("Схватки")
+    XCTAssertTrue(app.buttons["history-mat-1-bout-0"].waitForExistence(timeout: 10))
+    capture("athlete-sheet")
     tap("Закрыть")
     tap("flipBout")
     XCTAssertTrue(app.buttons["highlight.0"].waitForExistence(timeout: 8))
-    capture("Моменты")
+    capture("moments")
     tap("highlight.0")
     XCTAssertTrue(app.sliders["Позиция в записи"].firstMatch.waitForExistence(timeout: 12))
-    XCTAssertTrue(app.descendants(matching: .any)["videoFrame"].firstMatch.waitForExistence(timeout: 20))
-    capture("Запись")
-    tap("Назад")
-    XCTAssertTrue(app.staticTexts["Первенство Новосибирска"].waitForExistence(timeout: 5))
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    capture("bout-replay")
+    back()
+    XCTAssertTrue(app.buttons["recording-novosibirsk-open"].waitForExistence(timeout: 5))
   }
 
   func testGlobalSearchAsGuest() {
     launch()
+    tab("Турниры")
     tap("Все схватки")
     let search = app.textFields["Турнир, спортсмен или школа"]
-    XCTAssertTrue(search.waitForExistence(timeout: 5))
-    search.tap()
-    search.typeText("Волков")
+    enter("Волков", in: search)
     XCTAssertTrue(app.buttons["Иван Волков"].firstMatch.waitForExistence(timeout: 10))
     search.typeText("\n")
     tap("Поставить лайк")

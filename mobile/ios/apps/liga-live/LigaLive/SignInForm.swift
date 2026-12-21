@@ -48,7 +48,9 @@ struct SignInForm: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+        .padding(.bottom, 4)
       if let hint { Text(hint).font(.callout).foregroundStyle(.secondary) }
       if mode == .register {
         TextField("Имя", text: $name)
@@ -92,18 +94,32 @@ struct SignInForm: View {
         .accessibilityIdentifier("submit")
       if mode == .login {
         Button("Создать аккаунт") { show(.register) }
+          .buttonStyle(PrimaryButton(outlined: true))
           .accessibilityIdentifier("registerMode")
-        Button("Забыли пароль?") { show(.forgot) }
-        Button("Есть ссылка из письма") { show(.verify, "Вставьте ссылку и введите пароль регистрации.") }
+        Button("Забыли пароль?") { show(.forgot) }.frame(maxWidth: .infinity, minHeight: 44)
+        Button("Есть ссылка из письма") { show(.verify, "Вставьте ссылку и введите пароль регистрации.") }.frame(maxWidth: .infinity, minHeight: 44)
       } else {
         if mode == .verify || mode == .forgot {
-          Button("Есть ссылка для смены пароля") { show(.reset) }
+          Button("Есть ссылка для смены пароля") { show(.reset) }.frame(maxWidth: .infinity, minHeight: 44)
         }
-        Button("Вернуться ко входу") { show(.login) }
+        Button("Вернуться ко входу") { show(.login) }.frame(maxWidth: .infinity, minHeight: 44)
       }
     }
+    .font(.callout)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(Layout.gutter)
+    .background(Color.panel, in: .rect(cornerRadius: Layout.radius))
     .focused($editing)
     .onSubmit { if valid { submit() } }
+  }
+
+  private var heading: String {
+    switch mode {
+    case .login: "Вход в аккаунт"
+    case .forgot: "Восстановление пароля"
+    case .register: "Создание аккаунта"
+    default: mode.rawValue
+    }
   }
 
   private func show(_ next: Mode, _ info: String? = nil) {
@@ -141,7 +157,8 @@ struct SignInForm: View {
 
 private extension View {
   func fieldStyle() -> some View {
-    self.padding(16)
-      .background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
+    self.padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 46)
+      .background(.white, in: .rect(cornerRadius: Layout.radius))
+      .overlay { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Color.line) }
   }
 }

@@ -3,6 +3,7 @@ import Foundation
 struct PageResult<T: Decodable>: Decodable {
   let items: [T]
   let nextCursor: String?
+  var coverage: Coverage?
 }
 
 struct Event: Identifiable, Decodable {
@@ -11,6 +12,12 @@ struct Event: Identifiable, Decodable {
   let sport: String
   let city: String?
   let regionCode: String?
+  let address: String?
+  let datesPending: Bool?
+  let plannedStartTime: String?
+  let plannedEndTime: String?
+  let timeZone: String?
+  let catalog: CatalogInfo?
   let startsOn: String
   let endsOn: String
   let level: String
@@ -25,7 +32,18 @@ struct Event: Identifiable, Decodable {
 
   var path: String { "public/events/\(id)" }
 
+  var isLocal: Bool { catalog == nil || catalog?.source == "local" }
+  var discipline: String { catalog?.disciplines.joined(separator: ", ").nonEmpty ?? sport }
+  var details: String { summary([dates, city ?? catalog?.country, discipline]) }
+  var badge: String {
+    if catalog?.marker == "broadcasting" { return "В эфире" }
+    if isLive { return "Идёт турнир" }
+    if status == "finished" { return "Завершён" }
+    return catalog?.calendarNow == true ? "По календарю" : "Скоро"
+  }
+
   var dates: String {
+    if datesPending == true { return "Даты уточняются" }
     let source = DateFormatter()
     source.locale = Locale(identifier: "en_US_POSIX")
     source.dateFormat = "yyyy-MM-dd"
@@ -56,6 +74,9 @@ struct Venue: Identifiable, Decodable {
 
   let id: String
   let number: Int
+  let name: String?
+  let thumbnailUrl: String?
+  var title: String { name?.nonEmpty ?? "Ковёр \(number)" }
   let liveBout: Live?
   let hlsUrl: String?
   let quad: Int?
@@ -70,6 +91,13 @@ struct Athlete: Decodable, Identifiable, Hashable {
   let school: String?
   let birthYear: Int?
   let photoUrl: String?
+  let country: String?
+  let sports: [String]?
+  let weightClasses: [String]?
+  let hasRecordings: Bool?
+  let rank: Int?
+  var name: String { [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ") }
+  var info: String { summary([school, country, sports?.joined(separator: ", "), weightClasses?.joined(separator: ", ")]) }
 }
 
 struct Video: Hashable {
@@ -95,7 +123,11 @@ struct Bout: Identifiable, Decodable {
   let redAthlete: Athlete?
   let blueAthlete: Athlete?
   let scheduledAt: String?
-  let winner: String?
+  let redLabel: String?
+  let blueLabel: String?
+  let sequence: Int?
+  var winner: String?
+  var victoryMethod: String?
   let recording: Recording?
   let hlsUrl: String?
   let quad: Int?
@@ -122,6 +154,8 @@ struct Bout: Identifiable, Decodable {
     var result = self
     result.revision = score.revision
     result.status = score.status
+    result.winner = score.winner ?? winner
+    result.victoryMethod = score.victoryMethod ?? victoryMethod
     result.redScore = score.redScore
     result.blueScore = score.blueScore
     result.startedAt = score.startedAt

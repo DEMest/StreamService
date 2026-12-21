@@ -54,6 +54,13 @@ final class AccountSession {
     return try await task.value ? feedAccess : nil
   }
 
+  var organizations: [Account.Organization] { session?.account.organizations ?? [] }
+  var organizationID: String? { session?.orgId }
+  var displayName: String? {
+    if case .profile(let user, _) = screen { return user.displayName }
+    return nil
+  }
+
   var profileID: String? {
     if case .profile(let user, _) = screen { return user.id }
     return nil

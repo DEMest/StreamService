@@ -12,6 +12,7 @@ struct BoutCard: View {
   @Environment(AccountSession.self) private var account
   @State private var athlete: Athlete?
   @State private var flipped = false
+  @State private var revoked = false
   @State private var offset: Double?
   @State private var failed = false
   @State private var prompt = false
@@ -29,20 +30,12 @@ struct BoutCard: View {
           .font(.subheadline)
           .padding(.horizontal, 18)
           HStack(alignment: .top, spacing: 4) {
-            corner(bout.redAthlete, color: .red)
+            corner(bout.redAthlete, label: bout.redLabel, color: .liveRed)
             score
-            corner(bout.blueAthlete, color: .blue)
+            corner(bout.blueAthlete, label: bout.blueLabel, color: .blueCorner)
           }
           .padding(.horizontal, 8)
-          if flipped {
-            BoutBack(event: event, bout: bout) { start in
-              offset = start
-              flipped = false
-            }
-            .padding(.horizontal, 16)
-          } else {
-            front
-          }
+          front
           Spacer(minLength: 0)
           if failed {
             Text("Не удалось изменить лайк. Попробуйте ещё раз.").font(.footnote).foregroundStyle(.red)
@@ -54,13 +47,28 @@ struct BoutCard: View {
       }
       .scrollBounceBehavior(.basedOnSize)
     }
+    .sensoryFeedback(.selection, trigger: bout.liked)
     .simultaneousGesture(DragGesture(minimumDistance: 56).onEnded { gesture in
       if abs(gesture.translation.width) > 2 * abs(gesture.translation.height),
-         gesture.startLocation.y < 172 { flipped.toggle() }
+         gesture.startLocation.x > 28, gesture.startLocation.y < 172, bout.status == "finished" { flipped.toggle() }
     })
+    .sheet(isPresented: $flipped) {
+      NavigationStack {
+        Page(width: 620) {
+          BoutBack(event: event, bout: bout) { start in
+            offset = start
+            flipped = false
+          }
+        }
+        .navigationTitle("Схватка")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Закрыть") { flipped = false } }
+      }
+      .presentationDetents([.medium, .large])
+    }
     .sheet(item: $athlete) { AthleteSheet(eventID: event.id, athlete: $0) }
     .alert("Войдите, чтобы поставить лайк", isPresented: $prompt) {
-      Button("Войти") { viewer.tab = .profile }
+      Button("Войти") { viewer.open(.profile) }
       Button("Отмена", role: .cancel) {}
     }
   }
@@ -68,19 +76,18 @@ struct BoutCard: View {
   @ViewBuilder private var status: some View {
     switch bout.status {
     case "live":
-      Text("●  LIVE").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Color.red, in: Capsule())
-    case "finished": Text("Завершена").foregroundStyle(Color.gold)
+      LiveBadge()
+    case "finished": Text("Завершена").foregroundStyle(Color.copper)
     default: Text("Ожидание").foregroundStyle(.secondary)
     }
   }
 
-  private func corner(_ person: Athlete?, color: Color) -> some View {
+  private func corner(_ person: Athlete?, label: String?, color: Color) -> some View {
     Button { athlete = person } label: {
       VStack(spacing: 6) {
-        AthleteAvatar(athlete: person, color: color, size: flipped ? 44 : 66)
-        Text(person?.lastName ?? "—").font(.headline).lineLimit(1).minimumScaleFactor(0.65)
-        if let person, !flipped {
+        AthleteAvatar(athlete: person, color: color, size: 66)
+        Text(person?.lastName ?? label ?? "—").font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+        if let person {
           Text([person.firstName, person.school].compactMap { $0 }.joined(separator: " · "))
             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
@@ -89,7 +96,7 @@ struct BoutCard: View {
     }
     .buttonStyle(.plain)
     .disabled(person == nil)
-    .accessibilityLabel(person.map { "\($0.firstName) \($0.lastName)" } ?? "Участник не указан")
+    .accessibilityLabel(person.map { "\($0.firstName) \($0.lastName)" } ?? label ?? "Участник не указан")
   }
 
   private var score: some View {
@@ -101,7 +108,7 @@ struct BoutCard: View {
         .accessibilityIdentifier("boutScore")
       TimelineView(.periodic(from: .now, by: 1)) { context in
         if let time = time(at: context.date) {
-          Text(time).monospacedDigit().foregroundStyle(Color.gold).font(.subheadline.bold())
+          Text(time).monospacedDigit().foregroundStyle(Color.copper).font(.subheadline.bold())
         }
       }
       if let clock = bout.clock, bout.status == "live" {
@@ -131,13 +138,15 @@ struct BoutCard: View {
   }
 
   @ViewBuilder private var front: some View {
-    if let video = bout.video, active, athlete == nil {
+    if revoked {
+      Text("Трансляция недоступна").foregroundStyle(Color.muted)
+    } else if let video = bout.video, active {
       MatchPlayer(video: video, live: bout.status == "live", startAt: offset, sound: $sound,
                   scoreboard: scoreboard, thumbnail: API.media(bout.thumbnailUrl))
         .aspectRatio(16 / 9, contentMode: .fit)
     } else if let url = API.media(bout.thumbnailUrl), bout.video != nil {
       Color.black.aspectRatio(16 / 9, contentMode: .fit)
-        .overlay { AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() } }
+        .overlay { RemoteImage(url: url, quad: bout.video?.quad) { ProgressView() } }.clipped()
     } else {
       VStack(spacing: 12) {
         if bout.status == "finished" {
@@ -163,7 +172,7 @@ struct BoutCard: View {
       Text(event.sport).font(.subheadline).foregroundStyle(.secondary)
       if bout.status == "finished", let side = bout.winner,
          let winner = side == "red" ? bout.redAthlete : side == "blue" ? bout.blueAthlete : nil {
-        Label("\(winner.firstName) \(winner.lastName)", systemImage: "trophy.fill").foregroundStyle(Color.gold)
+        Label("\(winner.firstName) \(winner.lastName)", systemImage: "trophy.fill").foregroundStyle(Color.copper)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18)
@@ -176,8 +185,9 @@ struct BoutCard: View {
         else { Task { await toggleLike() } }
       } label: {
         Label(String(bout.likeCount), systemImage: bout.liked ? "heart.fill" : "heart")
-          .foregroundStyle(bout.liked ? Color.red : Color.white)
+          .foregroundStyle(bout.liked ? Color.liveRed : Color.ink)
       }
+      .frame(minWidth: 44, minHeight: 44)
       .accessibilityLabel(bout.liked ? "Убрать лайк" : "Поставить лайк")
       .disabled(account.busy)
       if let partner = event.partner, !flipped {
@@ -187,8 +197,12 @@ struct BoutCard: View {
         .frame(maxWidth: 75, maxHeight: 34)
       }
       Spacer()
-      Button(flipped ? "На лицевую" : "Оборот", systemImage: "arrow.triangle.2.circlepath") { flipped.toggle() }
-        .accessibilityIdentifier("flipBout")
+      if bout.status == "finished" && bout.video != nil {
+        Button("Моменты", systemImage: "play.rectangle.on.rectangle") { flipped = true }
+          .frame(minHeight: 44).accessibilityIdentifier("flipBout")
+      } else if active, !revoked, bout.status == "live", let channel = Channel.live(bout.video?.url) {
+        ChannelChat(channel: channel) { revoked = true }.id(channel)
+      }
     }
     .font(.subheadline.bold()).frame(minHeight: 44).padding(.horizontal, 20)
   }

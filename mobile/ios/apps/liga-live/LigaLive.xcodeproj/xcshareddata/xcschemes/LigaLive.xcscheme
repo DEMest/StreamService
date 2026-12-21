@@ -10,6 +10,7 @@
   <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="YES">
     <Testables>
       <TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B00000000000000000000011" BuildableName="LigaLiveTests.xctest" BlueprintName="LigaLiveTests" ReferencedContainer="container:LigaLive.xcodeproj"/></TestableReference>
+      <TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B00000000000000000000012" BuildableName="LigaLiveUITests.xctest" BlueprintName="LigaLiveUITests" ReferencedContainer="container:LigaLive.xcodeproj"/></TestableReference>
     </Testables>
   </TestAction>
   <LaunchAction buildConfiguration="Debug" useCustomWorkingDirectory="NO" launchStyle="0">

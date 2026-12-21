@@ -10,6 +10,9 @@ struct MatchPlayer: View {
   var sound: Binding<Bool>? = nil
   var scoreboard: String? = nil
   var thumbnail: URL? = nil
+  var archiveID: String? = nil
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   @Environment(\.scenePhase) private var phase
   @Environment(\.verticalSizeClass) private var vertical
@@ -22,6 +25,7 @@ struct MatchPlayer: View {
   @State private var controls = true
   @State private var scrub: Double?
   @State private var audible = false
+  @State private var interaction = 0
 
   private struct Source: Equatable {
     let url: URL
@@ -38,6 +42,15 @@ struct MatchPlayer: View {
           .statusBarHidden()
       }
       .onAppear { if session == nil { open() } }
+      .onChange(of: fullscreen) { reveal() }
+      .task(id: "\(interaction)/\(session?.playing == true)/\(session?.buffering == true)/\(scrub != nil)/\(voiceOver)") {
+        guard controls, !compact, !voiceOver, session?.playing == true,
+              session?.buffering == false, scrub == nil else { return }
+        try? await Task.sleep(for: .seconds(5))
+        if !Task.isCancelled {
+          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { controls = false }
+        }
+      }
       .onDisappear { if !fullscreen { close() } }
       .onChange(of: Source(url: video.url, live: live, compact: compact)) {
         if session != nil { open() }
@@ -53,6 +66,11 @@ struct MatchPlayer: View {
       }
   }
 
+  private func reveal() {
+    controls = true
+    interaction += 1
+  }
+
   private func open() {
     close()
     displayed = false
@@ -60,7 +78,7 @@ struct MatchPlayer: View {
     scrub = nil
     audible = !live && !compact
     session = Playback.open(url: video.url, live: live, compact: compact, viewer: viewer,
-                            sound: sound?.wrappedValue ?? audible, startAt: startAt)
+                            sound: sound?.wrappedValue ?? audible, startAt: startAt, archiveID: archiveID)
     if layer == nil { layer = AVPlayerLayer() }
     layer?.player = session?.player
     session?.setBackground(phase == .background)
@@ -91,20 +109,20 @@ struct MatchPlayer: View {
         .accessibilityIdentifier("videoFrame")
         .accessibilityHidden(!displayed)
         .onReceive(layer.publisher(for: \.isReadyForDisplay).receive(on: DispatchQueue.main)) { ready in
-          if ready && !displayed { displayed = true }
+          if displayed != ready { displayed = ready }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay {
-          if !displayed, video.quad == nil, let thumbnail {
-            AsyncImage(url: thumbnail) { image in
-              image.resizable().scaledToFit()
-            } placeholder: { Color.clear }
-            .accessibilityHidden(true)
+          if !displayed, let thumbnail {
+            RemoteImage(url: thumbnail, quad: video.quad) { Color.clear }
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { controls.toggle() }
+        .onTapGesture {
+          if controls && !voiceOver { controls = false }
+          else { reveal() }
+        }
         .allowsHitTesting(!compact)
         .overlay {
           if let failure = session.failure {
@@ -113,7 +131,7 @@ struct MatchPlayer: View {
             } else {
               VStack(spacing: 8) {
                 Text(failure == .network ? "Нет соединения" : "Видео недоступно")
-                Button("Повторить") { session.play() }.tint(.gold)
+                Button("Повторить") { reveal(); session.play() }.tint(.white).frame(minHeight: 44)
               }
               .font(.subheadline.bold()).padding().background(.black.opacity(0.8), in: .rect(cornerRadius: 12))
             }
@@ -124,7 +142,7 @@ struct MatchPlayer: View {
           }
         }
         .overlay(alignment: .top) {
-          if fullscreen, let scoreboard {
+          if fullscreen, let scoreboard, !scoreboard.isEmpty {
             Text(scoreboard)
               .font(.subheadline.bold().monospacedDigit())
               .lineLimit(1).minimumScaleFactor(0.7)
@@ -135,10 +153,12 @@ struct MatchPlayer: View {
           }
         }
         .overlay(alignment: .bottom) {
-          if !compact && (controls || !session.playing) { toolbar(session) }
+          if !compact && (controls || !session.playing || voiceOver) { toolbar(session) }
         }
         .foregroundStyle(.white)
         .buttonStyle(.plain)
+        .onChange(of: session.speed) { reveal() }
+        .onChange(of: session.resolution) { reveal() }
         .task(id: phase) {
           guard phase != .inactive else { return }
           if phase == .background, let picture, picture.isPictureInPictureActive {
@@ -155,12 +175,13 @@ struct MatchPlayer: View {
     VStack(spacing: 0) {
       if !live, session.duration > 0, session.failure == nil {
         HStack {
-          Text(clock(scrub ?? session.position))
+          Text(clock(scrub ?? session.position)).accessibilityIdentifier("elapsed")
           Slider(value: Binding(get: { scrub ?? session.position }, set: { scrub = $0 }),
                  in: 0...session.duration) { editing in
-            if !editing, let target = scrub { session.seek(to: target); scrub = nil }
+            if !editing, let target = scrub { session.seek(to: target); scrub = nil; reveal() }
           }
-          .tint(.gold).accessibilityLabel("Позиция в записи")
+          .tint(.white).accessibilityLabel("Позиция в записи")
+          .accessibilityValue(clock(scrub ?? session.position))
           Text(clock(session.duration))
         }
         .font(.caption.monospacedDigit()).padding(.horizontal, 12)
@@ -173,14 +194,25 @@ struct MatchPlayer: View {
           sound?.wrappedValue = !enabled
           session.setSound(!enabled, for: viewer)
         }
-        Spacer()
+        if live {
+          if session.playing {
+            Button { session.goLive(); reveal() } label: {
+              Text("К эфиру").padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Вернуться к прямому эфиру")
+          }
+        } else if session.duration > 0 {
+          icon("gobackward.15", "Назад на 15 секунд") { session.seek(to: session.position - 15) }
+          icon("goforward.15", "Вперёд на 15 секунд") { session.seek(to: session.position + 15) }
+        }
+        Spacer(minLength: 0)
         if !live {
           Menu {
             ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { speed in
               Button(rateLabel(speed)) { session.speed = speed }
             }
           } label: { Text(rateLabel(session.speed)).frame(minWidth: 44, minHeight: 44) }
-          .accessibilityLabel("Скорость воспроизведения")
+          .accessibilityLabel("Скорость воспроизведения").accessibilityValue(rateLabel(session.speed))
         }
         if session.sizes.count > 1 {
           Menu {
@@ -200,11 +232,15 @@ struct MatchPlayer: View {
       }
       .font(.caption.bold())
     }
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .background(.black.opacity(0.65))
   }
 
   private func icon(_ symbol: String, _ label: String, size: CGFloat = 17, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
+    Button {
+      reveal()
+      action()
+    } label: {
       Image(systemName: symbol).font(.system(size: size)).frame(minWidth: 44, minHeight: 44)
     }.accessibilityLabel(label)
   }
@@ -212,8 +248,7 @@ struct MatchPlayer: View {
   private func rateLabel(_ value: Float) -> String { value.formatted() + "×" }
 
   private func clock(_ value: Double) -> String {
-    let seconds = Int(value)
-    return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    playbackTime(Int(max(0, value)))
   }
 }
 
@@ -233,6 +268,8 @@ private struct PictureButton: View {
       Image(systemName: active ? "pip.exit" : "pip.enter").font(.body).frame(width: 44, height: 44)
     }
     .disabled(!available && !active)
+    .opacity(available || active ? 1 : 0)
+    .accessibilityHidden(!available && !active)
     .accessibilityLabel("Картинка в картинке")
     .onReceive(controller.publisher(for: \.isPictureInPicturePossible)) { available = $0 }
     .onReceive(controller.publisher(for: \.isPictureInPictureActive)) { active = $0 }

@@ -117,7 +117,7 @@ struct BoutBack: View {
             }
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Момент \(index + 1), \(moment.time), +\(moment.points)")

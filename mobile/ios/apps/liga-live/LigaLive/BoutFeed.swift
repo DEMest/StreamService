@@ -1,16 +1,51 @@
 import SwiftUI
 
+struct FeedDestination: View {
+  let eventID: String?
+  let boutID: String?
+  let recordings: Bool
+  @State private var detail = Resource<Event>()
+  @State private var options = FeedOptions()
+  @Environment(AccountSession.self) private var account
+
+  var body: some View {
+    Group {
+      if let event = detail.value {
+        BoutFeed(event: event, options: options, initialID: boutID, recordings: recordings)
+      } else if eventID == nil {
+        BoutFeed(event: nil, options: options)
+      } else if let error = detail.error {
+        RetryNotice(message: error, retry: load).padding()
+      } else { LoadingIndicator() }
+    }
+    .navigationTitle(detail.value?.title ?? (eventID == nil ? "Все схватки" : "Схватки"))
+    .task { if detail.value == nil { await load() } }
+  }
+
+  private func load() async {
+    if let eventID {
+      await detail.load { try await API().event(eventID, access: account.personalizedAccess()) }
+      if let event = detail.value { options.include([event]) }
+    } else if options.sports.isEmpty,
+              let events: PageResult<Event> = try? await API().request("public/events", query: [.init(name: "limit", value: "100")]) {
+      options.include(events.items)
+    }
+  }
+}
+
 struct BoutFeed: View {
   let event: Event?
   let options: FeedOptions
-  let back: () -> Void
+  var initialID: String? = nil
+  var recordings = false
+  @Environment(\.viewerTab) private var tab
   @Environment(AccountSession.self) private var account
   @Environment(Viewer.self) private var viewer
   @Environment(\.scenePhase) private var phase
   @FocusState private var searching: Bool
   @State private var pager = CardPager<Bout>()
   @State private var board = Scoreboard()
-  @State private var filters: FeedFilters
+  @State private var filters = FeedFilters()
   @State private var boutOptions = BoutOptions()
   @State private var suggestions: [Athlete] = []
   @State private var detail: Event?
@@ -20,17 +55,10 @@ struct BoutFeed: View {
   @State private var fallback: TournamentCursor?
   @State private var loaded: FeedFilters?
 
-  init(event: Event?, initial: FeedFilters, options: FeedOptions, back: @escaping () -> Void) {
-    self.event = event
-    self.options = options
-    self.back = back
-    _filters = State(initialValue: FeedFilters(surname: initial.surname, years: initial.years, weight: initial.weight))
-  }
-
   private var currentID: String? { event?.id ?? pager.current?.eventId }
   private var currentEvent: Event? { detail?.id == currentID ? detail : event }
   private var watching: String? {
-    guard phase == .active, viewer.tab == .feed, currentEvent?.status != "finished" else { return nil }
+    guard phase == .active, viewer.tab == tab, currentEvent?.status != "finished" else { return nil }
     return currentID
   }
 
@@ -41,7 +69,7 @@ struct BoutFeed: View {
         if let source = currentEvent, source.id == (event?.id ?? original.eventId) {
           BoutCard(event: source, bout: original.updating(board.scores[original.id]),
                    receivedAt: board.scores[original.id]?.receivedAt,
-                   active: selected && viewer.tab == .feed && !editing, sound: $sound) { liked, count in
+                   active: selected && viewer.tab == tab, sound: $sound) { liked, count in
             if let index = pager.items.firstIndex(where: { $0.id == original.id }) {
               pager.items[index].liked = liked
               pager.items[index].likeCount = count
@@ -50,6 +78,12 @@ struct BoutFeed: View {
         } else if detailFailed {
           Button("Повторить") { Task { await loadDetail() } }
         } else { ProgressView() }
+      }
+    }
+    .toolbar {
+      if let source = currentEvent, source.isLive, source.venues.contains(where: { $0.video != nil }) {
+        Button("Мультивью", systemImage: "square.grid.2x2") { viewer.watch(source) }
+          .accessibilityLabel("Мультивью")
       }
     }
     .sheet(isPresented: $editing) {
@@ -61,14 +95,18 @@ struct BoutFeed: View {
       if loaded != nil { try? await Task.sleep(for: .milliseconds(350)) }
       if !Task.isCancelled { await load(false) }
     }
-    .task(id: currentID) { await loadDetail() }
+    .task(id: currentID) { if event == nil { await loadDetail() } }
     .task {
       if let event, let values: BoutOptions = try? await API().request("\(event.path)/bout-filters") {
         boutOptions = values
       }
     }
     .task(id: watching) { if let watching { await board.watch(watching) } }
-    .onChange(of: board.statusChanges) {
+    .task(id: board.statusChanges) {
+      if board.statusChanges > 0 { await load(false) }
+    }
+    .onChange(of: account.profileID) {
+      for index in pager.items.indices { pager.items[index].liked = false }
       Task { await load(false) }
     }
     .task(id: filters) { await suggest() }
@@ -85,15 +123,6 @@ struct BoutFeed: View {
 
   private var controls: some View {
     VStack(spacing: 8) {
-      HStack {
-        Button("Назад", systemImage: "chevron.left", action: back)
-          .labelStyle(.iconOnly).frame(width: 36, height: 44)
-        Text(event?.title ?? "Все схватки").font(.headline).lineLimit(1)
-        Spacer()
-        if let source = currentEvent, source.isLive {
-          Button("Мультивью", systemImage: "square.grid.2x2") { viewer.watch(source) }.font(.subheadline.bold())
-        }
-      }
       HStack {
         if event != nil {
           SearchBox(label: "Фамилия спортсмена", text: $filters.surname)
@@ -115,7 +144,7 @@ struct BoutFeed: View {
                 filters.surname = athlete.lastName
                 searching = false
               }
-              .buttonStyle(.bordered).font(.footnote.bold())
+              .buttonStyle(.bordered).font(.footnote.bold()).frame(minHeight: 44)
             }
           }
         }
@@ -144,15 +173,8 @@ struct BoutFeed: View {
     } catch { if !Task.isCancelled { detailFailed = true } }
   }
 
-  private func allBouts(filters: FeedFilters, query: [URLQueryItem], cursor: String?) async throws -> PageResult<Bout> {
+  private func allBouts(filters: FeedFilters, cursor: String?) async throws -> PageResult<Bout> {
     let access = try await account.personalizedAccess()
-    if fallback == nil {
-      do {
-        return try await API().request("public/bouts", access: access, query: query)
-      } catch let error as APIError where error.status == 404 {
-        fallback = TournamentCursor()
-      }
-    }
     var source = cursor == nil ? TournamentCursor() : fallback ?? TournamentCursor()
     let page = try await source.next(filters, access: access)
     if !Task.isCancelled { fallback = source }
@@ -163,12 +185,14 @@ struct BoutFeed: View {
     let requested = filters
     await pager.load(more: more, keep: loaded == requested) { cursor in
       let page: PageResult<Bout>
-      var query = event == nil ? requested.globalQuery : requested.boutQuery
+      var query = requested.boutQuery
       query.add("cursor", cursor)
       if let event {
+        if recordings { query.add("section", "recordings") }
+        if !requested.hasSelection { query.add("boutId", initialID) }
         page = try await API().request("\(event.path)/bouts", access: account.personalizedAccess(), query: query)
       } else {
-        page = try await allBouts(filters: requested, query: query, cursor: cursor)
+        page = try await allBouts(filters: requested, cursor: cursor)
       }
       if !Task.isCancelled { loaded = requested }
       return page
@@ -176,7 +200,7 @@ struct BoutFeed: View {
   }
 }
 
-// На сервере без /public/bouts идём по турнирам в порядке каталога, не загружая все записи сразу.
+// Для общей ленты идём по турнирам в порядке каталога, не загружая все записи сразу.
 struct TournamentCursor {
   private var events: [Event] = []
   private var eventCursor: String?

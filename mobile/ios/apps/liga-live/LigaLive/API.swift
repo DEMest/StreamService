@@ -27,6 +27,17 @@ struct API {
     return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
   }()
 
+  static func viewerSocket() -> URLSessionWebSocketTask {
+    var url = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+    url.scheme = url.scheme == "https" ? "wss" : "ws"
+    url.path = "/socket.io/"
+    url.query = "EIO=4&transport=websocket"
+    var request = URLRequest(url: url.url!)
+    request.setValue("app", forHTTPHeaderField: "X-Client")
+    request.timeoutInterval = 60
+    return session.webSocketTask(with: request)
+  }
+
   var send: (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
   func request<T: Decodable>(_ path: String, body: (any Encodable)? = nil, access: String? = nil,

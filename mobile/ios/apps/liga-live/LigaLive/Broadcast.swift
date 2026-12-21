@@ -1,281 +1,235 @@
 import SwiftUI
 
-struct BroadcastView: View {
+struct LiveList: View {
+  @Environment(ViewerLibrary.self) private var library
   @Environment(Viewer.self) private var viewer
-  @Environment(\.verticalSizeClass) private var vertical
-  @State private var board = Scoreboard()
-  @State private var events: [Event] = []
-  @State private var loaded = false
-  @State private var listFailed = false
-  @State private var detailFailed = false
-  @State private var request = 0
-  @State private var expanded = false
-  @State private var sound = false
-
-  private var landscape: Bool { vertical == .compact }
+  @Environment(AccountSession.self) private var account
+  @Environment(\.scenePhase) private var phase
 
   var body: some View {
-    if viewer.tab == .live {
-      VStack(spacing: landscape ? 4 : 16) {
-        if let event = viewer.broadcast {
-          let selected = event.venues.first { $0.number == viewer.selectedVenue }
+    Page(title: "Эфир") {
+      let streams = library.streams
+      let events = library.liveEvents
+      if !events.items.isEmpty {
+        SectionTitle("Турниры в эфире")
+        ForEach(events.items) { event in
+          Shortcut(title: event.title, symbol: "square.grid.2x2", subtitle: "Мультивью · Ковров — \(event.venues.count)") {
+            viewer.watch(event)
+          }
+        }
+      }
+      PageEnd(pager: events) { await library.eventsOnAir(account, more: $0, force: true) }
+      if !streams.items.isEmpty {
+        if !events.items.isEmpty { SectionTitle("Все трансляции") }
+        CatalogGrid {
+          ForEach(streams.items) { StreamCard(stream: $0, updatedAt: streams.updatedAt) }
+        }
+      }
+      if streams.items.isEmpty && events.items.isEmpty && !streams.initial && !events.initial && !streams.failed && !events.failed {
+        EmptyState(title: "Сейчас эфиров нет",
+                   description: "Когда начнётся трансляция, она появится здесь автоматически.",
+                   action: "Смотреть турниры") { viewer.root(.events) }
+      }
+      if !streams.initial || !events.initial {
+        PageEnd(pager: streams) { await library.live(account, more: $0, force: true) }
+      }
+    }
+    .task(id: "\(phase == .active)/\(viewer.subscriptionsChanged)") {
+      guard phase == .active else { return }
+      while !Task.isCancelled {
+        await load()
+        try? await Task.sleep(for: .seconds(15))
+      }
+    }
+    .refreshable { await load(force: true) }
+  }
+
+  private func load(force: Bool = false) async {
+    async let streams: Void = library.live(account, force: force)
+    await library.eventsOnAir(account, force: force)
+    await streams
+  }
+}
+
+struct BroadcastView: View {
+  let id: String
+  @Environment(Viewer.self) private var viewer
+  @Environment(AccountSession.self) private var account
+  @Environment(\.scenePhase) private var phase
+  @State private var detail = Resource<Event>()
+  @State private var board = Scoreboard()
+  @State private var expanded = false
+  @State private var sound = false
+  @State private var page = 0
+
+  var body: some View {
+    Page(width: 880) {
+      if let event = detail.value {
+        let selected = event.venues.first { $0.number == viewer.selectedVenue }
+        Text(event.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+        if event.status == "finished" {
+          EmptyState(title: "Турнир завершён", action: "К результатам") { viewer.open(.event(event.id)) }
+        } else if event.venues.isEmpty {
+          EmptyState(title: "Ковры ещё не добавлены")
+        } else {
           if expanded, let selected {
-            detail(event, selected)
+            player(event, venue: selected)
           } else {
-            picker(event)
-            if event.venues.isEmpty {
-              ContentUnavailableView("Ковры ещё не добавлены", systemImage: "square.grid.2x2")
-            } else {
-              grid(event, selected)
-            }
+            grid(event)
           }
-        } else if !loaded {
-          ProgressView().frame(maxHeight: .infinity)
-        } else if !listFailed {
-          ContentUnavailableView("Сейчас эфиров нет", systemImage: "dot.radiowaves.left.and.right")
-          Button("Обновить") { request += 1 }
+          if let selected { panel(event, venue: selected) }
+          else { Text("Выберите ковёр. Нажмите ещё раз, чтобы развернуть видео.").font(.callout).foregroundStyle(Color.muted) }
+          Button("О турнире", systemImage: "calendar") { viewer.open(.event(event.id)) }.frame(minHeight: 44)
         }
-        if listFailed || detailFailed {
-          Button("Не удалось обновить эфир. Повторить") { request += 1 }
-            .font(.subheadline)
-        }
+      } else if detail.error == nil {
+        LoadingIndicator()
       }
-      .padding(landscape ? 2 : 16)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.ink)
-      .toolbar(landscape ? .hidden : .visible, for: .tabBar)
-      .task(id: request) { await loadEvents() }
-      .task(id: viewer.broadcast?.id) {
-        if let event = viewer.broadcast { await board.watch(event.id) }
-      }
-      .task(id: "\(viewer.broadcast?.id ?? "")/\(board.statusChanges)/\(request)") {
-        if let event = viewer.broadcast { await watchVenues(event) }
-      }
-      .onChange(of: viewer.broadcast?.id) { resetSelection() }
-      .onDisappear { if viewer.tab != .live { resetSelection() } }
-    } else {
-      Color.ink
+      if let error = detail.error { RetryNotice(message: error, retry: refresh) }
     }
-  }
-
-  private func resetSelection() {
-    expanded = false
-    sound = false
-    detailFailed = false
-  }
-
-  private func picker(_ event: Event) -> some View {
-    HStack {
-      if landscape {
-        Button("Лента", systemImage: "chevron.left") { viewer.tab = .feed }
-        if event.venues.contains(where: { $0.number == viewer.selectedVenue && $0.video != nil }) {
-          volume.labelStyle(.iconOnly)
-        }
-      } else {
-        Text("Эфир").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-      }
-      Spacer()
-      Menu {
-        ForEach(events) { item in
-          Button(item.title) { if item.id != event.id { viewer.watch(item) } }
-        }
-      } label: {
-        HStack(spacing: 6) {
-          Text(event.title).lineLimit(1)
-          if events.count > 1 { Image(systemName: "chevron.down") }
-        }
-      }
-      .disabled(events.count < 2)
-      .accessibilityIdentifier("broadcastEvents")
+    .onAppear {
+      if let number = viewer.selectedVenue, detail.value == nil { expanded = number > 0 }
     }
-    .font(.subheadline.bold())
-  }
-
-  private func grid(_ event: Event, _ selected: Venue?) -> some View {
-    GeometryReader { proxy in
-      ScrollViewReader { reader in
-        ScrollView {
-          let columns = event.venues.count == 1 ? 1 : 2
-          LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
-            ForEach(event.venues) { venue in
-              let active = venue.number == selected?.number
-              Button {
-                if active {
-                  expanded = true
-                } else {
-                  viewer.selectedVenue = venue.number
-                  sound = true
-                }
-              } label: {
-                tile(venue, active)
-                  .frame(height: landscape ? (proxy.size.height - 8) / (event.venues.count > 2 ? 2 : 1) : nil)
-                  .clipShape(.rect(cornerRadius: 12))
-                  .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(active ? Color.gold : .clear, lineWidth: 2) }
-              }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("venue-\(venue.number)")
-              .accessibilityAddTraits(active ? .isSelected : [])
-              .accessibilityHint(active ? "Развернуть ковёр" : "Выбрать ковёр")
-              .id(venue.number)
-            }
-          }
-          if !landscape, let selected {
-            panel(event, selected).padding(.top, 12)
-          }
-        }
-        .onAppear { if let selected { reader.scrollTo(selected.number, anchor: .center) } }
+    .task(id: phase) { if phase == .active { await board.watch(id) } }
+    .task(id: "\(phase == .active)/\(board.statusChanges)") {
+      guard phase == .active else { return }
+      while !Task.isCancelled {
+        await refresh()
+        if detail.value?.status == "finished" { return }
+        try? await Task.sleep(for: .seconds(12))
       }
     }
+    .refreshable { await refresh() }
+    .sensoryFeedback(.selection, trigger: viewer.selectedVenue)
   }
 
-  private func tile(_ venue: Venue, _ active: Bool) -> some View {
-    let audible = active && sound && venue.video != nil
-    return ZStack {
-      if let video = venue.video {
-        MatchPlayer(video: video, live: true, compact: true, sound: .constant(audible))
-          .aspectRatio(16 / 9, contentMode: .fit)
-      } else {
-        Color.black.aspectRatio(16 / 9, contentMode: .fit)
-          .overlay { Text(venue.liveBout == nil ? "Ожидание" : "Табло").foregroundStyle(.secondary) }
-      }
-    }
-    .padding(.vertical, landscape ? 0 : 32)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Color.panel)
-    .overlay(alignment: .top) {
+  @ViewBuilder private func grid(_ event: Event) -> some View {
+    let count = (event.venues.count + 3) / 4
+    if count > 1 {
       HStack {
-        Text("Ковёр \(venue.number)")
+        Button("Назад") { page -= 1; viewer.selectedVenue = nil }.disabled(page == 0)
+        Spacer()
+        Text("\(page + 1) из \(count)").font(.subheadline)
+        Spacer()
+        Button("Далее") { page += 1; viewer.selectedVenue = nil }.disabled(page + 1 >= count)
+      }
+      .frame(minHeight: 44)
+    }
+    let columns = event.venues.count == 1 ? 1 : 2
+    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 10) {
+      ForEach(event.venues.dropFirst(page * 4).prefix(4)) { venue in
+        let active = venue.number == viewer.selectedVenue
+        Button {
+          if active { expanded = true }
+          else { viewer.selectedVenue = venue.number; sound = true }
+        } label: {
+          tile(venue, active: active)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("venue-\(venue.number)")
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityHint(active ? "Развернуть ковёр" : "Выбрать ковёр")
+      }
+    }
+  }
+
+  private func tile(_ venue: Venue, active: Bool) -> some View {
+    let audible = active && sound && venue.video != nil
+    return VStack(spacing: 0) {
+      HStack {
+        Text(venue.title).lineLimit(1)
         Spacer()
         if venue.video != nil { Image(systemName: audible ? "speaker.wave.2.fill" : "speaker.slash.fill") }
       }
-      .foregroundStyle(active ? Color.gold : .white)
-      .padding(.horizontal, 10).frame(height: 32)
-      .background(.black.opacity(landscape ? 0.6 : 0))
-    }
-    .overlay(alignment: .bottom) {
-      score(venue).padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 32)
-        .background(.black.opacity(landscape ? 0.6 : 0))
+      .foregroundStyle(active ? Color.white : Color.ink)
+      .padding(.horizontal, 10).frame(minHeight: 34)
+      .background(active ? Color.copper : Color.panel)
+      if let video = venue.video {
+        MatchPlayer(video: video, live: true, compact: true, sound: .constant(audible))
+          .aspectRatio(16 / 9, contentMode: .fit).allowsHitTesting(false)
+      } else {
+        Color.graphite.aspectRatio(16 / 9, contentMode: .fit)
+          .overlay { Text(venue.liveBout == nil ? "Ожидание" : "Табло").foregroundStyle(.white) }
+      }
+      score(venue).lineLimit(1).minimumScaleFactor(0.7)
+        .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 36)
     }
     .font(.caption.bold())
+    .background(Color.panel)
+    .clipShape(.rect(cornerRadius: Layout.radius))
+    .overlay { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(active ? Color.copper : .clear, lineWidth: 2) }
     .contentShape(Rectangle())
   }
 
-  private func detail(_ event: Event, _ venue: Venue) -> some View {
-    VStack(spacing: 12) {
-      HStack {
-        Button("Все ковры", systemImage: "square.grid.2x2") { expanded = false }
-          .accessibilityIdentifier("broadcastGrid")
-        Spacer()
-        Menu("Ковёр \(venue.number)") {
-          ForEach(event.venues) { item in
-            Button("Ковёр \(item.number)") { viewer.selectedVenue = item.number }
-          }
+  @ViewBuilder private func player(_ event: Event, venue: Venue) -> some View {
+    HStack {
+      Button("Все ковры", systemImage: "square.grid.2x2") { expanded = false }
+        .accessibilityIdentifier("broadcastGrid").frame(minHeight: 44)
+      Spacer()
+      Menu(venue.title) {
+        ForEach(event.venues) { item in
+          Button(item.title) { viewer.selectedVenue = item.number }
         }
       }
-      .font(.headline)
-      if let video = venue.video {
-        MatchPlayer(video: video, live: true, sound: $sound).aspectRatio(16 / 9, contentMode: .fit)
-      }
-      if !landscape || venue.video == nil {
-        ScrollView { panel(event, venue) }
-      } else {
-        score(venue)
-      }
+      .frame(minHeight: 44)
     }
-    .frame(maxWidth: 800, maxHeight: .infinity, alignment: .top)
+    .font(.subheadline.bold())
+    if let video = venue.video {
+      MatchPlayer(video: video, live: true, sound: $sound, scoreboard: venue.title)
+        .aspectRatio(16 / 9, contentMode: .fit)
+    }
   }
 
-  private func panel(_ event: Event, _ venue: Venue) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
+  private func panel(_ event: Event, venue: Venue) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Text("Ковёр \(venue.number)").font(.headline)
+        Text(venue.title).font(.headline)
         Spacer()
         if venue.video == nil {
-          Text("Табло").foregroundStyle(.secondary)
+          Text("Табло").foregroundStyle(Color.muted)
         } else if !expanded {
-          volume
+          Button(sound ? "Выключить звук" : "Включить звук",
+                 systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill") { sound.toggle() }
+            .font(.subheadline).frame(minHeight: 44).accessibilityIdentifier("venueSound")
         }
       }
-      score(venue).font(.title3.bold())
+      score(venue)
+      if let live = venue.liveBout {
+        Button("Открыть схватку") { viewer.open(.feed(eventID: id, boutID: live.id)) }
+          .font(.subheadline.bold()).frame(minHeight: 44)
+      }
+      if let channel = Channel.live(venue.video?.url) {
+        ChannelChat(channel: channel) {
+          detail.reset()
+          Task { await refresh() }
+        }
+        .id(channel)
+      }
       Upcoming(event: event, venue: venue)
     }
-    .padding(16).background(Color.panel, in: .rect(cornerRadius: 16))
-  }
-
-  private var volume: some View {
-    Button(sound ? "Выключить звук" : "Включить звук",
-           systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill") { sound.toggle() }
-      .font(.subheadline)
-      .accessibilityIdentifier("venueSound")
+    .padding(14).background(Color.panel, in: .rect(cornerRadius: Layout.radius))
   }
 
   @ViewBuilder private func score(_ venue: Venue) -> some View {
     if let bout = venue.liveBout {
       let update = board.scores[bout.id]
-      HStack(spacing: 4) {
-        Text(bout.redAthlete?.lastName ?? "—").frame(maxWidth: .infinity, alignment: .leading)
-        Text("\(update?.redScore ?? bout.redScore)").foregroundStyle(.red)
-        Text(":")
-        Text("\(update?.blueScore ?? bout.blueScore)").foregroundStyle(.cyan)
-        Text(bout.blueAthlete?.lastName ?? "—").frame(maxWidth: .infinity, alignment: .trailing)
-      }
-      .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
+      MatchSummary(red: bout.redAthlete?.lastName, blue: bout.blueAthlete?.lastName,
+                   redScore: update?.redScore ?? bout.redScore, blueScore: update?.blueScore ?? bout.blueScore)
     } else {
-      Text("Ожидание схватки").foregroundStyle(.secondary)
+      Text("Ожидание схватки").foregroundStyle(Color.muted)
     }
   }
 
-  private func loadEvents() async {
-    while !Task.isCancelled {
-      do {
-        var items: [Event] = []
-        var cursor: String?
-        repeat {
-          var query = [URLQueryItem(name: "mode", value: "live"), URLQueryItem(name: "limit", value: "100")]
-          if let cursor { query.append(.init(name: "cursor", value: cursor)) }
-          let page: PageResult<Event> = try await API().request("public/events", query: query)
-          try Task.checkCancellation()
-          items += page.items
-          cursor = page.nextCursor
-        } while cursor != nil
-        events = items
-        if !items.contains(where: { $0.id == viewer.broadcast?.id }) {
-          viewer.selectedVenue = nil
-          viewer.broadcast = items.first
-        }
-        listFailed = false
-      } catch {
-        if Task.isCancelled { return }
-        listFailed = true
-      }
-      loaded = true
-      try? await Task.sleep(for: .seconds(30))
+  private func refresh() async {
+    await detail.load(force: true) { try await API().event(id, access: account.personalizedAccess()) }
+    guard !Task.isCancelled, let event = detail.value else { return }
+    if event.status == "finished" {
+      if viewer.currentLive?.route == .multiview(id) { viewer.currentLive = nil }
+      return
     }
-  }
-
-  private func watchVenues(_ event: Event) async {
-    // В списке турниров нет HLS. Состав ковров может измениться и без сообщения табло.
-    while !Task.isCancelled {
-      do {
-        let current: Event = try await API().request(event.path)
-        guard !Task.isCancelled, viewer.broadcast?.id == current.id else { return }
-        if !current.isLive {
-          viewer.broadcast = nil
-          viewer.selectedVenue = nil
-          request += 1
-          return
-        }
-        viewer.broadcast = current
-        if !current.venues.contains(where: { $0.number == viewer.selectedVenue }) {
-          viewer.selectedVenue = nil
-          resetSelection()
-        }
-        detailFailed = false
-      } catch {
-        if Task.isCancelled { return }
-        detailFailed = true
-      }
-      try? await Task.sleep(for: .seconds(12))
+    page = min(page, max(0, (event.venues.count - 1) / 4))
+    if let selected = viewer.selectedVenue {
+      if let index = event.venues.firstIndex(where: { $0.number == selected }) { page = index / 4 }
+      else { viewer.selectedVenue = nil; expanded = false }
     }
   }
 }
@@ -304,7 +258,8 @@ private struct Upcoming: View {
       var waiting: [Bout] = []
       var cursor: String?
       repeat {
-        var query = [URLQueryItem(name: "venueNumber", value: String(venue.number)), .init(name: "limit", value: "100")]
+        var query = [URLQueryItem(name: "venueNumber", value: String(venue.number)),
+                     .init(name: "section", value: "schedule"), .init(name: "limit", value: "10")]
         if let cursor { query.append(.init(name: "cursor", value: cursor)) }
         guard let page: PageResult<Bout> = try? await API().request("\(event.path)/bouts", query: query),
               !Task.isCancelled else { return }
