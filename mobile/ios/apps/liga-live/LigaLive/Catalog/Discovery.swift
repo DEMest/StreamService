@@ -56,7 +56,8 @@ struct GlobalSearch: View {
     let athletes = scope.isEmpty || scope == "athletes" ? result.athletes ?? [] : []
     let orgs = scope.isEmpty || scope == "organizations" ? result.organizations : []
     let streams = scope.isEmpty || scope == "streams" ? result.streams : []
-    let records = scope.isEmpty || scope == "records" ? result.broadcasts.filter { $0.recording != nil } : []
+    let records = scope.isEmpty || scope == "records" ? result.broadcasts.filter(\.ready) : []
+    let past = scope.isEmpty || scope == "streams" ? result.broadcasts.filter { !$0.ready } : []
     if !events.isEmpty {
       SectionTitle("Турниры")
       ForEach(events) { EventRow(event: $0) }
@@ -77,8 +78,18 @@ struct GlobalSearch: View {
       SectionTitle("Записи")
       CatalogGrid { ForEach(records) { RecordingCard(item: $0) } }
     }
-    if events.isEmpty && athletes.isEmpty && orgs.isEmpty && streams.isEmpty && records.isEmpty {
-      EmptyState(title: "Ничего не найдено", description: "Попробуйте другой запрос или выберите другой раздел.")
+    if !past.isEmpty {
+      SectionTitle("Прошедшие эфиры")
+      ForEach(past) { item in
+        Shortcut(title: item.name, symbol: "clock", subtitle: summary([item.status, item.orgName, item.date])) {
+          viewer.openChannel(item.channel)
+        }
+        .accessibilityIdentifier("past-\(item.id)")
+      }
+    }
+    if events.isEmpty && athletes.isEmpty && orgs.isEmpty && streams.isEmpty && records.isEmpty && past.isEmpty {
+      EmptyState(title: "Ничего не найдено", description: "Попробуйте другой запрос или выберите другой раздел.",
+                 action: "Посмотреть весь архив") { viewer.root(.archive) }
     }
   }
 }
@@ -185,6 +196,9 @@ private struct ChannelRow: View {
 struct OrganizationView: View {
   let slug: String
   @State private var data = Resource<OrganizationDetail>()
+  @State private var section = "streams"
+  @State private var together = false
+  @Environment(\.scenePhase) private var phase
   @Environment(ViewerLibrary.self) private var library
   @State private var input = ""
 
@@ -193,40 +207,66 @@ struct OrganizationView: View {
       if let org = data.value {
         Heading(org.orgName)
         if let description = org.orgDescription?.nonEmpty { Text(description).foregroundStyle(Color.muted) }
-        let visible = org.streams.filter { stream in
-          !stream.streamSlug.isEmpty && (input.nonEmpty.map { stream.streamName.localizedCaseInsensitiveContains($0) } ?? true)
+        let archive = library.records.value?.filter { $0.orgSlug == slug } ?? []
+        ChoiceBar(choices: [("streams", "Трансляции"), ("archive", "Архив")], selection: $section)
+        let live = org.liveStreams
+        let grid = together && section == "streams" && live.count >= 2
+        if section == "streams" && live.count >= 2 {
+          Button(grid ? "Скрыть общий вид" : "Смотреть все вместе", systemImage: "square.grid.2x2") {
+            together.toggle()
+          }
+          .buttonStyle(PrimaryButton(outlined: grid))
+          .accessibilityIdentifier("allChannels")
         }
-        let records = library.records.value?.filter { $0.orgSlug == slug && $0.matches(input) } ?? []
-        if org.streams.count > 4 { SearchBox(label: "Трансляция или запись", text: $input) }
-        if !visible.isEmpty {
-          SectionTitle("Трансляции")
+        if !grid && (org.streams.count > 4 || archive.count > 4) {
+          SearchBox(label: "Трансляция или запись", text: $input)
+        }
+        if grid {
+          OrganizationGrid(slug: slug, streams: live)
+        } else if section == "streams" {
+          let visible = org.streams.filter { stream in
+            let name = stream.streamName.nonEmpty ?? stream.streamSlug.nonEmpty ?? org.orgName
+            return input.nonEmpty.map { name.localizedCaseInsensitiveContains($0) } ?? true
+          }
+          if visible.isEmpty {
+            EmptyState(title: input.nonEmpty == nil ? "Публичных трансляций пока нет" : "Трансляции не найдены")
+          }
           CatalogGrid {
             ForEach(visible) { stream in
               let channel = Channel(orgSlug: slug, streamSlug: stream.streamSlug)
-              let preview = stream.isLive || stream.hasCustomPreview ? "/api/v1/\(channel.path)/thumbnail" : nil
+              let hasPreview = !stream.streamSlug.isEmpty && (stream.isLive || stream.hasCustomPreview)
+              let preview = hasPreview ? "/api/v1/\(channel.path)/thumbnail" : nil
               StreamCard(stream: PublicStream(orgSlug: slug, orgName: org.orgName, streamSlug: stream.streamSlug,
                                               streamName: stream.streamName, thumbnailUrl: preview, isLive: stream.isLive),
                          updatedAt: data.updatedAt)
             }
           }
-        }
-        if !records.isEmpty {
-          SectionTitle("Записи")
-          CatalogGrid { ForEach(records) { RecordingCard(item: $0) } }
-        }
-        if records.isEmpty && visible.isEmpty && library.records.value != nil {
-          EmptyState(title: input.isEmpty ? "Публичных трансляций пока нет" : "Ничего не найдено")
+        } else if library.records.value != nil {
+          let visible = archive.filter { $0.matches(input) }
+          if visible.isEmpty {
+            EmptyState(title: input.nonEmpty == nil ? "Записей пока нет" : "Записи не найдены")
+          }
+          CatalogGrid { ForEach(visible) { RecordingCard(item: $0) } }
+        } else if library.records.error == nil {
+          LoadingIndicator()
         }
       } else if data.error == nil { LoadingIndicator() }
       if let error = data.error ?? library.records.error { RetryNotice(message: error) { await load(true) } }
     }
-    .task { await load(false) }
+    .task(id: phase) {
+      guard phase == .active else { return }
+      while !Task.isCancelled {
+        await load(false)
+        try? await Task.sleep(for: .seconds(together && section == "streams" ? 5 : 15))
+      }
+    }
     .refreshable { await load(true) }
   }
 
   private func load(_ force: Bool) async {
     async let archive: Void = library.archive(force: force)
-    await data.load(force: force) { try await API().request("public/orgs/\(slug)") }
+    let age: TimeInterval = together && section == "streams" ? 5 : 15
+    await data.load(force: force, maxAge: age) { try await API().request("public/orgs/\(slug)") }
     await archive
   }
 }

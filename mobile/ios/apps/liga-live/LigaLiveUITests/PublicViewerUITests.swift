@@ -49,7 +49,12 @@ final class PublicViewerUITests: ViewerTestCase {
     capture("organizations")
     let org = orgs.matching(NSPredicate(format: "label CONTAINS[c] 'Лига'")).firstMatch
     (org.exists ? org : orgs.firstMatch).tap()
-    capture("organization", delay: 2)
+    let archive = app.scrollViews.buttons["Архив"].firstMatch
+    XCTAssertTrue(archive.waitForExistence(timeout: 12))
+    capture("organization", delay: 1.5)
+    archive.tap()
+    XCTAssertTrue(archive.isSelected)
+    capture("organization-archive", delay: 1.5)
     back()
     back()
     tap("Вопросы и ответы")
@@ -80,6 +85,7 @@ final class PublicViewerUITests: ViewerTestCase {
     capture("search")
     enter("нетсовпадений98317\n", in: query)
     wait("Ничего не найдено")
+    XCTAssertTrue(app.buttons["Посмотреть весь архив"].firstMatch.waitForExistence(timeout: 5))
     capture("no-results")
     tap("Очистить")
     enter("mir\n", in: query)

@@ -56,6 +56,20 @@ async function start() {
     </svg>`;
     files.set(key, await sharp(Buffer.from(badge)).jpeg().toBuffer());
   }
+  const poster = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+    <rect width="1280" height="720" fill="#172f40"/>
+    <circle cx="993" cy="332" r="246" fill="#ed8a60"/>
+    <path d="M470 621L888 252L975 337L1127 166L1280 356V720H470Z" fill="#e1eff0"/>
+    <path d="M339 720L888 252L780 450L945 374L1127 166L1053 370L1218 307L1280 411V720Z" fill="#5b889b"/>
+    <path d="M0 578L380 515L491 560L787 474L884 534L1280 338V720H0Z" fill="#234c61"/>
+    <path d="M0 609L352 570L657 659L978 516L1280 600V720H0Z" fill="#122636"/>
+    <g fill="#ffffff" font-family="sans-serif" font-weight="bold">
+      <text x="68" y="278" font-size="136">КУБОК</text>
+      <text x="68" y="407" font-size="136">СИБИРИ</text>
+      <text x="76" y="484" font-size="36" letter-spacing="4">ВОЛЬНАЯ БОРЬБА</text>
+    </g>
+  </svg>`;
+  files.set('cup-poster', await sharp(Buffer.from(poster)).jpeg().toBuffer());
   const moduleRef = await Test.createTestingModule({
     imports: [PrismaModule, AuthModule, StorageModule, ScoreboardModule, BoutHighlightsModule, SearchModule, ChatModule],
     providers: [StudioScoreboardService, EventLifecycleService],

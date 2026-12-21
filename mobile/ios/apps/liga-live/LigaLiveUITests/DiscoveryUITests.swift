@@ -8,8 +8,13 @@ final class DiscoveryUITests: ViewerTestCase {
     let cup = app.buttons["event-siberia-cup"].firstMatch
     let lead = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel-bars/'")).firstMatch
     XCTAssertTrue(lead.waitForExistence(timeout: 10))
-    for _ in 0..<4 where !cup.isHittable { app.swipeUp(velocity: .slow) }
+    for _ in 0..<6 where !cup.isHittable || cup.frame.midY > app.frame.height * 0.62 {
+      let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.74))
+      let end = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.42))
+      start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+    }
     XCTAssertTrue(cup.isHittable)
+    XCTAssertLessThan(cup.frame.midY, app.frame.height * 0.68)
     let top = cup.frame.minY
     capture("home-events")
     cup.tap()
@@ -101,6 +106,63 @@ final class DiscoveryUITests: ViewerTestCase {
     XCTAssertTrue(app.navigationBars["Спортсмен"].firstMatch.waitForExistence(timeout: 8))
     back()
     XCTAssertTrue(athlete.isHittable)
+  }
+
+  func testOrganizationArchiveAndEmptySearch() {
+    launch()
+    tab("Ещё")
+    tap("Организации")
+    tap("organization-bars")
+    let archive = app.scrollViews.buttons["Архив"].firstMatch
+    XCTAssertTrue(archive.waitForExistence(timeout: 10))
+    let stream = app.buttons[isComposite ? "channel-bars/composite" : "channel-bars/mat-1"].firstMatch
+    XCTAssertTrue(stream.waitForExistence(timeout: 8))
+    capture("organization")
+    if isComposite {
+      XCTAssertFalse(app.buttons["allChannels"].exists)
+    } else {
+      tap("allChannels")
+      let first = app.buttons["tile-bars/mat-1"].firstMatch
+      XCTAssertTrue(first.waitForExistence(timeout: 10))
+      capture("organization-grid", delay: 2)
+      for n in 1...4 {
+        let bounds = app.buttons["tile-bars/mat-\(n)"].firstMatch.frame
+        let height = bounds.width * 9 / 16
+        checkMat(n, in: CGRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height))
+      }
+      first.tap()
+      XCTAssertTrue(first.isSelected)
+      tap("Выключить звук")
+      XCTAssertFalse(first.isSelected)
+      let second = app.buttons["tile-bars/mat-2"].firstMatch
+      second.tap()
+      XCTAssertTrue(second.isSelected)
+      second.tap()
+      XCTAssertTrue(frame.waitForExistence(timeout: 20))
+      checkMat(2, in: frame.frame)
+      back()
+      tap("allChannels")
+      XCTAssertTrue(stream.waitForExistence(timeout: 8))
+    }
+    archive.tap()
+    XCTAssertTrue(stream.waitForNonExistence(timeout: 6))
+    let recording = app.buttons["recording-novosibirsk-open"].firstMatch
+    XCTAssertTrue(recording.waitForExistence(timeout: 8))
+    capture("organization-archive")
+    recording.tap()
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    back()
+    XCTAssertTrue(archive.isSelected)
+    tap("Трансляции")
+    XCTAssertTrue(stream.waitForExistence(timeout: 8))
+    tab("Главная")
+    tap("openSearch")
+    enter("нетсовпадений98317\n", in: app.textFields.firstMatch)
+    wait("Ничего не найдено")
+    tap("Посмотреть весь архив")
+    XCTAssertTrue(recording.waitForExistence(timeout: 8))
+    tab("Главная")
+    XCTAssertEqual(app.textFields.firstMatch.value as? String, "нетсовпадений98317")
   }
 
   func testFeedbackRequiresConsentOnDemoServer() {

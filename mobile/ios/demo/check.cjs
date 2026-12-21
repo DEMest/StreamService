@@ -35,7 +35,8 @@ async function video(path, live) {
 }
 
 test('четыре ковра, два качества и скользящее окно эфира', async () => {
-  const { venues } = await json(cup);
+  const { venues, posterUrl } = await json(cup);
+  assert.equal((await request(posterUrl)).headers.get('content-type'), 'image/jpeg');
   assert.equal(venues.length, 4);
   const urls = new Set(venues.map(v => v.hlsUrl));
   assert.equal(urls.size, venues[0].quad ? 1 : 4);

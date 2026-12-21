@@ -110,16 +110,9 @@ struct BroadcastView: View {
   }
 
   @ViewBuilder private func grid(_ event: Event) -> some View {
-    let count = (event.venues.count + 3) / 4
-    if count > 1 {
-      HStack {
-        Button("Назад") { page -= 1; selectedVenue = nil }.disabled(page == 0).buttonStyle(TextAction())
-        Spacer()
-        Text("\(page + 1) из \(count)").font(.subheadline)
-        Spacer()
-        Button("Далее") { page += 1; selectedVenue = nil }.disabled(page + 1 >= count).buttonStyle(TextAction())
-      }
-      .frame(minHeight: 44)
+    GridPages(total: event.venues.count, page: page) {
+      selectedVenue = nil
+      page = $0
     }
     let columns = event.venues.count == 1 ? 1 : 2
     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 10) {
@@ -140,31 +133,11 @@ struct BroadcastView: View {
   }
 
   private func tile(_ venue: Venue, active: Bool) -> some View {
-    let audible = active && sound && venue.video != nil
-    return VStack(spacing: 0) {
-      HStack {
-        Text(venue.title).lineLimit(1)
-        Spacer()
-        if venue.video != nil { Image(systemName: audible ? "speaker.wave.2.fill" : "speaker.slash.fill") }
-      }
-      .foregroundStyle(active ? Color.white : Color.ink)
-      .padding(.horizontal, 10).frame(minHeight: 34)
-      .background(active ? Color.copper : Color.panel)
-      if let video = venue.video {
-        MatchPlayer(video: video, live: true, compact: true, sound: .constant(audible))
-          .aspectRatio(16 / 9, contentMode: .fit).allowsHitTesting(false)
-      } else {
-        Color.graphite.aspectRatio(16 / 9, contentMode: .fit)
-          .overlay { Text(venue.liveBout == nil ? "Ожидание" : "Табло").foregroundStyle(.white) }
-      }
+    LiveTile(title: venue.title, video: venue.video, active: active, sound: sound,
+             unavailable: venue.liveBout == nil ? "Ожидание" : "Табло") {
       score(venue).lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 36)
     }
-    .font(.caption.bold())
-    .background(Color.panel)
-    .clipShape(.rect(cornerRadius: Layout.radius))
-    .overlay { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(active ? Color.copper : .clear, lineWidth: 2) }
-    .contentShape(Rectangle())
   }
 
   @ViewBuilder private func player(_ event: Event, venue: Venue) -> some View {

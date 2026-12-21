@@ -2,16 +2,12 @@ import SwiftUI
 
 struct ChannelView: View {
   let channel: Channel
-  private struct Watch {
-    let detail: StreamDetail
-    let video: LiveSource?
-  }
 
   @Environment(Viewer.self) private var viewer
   @Environment(ViewerLibrary.self) private var library
   @Environment(\.viewerTab) private var tab
   @Environment(\.scenePhase) private var phase
-  @State private var model = Resource<Watch?>()
+  @State private var model = Resource<ChannelWatch?>()
   @State private var camera: Int
 
   init(channel: Channel, camera: Int) {
@@ -27,7 +23,8 @@ struct ChannelView: View {
           if let source = watch.video {
             ChannelVideo(source: source, live: true, title: detail.streamTitle, camera: $camera)
           } else {
-            Cover(image: API.base.appending(path: "v1/\(channel.path)/thumbnail"), badge: "Вне эфира")
+            Cover(image: channel.streamSlug.isEmpty ? nil : API.base.appending(path: "v1/\(channel.path)/thumbnail"),
+                  badge: "Вне эфира")
             Text("Когда эфир начнётся, видео появится автоматически.").foregroundStyle(Color.muted)
           }
           HStack {
@@ -70,11 +67,8 @@ struct ChannelView: View {
   private func load(force: Bool = false) async {
     async let archive: Void = library.archive(force: force)
     await model.load(force: force, maxAge: 14) {
-      let api = API()
       do {
-        let detail = try await api.publicChannel(channel)
-        let video: LiveSource? = detail.isLive ? try await api.request("\(channel.path)/stream") : nil
-        return Watch(detail: detail, video: video)
+        return try await API().watch(channel)
       } catch let error as APIError where error.accessRevoked {
         return nil
       }

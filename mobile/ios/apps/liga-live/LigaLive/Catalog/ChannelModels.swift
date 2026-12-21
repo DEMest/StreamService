@@ -51,9 +51,19 @@ struct OrganizationDetail: Decodable {
     var id: String { streamSlug }
   }
 
+  struct Layout: Decodable { let slugs: [String] }
+
   let orgName: String
   let orgDescription: String?
   let streams: [Stream]
+  let overviewLayout: Layout?
+
+  var liveStreams: [Stream] {
+    let live = streams.filter(\.isLive)
+    guard let order = overviewLayout?.slugs else { return live }
+    var remaining = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return (order + live.map(\.id)).compactMap { remaining.removeValue(forKey: $0) }
+  }
 }
 
 enum FeedMode: String, Decodable { case single, composite }
@@ -73,6 +83,11 @@ struct StreamDetail: Decodable {
 struct LiveSource: Decodable {
   let hlsUrl: String
   let feedMode: FeedMode
+}
+
+struct ChannelWatch {
+  let detail: StreamDetail
+  let video: LiveSource?
 }
 
 struct ArchiveItem: Decodable, Identifiable, Hashable {
@@ -138,14 +153,39 @@ extension API {
   }
 
   func publicChannel(_ channel: Channel) async throws -> StreamDetail {
+    if channel.streamSlug.isEmpty {
+      // Обзор содержит только публичные каналы. Для старого пути без slug нет
+      // отдельного DTO с режимом камеры, поэтому не выводим весь составной кадр.
+      let org: OrganizationDetail = try await request(channel.path)
+      guard let stream = org.streams.first(where: { $0.streamSlug.isEmpty }) else {
+        throw APIError(status: 404, code: nil)
+      }
+      return StreamDetail(name: org.orgName, streamTitle: stream.streamName.nonEmpty ?? org.orgName,
+                          streamDescription: nil, streamIsPublic: true, accessDenied: false,
+                          isLive: stream.isLive, feedMode: .composite)
+    }
     let detail: StreamDetail = try await request(channel.path)
     guard detail.available else { throw APIError(status: 404, code: nil) }
     return detail
   }
 
+  func watch(_ channel: Channel) async throws -> ChannelWatch {
+    let detail = try await publicChannel(channel)
+    guard detail.isLive else { return ChannelWatch(detail: detail, video: nil) }
+    return ChannelWatch(detail: detail, video: try await liveSource(channel))
+  }
+
+  // Вызываем только для публичного активного канала из обзора или publicChannel.
+  func liveSource(_ channel: Channel) async throws -> LiveSource {
+    if channel.streamSlug.isEmpty {
+      return LiveSource(hlsUrl: "/api/v1/\(channel.path)/live/hls/master.m3u8", feedMode: .composite)
+    }
+    return try await request("\(channel.path)/stream")
+  }
+
   func replay(_ item: ArchiveItem) async throws -> LiveSource {
     // Глобальный архив не содержит HLS. Повторно проверяем видимость и статус у канала.
-    let mode = item.streamSlug.isEmpty ? FeedMode.composite : try await publicChannel(item.channel).feedMode
+    let mode = try await publicChannel(item.channel).feedMode
     let list: [ChannelBroadcast] = try await request("\(item.channel.path)/broadcasts")
     guard let source = list.first(where: { $0.id == item.id }), source.recording?.status == "ready",
           let url = source.hlsUrl, Self.media(url) != nil else { throw APIError(status: 404, code: nil) }

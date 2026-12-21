@@ -39,6 +39,59 @@ struct CatalogTests {
     }
   }
 
+  @Test func organizationGridHonorsVisibleChannelsInOrganizerOrder() throws {
+    let org = try JSONDecoder().decode(OrganizationDetail.self, from: Data("""
+    {"orgName":"Барс","overviewLayout":{"slugs":["hidden","b","b","offline","a"]},"streams":[
+      {"streamSlug":"a","streamName":"A","isLive":true,"hasCustomPreview":false},
+      {"streamSlug":"b","streamName":"Б","isLive":true,"hasCustomPreview":false},
+      {"streamSlug":"offline","streamName":"В","isLive":false,"hasCustomPreview":true},
+      {"streamSlug":"c","streamName":"Г","isLive":true,"hasCustomPreview":false}]}
+    """.utf8))
+    #expect(org.liveStreams.map(\.id) == ["b", "a", "c"])
+  }
+
+  @Test(arguments: ["live", "offline", "missing"])
+  func legacyChannelChecksPublicMembershipBeforePlayback(_ state: String) async throws {
+    let channel = Channel(orgSlug: "club", streamSlug: "")
+    let api = API { request in
+      let url = try #require(request.url)
+      #expect(url.path == "/v1/public/orgs/club")
+      #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+      let slug = state == "missing" ? "another" : ""
+      let reply = """
+      {"orgName":"Барс","streams":[{"streamSlug":"\(slug)","streamName":"",
+      "hasCustomPreview":false,"isLive":\(state == "live")}]}
+      """
+      return (Data(reply.utf8), try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+    }
+    if state == "missing" {
+      await #expect(throws: APIError.self) { try await api.watch(channel) }
+      return
+    }
+    let watch = try await api.watch(channel)
+    #expect(watch.detail.streamTitle == "Барс")
+    if state == "live" {
+      let video = try #require(watch.video)
+      #expect(video.hlsUrl == "/api/v1/public/orgs/club/live/hls/master.m3u8")
+      #expect(video.feedMode == .composite)
+      #expect(Channel.live(API.media(video.hlsUrl)) == channel)
+    } else {
+      #expect(watch.video == nil)
+    }
+  }
+
+  @Test func privateChannelStopsBeforeRequestingMedia() async throws {
+    let api = API { request in
+      let url = try #require(request.url)
+      #expect(url.path == "/v1/public/orgs/club/streams/mat")
+      let reply = """
+      {"name":"Барс","streamTitle":"Ковёр","streamIsPublic":false,"accessDenied":true,"isLive":true,"feedMode":"single"}
+      """
+      return (Data(reply.utf8), try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+    }
+    await #expect(throws: APIError.self) { try await api.watch(Channel(orgSlug: "club", streamSlug: "mat")) }
+  }
+
   @Test func archiveIsRevalidatedAgainstChannel() async throws {
     let record = try JSONDecoder().decode(ArchiveItem.self, from: Data("""
     {"orgSlug":"club","streamSlug":"mat","orgName":"Барс","streamName":"Ковёр","title":"Финал",

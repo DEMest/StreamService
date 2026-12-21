@@ -49,7 +49,7 @@ final class Viewer {
   }
 
   func openChannel(_ channel: Channel) {
-    open(channel.streamSlug.isEmpty ? .organization(channel.orgSlug) : .channel(channel))
+    open(.channel(channel))
   }
 
   func watch(_ event: Event, venue: Int? = nil) {

@@ -16,7 +16,8 @@ async function seedTournament(db, now, mode) {
     level: 'regional', timeZone: 'Asia/Novosibirsk', birthYearFrom: 2011, birthYearTo: 2014,
   };
   await db.event.createMany({ data: [
-    { ...event, id: eventId, title: 'Кубок Сибири', startsOn: today, endsOn: today, publishedAt: start, startedAt: start },
+    { ...event, id: eventId, title: 'Кубок Сибири', startsOn: today, endsOn: today,
+      posterPath: 'cup-poster', publishedAt: start, startedAt: start },
     { ...event, id: 'open-cup', title: 'Открытый межрегиональный турнир по вольной борьбе среди юношей и девушек',
       city: 'Бердск', lat: 54.76, lng: 83.1, startsOn: new Date(+today + 86400000),
       endsOn: new Date(+today + 172800000), publishedAt: start },

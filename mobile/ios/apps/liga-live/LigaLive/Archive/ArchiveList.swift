@@ -74,9 +74,7 @@ struct ReplayView: View {
         if let text = item.description?.nonEmpty { Text(text).font(.callout) }
       }
       Shortcut(title: item.orgName, symbol: "building.2") { viewer.open(.organization(item.orgSlug)) }
-      if !item.streamSlug.isEmpty {
-        Button("Перейти к трансляции", systemImage: "video") { viewer.openChannel(item.channel) }.buttonStyle(TextAction())
-      }
+      Button("Перейти к трансляции", systemImage: "video") { viewer.openChannel(item.channel) }.buttonStyle(TextAction())
     }
     .task(id: phase) { if phase == .active { await load() } }
   }
