@@ -130,9 +130,11 @@ struct FilterSheet: View {
 
   @ViewBuilder private func picker(_ label: String, values: [String], selection: Binding<String>) -> some View {
     if values.isEmpty {
-      TextField(label, text: selection, prompt: Text(label).foregroundColor(.muted)).onChange(of: selection.wrappedValue) {
-        selection.wrappedValue = String(selection.wrappedValue.prefix(100))
-      }
+      TextField(label, text: selection, prompt: Text(label).foregroundColor(.muted))
+        .formField()
+        .onChange(of: selection.wrappedValue) {
+          selection.wrappedValue = String(selection.wrappedValue.prefix(100))
+        }
     } else {
       Picker(label, selection: selection) {
         Text("Все").tag("")

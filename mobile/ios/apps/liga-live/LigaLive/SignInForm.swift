@@ -9,6 +9,8 @@ struct SignInForm: View {
     case reset = "Сменить пароль"
   }
 
+  private enum Field { case name, link, email, password }
+
   let account: AccountSession
   @State private var mode = Mode.login
   @State private var name = ""
@@ -17,7 +19,7 @@ struct SignInForm: View {
   @State private var link = ""
   @State private var agreed = false
   @State private var hint: String?
-  @FocusState private var editing: Bool
+  @FocusState private var focus: Field?
 
   private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -51,19 +53,19 @@ struct SignInForm: View {
     VStack(alignment: .leading, spacing: 12) {
       Text(heading).font(.title3.bold()).accessibilityAddTraits(.isHeader)
         .padding(.bottom, 4)
-      if let hint { Text(hint).font(.callout).foregroundStyle(.secondary) }
+      if let hint { Text(hint).font(.callout).foregroundStyle(Color.muted) }
       if mode == .register {
         TextField("Имя", text: $name, prompt: Text("Имя").foregroundColor(.muted))
           .textContentType(.name)
           .accessibilityIdentifier("displayName")
-          .fieldStyle()
+          .fieldStyle($focus, .name)
       }
       if mode == .verify || mode == .reset {
         TextField("Ссылка из письма", text: $link, prompt: Text("Ссылка из письма").foregroundColor(.muted))
           .keyboardType(.URL)
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
-          .fieldStyle()
+          .fieldStyle($focus, .link)
       } else {
         TextField("Электронная почта", text: $email, prompt: Text("Электронная почта").foregroundColor(.muted))
           .textContentType(.emailAddress)
@@ -71,7 +73,7 @@ struct SignInForm: View {
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
           .accessibilityIdentifier("email")
-          .fieldStyle()
+          .fieldStyle($focus, .email)
       }
       if mode != .forgot {
         let passwordLabel = mode == .reset ? "Новый пароль" : "Пароль"
@@ -82,11 +84,11 @@ struct SignInForm: View {
           .keyboardType(ProcessInfo.processInfo.arguments.contains("-LatinTestKeyboard") ? .asciiCapable : .default)
           #endif
           .accessibilityIdentifier("password")
-          .fieldStyle()
+          .fieldStyle($focus, .password)
       }
       if mode == .register || mode == .reset {
         Text(password.utf8.count > 72 ? "Пароль длиннее 72 байт" : "Не менее 8 символов")
-          .font(.footnote).foregroundStyle(.secondary)
+          .font(.footnote).foregroundStyle(Color.muted)
       }
       if mode == .register { Agreement(accepted: $agreed) }
       if let message = account.message {
@@ -114,7 +116,6 @@ struct SignInForm: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(Layout.gutter)
     .background(Color.panel, in: .rect(cornerRadius: Layout.radius))
-    .focused($editing)
     .onSubmit { if valid { submit() } }
   }
 
@@ -128,6 +129,7 @@ struct SignInForm: View {
   }
 
   private func show(_ next: Mode, _ info: String? = nil) {
+    focus = nil
     password = ""
     link = ""
     agreed = false
@@ -137,7 +139,7 @@ struct SignInForm: View {
   }
 
   private func submit() {
-    editing = false
+    focus = nil
     Task {
       await account.perform {
         switch mode {
@@ -161,9 +163,15 @@ struct SignInForm: View {
 }
 
 private extension View {
-  func fieldStyle() -> some View {
-    self.padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 46)
+  func fieldStyle<Field: Hashable>(_ focus: FocusState<Field?>.Binding, _ field: Field) -> some View {
+    let active = focus.wrappedValue == field
+    return focused(focus, equals: field)
+      .padding(.horizontal, 12)
+      .inputArea(height: 46) { focus.wrappedValue = field }
       .background(.white, in: .rect(cornerRadius: Layout.radius))
-      .overlay { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Color.line) }
+      .overlay {
+        RoundedRectangle(cornerRadius: Layout.radius)
+          .strokeBorder(active ? Color.copper : Color.line, lineWidth: active ? 2 : 1)
+      }
   }
 }

@@ -97,7 +97,7 @@ struct CardPages<Item: Identifiable & Decodable, Content: View>: View where Item
           ProgressView()
         } else {
           Text(pager.error ?? empty)
-            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .foregroundStyle(Color.muted).multilineTextAlignment(.center)
           Button(pager.failed ? "Повторить" : "Обновить") { Task { await load(false) } }.buttonStyle(TextAction())
         }
       }
@@ -168,8 +168,7 @@ struct SearchBox: View {
         .font(.callout)
         .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
         .focused($active)
-        .frame(minHeight: 44).contentShape(Rectangle())
-        .onTapGesture { active = true }
+        .inputArea { active = true }
         .onChange(of: text) { text = String(text.prefix(100)) }
       if !text.isEmpty {
         Button { text = "" } label: {

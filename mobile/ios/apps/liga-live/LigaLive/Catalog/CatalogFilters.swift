@@ -114,10 +114,10 @@ private struct CatalogFilterSheet: View {
           }
         }
         Section("Соревнования") {
-          TextField("Страна или код", text: field("country", max: 80), prompt: Text("Страна или код").foregroundColor(.muted))
+          input("Страна или код", field("country", max: 80))
           if draft.kind != .athletes {
-            TextField("Код региона", text: field("regionCode", max: 32), prompt: Text("Код региона").foregroundColor(.muted))
-            TextField("Город", text: field("city"), prompt: Text("Город").foregroundColor(.muted))
+            input("Код региона", field("regionCode", max: 32))
+            input("Город", field("city"))
             Picker("Уровень", selection: field("level")) {
               Text("Все").tag("")
               Text("Международный").tag("international")
@@ -125,12 +125,12 @@ private struct CatalogFilterSheet: View {
               Text("Местный").tag("local")
             }
           }
-          TextField("Вид спорта", text: field("sport"), prompt: Text("Вид спорта").foregroundColor(.muted))
-          TextField("Дисциплина", text: field("discipline"), prompt: Text("Дисциплина").foregroundColor(.muted))
-          TextField("Возрастная категория", text: field("ageGroup", max: 50), prompt: Text("Возрастная категория").foregroundColor(.muted))
-          if draft.kind != .map { TextField("Весовая категория", text: field("weightClass"), prompt: Text("Весовая категория").foregroundColor(.muted)) }
+          input("Вид спорта", field("sport"))
+          input("Дисциплина", field("discipline"))
+          input("Возрастная категория", field("ageGroup", max: 50))
+          if draft.kind != .map { input("Весовая категория", field("weightClass")) }
           if draft.kind == .events {
-            TextField("Фамилия", text: field("lastName"), prompt: Text("Фамилия").foregroundColor(.muted))
+            input("Фамилия", field("lastName"))
             year("Год рождения", "birthYear")
           }
           if draft.kind == .map {
@@ -181,8 +181,12 @@ private struct CatalogFilterSheet: View {
     Binding(get: { draft.values[key] ?? "" }, set: { draft.values[key] = $0.isEmpty ? nil : String($0.prefix(max)) })
   }
 
+  private func input(_ label: String, _ text: Binding<String>) -> some View {
+    TextField(label, text: text, prompt: Text(label).foregroundColor(.muted)).formField()
+  }
+
   private func year(_ label: String, _ key: String) -> some View {
-    TextField(label, text: field(key, max: 4), prompt: Text(label).foregroundColor(.muted)).keyboardType(.numberPad)
+    input(label, field(key, max: 4)).keyboardType(.numberPad)
   }
 
   private func toggle(_ label: String, _ key: String) -> some View {

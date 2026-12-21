@@ -36,6 +36,7 @@ private struct ChatSheet: View {
   @Environment(\.dismiss) private var dismiss
   @AppStorage("chatNickname") private var nickname = ""
   @State private var input = ""
+  @FocusState private var composing: Bool
   @State private var failed = false
   @State private var sending = false
   @State private var draft = ""
@@ -111,25 +112,32 @@ private struct ChatSheet: View {
 
   @ViewBuilder private var compose: some View {
     if failed { Text("Не удалось отправить сообщение").font(.footnote).foregroundStyle(Color.liveRed) }
+    // Системная панель средней высоты слегка уменьшает содержимое на iPhone.
     HStack(spacing: 4) {
       if account.displayName == nil {
         Button {
           draft = nickname
           editing = true
         } label: {
-          Image(systemName: "person.crop.circle").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
+          Image(systemName: "person.crop.circle").font(.title2).frame(width: 48, height: 48).contentShape(Rectangle())
         }
         .accessibilityLabel("Имя в чате").accessibilityValue(name)
       }
-      TextField("Сообщение", text: $input, axis: .vertical)
-        .lineLimit(1...4).padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
+      TextField("Сообщение", text: $input, prompt: Text("Сообщение").foregroundColor(.muted), axis: .vertical)
+        .focused($composing)
+        .lineLimit(1...4)
+        .padding(.horizontal, 12)
+        .inputArea(height: 48) { composing = true }
+        .accessibilityLabel("Сообщение")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chatInputArea")
         .background(Color.panel, in: .rect(cornerRadius: Layout.radius))
         .disabled(sending)
       Button {
         if name.nonEmpty == nil { editing = true }
         else { Task { await send() } }
       } label: {
-        Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44).contentShape(Rectangle())
+        Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 48, height: 48).contentShape(Rectangle())
       }
       .accessibilityLabel("Отправить сообщение")
       .disabled(input.nonEmpty == nil || input.utf16.count > 500 || sending)

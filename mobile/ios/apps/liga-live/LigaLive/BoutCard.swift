@@ -90,7 +90,7 @@ struct BoutCard: View {
     case "live":
       LiveBadge()
     case "finished": Text("Завершена").foregroundStyle(Color.copper)
-    default: Text("Ожидание").foregroundStyle(.secondary)
+    default: Text("Ожидание").foregroundStyle(Color.muted)
     }
   }
 
@@ -126,7 +126,7 @@ struct BoutCard: View {
         }
       }
       if let clock = bout.clock, bout.status == "live" {
-        Text("Период \(clock.period)").font(.caption).foregroundStyle(.secondary)
+        Text("Период \(clock.period)").font(.caption).foregroundStyle(Color.muted)
       }
     }
     .frame(maxWidth: .infinity)
@@ -183,7 +183,7 @@ struct BoutCard: View {
     }
     VStack(alignment: .leading, spacing: 5) {
       Text(event.title).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
-      Text(event.sport).font(.subheadline).foregroundStyle(.secondary)
+      Text(event.sport).font(.subheadline).foregroundStyle(Color.muted)
       if bout.status == "finished", let side = bout.winner,
          let winner = side == "red" ? bout.redAthlete : side == "blue" ? bout.blueAthlete : nil {
         Label("\(winner.firstName) \(winner.lastName)", systemImage: "trophy.fill").foregroundStyle(Color.copper)

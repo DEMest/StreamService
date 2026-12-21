@@ -110,8 +110,9 @@ struct ProfileEditor: View {
           Text("Фото и имя изменятся после сохранения.")
         }
         Section("Имя") {
-          TextField("Имя", text: $name)
-            .textContentType(.name).autocorrectionDisabled().submitLabel(.done).frame(minHeight: 44)
+          TextField("Имя", text: $name, prompt: Text("Имя").foregroundColor(.muted))
+            .textContentType(.name).autocorrectionDisabled().submitLabel(.done)
+            .formField()
             .accessibilityIdentifier("newDisplayName")
           if (name.nonEmpty?.unicodeScalars.count ?? 0) > 80 {
             Text("Не больше 80 символов").foregroundStyle(Color.liveRed)

@@ -54,13 +54,13 @@ struct AthleteSheet: View {
           if pager.loading {
             ProgressView().frame(maxWidth: .infinity)
           } else if pager.failed {
-            Text("Не удалось загрузить схватки").foregroundStyle(.secondary)
+            Text("Не удалось загрузить схватки").foregroundStyle(Color.muted)
             Button("Повторить") { Task { await load() } }.buttonStyle(TextAction())
           } else if pager.cursor != nil {
             Button("Показать ещё") { Task { await load() } }.buttonStyle(TextAction())
               .frame(maxWidth: .infinity, minHeight: 44)
           } else if person != nil && pager.items.isEmpty {
-            Text("Пока нет схваток").foregroundStyle(.secondary)
+            Text("Пока нет схваток").foregroundStyle(Color.muted)
           }
         }
         .frame(maxWidth: 540)
@@ -80,9 +80,9 @@ struct AthleteSheet: View {
       AthleteAvatar(athlete: person, color: .graphite, size: 78)
       VStack(alignment: .leading, spacing: 4) {
         Text("\(person.firstName) \(person.lastName)").font(.title2.bold())
-        if let school = person.school { Text(school).foregroundStyle(.secondary) }
+        if let school = person.school { Text(school).foregroundStyle(Color.muted) }
         if let year = person.birthYear {
-          Text("\(String(year)) г. р.").font(.subheadline).foregroundStyle(.secondary)
+          Text("\(String(year)) г. р.").font(.subheadline).foregroundStyle(Color.muted)
         }
       }
     }

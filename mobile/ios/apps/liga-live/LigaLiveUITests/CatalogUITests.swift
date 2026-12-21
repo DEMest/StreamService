@@ -48,6 +48,9 @@ final class CatalogUITests: ViewerTestCase {
     XCTAssertFalse(app.buttons["event-siberia-cup"].exists)
     tap("catalogFilters")
     capture("filters")
+    let city = app.textFields["Город"].firstMatch
+    XCTAssertTrue(city.waitForExistence(timeout: 4))
+    XCTAssertGreaterThanOrEqual(city.frame.height, 44)
     tap("Отмена")
     enter("Кубок\n", in: app.textFields["Турнир или город"])
     wait("Турниров не найдено")
@@ -66,8 +69,24 @@ final class CatalogUITests: ViewerTestCase {
     capture("channel")
     checkMat(isComposite ? 3 : 1, in: frame.frame)
     tap("openChat")
-    XCTAssertTrue(app.textFields["Сообщение"].waitForExistence(timeout: 10))
+    let message = app.textFields["Сообщение"].firstMatch
+    XCTAssertTrue(message.waitForExistence(timeout: 10))
     capture("chat")
+    // В многострочном редакторе рамка внутреннего текста имеет высоту одной строки.
+    let composer = app.otherElements["chatInputArea"].firstMatch
+    XCTAssertTrue(composer.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(composer.frame.height, 44)
+    XCTAssertGreaterThanOrEqual(composer.frame.width, 44)
+    for name in ["Имя в чате", "Отправить сообщение"] {
+      let button = app.buttons[name].firstMatch
+      XCTAssertTrue(button.exists, name)
+      XCTAssertGreaterThanOrEqual(button.frame.height, 44, name)
+      XCTAssertGreaterThanOrEqual(button.frame.width, 44, name)
+    }
+    composer.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.05)).tap()
+    message.typeText("Привет")
+    XCTAssertEqual(message.value as? String, "Привет")
+    XCTAssertTrue(app.buttons["Отправить сообщение"].isEnabled)
     tap("Закрыть")
     XCTAssertTrue(frame.waitForExistence(timeout: 10))
     XCUIDevice.shared.press(.home)

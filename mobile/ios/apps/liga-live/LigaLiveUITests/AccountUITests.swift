@@ -6,7 +6,16 @@ final class AccountUITests: ViewerTestCase {
   func testGuestCanBrowseAndRegistrationRequiresConsent() {
     openProfile()
     tap("registerMode")
-    enter("Зритель", in: app.textFields["displayName"])
+    let name = app.textFields["displayName"].firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    for field in [name, app.textFields["email"].firstMatch, app.secureTextFields["password"].firstMatch] {
+      XCTAssertGreaterThanOrEqual(field.frame.height, 44)
+      XCTAssertGreaterThanOrEqual(field.frame.width, 44)
+    }
+    // Касание у верхней границы, за пределами строки текста, тоже должно открывать клавиатуру.
+    name.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+    name.typeText("Зритель")
+    XCTAssertEqual(name.value as? String, "Зритель")
     enterCredentials(email: "new@example.org", password: "example-only")
     let submit = app.buttons["submit"]
     XCTAssertTrue(submit.waitForExistence(timeout: 5))

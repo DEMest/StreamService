@@ -81,6 +81,29 @@ extension View {
   }
 }
 
+private struct FormFieldFocus: ViewModifier {
+  @FocusState private var active: Bool
+
+  func body(content: Content) -> some View {
+    content.focused($active).formField { active = true }
+  }
+}
+
+extension View {
+  // У TextField сама строка ввода бывает вдвое ниже белой области вокруг неё.
+  // Открываем клавиатуру и при касании отступов, сохраняя системный выбор текста.
+  func inputArea(height: CGFloat = 44, activate: @escaping () -> Void) -> some View {
+    frame(minHeight: height).contentShape(Rectangle()).onTapGesture(perform: activate)
+  }
+
+  func formField(activate: @escaping () -> Void) -> some View {
+    inputArea(height: 48, activate: activate)
+      .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+  }
+
+  func formField() -> some View { modifier(FormFieldFocus()) }
+}
+
 struct TextAction: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
 
@@ -101,11 +124,12 @@ struct PrimaryButton: ButtonStyle {
       .font(.subheadline.bold()).multilineTextAlignment(.center)
       .padding(.horizontal, 10).padding(.vertical, 8)
       .frame(maxWidth: .infinity, minHeight: 46)
-      .foregroundStyle(outlined ? Color.ink : Color.white)
-      .background(outlined ? Color.white : Color.copper, in: .rect(cornerRadius: Layout.radius))
+      .foregroundStyle(enabled ? (outlined ? Color.ink : Color.white) : Color.muted)
+      .background(enabled ? (outlined ? Color.white : Color.copper) : Color.line,
+                  in: .rect(cornerRadius: Layout.radius))
       .overlay { if outlined { RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Color.line) } }
       .contentShape(Rectangle())
-      .opacity(!enabled ? 0.53 : configuration.isPressed ? 0.72 : 1)
+      .opacity(configuration.isPressed ? 0.72 : 1)
   }
 }
 

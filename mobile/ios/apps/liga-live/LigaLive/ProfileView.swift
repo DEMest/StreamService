@@ -8,7 +8,7 @@ struct ProfileView: View {
     Page(width: 620) {
       switch account.screen {
       case .restoring:
-        Text("Проверяем сессию").foregroundStyle(.secondary)
+        Text("Проверяем сессию").foregroundStyle(Color.muted)
       case .guest:
         SignInForm(account: account)
         SectionTitle("Помощь")
@@ -87,7 +87,7 @@ private struct SignedInProfile<Logout: View>: View {
         AccountPhoto(image: avatar, name: profile.displayName, size: 72)
         VStack(alignment: .leading, spacing: 6) {
           Text(profile.displayName).font(.title2.bold())
-          Text(profile.email).foregroundStyle(.secondary)
+          Text(profile.email).foregroundStyle(Color.muted)
           if let organization {
             Label(organization, systemImage: "building.2").foregroundStyle(Color.copper)
           }
@@ -122,7 +122,7 @@ private struct SignedInProfile<Logout: View>: View {
             VStack(alignment: .leading, spacing: 6) {
               Text(event.title).font(.headline)
               Text([event.city, event.dates].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Color.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -141,7 +141,7 @@ private struct SignedInProfile<Logout: View>: View {
       if unsubscribeFailed { Text("Не удалось отписаться").foregroundStyle(.red) }
       PageEnd(pager: pager) { await load(more: $0) }
       if pager.items.isEmpty && !pager.failed && !pager.initial && !pager.loading {
-        Text("Вы пока не подписаны на турниры").foregroundStyle(.secondary)
+        Text("Вы пока не подписаны на турниры").foregroundStyle(Color.muted)
       }
     }
     .task(id: pendingVersion) {

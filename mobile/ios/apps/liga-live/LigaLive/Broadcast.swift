@@ -237,12 +237,12 @@ private struct Upcoming: View {
     VStack(alignment: .leading, spacing: 8) {
       if !bouts.isEmpty {
         Divider()
-        Text("Далее на ковре").font(.subheadline).foregroundStyle(.secondary)
+        Text("Далее на ковре").font(.subheadline).foregroundStyle(Color.muted)
         ForEach(bouts) { bout in
           HStack {
             Text("\(bout.redAthlete?.lastName ?? "—") — \(bout.blueAthlete?.lastName ?? "—")")
             Spacer()
-            if let time = Date.server(bout.scheduledAt) { Text(time, style: .time).foregroundStyle(.secondary) }
+            if let time = Date.server(bout.scheduledAt) { Text(time, style: .time).foregroundStyle(Color.muted) }
           }
         }
       }

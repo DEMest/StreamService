@@ -57,7 +57,7 @@ struct BoutBack: View {
               unavailable
             }
           } else if failed {
-            Text("Не удалось загрузить моменты").foregroundStyle(.secondary)
+            Text("Не удалось загрузить моменты").foregroundStyle(Color.muted)
             Button("Повторить") { retry += 1 }.buttonStyle(TextAction())
           } else {
             ProgressView()
@@ -83,7 +83,7 @@ struct BoutBack: View {
           .frame(width: 48, height: 48)
           .clipShape(RoundedRectangle(cornerRadius: 8))
           VStack(alignment: .leading, spacing: 4) {
-            Text("Партнёр турнира").font(.caption).foregroundStyle(.secondary)
+            Text("Партнёр турнира").font(.caption).foregroundStyle(Color.muted)
             Text(partner.text).font(.subheadline.weight(.medium))
           }
           Spacer()
@@ -100,7 +100,7 @@ struct BoutBack: View {
   }
 
   private var unavailable: some View {
-    Label("Запись пока недоступна", systemImage: "video.slash").foregroundStyle(.secondary)
+    Label("Запись пока недоступна", systemImage: "video.slash").foregroundStyle(Color.muted)
   }
 
   @ViewBuilder private func grid(_ moments: [ArchiveHighlights.Moment]) -> some View {

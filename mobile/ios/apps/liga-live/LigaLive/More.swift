@@ -158,6 +158,7 @@ struct Feedback: View {
         Section("Тема") {
           TextField("От 3 до 120 символов", text: $topic, prompt: Text("От 3 до 120 символов").foregroundColor(.muted), axis: .vertical)
             .focused($focus, equals: .topic)
+            .formField { focus = .topic }
         }
         Section("Сообщение") {
           TextField("Опишите вопрос или проблему", text: $message, prompt: Text("Опишите вопрос или проблему").foregroundColor(.muted), axis: .vertical).lineLimit(4...12)
@@ -167,7 +168,9 @@ struct Feedback: View {
         Section("Как с вами связаться") {
           TextField("Почта или телефон, необязательно", text: $contact, prompt: Text("Почта или телефон, необязательно").foregroundColor(.muted))
             .autocorrectionDisabled().textInputAutocapitalization(.never)
-            .focused($focus, equals: .contact).submitLabel(.done).onSubmit { focus = nil }
+            .focused($focus, equals: .contact)
+            .formField { focus = .contact }
+            .submitLabel(.done).onSubmit { focus = nil }
           if contact.utf16.count > 200 { Text("Не более 200 символов").foregroundStyle(Color.liveRed) }
         }
         Section {

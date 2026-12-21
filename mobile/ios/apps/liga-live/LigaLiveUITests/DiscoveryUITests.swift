@@ -170,7 +170,10 @@ final class DiscoveryUITests: ViewerTestCase {
     tab("Ещё")
     tap("Обратная связь")
     let topic = app.textFields["От 3 до 120 символов"].firstMatch
-    enter("Проверка формы", in: topic)
+    XCTAssertTrue(topic.waitForExistence(timeout: 5))
+    topic.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+      .withOffset(.init(dx: 0, dy: -21)).tap()
+    topic.typeText("Проверка формы")
     let message = app.textFields["Опишите вопрос или проблему"].firstMatch
     enter("Локальная проверка для симулятора", in: message)
     if app.keyboards.firstMatch.exists {
