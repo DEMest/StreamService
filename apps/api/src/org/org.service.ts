@@ -1,4 +1,6 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OverviewLayoutDto } from '../common/viewer-layout.dto';
+import { inStudioOrg } from './studio-transaction';
 import { PrismaService } from '../prisma/prisma.service';
 import { RecordingService } from '../recording/recording.service';
 import { ChatGateway } from '../chat/chat.gateway';
@@ -65,10 +67,19 @@ export class OrgService {
         chatTtlMinutes: true,
         chatEnabled: true,
         imagePath: true,
+        overviewLayout: true,
       },
     });
     if (!org) throw new NotFoundException('Organization not found');
     return org;
+  }
+
+  saveOverviewLayout(orgId: string, { preset, order }: OverviewLayoutDto) {
+    return inStudioOrg(this.prisma, orgId, async (tx) => {
+      const count = await tx.stream.count({ where: { orgId, isPublic: true, id: { in: order } } });
+      if (count !== order.length) throw new NotFoundException('Публичный поток не найден');
+      await tx.organization.update({ where: { id: orgId }, data: { overviewLayout: { preset, order } } });
+    });
   }
 
   /**
@@ -162,7 +173,7 @@ export class OrgService {
     if (!broadcast) throw new NotFoundException('Broadcast not found');
     return this.prisma.broadcast.update({
       where: { id: broadcastId },
-      data,
+      data: { title: data.title, description: data.description },
       select: { id: true, title: true, description: true },
     });
   }

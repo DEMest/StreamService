@@ -1,5 +1,11 @@
 import { Module } from '@nestjs/common';
+import { AthleteCatalogController } from '../catalog/athlete-catalog.controller';
+import { AthleteCatalogService } from '../catalog/athlete-catalog.service';
+import { CatalogGeoService } from '../catalog/catalog-geo.service';
+import { CatalogService } from '../catalog/catalog.service';
+import { SourcesModule } from '../catalog/sources.module';
 import { PublicController } from './public.controller';
+import { PublicStreamsController } from './public-streams.controller';
 import { PublicService } from './public.service';
 import { ThumbnailModule } from '../thumbnail/thumbnail.module';
 import { ContactModule } from '../contact/contact.module';
@@ -13,8 +19,10 @@ import { TournamentEngagementController } from '../event/tournament-engagement.c
 import { TournamentEngagementService } from '../event/tournament-engagement.service';
 
 @Module({
-  imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule],
-  controllers: [PublicController, EventFeedController, EventMapController, TournamentEngagementController],
-  providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService],
+  imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule, SourcesModule],
+  controllers: [PublicController, PublicStreamsController, EventFeedController, EventMapController, TournamentEngagementController,
+    AthleteCatalogController],
+  providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService, CatalogService, CatalogGeoService, AthleteCatalogService],
+  exports: [CatalogService, AthleteCatalogService],
 })
 export class PublicModule {}

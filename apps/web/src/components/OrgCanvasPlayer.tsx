@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import { SpeakerHigh, X, CornersOut, CornersIn, ArrowsOut } from '@phosphor-icons/react';
+import type { Preset } from '@/lib/viewer-layout';
 import { computeCanvasLayout, type TileRect } from '@/lib/canvas-layout-presets';
 
 export interface CanvasTile {
@@ -12,6 +14,7 @@ export interface CanvasTile {
 
 interface OrgCanvasPlayerProps {
   tiles: CanvasTile[];
+  preset?: Preset;
 }
 
 const MOBILE_BREAKPOINT = 640;
@@ -39,17 +42,19 @@ function drawTileContain(ctx: CanvasRenderingContext2D, video: HTMLVideoElement,
 }
 
 /** Настоящий OS-level fullscreen конкретного &lt;video&gt; (обходит canvas — честное качество). */
-function enterVideoFullscreen(video: HTMLVideoElement) {
+async function enterVideoFullscreen(video: HTMLVideoElement) {
   const v = video as HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitRequestFullscreen?: () => void };
-  if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+  if (document.fullscreenEnabled && video.requestFullscreen) await video.requestFullscreen();
   else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
   else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
+  else return false;
+  return true;
 }
 
 /**
  * Клиентская компоновка N независимых Stream'ов орги на одном холсте.
  * Каждый тайл — отдельный hls.js instance на скрытом &lt;video&gt;. Тайлы всегда
- * 16:9 без искажений; на мобильных (&lt;640px) — всегда вертикальный стек.
+ * 16:9 без искажений; в узком контейнере — вертикальный стек.
  *
  * Клик по тайлу — режим фокуса: холст сжимается до ОДНОЙ выбранной камеры
  * (чистый 16:9, без превью остальных сбоку) — из него можно дальше открыть
@@ -58,28 +63,27 @@ function enterVideoFullscreen(video: HTMLVideoElement) {
  * Звук — микшер: у каждой камеры свой ползунок громкости (не эксклюзивный
  * выбор одного источника), можно свести несколько сразу.
  */
-export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
+export function OrgCanvasPlayer({ tiles, preset }: OrgCanvasPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const outerRef = useRef<HTMLDivElement>(null);
+  const { frame: outerRef, full: isGridFullscreen, toggle: toggleGrid } = usePlayerScreen();
   const containerRef = useRef<HTMLDivElement>(null);
   const videosRef = useRef<Map<string, HTMLVideoElement>>(new Map());
   const hlsRef = useRef<Map<string, Hls>>(new Map());
   const [volumes, setVolumes] = useState<Record<string, number>>({});
   const [focusedSlug, setFocusedSlug] = useState<string | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
-  const [isGridFullscreen, setIsGridFullscreen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [fullscreenVideoSlug, setFullscreenVideoSlug] = useState<string | null>(null);
 
   const cappedTiles = tiles.slice(0, 4);
   const tileCount = cappedTiles.length;
-  const isMobile = containerSize.width > 0 && containerSize.width < MOBILE_BREAKPOINT;
   const focusedTile = focusedSlug ? cappedTiles.find((t) => t.streamSlug === focusedSlug) ?? null : null;
   // В режиме фокуса — только один тайл (без превью остальных); иначе обычная сетка.
   const visibleTiles = focusedTile ? [focusedTile] : cappedTiles;
 
   const layout = useMemo(
-    () => (focusedTile ? computeCanvasLayout(1, { isMobile: false }) : computeCanvasLayout(tileCount, { isMobile })),
-    [tileCount, isMobile, focusedTile],
+    () => (focusedTile ? computeCanvasLayout(1, { isMobile: false }) : computeCanvasLayout(tileCount, { isMobile, preset })),
+    [tileCount, isMobile, focusedTile, preset],
   );
 
   // Первая когда-либо появившаяся камера получает звук по умолчанию (100%),
@@ -174,17 +178,22 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
     });
   }, [volumes]);
 
-  // Track rendered size of the aspect-locked box (source of truth for canvas/layout/hit-test).
+  // Решение о числе колонок зависит от доступного места. Размер самого
+  // холста уже зависит от раскладки и после поворота может остаться узким.
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const { width, height } = entries[0].contentRect;
-      setContainerSize({ width, height });
+    const outer = outerRef.current;
+    const frame = containerRef.current;
+    if (!outer || !frame) return;
+    const ro = new ResizeObserver(entries => {
+      for (const { target, contentRect: { width, height } } of entries) {
+        if (target === outer) setIsMobile(width < MOBILE_BREAKPOINT && (!isGridFullscreen || width < height));
+        if (target === frame) setContainerSize({ width, height });
+      }
     });
-    ro.observe(el);
+    ro.observe(outer);
+    ro.observe(frame);
     return () => ro.disconnect();
-  }, []);
+  }, [outerRef, isGridFullscreen]);
 
   // Sync canvas device-pixel size whenever the rendered box size changes.
   useEffect(() => {
@@ -195,15 +204,6 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
     canvas.height = Math.round(containerSize.height * dpr);
   }, [containerSize]);
 
-  // Track whole-grid fullscreen state (Fullscreen API) to swap CSS layout mode.
-  useEffect(() => {
-    function onFsChange() {
-      setIsGridFullscreen(document.fullscreenElement === outerRef.current);
-    }
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
   // Toggle the visibility of a video temporarily while it's fullscreen on its own
   // (opacity:0 by default so it doesn't show through under the canvas).
   useEffect(() => {
@@ -211,14 +211,18 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
       video.style.opacity = slug === fullscreenVideoSlug ? '1' : '0';
     });
     if (!fullscreenVideoSlug) return;
+    const video = videosRef.current.get(fullscreenVideoSlug);
     function onFsChange() {
-      if (!document.fullscreenElement) setFullscreenVideoSlug(null);
+      if (document.fullscreenElement !== video) setFullscreenVideoSlug(null);
     }
+    // Нативный плеер iPhone сообщает о выходе только на самом video.
+    video?.addEventListener('webkitendfullscreen', onFsChange);
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
+      video?.removeEventListener('webkitendfullscreen', onFsChange);
     };
   }, [fullscreenVideoSlug]);
 
@@ -278,70 +282,30 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
     }
   }
 
-  function handleTileExpand(streamSlug: string) {
+  async function handleTileExpand(streamSlug: string) {
     const video = videosRef.current.get(streamSlug);
     if (!video) return;
     setFullscreenVideoSlug(streamSlug);
-    enterVideoFullscreen(video);
-    // webkitEnterFullscreen() (iPhone) не участвует в document.fullscreenElement/
-    // fullscreenchange вообще — это отдельный legacy API. Выход из него шлёт
-    // webkitendfullscreen НА САМОМ video, а не на document. Без этого слушателя
-    // fullscreenVideoSlug на iPhone зависает навсегда: тайл рисуется чёрным,
-    // а его скрытое video (opacity управляется этим же state) остаётся
-    // видимым на весь контейнер поверх остальной раскладки.
-    const v = video as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-    if (v.webkitEnterFullscreen) {
-      video.addEventListener('webkitendfullscreen', () => {
-        setFullscreenVideoSlug((cur) => (cur === streamSlug ? null : cur));
-      }, { once: true });
-    }
-  }
-
-  function handleGridFullscreen() {
-    const outer = outerRef.current;
-    // document.fullscreenEnabled === false на iPhone Safari — там fullscreen
-    // для произвольных элементов не поддерживается в принципе (только для
-    // <video>). Попытки обойти это через canvas.captureStream() +
-    // webkitEnterFullscreen() на временном <video> раз за разом ловили новые
-    // WebKit-тайминги и не давали надёжного результата (см. #28, #30).
-    // Вместо гонки с WebKit — показываем ту же композицию в CSS-оверлее на
-    // весь вьюпорт: адресная строка Safari не спрячется, зато это работает
-    // предсказуемо везде, без скрытых video/MediaStream.
-    if (outer?.requestFullscreen && document.fullscreenEnabled) {
-      outer.requestFullscreen().catch(() => {});
-      return;
-    }
-    setIsGridFullscreen(true);
-  }
-
-  function handleGridExitFullscreen() {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else {
-      setIsGridFullscreen(false);
-    }
+    if (await enterVideoFullscreen(video).catch(() => false)) return;
+    // Отказ в нативном fullscreen не должен оставлять чёрную плитку.
+    setFullscreenVideoSlug(null);
+    setFocusedSlug(streamSlug);
+    if (!isGridFullscreen) toggleGrid();
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div
-        ref={outerRef}
-        className={isGridFullscreen
-          ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
-          : 'w-full'}
-      >
+    <div className="org-canvas flex flex-col gap-2.5">
+      <div ref={outerRef} data-player-full={isGridFullscreen || undefined}
+        className={isGridFullscreen ? 'flex items-center justify-center' : 'w-full'}>
         <div
           ref={containerRef}
           className="relative bg-black rounded-lg overflow-hidden"
-          style={
-            isGridFullscreen
-              ? {
-                  aspectRatio: `${layout.aspect}`,
-                  width: `min(100vw, calc(100dvh * ${layout.aspect}))`,
-                  height: `min(100dvh, calc(100vw / ${layout.aspect}))`,
-                }
-              : { aspectRatio: `${layout.aspect}`, width: '100%' }
-          }
+          style={{
+            aspectRatio: layout.aspect,
+            width: isGridFullscreen
+              ? `min(100%, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * ${layout.aspect}))`
+              : '100%',
+          }}
         >
           <canvas
             ref={canvasRef}
@@ -358,7 +322,8 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
             return (
               <button
                 key={tile.streamSlug}
-                onClick={(e) => { e.stopPropagation(); handleTileExpand(tile.streamSlug); }}
+                onClick={(e) => { e.stopPropagation(); void handleTileExpand(tile.streamSlug); }}
+                aria-label={`Развернуть камеру · ${tile.streamName || tile.streamSlug}`}
                 title="Развернуть камеру на весь экран"
                 className="absolute p-1.5 bg-black/50 hover:bg-black/75 backdrop-blur-sm text-zinc-300 hover:text-white rounded-md transition-colors border-none cursor-pointer"
                 style={{ top: `calc(${topPct}% + 6px)`, left: `calc(${leftPct}% + 6px)` }}
@@ -371,25 +336,25 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
           {focusedTile ? (
             <button
               onClick={(e) => { e.stopPropagation(); setFocusedSlug(null); }}
-              className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
+              className="org-canvas-toggle absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
             >
               <X size={12} weight="bold" />
               К сетке
             </button>
           ) : isGridFullscreen ? (
             <button
-              onClick={(e) => { e.stopPropagation(); handleGridExitFullscreen(); }}
+              onClick={(e) => { e.stopPropagation(); toggleGrid(); }}
               title="Свернуть"
-              className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
+              className="org-canvas-toggle absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
             >
               <CornersIn size={13} weight="bold" />
               Свернуть
             </button>
           ) : (
             <button
-              onClick={(e) => { e.stopPropagation(); handleGridFullscreen(); }}
+              onClick={(e) => { e.stopPropagation(); toggleGrid(); }}
               title="Вся плитка на весь экран"
-              className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
+              className="org-canvas-toggle absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 bg-black/60 hover:bg-black/80 backdrop-blur-sm text-zinc-200 text-xs rounded-md transition-colors border-none cursor-pointer"
             >
               <CornersOut size={13} weight="bold" />
               Весь экран
@@ -399,7 +364,7 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
       </div>
 
       {tileCount > 1 && !isGridFullscreen && (
-        <div className="flex flex-col gap-1.5 bg-surface-elevated border border-zinc-800/50 rounded-lg p-3">
+        <div className="org-mixer flex flex-col gap-1.5 bg-surface-elevated border border-zinc-800/50 rounded-lg p-3">
           <span className="flex items-center gap-1.5 text-xs text-zinc-500 mb-0.5">
             <SpeakerHigh size={14} />
             Микшер звука
@@ -411,6 +376,7 @@ export function OrgCanvasPlayer({ tiles }: OrgCanvasPlayerProps) {
                 <span className="text-xs text-zinc-400 w-24 truncate shrink-0">{tile.streamName || tile.streamSlug}</span>
                 <input
                   type="range"
+                  aria-label={`Громкость · ${tile.streamName || tile.streamSlug}`}
                   min={0}
                   max={100}
                   value={vol}

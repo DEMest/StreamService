@@ -15,6 +15,15 @@ fi
 if ! [[ "$RELEASE_CONNECT" =~ ^[a-zA-Z0-9.-]+:[0-9]+$ ]]; then exit 2; fi
 timeout=${ROLLOUT_TIMEOUT:-180s}
 publish_block=/hls/.streamservice-publish-blocked
+registry_digest='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9./_-]+@sha256:[a-f0-9]{64}$'
+assistant=${STUDIO_ASSISTANT_IMAGE:-}
+manifest=${STUDIO_ASSISTANT_MANIFEST:-}
+if [[ -n "$assistant" || -n "$manifest" ]]; then
+  if [[ ! -f "$manifest" || ! "$assistant" =~ $registry_digest ]]; then
+    echo 'Для помощника нужны манифест и образ по digest.' >&2
+    exit 2
+  fi
+fi
 if [[ "$web" = - ]]; then
   printf 'Нужен образ Web.\n' >&2
   exit 2
@@ -27,7 +36,7 @@ if [[ "$api" = - || "$media" = - ]]; then
 fi
 for image in "$api" "$web" "$media"; do
   if [[ "$image" = - ]]; then continue; fi
-  if [[ "$image" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9./_-]+@sha256:[a-f0-9]{64}$ ]]; then
+  if [[ "$image" =~ $registry_digest ]]; then
     continue
   fi
   if [[ "${ALLOW_LOCAL_RELEASE_IMAGES:-0}" = 1 && "$context" = k3d-* && "$image" =~ ^streamservice-(api|web|mediamtx):[a-z0-9-]+$ ]]; then
@@ -41,6 +50,24 @@ k() { kubectl --context "$context" -n streamservice "$@"; }
 wait_for() { k rollout status "deployment/$1" --timeout="$timeout"; }
 deployment_image() {
   k get "deployment/$1" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$1\")].image}"
+}
+assistant_image() {
+  local service deployment owner='jsonpath={.metadata.labels.app\.kubernetes\.io/managed-by}{":"}'
+  service=$(k get service/studio-assistant --ignore-not-found -o "$owner") || return 1
+  deployment=$(k get deployment/studio-assistant --ignore-not-found -o "${owner}"'{.spec.template.spec.containers[?(@.name=="studio-assistant")].image}') || return 1
+  if [[ -z "$service" && -z "$deployment" ]]; then return 0; fi
+  if [[ "$service" != streamservice-release: || "$deployment" != streamservice-release:?* ]]; then
+    echo 'Обнаружены чужие или неполные ресурсы studio-assistant.' >&2
+    return 1
+  fi
+  echo "${deployment#*:}"
+}
+assistant_path=/v1/org/events/assistant/chat
+verify_assistant_service() {
+  k exec deploy/web -c web -- node -e '
+    fetch(process.argv[1], {redirect: "manual", signal: AbortSignal.timeout(5000)}).then(res => {
+      if (res.status !== 401) throw new Error("studio-assistant HTTP " + res.status)
+    })' "http://studio-assistant:3001$assistant_path"
 }
 media_state() {
   k exec deploy/mediamtx -- curl -fsS --max-time 5 "http://127.0.0.1:9997/v3/$1/paths/list?itemsPerPage=1000"
@@ -81,7 +108,7 @@ public_get() {
   curl --noproxy '*' --max-time 10 -fsS --location --max-redirs 0 "$@"
 }
 verify() {
-  local build actual url status
+  local build actual url status expected_assistant=${1:-}
   k exec deploy/api -c api -- wget -qO /dev/null http://127.0.0.1:3001/health || return 1
   build=$(k exec deploy/web -c web -- cat /app/apps/web/.next/BUILD_ID) || return 1
   [[ "$build" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
@@ -90,6 +117,9 @@ verify() {
   expect_status 200 "$site/" || return 1
   expect_status 200 "$site/_next/static/$build/_buildManifest.js" || return 1
   expect_status 200 "$site/api/v1/public/orgs" || return 1
+  if [[ -n "$expected_assistant" ]]; then
+    expect_status 401 "$site/api$assistant_path" || { echo 'Не прошла проверка маршрута помощника.' >&2; return 1; }
+  fi
   if [[ "$site" = https://liga-live.ru ]]; then
     expect_status 404 "$site/api/metrics" || return 1
     expect_status 200 https://api.liga-live.ru/v1/public/orgs || return 1
@@ -101,6 +131,10 @@ verify() {
     # Статика нескольких сборок доступна одновременно. Версию проверяем у самого Web.
     actual=$(public_get "$site/k3s-build.txt") || return 1
     [[ "$actual" = "$build" ]] || { echo 'Публичный nginx отдаёт другую сборку Web.' >&2; return 1; }
+    if [[ -n "$expected_assistant" ]]; then
+      status=$(curl --noproxy '*' --max-time 10 -sS -o /dev/null -w '%{http_code}' "$site/api$assistant_path") || return 1
+      [[ "$status" = 401 ]] || { echo "Публичный маршрут помощника вернул HTTP $status" >&2; return 1; }
+    fi
     for url in "$site/events" "$site/_next/static/$build/_buildManifest.js"; do
       status=$(public_get -o /dev/null -w '%{http_code}' "$url") || return 1
       [[ "$status" = 200 ]] || { echo "$url вернул HTTP $status" >&2; return 1; }
@@ -126,15 +160,26 @@ if d["pageCount"] > 1 or d["itemCount"] != len(actual) or actual != expected:
 lock=streamservice-release-lock
 check="migration-check-$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
 api_changed=0 web_changed=0 media_changed=0 check_created=0 gate_created=0
+old_assistant='' assistant_changed=0
 cleanup() {
   local result=$?
   trap - EXIT
   set +e
-  if (( result != 0 && (api_changed || web_changed || media_changed) )); then
+  if (( result != 0 && (api_changed || web_changed || media_changed || assistant_changed) )); then
     printf 'Выкатка прервана. Восстанавливаем предыдущие образы изменённых сервисов.\n' >&2
     local ok=0
     if (( web_changed )); then
       k set image deploy/web "web=$old_web" "publish-static=$old_web" && wait_for web || ok=1
+    fi
+    # Пока новый Web ещё принимает запросы, его upstream должен оставаться доступен.
+    if (( assistant_changed && ok == 0 )); then
+      if [[ -n "$old_assistant" ]]; then
+        k set image deploy/studio-assistant "studio-assistant=$old_assistant" &&
+          wait_for studio-assistant && verify_assistant_service || ok=1
+      else
+        # create мог успеть создать только Service. Удаляем лишь объекты этого запуска.
+        k delete deployment,service -l "streamservice-release-id=$check" --timeout="$timeout" || ok=1
+      fi
     fi
     if (( media_changed )); then
       # До смены образа приём уже закрыт на общем томе. Control API
@@ -146,7 +191,7 @@ cleanup() {
     if (( api_changed || media_changed )); then verify_gate && verify_paths || ok=1; fi
     # Сбой внешнего nginx или DNS не должен держать приём закрытым после
     # подтверждённого отката. Сам выпуск всё равно остаётся неуспешным.
-    if (( ok == 0 )) && RELEASE_VERIFY_PUBLIC=0 verify; then
+    if (( ok == 0 )) && RELEASE_VERIFY_PUBLIC=0 verify "$old_assistant"; then
       printf 'Проверка предыдущих версий прошла.\n'
       result=4
     else
@@ -178,9 +223,17 @@ elif [[ "$api" = "$old_api" && "$media" = "$old_media" ]]; then
   verify_paths
 fi
 verify
+if [[ -n "$assistant" ]]; then old_assistant=$(assistant_image); fi
 
-if [[ "$api" != "$old_api" ]]; then
-  check_created=1
+if [[ "$api" != "$old_api" || "$assistant" != "$old_assistant" ]]; then
+  migration_image=$api
+  if [[ "$assistant" != "$old_assistant" ]]; then
+    if [[ "$api" != "$old_api" && "$api" != "$assistant" ]]; then
+      echo 'При совместном обновлении API и помощника нужен один проверенный образ.' >&2
+      exit 2
+    fi
+    migration_image=$assistant
+  fi
   k get deploy/api -o json | python3 -c '
 import json,sys
 src=json.load(sys.stdin)["spec"]["template"]["spec"]
@@ -191,8 +244,13 @@ pod={"apiVersion":"v1","kind":"Pod","metadata":{"name":sys.argv[1]},
              "containers":[{"name":"prisma","image":sys.argv[2],"imagePullPolicy":"IfNotPresent",
                             "env":env.get("env",[]),"envFrom":env.get("envFrom",[]),
                             "command":["pnpm","--filter","api","exec","prisma","migrate","status"]}]}}
+if sys.argv[3]:
+    prisma=pod["spec"]["containers"][0]
+    prisma["env"]=[v for v in prisma["env"] if v["name"] in ("POSTGRES_PASSWORD","DATABASE_URL")]
+    del prisma["envFrom"]
 json.dump(pod,sys.stdout)
-' "$check" "$api" | k create -f - >/dev/null
+' "$check" "$migration_image" "$assistant" | k create -f - >/dev/null
+  check_created=1
   k wait "pod/$check" --for='jsonpath={.status.phase}=Succeeded' --timeout="$timeout" || {
     printf 'Не удалось подтвердить совместимость схемы. Сначала примените миграции отдельной операцией.\n' >&2
     exit 1
@@ -225,10 +283,23 @@ if [[ "$api" != "$old_api" || "$media" != "$old_media" ]]; then
   verify_paths
 fi
 
+if [[ -n "$assistant" ]]; then
+  if [[ "$assistant" != "$old_assistant" ]]; then
+    assistant_changed=1
+    if [[ -z "$old_assistant" ]]; then
+      sed -e "s|STUDIO_ASSISTANT_IMAGE|$assistant|g" -e "s|RELEASE_ID|$check|g" "$manifest" | k create -f -
+    else
+      k set image deploy/studio-assistant "studio-assistant=$assistant"
+    fi
+  fi
+  wait_for studio-assistant
+  verify_assistant_service
+fi
+
 if [[ "$web" != "$old_web" ]]; then
   web_changed=1
   k set image deploy/web "web=$web" "publish-static=$web"
   wait_for web
 fi
-verify
+verify "$assistant"
 printf 'Выкатка завершена. API и сайт отвечают.\n'

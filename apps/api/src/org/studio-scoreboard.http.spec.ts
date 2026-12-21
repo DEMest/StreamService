@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import * as cookieParser from 'cookie-parser';
 import { io, Socket } from 'socket.io-client';
 import { configureApi } from '../common/api/configure-api';
+import { athleteIdentityKey } from '../event/athlete-identity';
 import { EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
@@ -16,6 +17,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { StreamService } from '../stream/stream.service';
 import { S3Service } from '../storage/s3.service';
+import { SecretaryController } from './secretary.controller';
+import { SecretaryService } from './secretary.service';
+import { StudioEventAccess } from './studio-event-access';
 import { StudioScoreboardController } from './studio-scoreboard.controller';
 import { StudioScoreboardService } from './studio-scoreboard.service';
 
@@ -50,8 +54,8 @@ describePostgres('ручной ввод счёта через HTTP и доста
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-scoreboard-test' }), ScoreboardModule],
-      providers: [StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
-      controllers: [StudioScoreboardController, EventFeedController],
+      providers: [SecretaryService, StudioEventAccess, StudioScoreboardService, EventLifecycleService, EventFeedService, StreamService],
+      controllers: [SecretaryController, StudioScoreboardController, EventFeedController],
     }).useMocker((token) => {
       if (token === PrismaService) return prisma;
       if (token === S3Service) return s3;
@@ -132,6 +136,56 @@ describePostgres('ручной ввод счёта через HTTP и доста
     });
   }
 
+  async function studioBout() {
+    const response = await fetch(orgUrl(), { headers: { Cookie: `access_token=${organizer}` } });
+    expect(response.status).toBe(200);
+    return (await response.json()).venues[0].bouts[0];
+  }
+
+  it('проверяет источник заново на старте и сохраняет причину пропуска при изменении эфира', async () => {
+    expect(await studioBout()).toMatchObject({ clipStatus: 'no_stream' });
+    const stream = await attachStream('preflight');
+    expect(await studioBout()).toMatchObject({ clipStatus: 'offline' });
+    await app.get(StreamService).handleWebhook('live/owner/preflight', 'publish');
+    expect(await studioBout()).toMatchObject({ clipStatus: 'recording_off' });
+    const setRecording = (recordingEnabled: boolean) => prisma.stream.update({
+      where: { id: stream.id }, data: { recordingEnabled },
+    });
+    await setRecording(true);
+    expect(await studioBout()).toMatchObject({ clipStatus: 'ready_to_start' });
+
+    await setRecording(false);
+    const started = await apply('start', 0);
+    expect(started.status).toBe(200);
+    expect(await started.json()).toMatchObject({ status: 'live', clipStatus: 'recording_off' });
+    await setRecording(true);
+    expect(await studioBout()).toMatchObject({ clipStatus: 'recording_off' });
+    expect((await snapshot()).items[0]).not.toHaveProperty('clipStatus');
+    expect(await prisma.boutRecording.count({ where: { boutId } })).toBe(0);
+    expect(await (await apply('undo', 1)).json()).toMatchObject({ status: 'waiting', clipStatus: 'ready_to_start' });
+    expect(await (await apply('start', 2)).json()).toMatchObject({ status: 'live', clipStatus: 'linked' });
+    expect(await prisma.boutRecording.count({ where: { boutId } })).toBe(1);
+  });
+
+  it('при позднем publish оставляет начатую схватку без записи', async () => {
+    const stream = await attachStream('late');
+    await prisma.stream.update({ where: { id: stream.id }, data: { recordingEnabled: true } });
+    expect(await (await apply('start', 0)).json()).toMatchObject({ status: 'live', clipStatus: 'offline' });
+    await app.get(StreamService).handleWebhook('live/owner/late', 'publish');
+    expect((await apply('score', 1, { redScore: 1, blueScore: 0 })).status).toBe(200);
+    expect(await (await apply('finish', 2)).json()).toMatchObject({ status: 'finished', clipStatus: 'offline' });
+    expect(await studioBout()).toMatchObject({ clipStatus: 'offline' });
+    expect(await prisma.boutRecording.count({ where: { boutId } })).toBe(0);
+  });
+
+  it('скрывает состояние потока другой организации, разрешая старт без записи', async () => {
+    const stream = await attachStream('foreign', true);
+    await prisma.stream.update({ where: { id: stream.id }, data: { orgId: otherOrgId, recordingEnabled: true } });
+    expect(await studioBout()).toMatchObject({ clipStatus: 'no_stream' });
+    expect(await (await apply('start', 0)).json()).toMatchObject({ status: 'live', clipStatus: 'no_stream' });
+    expect(await prisma.boutRecording.count({ where: { boutId } })).toBe(0);
+  });
+
   it('привязывает запись к исходному ковру, проверяет приватность и отзывает запись при отмене финиша', async () => {
     const stream = await attachStream('recording', true);
     const broadcast = await prisma.broadcast.create({
@@ -146,7 +200,8 @@ describePostgres('ручной ввод счёта через HTTP и доста
 
     const finish = await apply('finish', 1, { redScore: 4, blueScore: 1 });
     expect(finish.status).toBe(200);
-    const { endedAt } = await finish.json();
+    const { endedAt, clipStatus } = await finish.json();
+    expect(clipStatus).toBe('processing');
     const job = await prisma.boutRecording.findFirstOrThrow({ where: { boutId } });
     expect(job).toMatchObject({ broadcastId: broadcast.id, quad: 4, endedAt: new Date(endedAt), manifestPath: null });
 
@@ -159,6 +214,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     await prisma.boutRecording.update({
       where: { id: job.id }, data: { manifestPath: 'clip/vod.m3u8', nextAttemptAt: null },
     });
+    expect(await studioBout()).toMatchObject({ clipStatus: 'ready' });
     expect((await card()).recording).toEqual({
       quad: 4, hlsUrl: `/api/v1/public/events/${eventId}/bouts/${boutId}/recording/${endMs}/vod.m3u8`,
     });
@@ -181,6 +237,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect((await get('archive.mp4', 'current-key')).status).toBe(404);
 
     expect((await apply('undo', 2)).status).toBe(200);
+    expect(await studioBout()).toMatchObject({ clipStatus: 'linked' });
     expect(await card()).toMatchObject({ status: 'live', recording: null });
     expect((await get('vod.m3u8', 'current-key')).status).toBe(404);
   });
@@ -235,6 +292,66 @@ describePostgres('ручной ввод счёта через HTTP и доста
     await expect(restored.json()).resolves.toMatchObject({ status: 'live', revision: 3, redScore: 2 });
     expect((await apply('finish', 3, { id: first.id })).status).toBe(200);
     expect((await apply('start', 0)).status).toBe(200);
+  });
+
+  it('доставляет решения секретаря зрителям и не перезаписывает границы клипа при исправлении', async () => {
+    const [red, blue] = await Promise.all(['Орлов', 'Соколов'].map(lastName => {
+      const athlete = { lastName, firstName: 'Иван' };
+      return prisma.athlete.create({ data: { orgId, ...athlete, identityKey: athleteIdentityKey(athlete) } });
+    }));
+    await prisma.bout.update({ where: { id: boutId }, data: { redAthleteId: red.id, blueAthleteId: blue.id } });
+    await prisma.organization.update({
+      where: { id: orgId }, data: { secretaryUntil: new Date(Date.now() + 60_000) },
+    });
+    await prisma.event.update({ where: { id: eventId }, data: { secretaryProfile: 'greco-roman-v1' } });
+    const stream = await attachStream('wrestling', true);
+    const broadcast = await prisma.broadcast.create({
+      data: { streamId: stream.id, title: 'Ковёр', startedAt: new Date() },
+    });
+    await prisma.stream.update({
+      where: { id: stream.id }, data: { recordingEnabled: true, currentBroadcastId: broadcast.id },
+    });
+    const desk = `${baseUrl}/v1/secretary/events/${eventId}/venues/${venueId}/bouts/${boutId}/actions`;
+    const send = (revision: number, decision: object) => fetch(desk, {
+      method: 'POST', headers: { Authorization: `Bearer ${organizer}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commandId: randomUUID(), assignmentVersion: 0, revision, ...decision }),
+    });
+    expect((await apply('start', 0)).status).toBe(409);
+    expect((await changeEvent('start')).status).toBe(200);
+    expect((await send(0, { kind: 'start' })).status).toBe(200);
+    expect((await apply('score', 1, { redScore: 90, blueScore: 0 })).status).toBe(409);
+    expect((await apply('undo', 1)).status).toBe(409);
+    expect((await changeEvent('finish')).status).toBe(409);
+    expect((await send(1, { kind: 'score', corner: 'red', points: 4, reason: 'action' })).status).toBe(200);
+    expect((await send(2, { kind: 'undo' })).status).toBe(200);
+    expect((await send(3, { kind: 'score', corner: 'red', points: 1, reason: 'sanction' })).status).toBe(200);
+    expect(await prisma.boutScoreAction.count({ where: { boutId, kind: 'score', undoneBy: null } })).toBe(0);
+    socket = io(`${baseUrl}/scoreboard`, { transports: ['websocket'] });
+    await receive(socket, 'connect');
+    await expect(socket.timeout(2000).emitWithAck('join', { eventId })).resolves.toEqual({ ok: true });
+    const warning = { kind: 'warning', corner: 'red' };
+    const [notice, warned] = await Promise.all([receive(socket, 'bout_score'), send(4, warning)]);
+    expect(warned.status).toBe(200);
+    expect(notice).toMatchObject({ venueId, revision: 5, redWarnings: 1, redScore: 1, leader: 'red' });
+    expect((await send(5, warning)).status).toBe(200);
+    expect((await send(6, warning)).status).toBe(400);
+    const [result, finished] = await Promise.all([
+      receive(socket, 'bout_status'), send(6, { ...warning, confirmThird: true }),
+    ]);
+    expect(finished.status).toBe(200);
+    expect(result).toMatchObject({ revision: 7, redWarnings: 3, winner: 'blue', victoryMethod: 'warnings' });
+    const recording = await prisma.boutRecording.findFirstOrThrow({ where: { boutId } });
+    expect(recording).toMatchObject({ broadcastId: broadcast.id, endedAt: expect.any(Date) });
+    const [corrected, response] = await Promise.all([receive(socket, 'bout_score'), send(7, {
+      kind: 'correct', method: 'fall', corner: 'red', redScore: 1, blueScore: 0, reason: 'Закрытый протокол',
+    })]);
+    expect(response.status).toBe(200);
+    expect(corrected).toMatchObject({ revision: 8, winner: 'red', victoryMethod: 'fall', recentActions: [] });
+    expect(JSON.stringify(corrected)).not.toContain('Закрытый протокол');
+    expect(corrected).toEqual({ eventId, ...(await snapshot()).items[0] });
+    expect(await prisma.boutRecording.findFirst({ where: { boutId } })).toEqual(recording);
+    expect((await changeEvent('finish')).status).toBe(200);
+    expect((await send(8, { kind: 'undo' })).status).toBe(409);
   });
 
   it('записывает начало, счёт и итог и доставляет их зрителю за две секунды', async () => {
@@ -400,7 +517,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     const finished = await apply('finish', 0, { redScore: 3, blueScore: 1 });
     expect(finished.status).toBe(200);
     expect((await eventRow()).startedAt).toBeNull();
-    expect(await finished.json()).toMatchObject({ status: 'finished', startedAt: null, redScore: 3, canUndo: true });
+    expect(await finished.json()).toMatchObject({ status: 'finished', startedAt: null, redScore: 3, canUndo: true, clipStatus: 'no_start' });
     const undone = await apply('undo', 1);
     expect(undone.status).toBe(200);
     expect(await undone.json()).toMatchObject({ status: 'waiting', endedAt: null, redScore: 0, blueScore: 0, canUndo: false });

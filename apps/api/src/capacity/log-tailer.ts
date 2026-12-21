@@ -16,8 +16,7 @@ const MAX_READ_BYTES = 4 * 1024 * 1024;
 
 /**
  * Сколько байт от начала файла держим как его «подпись».
- * Хватает, чтобы отличить один лог от другого: первая строка содержит время с
- * точностью до секунды и полный адрес запроса.
+ * В начале строки обоих журналов nginx есть метка времени.
  */
 const SIGNATURE_BYTES = 64;
 
@@ -46,38 +45,38 @@ export class LogTailer {
   private carry = '';
   private signature: string | null = null;
 
-  constructor(private readonly filePath: string) {}
+  /** Отличаем тихий интервал от отсутствующего или недоступного журнала. */
+  readable = false;
 
-  /** Первые байты файла — по ним видно, что файл подменили. */
-  private readSignature(size: number): string {
-    if (size === 0) return '';
-    let fd: number | null = null;
-    try {
-      fd = fs.openSync(this.filePath, 'r');
-      const len = Math.min(size, SIGNATURE_BYTES);
-      const buf = Buffer.alloc(len);
-      const read = fs.readSync(fd, buf, 0, len, 0);
-      return buf.toString('hex', 0, read);
-    } catch {
-      return '';
-    } finally {
-      if (fd !== null) fs.closeSync(fd);
-    }
-  }
+  constructor(
+    private readonly filePath: string,
+    private readonly maxReadBytes = MAX_READ_BYTES,
+  ) {}
 
   read(): string[] {
-    let size: number;
+    this.readable = false;
     try {
-      size = fs.statSync(this.filePath).size;
+      // Размер, подпись и данные должны относиться к одному и тому же файлу
+      // даже при переименовании журнала во время чтения.
+      const fd = fs.openSync(this.filePath, 'r');
+      try {
+        const lines = this.readFrom(fd);
+        this.readable = true;
+        return lines;
+      } finally {
+        fs.closeSync(fd);
+      }
     } catch {
-      // Файла нет: nginx ещё не писал или том не смонтирован. Отмечаем, что
-      // старт состоялся — когда файл появится, он будет новым, и пропускать в
-      // нём нечего.
+      // Если файла при старте нет, при его появлении читаем с начала.
       this.started = true;
       return [];
     }
+  }
 
-    const signature = this.readSignature(size);
+  private readFrom(fd: number): string[] {
+    const { size } = fs.fstatSync(fd);
+    const head = Buffer.alloc(Math.min(size, SIGNATURE_BYTES));
+    const signature = head.toString('hex', 0, fs.readSync(fd, head, 0, head.length, 0));
 
     if (!this.started) {
       // Файл существовал ещё до нашего запуска — всё, что в нём есть, к нашему
@@ -107,25 +106,15 @@ export class LogTailer {
 
     if (size === this.offset) return [];
 
-    let chunk = '';
-    let fd: number | null = null;
-    try {
-      fd = fs.openSync(this.filePath, 'r');
-      const len = Math.min(size - this.offset, MAX_READ_BYTES);
-      const buf = Buffer.alloc(len);
-      const bytesRead = fs.readSync(fd, buf, 0, len, this.offset);
-      chunk = buf.toString('utf8', 0, bytesRead);
-      this.offset += bytesRead;
-    } catch {
-      // Гонка с ротацией: файл подменили между stat и open. Данные этого тика
-      // потеряны, следующий прочитает уже новый файл.
-      return [];
-    } finally {
-      if (fd !== null) fs.closeSync(fd);
-    }
+    const buf = Buffer.alloc(Math.min(size - this.offset, this.maxReadBytes));
+    const bytesRead = fs.readSync(fd, buf, 0, buf.length, this.offset);
+    const chunk = buf.toString('utf8', 0, bytesRead);
+    this.offset += bytesRead;
 
     const lines = (this.carry + chunk).split('\n');
     this.carry = lines.pop() ?? '';
+    // Повреждённая строка без перевода строки не должна расти без границ.
+    if (this.carry.length > this.maxReadBytes) this.carry = '';
     return lines.filter((l) => l.length > 0);
   }
 }

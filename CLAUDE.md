@@ -526,7 +526,9 @@ Additional skills are available on request in `.claude/skills/`:
   every task — this is the default for any session in this repository. It is
   overridden by an explicit request in a given session ("don't merge, leave it
   for review") and by the two hard stops below.
-- **Docs-only PRs have no CI.** `ci.yml` skips `**.md`, `docs/**`,
+- **Studio help articles run CI and deploy.** The API reads `docs/knowledge-base/*.md`
+  at runtime. Wait for checks and deployment even when only these articles change.
+- **Other docs-only PRs have no CI.** `ci.yml` skips other `**.md`, `docs/**`,
   `.claude/**`, `CODEOWNERS`, `LICENSE` and `infra-diagram.html` on both
   `pull_request` and `push`, so a PR touching only those gets no checks and
   `gh pr checks --watch` has nothing to wait for — merge it right away. Its

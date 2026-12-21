@@ -1,21 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { EventImage } from '@/components/catalog/EventCover';
 import Link from 'next/link';
+import { BoutResult, boutLastNames } from '@/components/BoutResult';
+import { TournamentSubscription } from '@/components/TournamentSubscription';
 import { ArrowUpRight, CalendarBlank, MapPin } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
+import { levels, tournamentDates } from '@/lib/tournament';
 
 type EventCard = ApiSchemas['EventFeedCardDto'];
-
-const levels: Record<string, string> = {
-  international: 'Международный',
-  regional: 'Региональный',
-  local: 'Местный',
-};
-
-const calendarDate = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-});
 
 function birthYears({ birthYearFrom: from, birthYearTo: to }: EventCard): string | null {
   if (from && to) return from === to ? `${from} г. р.` : `${from}–${to} г. р.`;
@@ -26,115 +19,64 @@ function birthYears({ birthYearFrom: from, birthYearTo: to }: EventCard): string
 
 function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   const { liveBout: bout } = venue;
+  const names = bout && boutLastNames(bout);
   return (
-    <li className="flex items-baseline justify-between gap-3 border-t border-white/15 py-1.5 text-xs sm:text-sm">
+    <li className="flex items-baseline justify-between gap-3 border-t border-[#e5e5e5] py-2 text-sm">
       <span className="max-w-[50%] break-words font-medium">{venue.name || `Ковёр ${venue.number}`}</span>
       {bout ? (
-        <span className="min-w-0 break-words text-right text-zinc-300">
-          {[bout.redAthlete?.lastName, bout.blueAthlete?.lastName].filter(Boolean).join(' — ')}
-          <span className="ml-2 whitespace-nowrap font-semibold tabular-nums text-white">
+        <span className="min-w-0 break-words text-right text-[var(--low)]">
+          {names?.red ?? 'Красный'} — {names?.blue ?? 'Синий'}
+          <span className="ml-2 whitespace-nowrap font-semibold tabular-nums text-[var(--ink)]">
             {bout.redScore}:{bout.blueScore}
           </span>
+          <BoutResult bout={bout} className="mt-1" />
         </span>
-      ) : <span className="text-right text-zinc-300">Нет текущей схватки</span>}
+      ) : <span className="text-right text-[var(--low)]">Нет текущей схватки</span>}
     </li>
   );
 }
 
-export function TournamentPoster({ event, href, onOpen }: { event: EventCard; href: string; onOpen: () => void }) {
-  const [failedPoster, setFailedPoster] = useState<string | null>(null);
+interface TournamentPosterProps {
+  event: EventCard;
+  href: string;
+  onOpen: () => void;
+  phone: boolean;
+}
+
+export function TournamentPoster({ event, href, onOpen, phone }: TournamentPosterProps) {
   const titleId = `tournament-${event.id}`;
-  const start = new Date(event.startsOn);
-  const end = new Date(event.endsOn);
-  // Версии ICU в Node и браузере используют разные пробелы перед «г.».
-  const dates = (event.startsOn === event.endsOn
-    ? calendarDate.format(start)
-    : calendarDate.formatRange(start, end)).replace(/[\u00a0\u202f]/g, ' ');
+  const dates = tournamentDates(event).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
-  const details = [event.sport, birthYears(event), levels[event.level] ?? levels.local].filter(Boolean).join(' · ');
-  const poster = event.posterUrl !== failedPoster ? event.posterUrl : null;
-
+  const details = [event.sport, birthYears(event), levels[event.level]].filter(Boolean).join(' · ');
   return (
-    <article className="relative h-full snap-start snap-always">
-      <Link
-        href={href}
-        prefetch={false}
-        onClick={onOpen}
-        aria-labelledby={titleId}
-        className="group relative isolate flex size-full flex-col overflow-y-auto bg-[#24171a] text-white
-          lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:bg-surface-elevated
-          no-underline outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden lg:right-1/2
-            bg-[radial-gradient(ellipse_at_80%_5%,#75372f,transparent_64%)]"
-        >
-          {poster ? (
-            <img
-              src={poster}
-              alt=""
-              draggable={false}
-              loading="lazy"
-              onError={() => setFailedPoster(poster)}
-              className="size-full object-cover object-top lg:object-contain lg:object-center"
-            />
-          ) : (
-            <div
-              className="absolute -right-[22%] top-[4%] aspect-square w-[94%] rounded-full
-                border border-orange-200/20 shadow-[0_0_0_2.75rem_#ffccaa0b,0_0_0_5.5rem_#ffccaa09]"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-[#100b0e]/75 to-[#100b0e] lg:hidden" />
-        </div>
-
-        <div className="flex shrink-0 items-start p-5 sm:p-8">
-          {event.isLive && (
-            <span className="flex items-center gap-2 rounded-full bg-[#b62d21] px-3 py-1.5 text-xs font-bold tracking-wider">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
-              LIVE
-            </span>
-          )}
-        </div>
-
-        <div
-          className="mt-auto flex shrink-0 flex-col gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]
-            sm:gap-4 sm:px-8 sm:pb-8 lg:my-auto lg:px-[clamp(2rem,4vw,5rem)] lg:py-8"
-        >
-          <p className="break-words text-sm font-medium text-orange-100">{details}</p>
-          <h2 id={titleId} className="break-words text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
-            {event.title}
-          </h2>
-          <div className="space-y-1 text-sm text-zinc-200">
-            <p className="flex items-start gap-2">
-              <CalendarBlank size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
-              {dates}
-            </p>
-            {place && (
-              <p className="flex items-start gap-2">
-                <MapPin size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words">{place}</span>
-              </p>
-            )}
-          </div>
-          {event.isLive && (
-            event.venues.length > 0 ? (
-              <ul aria-label="Что на коврах" className="max-h-[22dvh] overflow-y-auto">
-                {event.venues.map((venue) => <VenueStatus key={venue.id} venue={venue} />)}
-              </ul>
-            ) : <p className="text-sm text-zinc-300">Нет данных о коврах</p>
-          )}
-          <span
-            className="flex w-fit items-center gap-2 rounded-xl bg-white px-4 py-2.5
-              text-sm font-bold text-zinc-950 group-hover:bg-orange-100"
-          >
-            Смотреть турнир <ArrowUpRight size={17} weight="bold" aria-hidden="true" />
+    <article className={`poster-slide relative snap-start snap-always overflow-y-auto ${phone ? 'h-full' : 'max-lg:h-full'}`}>
+      <Link href={href} prefetch={false} onClick={onOpen} aria-labelledby={titleId}
+        className="flex min-h-full flex-col gap-3">
+        <span className="catalog-media shrink-0">
+          <EventImage event={event} />
+          <span className="catalog-stamp" data-status={event.isLive ? 'broadcasting' : undefined}>
+            {event.isLive ? 'В эфире' : event.status === 'finished' ? 'Архив' : 'Скоро'}
           </span>
+        </span>
+        {details && <p className="catalog-kicker">{details}</p>}
+        <h2 id={titleId} className="catalog-title" data-long={event.title.length > 54}>{event.title}</h2>
+        <div className="catalog-meta">
+          <span><CalendarBlank aria-hidden />{dates}</span>
+          {place && <span><MapPin aria-hidden />{place}</span>}
         </div>
+        {event.isLive && (event.venues.length > 0 ? (
+          <ul aria-label="Что на коврах">
+            {event.venues.map(venue => <VenueStatus key={venue.id} venue={venue} />)}
+          </ul>
+        ) : <p className="text-sm text-[var(--low)]">Нет данных о коврах</p>)}
+        <span className="catalog-action min-h-11 shrink-0">Смотреть турнир <ArrowUpRight weight="bold" aria-hidden /></span>
       </Link>
+      <div className="catalog-bell absolute right-3 top-3">
+        <TournamentSubscription eventId={event.id} subscribed={event.subscribed} compact />
+      </div>
       {event.isLive && <Link prefetch={false} onClick={onOpen} href={`/events/${encodeURIComponent(event.id)}/multiview`}
         aria-label={`Мультивью · ${event.title}`}
-        className="absolute right-4 top-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-950/90 px-4 text-sm font-semibold text-white hover:bg-zinc-800">
+        className="absolute left-3 top-14 inline-flex min-h-11 items-center gap-1 rounded-lg bg-black/75 px-3 text-sm font-semibold text-white">
         Мультивью <ArrowUpRight size={16} aria-hidden />
       </Link>}
     </article>

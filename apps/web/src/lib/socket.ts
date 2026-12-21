@@ -1,7 +1,5 @@
 import { io, Socket } from 'socket.io-client';
 
-let chatSocket: Socket | null = null;
-
 // На проде origin страницы и api совпадают (nginx-edge проксирует /socket.io/
 // в api-контейнер) — base пустой ⇒ io() возьмёт window.location.origin.
 // На тестовом стенде api торчит на отдельном порту (нет nginx) —
@@ -12,18 +10,15 @@ export function createScoreboardSocket(): Socket {
   return io(`${SOCKET_BASE}/scoreboard`, { transports: ['websocket', 'polling'], autoConnect: false });
 }
 
-/**
- * Returns a singleton `/chat` namespace socket. Used by the viewer-side chat UI.
- */
-export function getSocket(): Socket {
-  if (!chatSocket) {
-    chatSocket = io(`${SOCKET_BASE}/chat`, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-    });
-  }
-  return chatSocket;
+// Gateway хранит одну текущую комнату на сокет. У каждого чата свой сеанс.
+export function createChatSocket(): Socket {
+  return io(`${SOCKET_BASE}/chat`, {
+    transports: ['websocket', 'polling'],
+    autoConnect: false,
+    forceNew: true,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+  });
 }

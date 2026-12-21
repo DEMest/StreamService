@@ -1,9 +1,40 @@
+import { createHash } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { OverviewLayoutDto } from '../common/viewer-layout.dto';
+import { eventStatusWhereSql } from '../event/event-status';
+import { publicEventWhereSql } from '../event/event-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
 import { toRecordingSummary } from '../recording/recording-summary';
 import { canView, liveHlsUrl, mediaUrlPrefix } from '../stream/stream-access';
+import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
+import { LiveStreamPageDto } from './live-stream.dto';
+
+interface LiveStreamPosition {
+  streamId: string;
+  filtersKey?: string;
+  subscribed?: boolean;
+}
+
+interface LiveStreamRow {
+  id: string;
+  slug: string;
+  name: string;
+  org: { slug: string; name: string };
+  subscribed?: boolean;
+}
+
+function readLiveStreamPosition(raw: string, filtersKey?: string): LiveStreamPosition {
+  return decodeCursor(raw, (value): value is LiveStreamPosition => {
+    if (!value || typeof value !== 'object') return false;
+    const cursor = value as Partial<LiveStreamPosition>;
+    return typeof cursor.streamId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(cursor.streamId)
+      && cursor.filtersKey === filtersKey
+      && (filtersKey ? typeof cursor.subscribed === 'boolean' : cursor.subscribed === undefined);
+  });
+}
 
 /**
  * DTO `/v1/public/orgs/:orgSlug/streams/:streamSlug/stream` для viewer'а.
@@ -29,6 +60,7 @@ export interface CatalogOrgCard {
  * Обзор орги (`GET /v1/public/orgs/:orgSlug`) — список её публичных Stream'ов.
  */
 export interface OrgOverviewDto {
+  overviewLayout?: { preset: OverviewLayoutDto['preset']; slugs: string[] };
   orgSlug: string;
   orgName: string;
   orgDescription: string | null;
@@ -109,6 +141,69 @@ export class PublicService {
     return cards.map(({ _createdAt, ...rest }) => rest);
   }
 
+  private personalizedStreams(accountId: string, take: number, cursor?: LiveStreamPosition) {
+    // У нескольких ковров может быть один поток. EXISTS сохраняет одну карточку и одну позицию.
+    const after = cursor ? Prisma.sql`WHERE subscribed < ${cursor.subscribed}
+      OR (subscribed = ${cursor.subscribed} AND id > ${cursor.streamId})` : Prisma.empty;
+    return this.prisma.$queryRaw<LiveStreamRow[]>`
+      SELECT * FROM (
+        SELECT s.id, s.slug, s.name, json_build_object('slug', o.slug, 'name', o.name) AS org,
+          EXISTS (
+            SELECT 1 FROM "Venue" v
+            JOIN "Event" e ON e.id = v."eventId"
+            JOIN "TournamentSubscription" t ON t."eventId" = e.id
+            WHERE v."streamId" = s.id AND e."orgId" = s."orgId" AND t."accountId" = ${accountId}
+              AND ${publicEventWhereSql} AND ${eventStatusWhereSql.live}
+          ) AS subscribed
+        FROM "Stream" s JOIN "Organization" o ON o.id = s."orgId"
+        WHERE s."isLive" AND s."isPublic" AND o."isActive"
+      ) ranked
+      ${after}
+      ORDER BY subscribed DESC, id ASC LIMIT ${take}`;
+  }
+
+  private guestStreams(take: number, cursor?: LiveStreamPosition) {
+    return this.prisma.stream.findMany({
+      where: {
+        isLive: true,
+        isPublic: true,
+        org: { isActive: true },
+        ...(cursor && { id: { gt: cursor.streamId } }),
+      },
+      orderBy: { id: 'asc' },
+      take,
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        org: { select: { slug: true, name: true } },
+      },
+    });
+  }
+
+  async getLiveStreams(query: CursorQueryDto, accountId?: string): Promise<LiveStreamPageDto> {
+    const filtersKey = accountId ? createHash('sha256').update(accountId).digest('hex') : undefined;
+    const cursor = query.cursor === undefined ? undefined : readLiveStreamPosition(query.cursor, filtersKey);
+    const streams: LiveStreamRow[] = accountId
+      ? await this.personalizedStreams(accountId, query.limit + 1, cursor)
+      : await this.guestStreams(query.limit + 1, cursor);
+    const { items, nextCursor } = toCursorPage(streams, query.limit, (last) => ({
+      streamId: last.id, subscribed: last.subscribed, filtersKey,
+    }));
+    return {
+      items: items.map(({ org, slug, name }) => ({
+        orgSlug: org.slug,
+        orgName: org.name,
+        streamSlug: slug,
+        streamName: name,
+        thumbnailUrl: slug
+          ? `${mediaUrlPrefix(org.slug, slug, { isPublic: true, previewKey: null })}/thumbnail`
+          : null,
+      })),
+      nextCursor,
+    };
+  }
+
   /**
    * GET /v1/public/orgs/:orgSlug — обзор орги: список публичных Stream'ов.
    * Пустой список `streams: []` — валидный ответ (не 404), фронт показывает
@@ -122,10 +217,12 @@ export class PublicService {
         name: true,
         description: true,
         imagePath: true,
+        overviewLayout: true,
         streams: {
           where: { isPublic: true },
           orderBy: [{ isLive: 'desc' }, { createdAt: 'asc' }],
           select: {
+            id: true,
             slug: true,
             name: true,
             isLive: true,
@@ -137,7 +234,13 @@ export class PublicService {
     });
     if (!org) throw new NotFoundException('Organization not found');
 
+    // Не выдаём ID и адреса каналов, которые после сохранения стали приватными.
+    const layout = org.overviewLayout as unknown as OverviewLayoutDto | null;
+    const slugs = new Map(org.streams.map(s => [s.id, s.slug]));
     return {
+      ...(layout && { overviewLayout: {
+        preset: layout.preset, slugs: layout.order.flatMap(id => slugs.get(id) ?? []),
+      } }),
       orgSlug: org.slug,
       orgName: org.name,
       orgDescription: org.description,

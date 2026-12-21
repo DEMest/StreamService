@@ -22,12 +22,31 @@
 export interface Section {
   path: string;
   roles: string[];
-  home: string;
+  home?: string;
+  exact?: RegExp;
+}
+
+// Пульт доступен и секретарю ковра, и исполнителю турнира.
+// Назначение и доступ к конкретным данным проверяет API при каждом запросе.
+export const secretarySection = {
+  path: '/dashboard/events/:eventId/secretary',
+  roles: ['org_admin', 'account'],
+  exact: /^\/dashboard\/events\/(?!new\/)[A-Za-z0-9_-]{1,128}\/secretary$/,
+};
+
+export function secretaryUrl(eventId: string): string {
+  return secretarySection.path.replace(':eventId', encodeURIComponent(eventId));
 }
 
 export const SECTIONS: Section[] = [
   { path: '/admin/ads', roles: ['superadmin', 'ad_manager'], home: 'ad_manager' },
   { path: '/admin', roles: ['superadmin'], home: 'superadmin' },
+  secretarySection,
+  {
+    path: '/dashboard/events', roles: ['org_admin', 'account'],
+    exact: /^\/dashboard\/events(?:\/(?!new$)[A-Za-z0-9_-]{1,128})?$/,
+  },
+  { path: '/dashboard/scoreboard', roles: ['org_admin', 'account'], exact: /^\/dashboard\/scoreboard$/ },
   { path: '/dashboard', roles: ['org_admin'], home: 'org_admin' },
 ];
 
@@ -40,17 +59,19 @@ export const SECTIONS: Section[] = [
  * но цена ошибки здесь — чужой раздел у чужой роли.
  */
 export function sectionFor(pathname: string): Section | null {
-  return SECTIONS.find((s) => pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
+  return SECTIONS.find((s) => s.exact
+    ? s.exact.test(pathname)
+    : pathname === s.path || pathname.startsWith(`${s.path}/`)) ?? null;
+}
+
+export function isAdminPath(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
 /**
- * Раздел роли — куда вести после входа и куда возвращать из чужого раздела.
- *
- * Хост при этом не важен, топологию знает конфиг nginx, а не приложение. У
- * суперадмина на основном домене `/admin` встретит редирект на admin.<домен>;
- * у организации, забредшей на поддомен, `/dashboard` — редирект обратно, где
- * её host-only cookie нет, и попросят войти. Оба пути длиннее одного перехода,
- * но приводят человека туда, где его раздел действительно работает.
+ * Раздел роли после входа. Прокси направляет запрос на нужный домен.
+ * При отказе в доступе middleware отдельно проверяет, можно ли покидать
+ * панель, поскольку на основном домене может быть другая сессия.
  *
  * Неизвестная роль получает «/» — публичную главную, а не чей-то кабинет.
  */

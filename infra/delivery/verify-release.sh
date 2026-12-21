@@ -11,9 +11,9 @@ fi
 component=${RELEASE_COMPONENT:-all}
 case "$component" in
   all) components=(api web mediamtx) ;;
-  apps) components=(api web) ;;
+  apps|studio) components=(api web) ;;
   web) components=(web) ;;
-  *) printf 'RELEASE_COMPONENT должен быть all, apps или web.\n' >&2; exit 2 ;;
+  *) printf 'RELEASE_COMPONENT должен быть all, apps, studio или web.\n' >&2; exit 2 ;;
 esac
 if [ -n "${RELEASE_IMAGES_FILE:-}" ]; then
   : "${REGISTRY_PREFIX:?Укажите префикс реестра для публикации образов}"
@@ -37,6 +37,7 @@ fi
 
 docker build --label "$revision" -t "$web" -f apps/web/Dockerfile \
   --build-arg "SITE_URL=$SITE_URL" \
+  --build-arg "STUDIO_ASSISTANT_UPSTREAM=${STUDIO_ASSISTANT_UPSTREAM:-}" \
   --build-arg "NEXT_PUBLIC_SOCKET_URL=$SITE_URL" \
   --build-arg "NEXT_PUBLIC_DEMO_VIDEO_URL=${NEXT_PUBLIC_DEMO_VIDEO_URL:-}" \
   --build-arg "GOOGLE_SITE_VERIFICATION=${GOOGLE_SITE_VERIFICATION:-}" \

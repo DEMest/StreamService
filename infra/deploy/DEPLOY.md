@@ -1,5 +1,49 @@
 # Деплой StreamService (liga-live.ru)
 
+## Лимит прямого live HLS на liga-live.ru
+
+При `LIVE_HLS_CDN_STREAM=*` публичные эфиры идут через [Timeweb](TIMEWEB-HLS.md).
+Его источник `hls-origin.liga-live.ru` обращается к Web напрямую. Лимит зрителя
+на этом хосте объединил бы множество клиентов одной точки CDN. Отдельная зона
+на основном домене нужна для приватных эфиров и прямых ссылок, в том числе
+при отключении CDN. Запросы архива остаются в прежней зоне.
+
+При открытии четырёх камер Chrome отправил 26, 17 и 12 запросов за первые три
+секунды. Лимит в 30 запросов в секунду на IP покрывает наблюдаемый пик.
+С `burst=64 nodelay` новый клиент может сразу отправить все 55 запросов и
+10 повторов. Зрители за одним NAT делят лимит плейлистов и сегментов.
+
+1. Проверьте фактический маршрут. Сейчас на HostKey в `web-assets` идёт только
+   статика. Если через него пойдёт HLS, проверьте, что IP зрителя передаёт
+   доверенный прокси. Сохраните копию `~/edge/nginx/conf.d/streamservice.conf`
+   вне `conf.d`. Из [снимка Compose](nginx-streamservice.conf) перенесите в
+   контекст `http` только `limit_req_zone $binary_remote_addr zone=liga_live_hls:10m rate=30r/s;`.
+2. На `liga-live.ru` в действующих блоках `.../live/hls/` для `.ts` и `.m3u8`
+   замените `limit_req zone=global burst=20 nodelay;` на
+   `limit_req zone=liga_live_hls burst=64 nodelay;`. Сохраните маршруты,
+   ключи кэша, логи и `limit_conn`. Хост `hls-origin.liga-live.ru` не меняйте.
+3. Если блоки кэша покрывают только именованные публичные потоки, добавьте
+   после них отдельный блок для прежних путей без slug и приватного live HLS.
+   Сохраните настройки проксирования из `location /` и не включайте кэш.
+
+   ```nginx
+   location ~* ^/api/v1/public/orgs/[^/]+/(?:streams/[^/]+/private/[^/]+/)?live/hls/.+\.(?:ts|m3u8)$ {
+       limit_conn conns 30;
+       limit_req zone=liga_live_hls burst=64 nodelay;
+       set $upstream_web $streamservice_k8s_web;
+       proxy_pass http://$upstream_web;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto https;
+   }
+   ```
+
+4. Выполните `docker exec edge-nginx nginx -t`. Только при успехе выполните
+   `docker exec edge-nginx nginx -s reload`. Проверьте четыре камеры напрямую,
+   страницы и API без отказов лимитера, попадания в кэш и 404 при чужом
+   приватном ключе. При ошибке верните копию, повторите проверку и reload.
+
 ## Grafana на HostKey
 
 В серверном `.env` задайте `GRAFANA_ROOT_URL=https://grafana.liga-live.ru/`.
@@ -18,6 +62,44 @@ Grafana слушает `127.0.0.1:3002`. Для доступа из контей
 
 При проверке снаружи страница `/login` отдаёт HTTP 200, а запрос без сессии
 к `/api/dashboards/uid/streamservice-host` получает HTTP 401.
+
+<a id="https-mss"></a>
+
+## Мобильный HTTPS на HOSTKEY и TCP MSS 1200
+
+15 декабря 2026 года при двух подключениях с iPhone через мобильную сеть
+TCP-соединение устанавливалось, но за минуту на HOSTKEY приходили только
+1 388 из 1 535 байт первого сообщения TLS (ClientHello). В журнале HTTP-запросов
+nginx обеих попыток не было. При ограничении MSS до 1200 с того же телефона
+пришли обе части (1 188 и 347 байт), `/robots.txt` и главная вернули HTTP 200.
+Где именно терялись данные, неизвестно.
+
+На HOSTKEY служба `/etc/systemd/system/liga-https-mss.service` при загрузке
+применяет правила из `/etc/liga-https-mss.nft`. Они ограничивают MSS сверху
+до 1200 байт в SYN до DNAT и SYN-ACK после SNAT для новых соединений
+на `158.255.7.195:443/tcp` через `enp39s0`. Это касается всех имён
+на этом адресе, включая API и источник CDN. MTU интерфейса, SSH, SRT и RTMP
+не меняются. При передаче того же объёма данных может вырасти число пакетов.
+Выкатка приложения в k3s эти файлы не устанавливает. При смене хоста, IP
+или интерфейса сверь привязки и повтори проверку.
+
+На HOSTKEY проверь автозапуск, состояние службы и счётчики обоих правил.
+
+```bash
+systemctl is-enabled liga-https-mss.service
+systemctl is-active liga-https-mss.service
+sudo nft list table ip liga_https_mss
+```
+
+Ожидаются `enabled` и `active`. Для службы типа `oneshot` нормально состояние
+`active (exited)`. Проверь и саму таблицу. Открой `https://liga-live.ru/robots.txt`
+и главную с мобильного интернета без VPN. При новых соединениях с исходным MSS
+выше 1200 счётчики должны расти. Существующие соединения сохраняют прежний MSS.
+
+Для согласованного отката выполни `sudo systemctl disable --now liga-https-mss.service`.
+Служба удалит только таблицу `ip liga_https_mss`. Для возврата настройки выполни
+`sudo systemctl enable --now liga-https-mss.service` и повтори проверку.
+Не очищай весь набор правил nftables, от него зависит сеть контейнеров.
 
 ## Ротация логов контейнеров
 
@@ -237,6 +319,18 @@ http://web:3000` — алиас из compose-сети проекта, котор
 HLS-локациях для публичных именованных потоков включён лог
 `/var/log/capacity/capacity.log`. Телеметрия `/api/v1/public/qoe` делит
 общий лимит 10 запросов в секунду с навигацией.
+
+С 14 декабря файлы `/_next/static/` на основном домене используют отдельную
+зону `liga_next_static` внешнего nginx. Для каждого IP действует лимит
+30 запросов в секунду с `burst=48 delay=24`. Браузер может одновременно
+загрузить файлы интерфейса и запросить данные турнира. Лимиты страниц,
+API, авторизации и HLS остались прежними.
+
+В k3s сохраните `set $upstream_web $streamservice_k8s_web` для страниц и
+статики. Ingress направляет статику в `web-assets`. В примере для Compose
+оба пути используют `streamservice-web:3000`. Перед правкой сохраните копию
+рабочего файла вне `conf.d`, проверьте `docker exec edge-nginx nginx -t`
+и только после успешной проверки выполните `docker exec edge-nginx nginx -s reload`.
 
 Сертификат продлевается `/home/rootuser/edge/renew-certs.sh` (cron, дважды в
 день). Схема не webroot: скрипт поднимает контейнер `acme-responder`, а nginx

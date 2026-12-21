@@ -20,6 +20,9 @@ export const dynamic = 'force-dynamic';
  */
 const FALLBACK: SitemapUrl[] = [
   { path: '/', lastModified: '', changeFrequency: 'daily', priority: 1.0 },
+  { path: '/events', lastModified: '', changeFrequency: 'hourly', priority: 0.9 },
+  { path: '/map', lastModified: '', changeFrequency: 'daily', priority: 0.7 },
+  { path: '/athletes', lastModified: '', changeFrequency: 'daily', priority: 0.7 },
   { path: '/streams', lastModified: '', changeFrequency: 'hourly', priority: 0.9 },
   { path: '/organizations', lastModified: '', changeFrequency: 'daily', priority: 0.7 },
   { path: '/archive', lastModified: '', changeFrequency: 'daily', priority: 0.7 },

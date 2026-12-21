@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { PublicService } from './public.service';
+import { CursorQueryDto, encodeCursor } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
@@ -45,19 +46,25 @@ describe('PublicService', () => {
   describe('getStreamUrl', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    const pilot = 'pilot/live, sports/court';
+    const cdn = 'https://cdn.example.com';
     it.each([
-      ['выбранный публичный эфир', 'pilot', 'live', true, 'https://cdn.example.com/', 'https://cdn.example.com'],
-      ['второй выбранный публичный эфир', 'sports', 'court', true, 'https://cdn.example.com', 'https://cdn.example.com'],
-      ['другой эфир', 'pilot', 'other', true, 'https://cdn.example.com', ''],
-      ['приватный эфир', 'pilot', 'live', false, 'https://cdn.example.com', ''],
-      ['CDN выключен', 'pilot', 'live', true, '', ''],
-      ['CDN настроен с путём', 'pilot', 'live', true, 'https://cdn.example.com/extra', ''],
-      ['CDN настроен без HTTPS', 'pilot', 'live', true, 'http://cdn.example.com', ''],
-    ] as const)('%s получает ожидаемый HLS-адрес', async (_name, org, slug, isPublic, origin, expectedOrigin) => {
+      ['выбранный публичный эфир', 'pilot', 'live', true, pilot, `${cdn}/`, cdn],
+      ['второй выбранный публичный эфир', 'sports', 'court', true, pilot, cdn, cdn],
+      ['другой эфир', 'pilot', 'other', true, pilot, cdn, ''],
+      ['приватный эфир', 'pilot', 'live', false, pilot, cdn, ''],
+      ['новый публичный эфир', 'club', 'new-mat', true, ' * ', cdn, cdn],
+      ['публичный эфир без slug', 'club', '', true, '*', cdn, cdn],
+      ['приватный эфир при общем CDN', 'club', 'new-mat', false, '*', cdn, ''],
+      ['пустой список', 'club', 'new-mat', true, '', cdn, ''],
+      ['CDN выключен', 'pilot', 'live', true, pilot, '', ''],
+      ['CDN настроен с путём', 'pilot', 'live', true, pilot, `${cdn}/extra`, ''],
+      ['CDN настроен без HTTPS', 'pilot', 'live', true, pilot, 'http://cdn.example.com', ''],
+    ] as const)('%s получает ожидаемый HLS-адрес', async (_name, org, slug, isPublic, selection, origin, expectedOrigin) => {
       jest.replaceProperty(process, 'env', {
         ...process.env,
         LIVE_HLS_CDN_ORIGIN: origin,
-        LIVE_HLS_CDN_STREAM: 'pilot/live, sports/court',
+        LIVE_HLS_CDN_STREAM: selection,
       });
       mockPrisma.stream.findFirst.mockResolvedValueOnce({
         isLive: true,
@@ -67,7 +74,7 @@ describe('PublicService', () => {
       });
 
       const { hlsUrl } = await service.getStreamUrl(org, slug, 'preview');
-      const route = `/api/v1/public/orgs/${org}/streams/${slug}`;
+      const route = `/api/v1/public/orgs/${org}` + (slug ? `/streams/${slug}` : '');
       const accessPath = isPublic ? route : `${route}/private/preview`;
       expect(hlsUrl).toBe(`${expectedOrigin}${accessPath}/live/hls/master.m3u8`);
     });
@@ -177,6 +184,52 @@ describe('PublicService', () => {
       const result = await service.getStreamUrl('club1', 'foo', 'stale-key');
       expect(result.hlsUrl).toBe('/api/v1/public/orgs/club1/streams/foo/live/hls/master.m3u8');
     });
+  });
+
+  describe('getLiveStreams', () => {
+    it('отдаёт только публичные эфиры активных организаций и продолжает после последнего ID', async () => {
+      const org = { slug: 'arena', name: 'Арена' };
+      const first = { id: 's1', slug: 'mat', name: 'Ковёр', org, previewKey: 'old', ingestKey: 'hidden' };
+      const legacy = { id: 's2', slug: '', name: '', org };
+      mockPrisma.stream.findMany.mockResolvedValueOnce([first, legacy]).mockResolvedValueOnce([legacy]);
+
+      const page = await service.getLiveStreams({ limit: 1 });
+      expect(mockPrisma.stream.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.stream.findMany).toHaveBeenCalledWith({
+        where: { isLive: true, isPublic: true, org: { isActive: true } },
+        orderBy: { id: 'asc' },
+        take: 2,
+        select: { id: true, slug: true, name: true, org: { select: { slug: true, name: true } } },
+      });
+      expect(page.items).toEqual([{
+        orgSlug: 'arena', orgName: 'Арена', streamSlug: 'mat', streamName: 'Ковёр',
+        thumbnailUrl: '/api/v1/public/orgs/arena/streams/mat/thumbnail',
+      }]);
+
+      const last = await service.getLiveStreams({ limit: 1, cursor: page.nextCursor! });
+      expect(mockPrisma.stream.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: { isLive: true, isPublic: true, org: { isActive: true }, id: { gt: 's1' } },
+      }));
+      expect(last).toEqual({
+        items: [{ orgSlug: 'arena', orgName: 'Арена', streamSlug: '', streamName: '', thumbnailUrl: null }],
+        nextCursor: null,
+      });
+    });
+
+    it('без эфиров возвращает пустую последнюю страницу', async () => {
+      mockPrisma.stream.findMany.mockResolvedValueOnce([]);
+      await expect(service.getLiveStreams(new CursorQueryDto())).resolves.toEqual({ items: [], nextCursor: null });
+    });
+
+    it.each(['', '%%%', encodeCursor({ id: 's1' }), encodeCursor({ streamId: 'bad/id' })])(
+      'отклоняет некорректный курсор %j до обращения к базе',
+      async (cursor) => {
+        await expect(service.getLiveStreams({ limit: 1, cursor })).rejects.toMatchObject({
+          status: 400, response: { code: 'INVALID_CURSOR' },
+        });
+        expect(mockPrisma.stream.findMany).not.toHaveBeenCalled();
+      },
+    );
   });
 
   // ───────────── catalog aggregates by Org (one card per org) ─────────────
@@ -409,6 +462,15 @@ describe('PublicService', () => {
       const callArgs = mockPrisma.organization.findFirst.mock.calls[0][0];
       expect(callArgs.where).toEqual({ slug: 'club1', isActive: true });
       expect(callArgs.select.streams.where).toEqual({ isPublic: true });
+    });
+
+    it('не показывает в раскладке канал, который после настройки стал закрытым', async () => {
+      mockPrisma.organization.findFirst.mockResolvedValueOnce({
+        slug: 'arena', streams: [{ id: 'public', slug: 'mat' }],
+        overviewLayout: { preset: 'row', order: ['private', 'public'] },
+      });
+      const overview = await service.getOrgOverview('arena');
+      expect(overview.overviewLayout).toEqual({ preset: 'row', slugs: ['mat'] });
     });
 
     it('org with no public Streams → streams: [] (not 404)', async () => {

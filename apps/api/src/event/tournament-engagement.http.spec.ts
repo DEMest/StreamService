@@ -10,6 +10,8 @@ import { configureApi } from '../common/api/configure-api';
 import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PublicStreamsController } from '../public/public-streams.controller';
+import { PublicService } from '../public/public.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
@@ -50,9 +52,9 @@ describePostgres('лайки, подписки и уведомления о ст
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'tournament-engagement-test' })],
-      controllers: [EventFeedController, TournamentEngagementController],
+      controllers: [EventFeedController, TournamentEngagementController, PublicStreamsController],
       providers: [
-        AccountSessionsService, EventFeedService, EventLifecycleService,
+        AccountSessionsService, EventFeedService, EventLifecycleService, PublicService,
         TournamentEngagementService, TournamentStartEmailService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mail },
@@ -170,6 +172,47 @@ describePostgres('лайки, подписки и уведомления о ст
     await expect(request(profileSubscriptions, 'GET', secondViewer).then((response) => response.json()))
       .resolves.toEqual({ items: [], nextCursor: null });
     expect((await request(`${url}/subscription`, 'DELETE', viewer)).status).toBe(200);
+  });
+
+  it('в Эфире поднимает потоки текущих подписок до пагинации без дублей общих ковров', async () => {
+    const live = await event('Два ковра', { startedAt: date });
+    const past = await event('Прошлый турнир', { startedAt: date });
+    await prisma.event.update({ where: { id: past.id }, data: { endedAt: date } });
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    await prisma.stream.createMany({
+      data: ids.map(id => ({
+        id, orgId, slug: id, ingestKey: id, isPublic: id !== 'e', isLive: id !== 'f',
+      })),
+    });
+    await prisma.venue.createMany({
+      data: [
+        { eventId: past.id, streamId: 'b', number: 1 },
+        ...['c', 'c', 'd', 'e', 'f'].map((streamId, i) => ({ eventId: live.id, streamId, number: i + 1 })),
+      ],
+    });
+    await prisma.tournamentSubscription.createMany({
+      data: [live, past].map(({ id }) => ({ eventId: id, accountId: viewerId })),
+    });
+    const list = '/v1/public/streams/live';
+    const order = async (token?: string) => {
+      const { items } = await request(list, 'GET', token).then(r => r.json());
+      return items.map((item: { streamSlug: string }) => item.streamSlug);
+    };
+    expect(await order(viewer)).toEqual(['c', 'd', 'a', 'b']);
+    for (const token of [undefined, 'expired', secondViewer]) {
+      expect(await order(token)).toEqual(['a', 'b', 'c', 'd']);
+    }
+    const first = await request(`${list}?limit=1`, 'GET', viewer, true).then(r => r.json());
+    expect(first.items).toMatchObject([{ streamSlug: 'c' }]);
+    const next = `${list}?limit=2&cursor=${encodeURIComponent(first.nextCursor)}`;
+    const middle = await request(next, 'GET', viewer).then(r => r.json());
+    expect(middle.items).toMatchObject([{ streamSlug: 'd' }, { streamSlug: 'a' }]);
+    const last = await request(`${list}?cursor=${encodeURIComponent(middle.nextCursor)}`, 'GET', viewer);
+    expect(await last.json()).toMatchObject({ items: [{ streamSlug: 'b' }], nextCursor: null });
+    expect((await request(next, 'GET', secondViewer)).status).toBe(400);
+    expect((await request(next)).status).toBe(400);
+    expect((await request(`${publicEvents}/${live.id}/subscription`, 'DELETE', viewer)).status).toBe(200);
+    expect(await order(viewer)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('сохраняет уведомление атомарно со стартом и даёт двум воркерам только одну попытку отправки', async () => {

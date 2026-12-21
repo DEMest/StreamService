@@ -5,6 +5,8 @@ import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import type { ApiSchemas } from '@/lib/api';
 import type { MatPlayerHandle } from './MatPlayer';
+import { AthleteFace } from './AthleteFace';
+import { BoutResult, boutScoreText } from './BoutResult';
 import { VenueVideo } from './VenueVideo';
 
 type BoutCard = ApiSchemas['BoutCardDto'];
@@ -39,12 +41,12 @@ export function BoutElapsedTime({
   return <time className={className} aria-label={`Время с начала схватки: ${formatted}`}>{formatted}</time>;
 }
 
-function AthleteBackdrop({ athlete, red }: { athlete: Athlete; red: boolean }) {
+function AthleteBackdrop({ athlete, red, showPhoto }: { athlete: Athlete; red: boolean; showPhoto: boolean }) {
   const initials = athlete ? `${athlete.lastName[0] ?? ''}${athlete.firstName[0] ?? ''}`.toUpperCase() : '—';
   return (
     <div className={`relative grid place-items-center overflow-hidden ${red ? 'bg-rose-950' : 'bg-sky-950'}`}>
       <span className="text-[clamp(5rem,24vw,17rem)] font-black text-white/20">{initials}</span>
-      {athlete?.photoUrl && (
+      {showPhoto && athlete?.photoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={athlete.photoUrl}
@@ -58,15 +60,19 @@ function AthleteBackdrop({ athlete, red }: { athlete: Athlete; red: boolean }) {
   );
 }
 
-function BoutScoreboard({ bout, active }: { bout: BoutCard; active: boolean }) {
+function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'eventId' | 'bout' | 'playback'>) {
+  // Все табло остаются в DOM для прокрутки, но фотографии нужны лишь в окне предзагрузки видео.
+  const showPhoto = playback !== 'idle';
+  const walkover = bout.victoryMethod === 'walkover';
+  const points = 'break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl landscape:max-lg:text-4xl';
   return (
-    <div className="relative isolate flex h-full min-h-64 w-full flex-col justify-center overflow-hidden bg-zinc-950 text-white">
+    <div className="relative isolate flex h-full min-h-64 w-full flex-col justify-center overflow-hidden bg-zinc-950 text-white landscape:max-lg:min-h-0">
       <div aria-hidden="true" className="absolute inset-0 -z-10 grid grid-cols-2 opacity-70">
-        <AthleteBackdrop athlete={bout.redAthlete} red />
-        <AthleteBackdrop athlete={bout.blueAthlete} red={false} />
+        <AthleteBackdrop athlete={bout.redAthlete} showPhoto={showPhoto} red />
+        <AthleteBackdrop athlete={bout.blueAthlete} showPhoto={showPhoto} red={false} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/35" />
       </div>
-      <div className="space-y-4 p-4 text-center sm:p-8">
+      <div className="space-y-4 p-4 text-center sm:p-8 landscape:max-lg:space-y-1 landscape:max-lg:p-2">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">Табло</h2>
           <p className="text-xs text-zinc-200">
@@ -74,20 +80,20 @@ function BoutScoreboard({ bout, active }: { bout: BoutCard; active: boolean }) {
           </p>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2">
-          <span className="break-words font-semibold text-rose-100 sm:text-lg">
-            {bout.redAthlete?.lastName ?? 'Красный'}
-          </span>
-          <span className="row-span-2 text-2xl text-zinc-200" aria-hidden="true">:</span>
-          <span className="break-words font-semibold text-sky-100 sm:text-lg">
-            {bout.blueAthlete?.lastName ?? 'Синий'}
-          </span>
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl">{bout.redScore}</span>
-          <span className="break-all text-5xl font-bold leading-none tabular-nums sm:text-7xl">{bout.blueScore}</span>
+          <AthleteFace eventId={eventId} athlete={bout.redAthlete} label={bout.redLabel} showPhoto={showPhoto} red />
+          <span className="row-span-2 text-2xl text-zinc-200" aria-hidden="true">{walkover ? '—' : ':'}</span>
+          <AthleteFace eventId={eventId} athlete={bout.blueAthlete} label={bout.blueLabel} showPhoto={showPhoto} />
+          {!walkover && <>
+            <span className={points}>{bout.redScore}</span>
+            <span className={points}>{bout.blueScore}</span>
+          </>}
         </div>
         <div className="text-xl font-semibold tabular-nums">
-          <BoutElapsedTime {...bout} active={active} />
+          {walkover ? <span className="text-2xl">{boutScoreText(bout)}</span>
+            : <BoutElapsedTime {...bout} active={playback === 'active'} />}
+          <BoutResult bout={bout} className="mt-1" />
         </div>
-        {!!bout.recentActions?.length && (
+        {!walkover && !!bout.recentActions?.length && (
           <ul aria-label="Последние действия" className="space-y-1 text-xs tabular-nums text-zinc-200 sm:text-sm">
             {bout.recentActions.map(({ revision, kind, redScore, blueScore }) => (
               <li key={revision}>
@@ -105,7 +111,10 @@ function BoutScoreboard({ bout, active }: { bout: BoutCard; active: boolean }) {
 type RenderFrame = (media: ReactNode, showVideo: boolean) => ReactNode;
 
 type BoutCardMediaProps = {
+  eventId: string;
   bout: BoutCard;
+  cover?: boolean;
+  onReady?: () => void;
   playback?: 'active' | 'preload' | 'idle';
   volume?: number;
   playerRef?: Ref<MatPlayerHandle>;
@@ -115,16 +124,19 @@ type BoutCardMediaProps = {
 };
 
 export function BoutCardMedia({
-  bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame,
+  eventId, bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
-  const fallback = <BoutScoreboard bout={bout} active={active} />;
+  const fallback = <BoutScoreboard eventId={eventId} bout={bout} playback={playback} />;
   if (!hlsUrl || playback === 'idle') return renderFrame ? renderFrame(fallback, false) : fallback;
   return (
     <VenueVideo
       key={`${bout.id}|${hlsUrl}|${viewMode}`}
       src={hlsUrl}
+      cover={cover}
+      onReady={onReady}
+      isArchive={bout.status === 'finished'}
       viewMode={viewMode}
       active={active}
       fallback={fallback}

@@ -1,12 +1,40 @@
 'use client';
 
 import Link from 'next/link';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
-import { buttonClass, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
+import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
+import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { buttonClass, ErrorMessage, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
+import { secretaryUrl } from '@/lib/sections';
+import { tournamentDates } from '@/lib/tournament';
+import { ExecutorDialog, ExecutionStatus, type StudioEventItem } from './ExecutorDialog';
+import './tournaments.css';
 
 export default function StudioEventsPage() {
+  const router = useRouter();
+  const client = useQueryClient();
+  const assistantBusy = useAssistantBusy();
+  const [assignment, setAssignment] = useState<{ event?: StudioEventItem }>();
+  const creating = useRef(false);
+  const draft = useMutation({
+    mutationKey: ['studio-create-draft'],
+    mutationFn: () => api.post<ApiSchemas['StudioSavedDto']>(`${studioEventsUrl}/drafts`),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['studio-events'] }); },
+    onError: () => { creating.current = false; },
+  });
+
+  function createDraft() {
+    if (creating.current || assistantBusy) return;
+    creating.current = true;
+    // После ухода со страницы обновляем список без принудительного возврата в мастер.
+    draft.mutate(undefined, { onSuccess: ({ id }) => router.push(`${organizerUrl(id)}?step=1`) });
+  }
+
   const events = useInfiniteQuery({
     queryKey: ['studio-events'],
     queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventPageDto']>(
@@ -14,36 +42,71 @@ export default function StudioEventsPage() {
     ),
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: query => query.state.data?.pages.some(page =>
+      page.delegated || page.items.some(item => item.execution?.pending)) ? 30_000 : false,
     retry: false,
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
+  const delegated = events.data?.pages[0]?.delegated;
+  const organizer = !!events.data && !delegated;
+  const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
-  return <DashboardLayout>
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
-      <Link href="/dashboard" className="text-sm text-zinc-400 hover:text-white">← Панель управления</Link>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-zinc-100">Турниры</h1>
-        <Link href="/dashboard/events/new" className={primaryClass}>Создать турнир</Link>
+  if (events.isPending) return <DashboardLayout>
+    {events.isPaused ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
+      : <FormLoading>Загружаем турниры…</FormLoading>}
+  </DashboardLayout>;
+
+  return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
+    containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
+    <div className="studio-events space-y-5 py-4 sm:py-8">
+      <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="catalog-kicker">Студия</p>
+          <h1 className="text-2xl font-semibold text-studio-title">Турниры</h1>
+        </div>
+        {organizer && <div className="studio-event-actions flex flex-wrap gap-2">
+          <button type="button" className={primaryClass} disabled={busy} onClick={createDraft}>
+            {draft.isPending || draft.isSuccess ? 'Создаём черновик…' : 'Создать турнир'}
+          </button>
+          <button type="button" className={buttonClass} disabled={busy} aria-haspopup="dialog" onClick={() => setAssignment({})}>
+            Передать в исполнение
+          </button>
+        </div>}
       </header>
-      <section className={panelClass}>
-        {events.isPending && <p role="status" className="text-sm text-zinc-400">Загружаем турниры…</p>}
-        {events.isError && <p role="alert" className="text-sm text-rose-300">
+      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку и проведение турнира исполнителю. Зрители увидят турнир после публикации премьеры.</p>}
+      <ErrorMessage error={draft.error} />
+      <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
+        {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>
         </p>}
-        {events.isSuccess && !items.length && <p className="text-sm text-zinc-400">У организации пока нет турниров.</p>}
-        <ul className="divide-y divide-zinc-800">
-          {items.map((event) => <li key={event.id}>
-            <Link href={`/dashboard/events/${event.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-white">
+        {events.isSuccess && !items.length && <p className="text-sm text-studio-muted">
+          {delegated ? 'Вам пока не передали ни одного турнира.' : 'У организации пока нет турниров.'}
+        </p>}
+        <ul className="divide-y divide-studio-line">
+          {items.map((event) => <li key={event.id} className="studio-event-row flex flex-wrap items-center gap-x-6">
+            <Link href={organizerUrl(event.id)} prefetch={false}
+              className="group flex min-w-0 flex-auto basis-80 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-studio-primary lg:flex-nowrap">
               <div className="min-w-0">
-                <h2 className="break-words font-medium text-zinc-100">{event.title}</h2>
-                <p className="text-sm text-zinc-400">{event.startsOn === event.endsOn ? event.startsOn : `${event.startsOn} — ${event.endsOn}`}</p>
+                <h2 className="break-words font-medium text-studio-title group-hover:underline">{event.title || 'Турнир без названия'}</h2>
+                <p className="text-sm text-studio-muted">{tournamentDates(event)}</p>
+                <ExecutionStatus event={event} delegated={delegated} />
               </div>
-              <span className={`text-sm ${event.publishedAt ? 'text-emerald-300' : 'text-zinc-400'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
+              <span data-published={!!event.publishedAt} className={`studio-publication text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
             </Link>
+            <div className="studio-event-links flex flex-wrap gap-2">
+              {organizer && <button type="button" className={buttonClass} aria-haspopup="dialog"
+                aria-label={`${event.execution ? 'Исполнитель' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
+                disabled={busy} onClick={() => setAssignment({ event })}>
+                {event.execution ? 'Исполнитель' : 'Передать'}
+              </button>}
+              <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
+              <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Секретарь</Link>
+            </div>
           </li>)}
         </ul>
         {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
       </section>
     </div>
+    {organizer && assignment && <ExecutorDialog event={assignment.event} onClose={() => setAssignment(undefined)} />}
   </DashboardLayout>;
 }

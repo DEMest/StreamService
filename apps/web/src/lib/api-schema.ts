@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/overview-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["orgSaveOverviewLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/scoreboard/events": {
         parameters: {
             query?: never;
@@ -281,6 +297,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/{eventId}/secretaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["secretaryAccessList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/secretary-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["secretaryAccessProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/secretary-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["secretaryAccessInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/secretary-invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["secretaryAccessCancel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/venues/{venueId}/secretary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["secretaryAccessTransfer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/secretaries/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["secretaryAccessRevoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/secretary-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["secretaryAccessAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/secretary-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["secretaryAccessAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secretary/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["secretaryBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["secretaryQuickStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["secretaryParticipants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/secretary/events/{eventId}/venues/{venueId}/bouts/{boutId}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["secretaryHistory"];
+        put?: never;
+        post: operations["secretaryApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/scoreboard": {
         parameters: {
             query?: never;
@@ -298,6 +506,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/streams/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Публичные трансляции, которые сейчас в эфире
+         * @description Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.
+         */
+        get: operations["publicStreamsGetLiveStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events": {
         parameters: {
             query?: never;
@@ -307,7 +535,7 @@ export interface paths {
         };
         /**
          * Лента опубликованных турниров
-         * @description Подписки аккаунта идут первыми. Предстоящие идут от ближайших по дате афиши, остальные — от новых к старым. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
+         * @description В обычной ленте подписки идут первыми, предстоящие — от ближайших, остальные — от новых к старым. В catalog=world по умолчанию сначала показываются открытые эфиры Liga Live и идущие турниры. Состав доступных источников, годы и ошибки чтения указаны в coverage. Передавайте курсор с тем же аккаунтом, режимом и фильтрами. После изменения подписки обновите ленту с первой страницы.
          */
         get: operations["eventFeedListEvents"];
         put?: never;
@@ -325,8 +553,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Шапка турнира и ковры */
+        /**
+         * Шапка турнира и ковры
+         * @description Для catalog=world или внешнего ID ответ включает сведения каталога. По подтверждённой привязке возвращается локальный ID. Протоколы запрашиваются отдельно.
+         */
         get: operations["eventFeedGetEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Участники, расписание, схватки или места одной категории официального протокола */
+        get: operations["eventFeedProtocol"];
         put?: never;
         post?: never;
         delete?: never;
@@ -522,7 +770,7 @@ export interface paths {
         };
         /**
          * Турниры в видимой области карты
-         * @description Предстоящие, идущие и завершившиеся за последние 30 дней. При заданном диапазоне лет нужен участник расписания с подходящим годом рождения.
+         * @description По умолчанию предстоящие, идущие и завершившиеся за последние 30 дней. В catalog=world — весь доступный период, группировка без обрезания выборки и признаки эфиров. В coverage указаны загруженные годы. birthYearFrom и birthYearTo применяются к участникам расписания.
          */
         get: operations["eventMapList"];
         put?: never;
@@ -586,6 +834,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/athletes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Спортсмены публичных турниров, международный рейтинг и поиск */
+        get: operations["athleteCatalogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/athletes/{athleteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Профиль и история спортсмена. Курсор продолжает локальные схватки. */
+        get: operations["athleteCatalogProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/search": {
         parameters: {
             query?: never;
@@ -593,10 +875,61 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск по организациям, стримам и записям эфиров */
+        /**
+         * Поиск по организациям, стримам и записям эфиров
+         * @description В режиме catalog=world дополнительно возвращает до шести турниров и шести спортсменов. При недоступности внешних данных остаются местные результаты.
+         */
         get: operations["searchFind"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/executor-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioExecutorInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/executor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["studioExecutorRevoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/executor-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioExecutorAccept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -613,6 +946,70 @@ export interface paths {
         get: operations["studioEventList"];
         put?: never;
         post: operations["studioEventCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioEventDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioEventAssistantStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["studioEventAssist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioEventHelp"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -645,6 +1042,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["studioEventPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/multiview-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["studioEventSaveLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/{eventId}/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioEventStreams"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -828,6 +1257,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/events/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioChatRead"];
+        put?: never;
+        post: operations["studioChatSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant/chat/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioChatListSessions"];
+        put?: never;
+        post: operations["studioChatCreateSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/events/assistant/chat/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioChatReadSession"];
+        put?: never;
+        post: operations["studioChatSendMessage"];
+        delete: operations["studioChatDeleteSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/bouts/{boutId}/highlights": {
         parameters: {
             query?: never;
@@ -869,6 +1346,8 @@ export interface components {
             login: string;
             /** Format: password */
             password: string;
+            /** @description При true вход только для сотрудников платформы и менеджеров рекламы. */
+            staffOnly?: boolean;
         };
         AccountOrganizationDto: {
             id: string;
@@ -876,6 +1355,7 @@ export interface components {
             slug: string;
         };
         AccountStateDto: {
+            hasDelegatedEvents?: boolean;
             id: string;
             needsConsent: boolean;
             /** @description Текущая редакция политики и соглашения. */
@@ -989,6 +1469,12 @@ export interface components {
             /** Format: binary */
             file: string;
         };
+        OverviewLayoutDto: {
+            /** @enum {string} */
+            preset: "grid" | "lead" | "row" | "stack";
+            /** @description Порядок публичных потоков по ID. */
+            order: string[];
+        };
         /** @enum {string} */
         EventStatus: "waiting" | "live" | "finished";
         StudioEventDto: {
@@ -1006,13 +1492,32 @@ export interface components {
         BoutStatus: "waiting" | "live" | "finished";
         StudioBoutDto: {
             id: string;
+            venueId?: string;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
-            venueNumber: number;
-            redLastName: string | null;
-            blueLastName: string | null;
             redScore: number;
             blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            venueNumber: number;
+            redAthleteId?: string | null;
+            blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
+            redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
+            blueLastName: string | null;
             /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
             /** Format: date-time */
@@ -1020,6 +1525,11 @@ export interface components {
             /** Format: date-time */
             endedAt: string | null;
             canUndo: boolean;
+            /**
+             * @description До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. Неизвестное значение показывается как неизвестное состояние без блокировки табло.
+             * @enum {string}
+             */
+            clipStatus: "no_stream" | "offline" | "recording_off" | "ready_to_start" | "linked" | "processing" | "ready" | "no_start" | "unavailable";
         };
         StudioVenueDto: {
             id: string;
@@ -1032,6 +1542,7 @@ export interface components {
             title: string;
             isPublished: boolean;
             status: components["schemas"]["EventStatus"];
+            secretaryEnabled?: boolean;
             venues: components["schemas"]["StudioVenueDto"][];
         };
         StudioScoreActionDto: {
@@ -1044,6 +1555,210 @@ export interface components {
             redScore?: number;
             blueScore?: number;
         };
+        SecretaryAccessVenueDto: {
+            id: string;
+            number: number;
+            name: string | null;
+            assignmentVersion: number;
+            secretaryAccountId: string | null;
+            secretaryName: string | null;
+        };
+        SecretaryInvitationDto: {
+            id: string;
+            email: string;
+            venueIds: string[];
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            status: "pending" | "conflict";
+        };
+        SecretaryContactDto: {
+            accountId: string;
+            displayName: string;
+            email: string;
+        };
+        SecretaryAccessDto: {
+            eventId: string;
+            title: string;
+            secretaryProfile: string | null;
+            /** Format: date-time */
+            secretaryUntil: string | null;
+            enabled: boolean;
+            canActivate: boolean;
+            locked: boolean;
+            ended: boolean;
+            venues: components["schemas"]["SecretaryAccessVenueDto"][];
+            invitations: components["schemas"]["SecretaryInvitationDto"][];
+            secretaries: components["schemas"]["SecretaryContactDto"][];
+        };
+        SecretaryProfileInputDto: {
+            /** @description greco-roman-v1 или null для возврата к базовому вводу. */
+            profile: string | null;
+        };
+        SecretaryInvitationInputDto: {
+            /** Format: email */
+            email: string;
+            venueIds: string[];
+            /** Format: password */
+            password: string;
+            /** @description Добавить в письмо инструкцию по регистрации получателя. */
+            createAccount?: boolean;
+        };
+        SecretaryTransferInputDto: {
+            /** @description Подтверждённый секретарь турнира или null для возврата организатору. */
+            accountId: string | null;
+            assignmentVersion: number;
+            /**
+             * Format: password
+             * @description Обязателен при передаче другому аккаунту.
+             */
+            password?: string;
+        };
+        SecretaryAssignedVenueDto: {
+            id: string;
+            number: number;
+            name: string | null;
+        };
+        SecretaryAssignmentDto: {
+            eventId: string;
+            title: string;
+            orgName: string;
+            isPublished: boolean;
+            /** @description До публикации турнира список пуст. */
+            venues: components["schemas"]["SecretaryAssignedVenueDto"][];
+        };
+        SecretaryAssignmentsDto: {
+            items: components["schemas"]["SecretaryAssignmentDto"][];
+        };
+        SecretaryAcceptInputDto: {
+            token: string;
+        };
+        SecretaryAcceptedDto: {
+            eventId: string;
+        };
+        SecretaryBoutDto: {
+            id: string;
+            venueId?: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            redScore: number;
+            blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            venueNumber: number;
+            redAthleteId?: string | null;
+            blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
+            redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
+            blueLastName: string | null;
+            /** @description Неизвестное значение показывается как waiting. */
+            status: components["schemas"]["BoutStatus"];
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** @description Подписи углов можно уточнить без изменения счёта. */
+            quickStart?: boolean;
+            sequence: number | null;
+            weightClass: string | null;
+            canUndo: boolean;
+            undoLabel: string | null;
+        };
+        SecretaryVenueDto: {
+            id: string;
+            number: number;
+            name: string | null;
+            canWrite: boolean;
+            assignmentVersion: number;
+            /** @enum {string} */
+            video: "live" | "offline" | "none";
+            bouts: components["schemas"]["SecretaryBoutDto"][];
+        };
+        SecretaryBoardDto: {
+            id: string;
+            title: string;
+            isPublished: boolean;
+            status: components["schemas"]["EventStatus"];
+            organizer: boolean;
+            enabled: boolean;
+            points: number[];
+            technicalDifference: number;
+            venues: components["schemas"]["SecretaryVenueDto"][];
+        };
+        SecretaryQuickStartDto: {
+            /**
+             * Format: uuid
+             * @description При повторной доставке команды ID остаётся прежним.
+             */
+            commandId: string;
+            assignmentVersion: number;
+            redLabel?: string;
+            blueLabel?: string;
+            weightClass?: string;
+        };
+        SecretaryParticipantsDto: {
+            /**
+             * Format: uuid
+             * @description При повторной доставке команды ID остаётся прежним.
+             */
+            commandId: string;
+            assignmentVersion: number;
+            revision: number;
+            /** @description Пустая строка убирает подпись красного угла. */
+            redLabel: string;
+            /** @description Пустая строка убирает подпись синего угла. */
+            blueLabel: string;
+        };
+        SecretaryHistoryItemDto: {
+            id: string;
+            revision: number;
+            /** Format: uuid */
+            commandId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            label: string;
+            redScore: number;
+            blueScore: number;
+        };
+        SecretaryHistoryDto: {
+            items: components["schemas"]["SecretaryHistoryItemDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        SecretaryActionDto: {
+            /**
+             * Format: uuid
+             * @description При повторной доставке команды ID остаётся прежним.
+             */
+            commandId: string;
+            assignmentVersion: number;
+            revision: number;
+            /** @enum {string} */
+            kind: "start" | "score" | "warning" | "leader" | "undo" | "finish" | "correct";
+            /** @enum {string} */
+            corner?: "red" | "blue";
+            points?: number;
+            /** @description Для начисления — action, passivity, sanction или challenge. Для исправления или лидера — основание решения. */
+            reason?: string;
+            /** @enum {string} */
+            method?: "points" | "technical" | "fall" | "walkover" | "warnings";
+            confirmThird?: boolean;
+            redScore?: number;
+            blueScore?: number;
+        };
         BoutRecentActionDto: {
             revision: number;
             /** @enum {string} */
@@ -1053,13 +1768,32 @@ export interface components {
         };
         PublicScoreboardBoutDto: {
             id: string;
+            venueId?: string;
             /** @description Версия счёта и статуса этой схватки. */
             revision: number;
-            venueNumber: number;
-            redLastName: string | null;
-            blueLastName: string | null;
             redScore: number;
             blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            venueNumber: number;
+            redAthleteId?: string | null;
+            blueAthleteId?: string | null;
+            /** @description Фамилия спортсмена или подпись красного угла быстрой схватки. */
+            redLastName: string | null;
+            /** @description Фамилия спортсмена или подпись синего угла быстрой схватки. */
+            blueLastName: string | null;
             /** @description Неизвестное значение показывается как waiting. */
             status: components["schemas"]["BoutStatus"];
             /** Format: date-time */
@@ -1074,6 +1808,61 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        LiveStreamDto: {
+            orgSlug: string;
+            orgName: string;
+            /** @description У старых трансляций может быть пустой строкой. */
+            streamSlug: string;
+            streamName: string;
+            /** @description Адрес кадра эфира. Без slug кадр недоступен. */
+            thumbnailUrl: string | null;
+        };
+        LiveStreamPageDto: {
+            items: components["schemas"]["LiveStreamDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
+        CatalogCategoryDto: {
+            id: string;
+            label: string;
+            entries?: number;
+            matches?: number;
+            bracket?: boolean;
+        };
+        CatalogEventDto: {
+            /** @enum {string} */
+            source: "local" | "uww" | "historical";
+            /** @description Подтверждённое соответствие или идентификатор внешней карточки. */
+            externalRef?: string;
+            /** @enum {string} */
+            marker: "broadcasting" | "live" | "upcoming" | "finished";
+            /** @description Дата попадает в календарный период, проведение ещё не подтверждено. */
+            calendarNow: boolean;
+            country?: string;
+            countryCode?: string;
+            lat?: number;
+            lng?: number;
+            /** @description Координаты найдены по городу, точное место не указано. */
+            cityLevel?: boolean;
+            disciplines: string[];
+            ageGroups: string[];
+            participantCount?: number;
+            venueCount: number;
+            liveCount: number;
+            firstLiveVenue?: number;
+            recordingCount: number;
+            firstRecordingBoutId?: string;
+            boutCount: number;
+            finishedCount: number;
+            thumbnailUrl?: string;
+            /** @description Четверть составного кадра превью ковра. */
+            thumbnailQuad?: number;
+            officialUrl?: string;
+            resultsUrl?: string;
+            scheduleUrl?: string;
+            categories?: components["schemas"]["CatalogCategoryDto"][];
+            unavailable?: boolean;
+        };
         EventAthleteDto: {
             id: string;
             firstName: string;
@@ -1084,6 +1873,25 @@ export interface components {
         };
         BoutScoreDto: {
             id: string;
+            venueId?: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision?: number;
+            redScore: number;
+            blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
             /**
              * @description Неизвестное значение показывается как waiting.
              * @enum {string}
@@ -1095,8 +1903,10 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
-            redScore: number;
-            blueScore: number;
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
         };
         EventVenueSummaryDto: {
             id: string;
@@ -1105,6 +1915,7 @@ export interface components {
             liveBout: components["schemas"]["BoutScoreDto"] | (never | null);
         };
         EventFeedCardDto: {
+            catalog?: components["schemas"]["CatalogEventDto"];
             id: string;
             title: string;
             sport: string;
@@ -1116,6 +1927,12 @@ export interface components {
             startsOn: string;
             /** Format: date */
             endsOn: string;
+            /** @description Если true, даты уточняются. У старых клиентов остаётся день создания карточки. */
+            datesPending?: boolean;
+            /** @description Плановое начало по местному времени, ЧЧ:ММ. */
+            plannedStartTime?: string | null;
+            /** @description Плановое окончание по местному времени, ЧЧ:ММ. */
+            plannedEndTime?: string | null;
             timeZone: string | null;
             city: string | null;
             address: string | null;
@@ -1128,10 +1945,33 @@ export interface components {
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
+        CatalogCoverageDto: {
+            enabled: ("local" | "uww" | "historical")[];
+            unavailable: ("local" | "uww" | "historical")[];
+            /** @description Фактически прочитанные годы международного календаря. */
+            years?: number[];
+            historicalYears?: number[];
+            withoutCoordinates?: number;
+            /** @description Внешняя выдача ограничена загруженными страницами. */
+            partial?: boolean;
+        };
         EventFeedPageDto: {
             items: components["schemas"]["EventFeedCardDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+            coverage?: components["schemas"]["CatalogCoverageDto"];
+        };
+        VenueLayoutDto: {
+            id: string;
+            /** @enum {string} */
+            score: "below" | "above" | "overlayTop" | "overlayBottom" | "hidden";
+        };
+        MultiviewLayoutDto: {
+            /** @enum {string} */
+            preset: "grid" | "lead" | "row" | "stack";
+            /** @enum {string} */
+            panel: "right" | "left" | "above" | "below";
+            tiles: components["schemas"]["VenueLayoutDto"][];
         };
         EventPartnerDto: {
             /** @description Строка текста о партнёре турнира. */
@@ -1154,6 +1994,7 @@ export interface components {
             quad: number | null;
         };
         EventDetailDto: {
+            catalog?: components["schemas"]["CatalogEventDto"];
             id: string;
             title: string;
             sport: string;
@@ -1165,6 +2006,12 @@ export interface components {
             startsOn: string;
             /** Format: date */
             endsOn: string;
+            /** @description Если true, даты уточняются. У старых клиентов остаётся день создания карточки. */
+            datesPending?: boolean;
+            /** @description Плановое начало по местному времени, ЧЧ:ММ. */
+            plannedStartTime?: string | null;
+            /** @description Плановое окончание по местному времени, ЧЧ:ММ. */
+            plannedEndTime?: string | null;
             timeZone: string | null;
             city: string | null;
             address: string | null;
@@ -1174,8 +2021,51 @@ export interface components {
             status: components["schemas"]["EventStatus"];
             /** @description Подписан ли текущий аккаунт. Для гостя false. */
             subscribed: boolean;
+            multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             partner: components["schemas"]["EventPartnerDto"] | null;
             venues: components["schemas"]["EventVenueDto"][];
+        };
+        CatalogCompetitorDto: {
+            id?: string;
+            firstName: string;
+            lastName: string;
+            country?: string;
+            countryCode?: string;
+            rank?: number;
+            weightClass?: string;
+            discipline?: string;
+            ageGroup?: string;
+        };
+        CatalogMatchDto: {
+            number?: number;
+            mat?: string;
+            round?: string;
+            roundOrder?: number;
+            order?: number;
+            weightClass?: string;
+            red?: components["schemas"]["CatalogCompetitorDto"];
+            blue?: components["schemas"]["CatalogCompetitorDto"];
+            redScore?: number;
+            blueScore?: number;
+            /** @enum {string} */
+            winner?: "red" | "blue";
+            victoryMethod?: string;
+            durationSeconds?: number;
+            /** Format: date-time */
+            scheduledAt?: string;
+            finished: boolean;
+        };
+        CatalogStandingDto: {
+            athlete: components["schemas"]["CatalogCompetitorDto"];
+            place: number;
+            weightClass?: string;
+            wins?: number;
+            losses?: number;
+        };
+        CatalogProtocolDto: {
+            participants?: components["schemas"]["CatalogCompetitorDto"][];
+            matches?: components["schemas"]["CatalogMatchDto"][];
+            standings?: components["schemas"]["CatalogStandingDto"][];
         };
         BoutRecordingDto: {
             /** @description HLS-плейлист записи схватки. */
@@ -1184,6 +2074,25 @@ export interface components {
         };
         BoutCardDto: {
             id: string;
+            venueId: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            redScore: number;
+            blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
             /**
              * @description Неизвестное значение показывается как waiting.
              * @enum {string}
@@ -1195,22 +2104,21 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
-            redScore: number;
-            blueScore: number;
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;
             /** @description Готовая запись с открытого потока. */
             recording: components["schemas"]["BoutRecordingDto"] | null;
-            /** @description Версия счёта и статуса этой схватки. */
-            revision: number;
             /** @description До трёх действий, от последнего к первому. */
             recentActions: components["schemas"]["BoutRecentActionDto"][];
             /** Format: date-time */
             scheduledAt: string | null;
             sequence: number | null;
             weightClass: string | null;
-            venueId: string;
             venueNumber: number;
             /** @description HLS открытого эфира ковра, если он идёт. */
             hlsUrl: string | null;
@@ -1235,6 +2143,25 @@ export interface components {
         };
         AthleteBoutDto: {
             id: string;
+            venueId?: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision?: number;
+            redScore: number;
+            blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
             /**
              * @description Неизвестное значение показывается как waiting.
              * @enum {string}
@@ -1246,8 +2173,14 @@ export interface components {
             endedAt: string | null;
             redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
             blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
-            redScore: number;
-            blueScore: number;
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
+            weightClass?: string;
+            hasRecording?: boolean;
+            /** Format: date */
+            eventDate?: string;
             eventId: string;
             eventTitle: string;
             venueNumber: number;
@@ -1266,6 +2199,18 @@ export interface components {
         EventMapPointDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
+            /** @enum {string} */
+            source?: "local" | "uww" | "historical";
+            /** Format: date */
+            startsOn?: string;
+            ageGroups?: string[];
+            disciplines?: string[];
+            /** @enum {string} */
+            marker?: "broadcasting" | "live" | "upcoming" | "finished";
+            calendarNow?: boolean;
             id: string;
             title: string;
             level: string;
@@ -1275,9 +2220,21 @@ export interface components {
         EventMapClusterDto: {
             lat: number;
             lng: number;
+            city?: string;
+            /** @description Точка обозначает город без точного адреса площадки. */
+            cityLevel?: boolean;
+            /** @description Первый турнир по приоритету, если вся группа находится в одной точке. */
+            firstEventId?: string;
+            /** @enum {string} */
+            marker?: "broadcasting" | "live" | "upcoming" | "finished";
+            broadcasting?: number;
+            /** @description Включая турниры с эфиром. */
+            live?: number;
+            calendarNow?: number;
             count: number;
         };
         EventMapDto: {
+            coverage?: components["schemas"]["CatalogCoverageDto"];
             points: components["schemas"]["EventMapPointDto"][];
             clusters: components["schemas"]["EventMapClusterDto"][];
             /** @description В области слишком много турниров. Приблизьте карту или сузьте фильтры. */
@@ -1291,6 +2248,52 @@ export interface components {
         TournamentSubscriptionDto: {
             /** @description Подписан ли текущий аккаунт на турнир. */
             subscribed: boolean;
+        };
+        AthleteCardDto: {
+            id: string;
+            /** @enum {string} */
+            source: "local" | "uww";
+            externalRef?: string;
+            firstName: string;
+            lastName: string;
+            country?: string;
+            countryCode?: string;
+            school?: string;
+            photoUrl?: string;
+            rank?: number;
+            sports: string[];
+            disciplines: string[];
+            ageGroups: string[];
+            weightClasses: string[];
+            hasRecordings: boolean;
+        };
+        AthleteCatalogPageDto: {
+            items: components["schemas"]["AthleteCardDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+            coverage: components["schemas"]["CatalogCoverageDto"];
+        };
+        CatalogAppearanceDto: {
+            eventId?: string;
+            title: string;
+            /** Format: date */
+            startsOn: string;
+            weightClass?: string;
+            place?: number;
+            matches: components["schemas"]["CatalogMatchDto"][];
+        };
+        CatalogRecordDto: {
+            wins: number;
+            losses: number;
+        };
+        GlobalAthleteProfileDto: {
+            athlete: components["schemas"]["AthleteCardDto"];
+            bouts: components["schemas"]["AthleteBoutPageDto"];
+            appearances: components["schemas"]["CatalogAppearanceDto"][];
+            localRecord?: components["schemas"]["CatalogRecordDto"];
+            internationalRecord?: components["schemas"]["CatalogRecordDto"];
+            officialUrl?: string;
+            coverage: components["schemas"]["CatalogCoverageDto"];
         };
         SearchOrgHitDto: {
             orgSlug: string;
@@ -1337,46 +2340,103 @@ export interface components {
             streamName: string;
         };
         SearchResultsDto: {
+            events?: components["schemas"]["EventFeedCardDto"][];
+            athletes?: components["schemas"]["AthleteCardDto"][];
+            catalogUnavailable?: boolean;
             /** @description Запрос после обрезки пробелов и длины — то, что искали на самом деле. */
             query: string;
             organizations: components["schemas"]["SearchOrgHitDto"][];
             streams: components["schemas"]["SearchStreamHitDto"][];
             broadcasts: components["schemas"]["SearchBroadcastHitDto"][];
         };
-        StudioEventSummaryDto: {
+        StudioExecutorInputDto: {
+            nickname: string;
+            /** @description Без ID создаётся новый черновик. */
+            eventId?: string;
+        };
+        StudioExecutorLinkDto: {
+            id: string;
+            /** Format: uri */
+            link: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        StudioExecutorAcceptDto: {
+            token: string;
+        };
+        StudioSavedDto: {
+            id: string;
+        };
+        StudioExecutionDto: {
+            nickname: string;
+            pending: boolean;
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
+        StudioEventListItemDto: {
             id: string;
             title: string;
+            /** @description Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания. */
+            datesPending?: boolean;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
+            timeZone: string | null;
             /** Format: date */
             startsOn: string;
             /** Format: date */
             endsOn: string;
             /** Format: date-time */
             publishedAt: string | null;
+            orgName: string;
+            execution: components["schemas"]["StudioExecutionDto"] | null;
         };
         StudioEventPageDto: {
-            items: components["schemas"]["StudioEventSummaryDto"][];
+            items: components["schemas"]["StudioEventListItemDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+            delegated: boolean;
         };
         StudioEventInputDto: {
-            title: string;
-            sport: string;
-            /** @enum {string} */
-            level: "local" | "regional" | "international";
+            /** @description Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её. */
+            catalogRef?: string | null;
+            discipline?: string | null;
+            ageGroup?: string | null;
+            title?: string | null;
+            sport?: string | null;
+            /** @enum {string|null} */
+            level?: "local" | "regional" | "international" | null;
             /** Format: date */
-            startsOn: string;
+            startsOn?: string | null;
             /** Format: date */
-            endsOn: string;
+            endsOn?: string | null;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
             /** @example Asia/Novosibirsk */
-            timeZone: string;
-            city: string;
-            address: string;
-            lat: number;
-            lng: number;
+            timeZone?: string | null;
+            city?: string | null;
+            address?: string | null;
+            lat?: number | null;
+            lng?: number | null;
             regionCode?: string | null;
         };
-        StudioSavedDto: {
+        StudioAssistantStatusDto: {
+            enabled: boolean;
+        };
+        StudioAssistantInputDto: {
+            prompt: string;
+            eventId?: string;
+            /** @description Пояс устройства для слов «сегодня» и «завтра». */
+            timeZone?: string;
+        };
+        StudioArticleDto: {
             id: string;
+            title: string;
+            body: string;
+        };
+        StudioAssistantMessageDto: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            content: string;
         };
         StudioTournamentVenueDto: {
             id: string;
@@ -1387,6 +2447,8 @@ export interface components {
         };
         StudioAthleteDto: {
             id: string;
+            catalogRef?: string;
+            countryCode?: string;
             lastName: string;
             firstName: string;
             school: string | null;
@@ -1401,21 +2463,35 @@ export interface components {
             weightClass: string | null;
             red: components["schemas"]["StudioAthleteDto"] | null;
             blue: components["schemas"]["StudioAthleteDto"] | null;
+            /** @description Схватка запущена на ковре без расписания. */
+            quickStart?: boolean;
+            redLabel?: string | null;
+            blueLabel?: string | null;
             /** @enum {string} */
             status: "waiting" | "live" | "finished";
         };
         StudioTournamentDto: {
             id: string;
             title: string;
+            /** @description Если true, даты ещё не заданы. В startsOn и endsOn для совместимости передан день создания. */
+            datesPending?: boolean;
+            plannedStartTime?: string | null;
+            plannedEndTime?: string | null;
+            timeZone: string | null;
             /** Format: date */
             startsOn: string;
             /** Format: date */
             endsOn: string;
             /** Format: date-time */
             publishedAt: string | null;
+            delegated?: boolean;
+            catalogRef?: string;
+            discipline?: string;
+            ageGroup?: string;
+            multiviewLayout?: components["schemas"]["MultiviewLayoutDto"];
             sport: string;
             level: string;
-            timeZone: string | null;
+            assistantMessages?: components["schemas"]["StudioAssistantMessageDto"][];
             city: string | null;
             address: string | null;
             lat: number | null;
@@ -1427,8 +2503,19 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             endedAt: string | null;
+            /** @description Активен «Секретарь». Можно опубликовать турнир без расписания. */
+            secretaryEnabled?: boolean;
             venues: components["schemas"]["StudioTournamentVenueDto"][];
             bouts: components["schemas"]["StudioScheduledBoutDto"][];
+        };
+        StudioVenueStreamDto: {
+            id: string;
+            name: string;
+            slug: string;
+            feedMode: string;
+            isPublic: boolean;
+            isLive: boolean;
+            hasPreview: boolean;
         };
         StudioVenueInputDto: {
             number: number;
@@ -1437,6 +2524,9 @@ export interface components {
             quad?: number | null;
         };
         StudioAthleteInputDto: {
+            /** @description Подтверждённый выбор при создании пары или правке профиля. Отвязка — null в профиле. */
+            catalogRef?: string | null;
+            countryCode?: string | null;
             lastName: string;
             firstName: string;
             school?: string | null;
@@ -1486,6 +2576,51 @@ export interface components {
             label: string;
             lat: number;
             lng: number;
+        };
+        StudioChatDto: {
+            /** @description Выбранный черновик, пока он доступен для редактирования. */
+            eventId?: string;
+            title?: string;
+            streamId?: string;
+            streamName?: string;
+            orgId: string;
+            sessionId?: string;
+            version: number;
+            messages: components["schemas"]["StudioAssistantMessageDto"][];
+            /** @description В последней реплике есть расписание для подтверждения. */
+            canConfirmBouts?: boolean;
+            /** @enum {string} */
+            topic?: "channels" | "broadcast" | "recording" | "access" | "organization" | "chat" | "events" | "venues" | "bouts" | "premiere" | "scoreboard" | "secretary";
+            /** @enum {string} */
+            action?: "create" | "update" | "reply";
+        };
+        StudioChatInputDto: {
+            prompt: string;
+            eventId?: string;
+            /** @description Пояс устройства для слов «сегодня» и «завтра». */
+            timeZone?: string;
+            /** @description Организация открытого чата для проверки при смене сессии. */
+            expectedOrgId: string;
+            version: number;
+            /** @enum {string} */
+            section: "studio" | "events" | "event" | "stream" | "scoreboard" | "secretary";
+        };
+        StudioChatSessionDto: {
+            /** @description Выбранный черновик, пока он доступен для редактирования. */
+            eventId?: string;
+            title?: string;
+            streamId?: string;
+            streamName?: string;
+            id: string;
+            name: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreateStudioChatSessionDto: {
+            expectedOrgId: string;
+            eventId?: string;
+            streamId?: string;
         };
         BoutHighlightDto: {
             /** @description ID действия табло. */
@@ -1672,6 +2807,8 @@ export interface operations {
             };
             401: {
                 headers: {
+                    /** @description При отсутствии cookie сессии сайт может пропустить продление для этого ответа. */
+                    "X-Session-Refresh"?: "skip";
                     [name: string]: unknown;
                 };
                 content: {
@@ -2200,6 +3337,46 @@ export interface operations {
             };
         };
     };
+    orgSaveOverviewLayout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverviewLayoutDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     studioScoreboardList: {
         parameters: {
             query?: {
@@ -2424,6 +3601,885 @@ export interface operations {
             };
         };
     };
+    secretaryAccessList: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryAccessDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryProfileInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessInvite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryInvitationInputDto"];
+            };
+        };
+        responses: {
+            /** @description Ответ одинаков для нового и существующего адреса. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessCancel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessTransfer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryTransferInputDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessRevoke: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessAssignments: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryAssignmentsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryAccessAccept: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryAcceptInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryAcceptedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryBoard: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoardDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryQuickStart: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryQuickStartDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryParticipants: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryParticipantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryHistory: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                commandId?: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryHistoryDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    secretaryApply: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                venueId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretaryActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretaryBoutDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     scoreboardSnapshot: {
         parameters: {
             query?: {
@@ -2469,6 +4525,41 @@ export interface operations {
             };
         };
     };
+    publicStreamsGetLiveStreams: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     eventFeedListEvents: {
         parameters: {
             query?: {
@@ -2476,11 +4567,33 @@ export interface operations {
                 cursor?: string;
                 /** @description Сколько элементов в порции. */
                 limit?: number;
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                /** @description Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме. */
+                catalog?: "world";
+                /** @description now требует подтверждённого проведения, today проверяет даты турнира. */
+                period?: "all" | "today" | "now" | "upcoming" | "past" | "month";
+                year?: number;
+                from?: string;
+                to?: string;
+                city?: string;
+                level?: string;
+                /** @description Только доступные зрителю прямые трансляции. */
+                broadcast?: "1";
+                /** @description Мои подписки на турниры. Без активной сессии список пуст. */
+                subscriptions?: "1";
+                /** @description featured — с приоритетом эфиров, date — по возрастанию даты начала, recent — от недавних по дате окончания. */
+                sort?: "featured" | "recent" | "date";
                 /** @description live — идущие, archive — завершённые, upcoming — ещё не начавшиеся. Без режима — все. */
                 mode?: "live" | "archive" | "upcoming";
-                /** @description Поиск по части названия или города. */
+                /** @description Поиск по части названия или города. В catalog=world также по стране, году, дисциплине и местному составу. */
                 q?: string;
-                /** @description Вид спорта целиком, без учёта регистра. */
+                /** @description Вид спорта целиком, без учёта регистра. В catalog=world допускается часть названия. */
                 sport?: string;
                 /** @description Код региона целиком, без учёта регистра. */
                 regionCode?: string;
@@ -2520,7 +4633,10 @@ export interface operations {
     };
     eventFeedGetEvent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Включить расширенный каталог. Без этого параметра действует прежняя выдача. */
+                catalog?: "world";
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -2556,6 +4672,67 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось получить внешнюю карточку турнира. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedProtocol: {
+        parameters: {
+            query: {
+                part: "participants" | "matches" | "schedule" | "standings";
+                /** @description ID категории из карточки соревнования. */
+                category?: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProtocolDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     eventFeedListBouts: {
@@ -2577,6 +4754,10 @@ export interface operations {
                 birthYear?: number;
                 /** @description ID спортсмена из подсказки. Условия на спортсмена должны выполняться для одного угла. */
                 athleteId?: string;
+                /** @description Раздел каталога. Годы рождения углов в этом режиме скрыты. */
+                section?: "matches" | "results" | "recordings" | "schedule";
+                /** @description Обновить одну карточку по ID схватки. */
+                boutId?: string;
             };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
@@ -3029,6 +5210,25 @@ export interface operations {
     eventMapList: {
         parameters: {
             query: {
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                /** @description Общий календарь и карта. Остальные расширенные фильтры применяются в этом режиме. */
+                catalog?: "world";
+                /** @description now требует подтверждённого проведения, today проверяет даты турнира. */
+                period?: "all" | "today" | "now" | "upcoming" | "past" | "month";
+                year?: number;
+                from?: string;
+                to?: string;
+                city?: string;
+                level?: string;
+                /** @description Только доступные зрителю прямые трансляции. */
+                broadcast?: "1";
+                q?: string;
                 /** @description Границы карты west,south,east,north в градусах. */
                 bbox: string;
                 zoom: number;
@@ -3342,9 +5542,113 @@ export interface operations {
             };
         };
     };
+    athleteCatalogList: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                source?: "local" | "uww" | "historical";
+                /** @description Страна или двухбуквенный код. */
+                country?: string;
+                discipline?: string;
+                ageGroup?: string;
+                /** @description Только с публичными записями. */
+                recordings?: "1";
+                q?: string;
+                sport?: string;
+                weightClass?: string;
+                /** @description Участники опубликованного турнира Liga Live. */
+                eventId?: string;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AthleteCatalogPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    athleteCatalogProfile: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                /** @description Фильтр локальных схваток до пагинации. */
+                section?: "schedule" | "recordings";
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                athleteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalAthleteProfileDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     searchFind: {
         parameters: {
             query?: {
+                /** @description Включить расширенный каталог. Без этого параметра действует прежняя выдача. */
+                catalog?: "world";
                 /** @description Строка поиска. Короче 2 символов — пустой результат; длиннее 100 — обрезается. */
                 q?: string;
             };
@@ -3367,6 +5671,128 @@ export interface operations {
             };
             /** @description `VALIDATION_FAILED` — `q` передан не строкой. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioExecutorInvite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioExecutorInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioExecutorLinkDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioExecutorRevoke: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioExecutorAccept: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioExecutorAcceptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3468,6 +5894,235 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventAssistantStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioAssistantStatusDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventAssist: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioAssistantInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventHelp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioArticleDto"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3621,6 +6276,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventPublish: {
@@ -3643,6 +6307,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioSavedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventSaveLayout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MultiviewLayoutDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioEventStreams: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioVenueStreamDto"][];
                 };
             };
             400: {
@@ -3873,6 +6635,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioEventDeleteBout: {
@@ -3966,6 +6737,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4075,7 +6855,10 @@ export interface operations {
     };
     studioEventUpdateAthlete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Обязательно для исполнителя. */
+                eventId?: string;
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -4116,6 +6899,15 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Не удалось проверить новую привязку к каталогу. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4421,7 +7213,10 @@ export interface operations {
     };
     studioEventGetPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Обязательно для исполнителя. */
+                eventId?: string;
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -4469,7 +7264,10 @@ export interface operations {
     };
     studioEventUploadPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Обязательно для исполнителя. */
+                eventId?: string;
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -4521,7 +7319,10 @@ export interface operations {
     };
     studioEventRemovePhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Обязательно для исполнителя. */
+                eventId?: string;
+            };
             header?: {
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
@@ -4570,6 +7371,8 @@ export interface operations {
     studioGeocodeSearch: {
         parameters: {
             query: {
+                /** @description Обязательно для исполнителя. */
+                eventId?: string;
                 /** @description Город и адрес места проведения. */
                 q: string;
             };
@@ -4632,6 +7435,435 @@ export interface operations {
             };
             /** @description GEOCODER_UNAVAILABLE: введите координаты вручную. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatSend: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioChatInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatListSessions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatSessionDto"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatCreateSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStudioChatSessionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatReadSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatSendMessage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioChatInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChatDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioChatDeleteSession: {
+        parameters: {
+            query: {
+                expectedOrgId: string;
+                version: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

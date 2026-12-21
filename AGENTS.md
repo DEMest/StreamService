@@ -101,6 +101,12 @@ Live-путь обычного Stream: `live/<orgSlug>/<streamSlug>`. Bare `live
 - новые env vars ↔ `.env.example` ↔ нужные services/build args в Compose.
 - `NEXT_PUBLIC_*`, `SITE_URL` и verification vars, нужные при build, требуют пересборки web image.
 
+## Справка Студии
+
+- При каждом изменении пользовательской функциональности в том же PR обновляй соответствующие статьи в `docs/knowledge-base/`. Проверяй названия кнопок, доступы, условия, ограничения и примеры по коду и тестам. Описывай только доступное поведение.
+- Эти Markdown-файлы видят организации. Не включай внутренние инструкции, персональные данные и секреты. Формат и проверка поиска описаны в [документации помощника](docs/studio-assistant.md).
+- Изменения `docs/knowledge-base/*.md` проходят CI и deploy как код API. Для них дождись обеих проверок.
+
 ## Правила изменений
 
 - Сначала найди существующий паттерн и тест рядом; не вводи второй способ решать ту же задачу.
@@ -158,6 +164,9 @@ pnpm --filter web build
 
 ## Production safety и Git
 
+- Если с мобильной сети зависает TLS и запросов нет в access.log nginx, проверь на HOSTKEY
+  `liga-https-mss.service` и таблицу nftables `ip liga_https_mss`. Ограничение TCP MSS до 1200
+  на публичном IPv4:443 помогло при неполном ClientHello. [Проверка и откат](infra/deploy/DEPLOY.md#https-mss).
 - Не запускай `docker compose up`, `down`, `restart` или production deploy только ради проверки. На production checkout это управляет живым сервисом.
 - Любой diff в `infra/mediamtx/*` или `docker-compose.yml` требует рестарта MediaMTX и может оборвать ingest у всех стримеров. Отмечай это явно до merge.
 - Обычный deploy перезапускает только `api` и `web` с `--no-deps`; MediaMTX, FFmpeg, PostgreSQL и MinIO не трогаются.
@@ -166,7 +175,7 @@ pnpm --filter web build
 - Для задач на изменение/реализацию по умолчанию выполняй полный автономный pipeline: рабочая ветка в текущем worktree → реализация → self-check → commit → push → PR в `main` → ожидание CI → squash merge → наблюдение за production deploy до финального результата.
 - Для веток Codex по умолчанию используй `codex/<short-kebab-description>`, если пользователь не указал точное имя.
 - После открытия PR подпишись на завершение checks (`gh pr checks <N> --watch` или эквивалент), не проси отдельного подтверждения на merge после зелёного CI.
-- PR только с документацией (`**.md`, `docs/**`, `.claude/**`, `CODEOWNERS`, `LICENSE`, `infra-diagram.html`) не запускает CI вовсе — checks ждать нечего, мержи сразу. Его merge не запускает и deploy: дока доедет на сервер со следующей кодовой выкаткой.
+- Если PR меняет только документацию (`**.md`, `docs/**`, `.claude/**`, `CODEOWNERS`, `LICENSE`, `infra-diagram.html`) и не затрагивает `docs/knowledge-base/`, CI и deploy не запускаются. Такой PR мержи сразу.
 - После merge (кроме docs-only PR — см. выше) найди workflow run для merge commit/main и дождись завершения deploy job (`gh run watch ...` или эквивалент). Задача с автодеплоем не считается полностью завершённой, пока итог выкатки не проверен.
 - Явные указания пользователя «не пушить», «оставить PR на review», «не мержить» или «не ждать deploy» переопределяют соответствующую часть pipeline.
 - Read-only задачи — анализ, ревью, объяснение, диагностика без просьбы исправить — не запускают commit/PR/merge pipeline.

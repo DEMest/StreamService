@@ -5,8 +5,10 @@ node_modules
 apps/*/node_modules
 apps/*/.next
 apps/*/dist
-mobile/ios
-docs
+docs/*
+!docs/knowledge-base
+docs/knowledge-base/*
+!docs/knowledge-base/*.md
 *.log
 pnpm-debug.log*
 .claude

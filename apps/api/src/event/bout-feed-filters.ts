@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { BoutFilterQueryDto } from './event-feed.dto';
+import type { BoutFeedQueryDto, BoutFilterQueryDto } from './event-feed.dto';
 import { foldFeedText } from './feed-search-text';
 
 export function eventBoutsSql(eventId: string): Prisma.Sql {
@@ -39,8 +39,24 @@ export function athleteConditions({ q, school, birthYear, athleteId }: BoutFilte
   return conditions;
 }
 
-export function boutFeedFiltersSql(filters: BoutFilterQueryDto, orgId: string): Prisma.Sql {
+// Те же условия, что у availableRecording без previewKey. Фильтруем до пагинации.
+export function publicRecordingSql(orgId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM "BoutRecording" r
+    JOIN "Broadcast" br ON br.id = r."broadcastId"
+    JOIN "Stream" st ON st.id = br."streamId"
+    WHERE r."boutId" = b.id AND r."manifestPath" IS NOT NULL
+      AND r."startedAt" = b."startedAt" AND r."endedAt" = b."endedAt"
+      AND st."isPublic" AND st."orgId" = ${orgId}
+  )`;
+}
+
+export function boutFeedFiltersSql(filters: Omit<BoutFeedQueryDto, 'limit' | 'cursor'>, orgId: string): Prisma.Sql {
   const bouts = boutConditions(filters);
+  if (filters.section === 'results') bouts.push(Prisma.sql`b."endedAt" IS NOT NULL`);
+  if (filters.section === 'schedule') bouts.push(Prisma.sql`b."endedAt" IS NULL`);
+  if (filters.section === 'recordings') bouts.push(publicRecordingSql(Prisma.sql`${orgId}`));
+  if (filters.boutId) bouts.push(Prisma.sql`b.id = ${filters.boutId}`);
   const athletes = athleteConditions(filters);
   if (athletes.length) {
     bouts.push(Prisma.sql`EXISTS (

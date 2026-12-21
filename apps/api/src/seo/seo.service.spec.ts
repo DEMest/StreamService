@@ -3,6 +3,7 @@ import { SeoService } from './seo.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const mockPrisma = {
+  event: { findMany: jest.fn().mockResolvedValue([]) },
   stream: { findMany: jest.fn() },
   organization: { findFirst: jest.fn() },
   broadcast: { groupBy: jest.fn(), aggregate: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn() },
@@ -30,6 +31,9 @@ describe('SeoService', () => {
 
       expect(paths).toEqual([
         '/',
+        '/events',
+        '/map',
+        '/athletes',
         '/streams',
         '/organizations',
         '/archive',
@@ -42,6 +46,20 @@ describe('SeoService', () => {
       expect(urls.find((u) => u.path === '/login')?.priority).toBe(0.3);
       // Правовые страницы не должны конкурировать в выдаче с трансляциями.
       expect(urls.find((u) => u.path === '/legal/privacy')?.priority).toBe(0.2);
+    });
+
+    it('включает только публичные турниры действующих организаций, без ссылок на участников и ковры', async () => {
+      mockPrisma.stream.findMany.mockResolvedValueOnce([]);
+      mockPrisma.event.findMany.mockResolvedValueOnce([
+        { id: 'cup-1', publishedAt: new Date('2026-08-20'), startedAt: NOW, endedAt: null },
+      ]);
+      const urls = await service.getSitemapUrls(NOW);
+      expect(mockPrisma.event.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { publishedAt: { not: null }, org: { isActive: true } },
+      }));
+      expect(urls.filter(item => item.path.startsWith('/events/'))).toEqual([
+        expect.objectContaining({ path: '/events/cup-1', lastModified: NOW.toISOString() }),
+      ]);
     });
 
     it('организацию с живым эфиром отдаёт вместе со страницей стрима', async () => {

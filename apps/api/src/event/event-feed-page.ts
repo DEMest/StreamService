@@ -55,6 +55,8 @@ export function eventFeedPage(
     ? createHash('sha256').update(JSON.stringify(filters)).digest('hex') : undefined;
   const cursor = query.cursor === undefined ? undefined : readEventCursor(query.cursor, filtersKey, Boolean(accountId));
   const ascending = mode === 'upcoming';
+  // У турниров без даты используем тот же стабильный ключ, что и в ответе v1.
+  const day = Prisma.sql`COALESCE(e."startsOn", e."createdAt"::date)`;
 
   const where: Prisma.Sql[] = [publicEventWhereSql];
   if (mode) where.push(statusFilter[mode]);
@@ -65,8 +67,8 @@ export function eventFeedPage(
   if (subscribedOnly) where.push(subscribed);
   if (cursor) {
     const compare = ascending ? Prisma.sql`>` : Prisma.sql`<`;
-    const afterDate = Prisma.sql`(e."startsOn" ${compare} ${cursor.startsOn}::date
-      OR (e."startsOn" = ${cursor.startsOn}::date AND e.id > ${cursor.id}))`;
+    const afterDate = Prisma.sql`(${day} ${compare} ${cursor.startsOn}::date
+      OR (${day} = ${cursor.startsOn}::date AND e.id > ${cursor.id}))`;
     where.push(accountId
       ? Prisma.sql`(${subscribed} < ${cursor.subscribed} OR
           (${subscribed} = ${cursor.subscribed} AND ${afterDate}))`
@@ -100,12 +102,12 @@ export function eventFeedPage(
   return {
     filtersKey,
     sql: Prisma.sql`
-      SELECT e.id, e."startsOn", ${subscribed} AS subscribed
+      SELECT e.id, ${day} AS "startsOn", ${subscribed} AS subscribed
       FROM "Event" e JOIN "Organization" o ON o.id = e."orgId"
       ${subscriptions}
       WHERE ${Prisma.join(where, ' AND ')}
       ORDER BY ${accountId ? Prisma.sql`${subscribed} DESC,` : Prisma.empty}
-        e."startsOn" ${ascending ? Prisma.sql`ASC` : Prisma.sql`DESC`}, e.id ASC
+        ${day} ${ascending ? Prisma.sql`ASC` : Prisma.sql`DESC`}, e.id ASC
       LIMIT ${query.limit + 1}
     `,
   };

@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { AccountRequest } from './account-identity';
 import { AccountSessionsService } from './account-sessions.service';
 import { extractHttpAccessToken } from './access-token';
+import { REFRESH_COOKIE } from './auth-response';
 import type { JwtPayload } from './auth.service';
 
 @Injectable()
@@ -15,7 +16,14 @@ export class JwtAuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<AccountRequest>();
     const token = extractHttpAccessToken(req);
-    if (!token) throw new UnauthorizedException('Not authenticated');
+    if (!token) {
+      // Первый визит гостя и истёкший access дают один и тот же 401.
+      // Браузер не видит HttpOnly-cookie и без подсказки зря запрашивает refresh.
+      if (!req.headers?.authorization && !req.cookies?.[REFRESH_COOKIE]) {
+        req.res?.set({ 'X-Session-Refresh': 'skip', 'Cache-Control': 'private, no-store' });
+      }
+      throw new UnauthorizedException('Not authenticated');
+    }
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(token);
