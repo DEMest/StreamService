@@ -24,7 +24,12 @@ async function video(path, live) {
   assert.equal(parts.length, live ? 6 : 16);
   for (const [part, box] of [[init, 'moov'], [parts[0], 'moof']]) {
     const data = await (await request(new URL(part, res.url))).arrayBuffer();
-    assert.ok(Buffer.from(data).includes(box));
+    const bytes = Buffer.from(data);
+    assert.ok(bytes.includes(box));
+    if (box === 'moov') {
+      assert.ok(bytes.includes('avc1'), 'Нет видеодорожки H.264');
+      assert.ok(bytes.includes('mp4a'), 'Нет звуковой дорожки AAC');
+    }
   }
   return playlist;
 }

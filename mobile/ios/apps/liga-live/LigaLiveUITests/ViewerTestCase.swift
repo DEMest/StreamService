@@ -6,10 +6,11 @@ class ViewerTestCase: XCTestCase {
   var frame: XCUIElement { app.descendants(matching: .any)["videoFrame"].firstMatch }
   var isComposite: Bool { ProcessInfo.processInfo.environment["LIGA_MODE"] == "composite" }
 
-  func launch() {
+  func launch(largeText: Bool = false) {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .portrait
     app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
     #if DEMO
     app.launchArguments.append("-LatinTestKeyboard")
     #endif
@@ -18,7 +19,10 @@ class ViewerTestCase: XCTestCase {
   }
 
   func tab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-    let tab = app.tabBars.buttons[title].firstMatch
+    // На iPad системная панель вкладок может быть частью верхней панели без AXTabBar.
+    let tab = app.tabBars.firstMatch.exists
+      ? app.tabBars.buttons[title].firstMatch
+      : app.buttons[title].firstMatch
     XCTAssertTrue(tab.waitForExistence(timeout: 5), title, file: file, line: line)
     tab.tap()
   }
@@ -41,7 +45,11 @@ class ViewerTestCase: XCTestCase {
 
   func capture(_ name: String, delay: TimeInterval = 0.4) {
     if delay > 0 { Thread.sleep(forTimeInterval: delay) }
-    let shot = XCTAttachment(screenshot: app.screenshot())
+    let screenshot = XCUIScreen.main.screenshot()
+    if XCUIDevice.shared.orientation.isLandscape {
+      XCTAssertGreaterThan(screenshot.image.size.width, screenshot.image.size.height)
+    }
+    let shot = XCTAttachment(screenshot: screenshot)
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)

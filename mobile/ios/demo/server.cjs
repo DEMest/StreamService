@@ -71,6 +71,22 @@ async function start() {
   }).compile();
   const app = moduleRef.createNestApplication({ logger: ['error'] });
   app.use(cookieParser());
+  // Только по флагу тестового стенда. Задерживаются реальные запросы, включая фрагменты HLS.
+  if (process.env.LIGA_NETWORK_TEST === '1') {
+    let resumeAt = 0;
+    app.use((req, res, next) => {
+      if (req.method === 'POST' && req.url === '/test/outage' && !req.headers.origin) {
+        const seconds = Number(req.headers['x-demo-outage']);
+        if (![16, 25].includes(seconds)) return res.sendStatus(400);
+        resumeAt = Date.now() + seconds * 1000;
+        return res.sendStatus(204);
+      }
+      const delay = resumeAt - Date.now();
+      if (delay <= 0) return next();
+      const timer = setTimeout(next, delay);
+      res.once('close', () => clearTimeout(timer));
+    });
+  }
   // В рабочем окружении nginx снимает /api у ссылок на медиа.
   app.use((req, _, next) => {
     req.url = req.url.replace(/^\/api\/v1\//, '/v1/');

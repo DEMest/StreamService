@@ -46,4 +46,4 @@ DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
 export DATABASE_URL="postgresql://demo@localhost/postgres?host=$run"
 node_modules/.bin/prisma migrate deploy >/dev/null
 env -i PATH="$PATH" HOME="$HOME" NODE_PATH="$PWD/node_modules" DATABASE_URL="$DATABASE_URL" \
-  node -r ts-node/register "$demo/server.cjs" "$run/media" "$mode"
+  LIGA_NETWORK_TEST="${LIGA_NETWORK_TEST:-0}" node -r ts-node/register "$demo/server.cjs" "$run/media" "$mode"

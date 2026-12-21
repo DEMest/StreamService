@@ -50,6 +50,34 @@ func draw(_ buffer: CVPixelBuffer, mat: Int, second: Int) -> CGImage? {
   return second == 0 ? context.makeImage() : nil
 }
 
+// Короткая тихая нота раз в секунду, разная для каждого отдельного потока.
+func chime(mat: Int, second: Int) throws -> CMSampleBuffer {
+  let rate = 48000
+  guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1),
+        let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate)),
+        let samples = pcm.floatChannelData?[0] else { throw CocoaError(.fileWriteUnknown) }
+  // У AAC есть задержка кодека. Не даём хвосту тишины образовать 17-й фрагмент.
+  pcm.frameLength = pcm.frameCapacity - (second == 31 ? 4096 : 0)
+  samples.update(repeating: 0, count: rate)
+  let frequency = [330.0, 392, 440, 523, 659][mat]
+  for index in 0..<(rate / 8) {
+    let time = Double(index) / Double(rate)
+    samples[index] = Float(0.022 * sin(.pi * time * 8) * sin(2 * .pi * frequency * time))
+  }
+  var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: CMTimeScale(rate)),
+                                  presentationTimeStamp: CMTime(value: Int64(second), timescale: 1),
+                                  decodeTimeStamp: .invalid)
+  var sample: CMSampleBuffer?
+  guard CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil,
+                             refcon: nil, formatDescription: format.formatDescription, sampleCount: Int(pcm.frameLength),
+                             sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0,
+                             sampleSizeArray: nil, sampleBufferOut: &sample) == noErr, let sample,
+        CMSampleBufferSetDataBufferFromAudioBufferList(sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+                                                      flags: 0, bufferList: pcm.audioBufferList) == noErr,
+        CMSampleBufferSetDataReady(sample) == noErr else { throw CocoaError(.fileWriteUnknown) }
+  return sample
+}
+
 func render(_ root: URL, mat: Int, height: Int) throws {
   let source = mat == 0 ? "composite" : "mat-\(mat)"
   let directory = root.appendingPathComponent("\(source)/\(height)")
@@ -69,7 +97,12 @@ func render(_ root: URL, mat: Int, height: Int) throws {
   let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
   ])
+  let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64000
+  ])
   writer.add(input)
+  guard writer.canAdd(audio) else { throw CocoaError(.fileWriteUnknown) }
+  writer.add(audio)
   guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
   writer.startSession(atSourceTime: .zero)
   for second in 0..<32 {
@@ -78,6 +111,10 @@ func render(_ root: URL, mat: Int, height: Int) throws {
       var buffer: CVPixelBuffer?
       guard writer.status == .writing, let pool = adaptor.pixelBufferPool,
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer else {
+        throw writer.error ?? CocoaError(.fileWriteUnknown)
+      }
+      while !audio.isReadyForMoreMediaData && writer.status == .writing { Thread.sleep(forTimeInterval: 0.01) }
+      guard try audio.append(chime(mat: mat, second: second)) else {
         throw writer.error ?? CocoaError(.fileWriteUnknown)
       }
       if let image = draw(buffer, mat: mat, second: second), height == 360 {
@@ -91,6 +128,7 @@ func render(_ root: URL, mat: Int, height: Int) throws {
   }
   writer.endSession(atSourceTime: CMTime(value: 32, timescale: 1))
   input.markAsFinished()
+  audio.markAsFinished()
   let done = DispatchSemaphore(value: 0)
   writer.finishWriting { done.signal() }
   done.wait()
