@@ -27,6 +27,50 @@ final class AccountUITests: ViewerTestCase {
     XCTAssertTrue(app.buttons["submit"].isEnabled)
   }
 
+  func testEditNameAndCancelPhotoRemoval() throws {
+    let password = ProcessInfo.processInfo.environment["LIGA_VIEWER_PASSWORD"] ?? ""
+    try XCTSkipIf(password.isEmpty, "Нужен одноразовый пароль зрителя со стенда")
+    openProfile()
+    if app.buttons["Выйти"].firstMatch.waitForExistence(timeout: 2) { tap("Выйти") }
+    enterCredentials(email: "viewer@example.org", password: password)
+    tap("submit")
+    declinePasswordSaving()
+    wait("Зритель")
+    let photo = app.descendants(matching: .any)["profilePhoto"].firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 8))
+    wait("Вы пока не подписаны на турниры")
+    XCTAssertFalse(app.buttons["Повторить"].firstMatch.exists)
+    capture("before-edit")
+    tap("Изменить профиль")
+    let save = app.buttons["Сохранить"].firstMatch
+    XCTAssertTrue(save.waitForExistence(timeout: 5))
+    XCTAssertFalse(save.isEnabled)
+    tap("Удалить фото")
+    XCTAssertTrue(save.isEnabled)
+    tap("Отмена")
+    tap("Изменить профиль")
+    XCTAssertTrue(app.buttons["Удалить фото"].waitForExistence(timeout: 5))
+    XCTAssertTrue(photo.waitForExistence(timeout: 5))
+    let field = app.textFields["newDisplayName"].firstMatch
+    enter(" Лиги\n", in: field)
+    XCTAssertTrue(save.isEnabled)
+    capture("edit-profile")
+    save.tap()
+    wait("Зритель Лиги")
+    app.terminate()
+    openProfile()
+    wait("Зритель Лиги")
+    XCTAssertTrue(photo.waitForExistence(timeout: 8))
+    capture("edited-profile")
+    tap("Изменить профиль")
+    enter(String(repeating: XCUIKeyboardKey.delete.rawValue, count: " Лиги".count) + "\n", in: field)
+    XCTAssertEqual(field.value as? String, "Зритель")
+    tap("Сохранить")
+    wait("Зритель")
+    tap("Выйти")
+    XCTAssertTrue(app.textFields["email"].waitForExistence(timeout: 10))
+  }
+
   func testViewerSessionSurvivesRelaunchUntilLogout() throws {
     let password = ProcessInfo.processInfo.environment["LIGA_VIEWER_PASSWORD"] ?? ""
     try XCTSkipIf(password.isEmpty, "Нужен одноразовый пароль зрителя со стенда")
@@ -97,7 +141,13 @@ final class AccountUITests: ViewerTestCase {
   private func declinePasswordSaving() {
     // Системный диалог Simulator перекрывает экран согласия после входа.
     let later = app.sheets.buttons.matching(NSPredicate(format: "label IN %@", ["Not Now", "Не сейчас"])).firstMatch
-    if later.waitForExistence(timeout: 3) { later.tap() }
+    guard later.waitForExistence(timeout: 4) else { return }
+    // На SE первый тап может прийтись на анимацию системной панели.
+    for _ in 0..<2 {
+      if later.isHittable { later.tap() }
+      if later.waitForNonExistence(timeout: 2) { return }
+    }
+    XCTAssertFalse(later.exists)
   }
 
   private func openProfile() {

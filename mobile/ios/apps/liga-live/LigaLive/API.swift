@@ -40,18 +40,33 @@ struct API {
 
   var send: (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
 
-  func request<T: Decodable>(_ path: String, body: (any Encodable)? = nil, access: String? = nil,
-                             query: [URLQueryItem] = [], method: String = "GET") async throws -> T {
+  enum Body {
+    case json(any Encodable)
+    case avatar(Data)
+  }
+
+  func request<T: Decodable>(_ path: String, body: Body? = nil, access: String? = nil,
+                             query: [URLQueryItem] = [], method: String? = nil) async throws -> T {
     var url = Self.base.appending(path: "v1/\(path)")
     if !query.isEmpty { url.append(queryItems: query) }
     var request = URLRequest(url: url)
-    request.httpMethod = method
+    request.httpMethod = method ?? (body == nil ? "GET" : "POST")
     request.setValue("app", forHTTPHeaderField: "X-Client")
     if let access { request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization") }
-    if let body {
-      request.httpMethod = "POST"
+    switch body {
+    case .json(let value):
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.httpBody = try JSONEncoder().encode(body)
+      request.httpBody = try JSONEncoder().encode(value)
+    case .avatar(let jpeg):
+      let boundary = "LigaLive-\(UUID().uuidString)"
+      request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+      let file = "Content-Disposition: form-data; name=\"file\"; filename=\"avatar.jpg\""
+      var form = Data("--\(boundary)\r\n\(file)\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+      form.append(jpeg)
+      form.append(Data("\r\n--\(boundary)--\r\n".utf8))
+      request.httpBody = form
+    case nil:
+      break
     }
     let (data, response) = try await send(request)
     guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }

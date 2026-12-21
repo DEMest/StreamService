@@ -27,6 +27,10 @@ async function seed(db, password, mode) {
   await db.account.create({ data: {
     ...shared, email: 'viewer@example.org', displayName: 'Зритель', consentVersion: version, avatarPath: 'viewer',
   } });
+  // Проверка загрузки и удаления фото не меняет профиль зрителя для ручного просмотра.
+  await db.account.create({ data: {
+    ...shared, email: 'photo@example.org', displayName: 'Фото', consentVersion: version,
+  } });
   const owner = await db.account.create({ data: {
     ...shared, email: 'owner@example.org', displayName: 'Организатор', consentVersion: 'old',
   } });
@@ -78,6 +82,8 @@ async function start() {
   }).overrideProvider(S3Service).useValue({
     getObjectText: async key => files.get(key),
     getObjectBuffer: async key => files.get(key),
+    putObject: async (key, bytes) => { files.set(key, bytes); },
+    deleteObject: async key => { files.delete(key); },
   }).overrideProvider(MailService).useValue({
     canSendToRecipient: () => true,
     send: async () => {},

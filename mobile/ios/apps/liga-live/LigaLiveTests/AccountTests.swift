@@ -91,6 +91,50 @@ struct AccountTests {
     #expect(try token.read() == "rotated")
   }
 
+  @Test func avatarStaysBinaryAfterTokenRotation() async throws {
+    defer { try? token.clear() }
+    let login = Server([
+      ("auth/login", 200, Server.session()), ("me", 200, Server.profile),
+      ("auth/refresh", 200, Server.session(access: "renewed", refresh: "rotated"))
+    ])
+    let photo = Data([0xff, 0xd8, 0xff, 0xd9])
+    let api = API { request in
+      let url = try #require(request.url)
+      guard url.path == "/v1/me/avatar" else { return try await login.api.send(request) }
+      #expect(request.httpMethod == "GET")
+      #expect(request.value(forHTTPHeaderField: "X-Client") == "app")
+      let bearer = request.value(forHTTPHeaderField: "Authorization")
+      #expect(bearer == "Bearer access" || bearer == "Bearer renewed")
+      let status = bearer == "Bearer access" ? 401 : 200
+      let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+      return (status == 200 ? photo : Data(), response)
+    }
+    let client = AccountSession(api: api, token: token)
+    try await client.login(email: email, password: password)
+    let retried: Data = try await client.viewerRequest("me/avatar")
+    let direct = try? await client.avatar()
+    #expect(retried == photo)
+    #expect(direct == photo)
+    #expect(try token.read() == "rotated")
+    #expect(login.calls.count == 3)
+  }
+
+  @Test func invalidProfileChangesStayOnDevice() async throws {
+    defer { try? token.clear() }
+    let server = Server([("auth/login", 200, Server.session()), ("me", 200, Server.profile)])
+    let client = AccountSession(api: server.api, token: token)
+    try await client.login(email: email, password: password)
+    for name in ["  ", String(repeating: "я", count: 81)] {
+      await #expect(throws: APIError.self) { try await client.editProfile(name: name, avatar: .keep) }
+    }
+    let oversized = Data(repeating: 1, count: 2 * 1024 * 1024 + 1)
+    await #expect(throws: APIError.self) {
+      try await client.editProfile(name: "Новое имя", avatar: .replace(oversized))
+    }
+    #expect(client.displayName == "Тест")
+    #expect(server.calls.count == 2)
+  }
+
   @Test func expiredAccessIsRotatedBeforePublicFeed() async throws {
     defer { try? token.clear() }
     let payload = Data(#"{"exp":1}"#.utf8).base64EncodedString()

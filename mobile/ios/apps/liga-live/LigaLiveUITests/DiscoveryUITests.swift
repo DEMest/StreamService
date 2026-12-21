@@ -173,11 +173,22 @@ final class DiscoveryUITests: ViewerTestCase {
     enter("Проверка формы", in: topic)
     let message = app.textFields["Опишите вопрос или проблему"].firstMatch
     enter("Локальная проверка для симулятора", in: message)
-    if !app.buttons["consent"].isHittable { app.swipeUp() }
-    XCTAssertFalse(app.buttons["Отправить"].isEnabled)
+    if app.keyboards.firstMatch.exists {
+      tap("closeFeedbackKeyboard")
+      XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+    }
+    let submit = app.buttons["Отправить"].firstMatch
+    for _ in 0..<3 where !submit.exists || submit.frame.maxY > app.frame.height - 95 {
+      let start = app.coordinate(withNormalizedOffset: .init(dx: 0.06, dy: 0.75))
+      let end = app.coordinate(withNormalizedOffset: .init(dx: 0.06, dy: 0.25))
+      start.press(forDuration: 0.08, thenDragTo: end)
+    }
+    XCTAssertTrue(submit.waitForExistence(timeout: 5))
+    XCTAssertFalse(submit.isEnabled)
     tap("consent")
-    XCTAssertTrue(app.buttons["Отправить"].isEnabled)
-    tap("Отправить")
+    XCTAssertTrue(submit.isEnabled)
+    XCTAssertTrue(submit.isHittable)
+    submit.tap()
     wait("Спасибо за обращение")
     tap("Готово")
     XCTAssertTrue(app.buttons["Обратная связь"].waitForExistence(timeout: 5))

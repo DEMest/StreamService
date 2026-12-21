@@ -68,30 +68,23 @@ private struct SignedInProfile<Logout: View>: View {
 
   @Environment(Viewer.self) private var viewer
   @State private var avatar: UIImage?
+  @State private var editing = false
   @State private var pager = CardPager<Event>()
   @State private var loadedVersion: Int?
-  @State private var preparing = false
+  @State private var preparingVersion: Int?
   @State private var unsubscribeFailed = false
 
   private var pendingVersion: Int? {
-    guard preparing || !account.busy else { return nil }
-    return viewer.subscriptionsChanged
+    // Вход обновляет версию ленты при появлении профиля. Не отменяем
+    // уже начатую загрузку фото и подписок посреди запроса с авторизацией.
+    if let preparingVersion { return preparingVersion }
+    return account.busy ? nil : viewer.subscriptionsChanged
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       HStack(spacing: 16) {
-        Group {
-          if let avatar {
-            Image(uiImage: avatar).resizable().scaledToFill()
-          } else {
-            let initials = profile.displayName.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first)
-            Text(String(initials).uppercased()).font(.title2.bold()).foregroundStyle(Color.copper)
-          }
-        }
-        .frame(width: 72, height: 72)
-        .background(Color.copper.opacity(0.13)).clipShape(Circle())
-        .accessibilityHidden(true)
+        AccountPhoto(image: avatar, name: profile.displayName, size: 72)
         VStack(alignment: .leading, spacing: 6) {
           Text(profile.displayName).font(.title2.bold())
           Text(profile.email).foregroundStyle(.secondary)
@@ -99,6 +92,14 @@ private struct SignedInProfile<Logout: View>: View {
             Label(organization, systemImage: "building.2").foregroundStyle(Color.copper)
           }
         }
+      }
+      Button("Изменить профиль", systemImage: "pencil") {
+        account.message = nil
+        editing = true
+      }
+      .buttonStyle(PrimaryButton(outlined: true))
+      .sheet(isPresented: $editing) {
+        ProfileEditor(account: account, profile: profile, avatar: $avatar)
       }
       if !account.organizations.isEmpty {
         Menu {
@@ -144,15 +145,16 @@ private struct SignedInProfile<Logout: View>: View {
       }
     }
     .task(id: pendingVersion) {
-      guard let version = pendingVersion, version != loadedVersion else { return }
-      preparing = true
-      defer { preparing = false }
-      if profile.avatarUrl != nil, avatar == nil, let bytes: Data = try? await account.viewerRequest("me/avatar") {
+      guard !Task.isCancelled, !account.busy, preparingVersion == nil,
+            let version = pendingVersion, version != loadedVersion else { return }
+      preparingVersion = version
+      defer { preparingVersion = nil }
+      if profile.avatarUrl != nil, avatar == nil, let bytes = try? await account.avatar() {
         avatar = UIImage(data: bytes)
       }
       guard !Task.isCancelled, account.profileID == profile.id else { return }
       await load(more: false)
-      if !Task.isCancelled { loadedVersion = version }
+      if !Task.isCancelled { loadedVersion = viewer.subscriptionsChanged }
     }
   }
 

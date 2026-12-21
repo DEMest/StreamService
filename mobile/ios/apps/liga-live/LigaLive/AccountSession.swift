@@ -91,6 +91,7 @@ final class AccountSession {
         switch error.status {
         case 401: message = "Неверная почта или пароль"
         case 400: message = "Проверьте введённые данные"
+        case 409: message = "Данные уже изменились. Обновите профиль и повторите."
         case 429: message = "Слишком много попыток. Попробуйте позже."
         default: message = "Не удалось выполнить запрос. Попробуйте позже."
         }
@@ -116,18 +117,18 @@ final class AccountSession {
   }
 
   func login(email: String, password: String) async throws {
-    let result: Session = try await api.request("auth/login", body: ["login": email, "password": password])
+    let result: Session = try await api.request("auth/login", body: .json(["login": email, "password": password]))
     try install(result)
     try await loadProfile()
   }
 
   func register(_ form: Registration) async throws {
     guard form.valid else { throw APIError(status: 400, code: nil) }
-    let _: Receipt = try await api.request("auth/register", body: form)
+    let _: Receipt = try await api.request("auth/register", body: .json(form))
   }
 
   func forgotPassword(email: String) async throws {
-    let _: Receipt = try await api.request("auth/forgot-password", body: ["email": email])
+    let _: Receipt = try await api.request("auth/forgot-password", body: .json(["email": email]))
   }
 
   func finish(_ kind: MailLink, link: String, password: String) async throws {
@@ -137,11 +138,11 @@ final class AccountSession {
     let body = ["token": code, "password": password]
     switch kind {
     case .verifyEmail:
-      let result: Session = try await api.request("auth/verify-email", body: body)
+      let result: Session = try await api.request("auth/verify-email", body: .json(body))
       try install(result)
       try await loadProfile()
     case .resetPassword:
-      let _: Receipt = try await api.request("auth/reset-password", body: body)
+      let _: Receipt = try await api.request("auth/reset-password", body: .json(body))
     }
   }
 
@@ -151,16 +152,54 @@ final class AccountSession {
       let consentVersion: String
     }
     let body = Consent(consentVersion: account.consentVersion)
-    guard let updated: Account = try await authorized("auth/consent", body: body) else { return }
+    guard let updated: Account = try await authorized("auth/consent", body: .json(body)) else { return }
     try await loadProfile(account: updated)
   }
 
   func select(orgId: String?) async throws {
     let body: [String: String?] = ["orgId": orgId]
-    guard let result: Session = try await authorized("auth/context", body: body) else { return }
+    guard let result: Session = try await authorized("auth/context", body: .json(body)) else { return }
     // Смена контекста выдаёт только access. В Keychain остаётся текущий refresh.
     session = result
     try await loadProfile()
+  }
+
+  func avatar() async throws -> Data {
+    try await viewerRequest("me/avatar")
+  }
+
+  enum AvatarChange {
+    case keep, replace(Data), remove
+  }
+
+  func editProfile(name: String, avatar: AvatarChange) async throws {
+    guard case .profile(let current, let organization) = screen else { throw URLError(.userAuthenticationRequired) }
+    guard let name = name.nonEmpty, name.unicodeScalars.count <= 80 else { throw APIError(status: 400, code: nil) }
+    if case .replace(let bytes) = avatar, bytes.isEmpty || bytes.count > 2 * 1024 * 1024 {
+      throw APIError(status: 400, code: nil)
+    }
+
+    if name != current.displayName {
+      let body = API.Body.json(["displayName": name])
+      guard let updated: Profile = try await authorized("me", body: body, method: "PATCH") else { return }
+      guard updated.id == current.id else { throw URLError(.badServerResponse) }
+      // Имя и фото сохраняются разными запросами. При сбое второго имя уже изменено.
+      screen = .profile(updated, organization: organization)
+    }
+
+    let receipt: Receipt?
+    switch avatar {
+    case .keep: return
+    case .replace(let bytes):
+      receipt = try await authorized("me/avatar", body: .avatar(bytes), method: "PUT")
+    case .remove:
+      receipt = try await authorized("me/avatar", method: "DELETE")
+    }
+    guard let receipt else { return }
+    guard receipt.ok else { throw URLError(.badServerResponse) }
+    guard let updated: Profile = try await authorized("me") else { return }
+    guard updated.id == current.id else { throw URLError(.badServerResponse) }
+    screen = .profile(updated, organization: organization)
   }
 
   func logout() async {
@@ -168,7 +207,7 @@ final class AccountSession {
       let saved = try token.read()
       try clear()
       if let saved {
-        let _: Receipt? = try? await api.request("auth/logout", body: ["refreshToken": saved])
+        let _: Receipt? = try? await api.request("auth/logout", body: .json(["refreshToken": saved]))
       }
     }
   }
@@ -189,7 +228,7 @@ final class AccountSession {
 
   private func rotate(_ saved: String) async throws -> Bool {
     do {
-      let result: Session = try await api.request("auth/refresh", body: ["refreshToken": saved])
+      let result: Session = try await api.request("auth/refresh", body: .json(["refreshToken": saved]))
       try install(result)
       return true
     } catch let error as APIError where error.status == 401 {
@@ -198,11 +237,16 @@ final class AccountSession {
     }
   }
 
-  private func authorized<T: Decodable>(_ path: String, body: (any Encodable)? = nil,
-                                        method: String = "GET", query: [URLQueryItem] = []) async throws -> T? {
+  private func authorized<T: Decodable>(_ path: String, body: API.Body? = nil,
+                                        method: String? = nil, query: [URLQueryItem] = []) async throws -> T? {
     guard let access = session?.accessToken else { return nil }
+    // Явный T не даёт Swift вывести Optional<Data> из результата authorized
+    // и передать байты закрытого аватара в декодер JSON.
+    func send(_ bearer: String) async throws -> T {
+      try await api.request(path, body: body, access: bearer, query: query, method: method)
+    }
     do {
-      return try await api.request(path, body: body, access: access, query: query, method: method)
+      return try await send(access)
     } catch let error as APIError where error.status == 401 || error.code == "CONSENT_REQUIRED" {
       guard let saved = try token.read(), try await rotate(saved), let current = session else { return nil }
       if current.account.needsConsent && path != "auth/consent" {
@@ -210,7 +254,7 @@ final class AccountSession {
         return nil
       }
       do {
-        return try await api.request(path, body: body, access: current.accessToken, query: query, method: method)
+        return try await send(current.accessToken)
       } catch let retry as APIError where retry.status == 401 {
         try clear()
         return nil
