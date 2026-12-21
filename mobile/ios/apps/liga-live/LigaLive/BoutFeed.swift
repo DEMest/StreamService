@@ -229,7 +229,7 @@ struct TournamentCursor {
     repeat {
       try Task.checkCancellation()
       if events.isEmpty {
-        var query = [URLQueryItem]()
+        var query = filters.eventQuery
         query.add("cursor", eventCursor)
         let page: PageResult<Event> = try await api.request("public/events", access: access, query: query)
         events = page.items.filter {

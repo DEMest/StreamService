@@ -3,6 +3,29 @@ import XCTest
 
 @MainActor
 final class LayoutUITests: ViewerTestCase {
+  func testLongNameAndMissingPortrait() {
+    launch()
+    tab("Эфир")
+    tap("Кубок Сибири")
+    tap("venue-3")
+    tap("Открыть схватку")
+    XCTAssertTrue(frame.waitForExistence(timeout: 20))
+    let label = "Иван Александров-Забайкальский"
+    let athlete = app.buttons[label].firstMatch
+    XCTAssertTrue(athlete.isHittable)
+    XCTAssertGreaterThanOrEqual(athlete.frame.minX, 0)
+    XCTAssertLessThan(athlete.frame.maxX, app.frame.midX)
+    capture("long-name")
+    checkMat(3, in: frame.frame)
+    athlete.tap()
+    wait(label)
+    capture("long-athlete")
+    tap("Профиль спортсмена")
+    XCTAssertTrue(app.navigationBars["Спортсмен"].firstMatch.waitForExistence(timeout: 8))
+    wait(label)
+    XCTAssertTrue(app.buttons["history-mat-3-bout-1"].firstMatch.waitForExistence(timeout: 8))
+  }
+
   func testLargerTextAndAccessibleTargets() {
     launch(largeText: true)
     let stream = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel-bars/'")).firstMatch

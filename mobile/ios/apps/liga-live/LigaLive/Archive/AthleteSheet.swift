@@ -46,7 +46,7 @@ struct AthleteSheet: View {
             dismiss()
             viewer.open(.athlete(athlete.id))
           }
-          .frame(minHeight: 44)
+          .buttonStyle(TextAction())
           Text("Схватки").font(.title2.bold()).padding(.top, 12)
           ForEach(pager.items) { match in
             HistoryRow(match: match, fallbackID: eventID) { dismiss() }.separatedRow()

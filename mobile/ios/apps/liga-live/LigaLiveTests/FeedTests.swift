@@ -42,6 +42,20 @@ struct FeedTests {
     #expect(pager.selected == "b" && !pager.failed && pager.pages == 2)
   }
 
+  @Test(arguments: [401, 403, 404, 410])
+  func deniedFeedReleasesSelectionAndCursor(status: Int) async {
+    struct Row: Identifiable, Decodable { let id: String }
+    let pager = CardPager<Row>()
+    await pager.load { _ in PageResult(items: [Row(id: "live")], nextCursor: "next") }
+    await pager.load(keep: true) { _ in throw APIError(status: 503, code: nil) }
+    #expect(pager.current?.id == "live" && pager.cursor == "next")
+    await pager.load(keep: true) { _ in throw APIError(status: status, code: nil) }
+    #expect(pager.current == nil && pager.selected == nil && pager.cursor == nil)
+    #expect(pager.items.isEmpty && pager.failed && !pager.loading && !pager.initial)
+    await pager.load { _ in PageResult(items: [Row(id: "new")], nextCursor: nil) }
+    #expect(pager.current?.id == "new" && !pager.failed)
+  }
+
   @Test func fallbackCombinesNameAndYearOnOneAthlete() async throws {
     let events = """
       {"items":[{"id":"cup","title":"Кубок","sport":"Борьба","regionCode":"RU-NVS","startsOn":"2026-10-10",
@@ -60,12 +74,21 @@ struct FeedTests {
     }
     var cursor = TournamentCursor()
     var filters = FeedFilters(query: "петров", regions: ["RU-NVS"], years: ["2011"])
+    #expect(filters.eventQuery.map(\.name) == ["regionCode", "birthYear"])
+    #expect(filters.eventQuery.compactMap(\.value) == ["RU-NVS", "2011"])
     let mismatch = try await cursor.next(filters, access: nil, api: api)
     #expect(mismatch.items.isEmpty)
     filters.years.insert("2012")
-    #expect(filters.globalQuery.filter { $0.name == "birthYear" }.compactMap(\.value) == ["2011", "2012"])
+    #expect(filters.eventQuery.map(\.name) == ["regionCode"])
+    #expect(filters.years.sorted() == ["2011", "2012"])
     let match = try await cursor.next(filters, access: nil, api: api)
     #expect(match.items.first?.eventId == "cup")
     #expect(match.nextCursor == nil)
+    filters.query = "иванов"
+    let otherYear = try await cursor.next(filters, access: nil, api: api)
+    #expect(otherYear.items.first?.redAthlete?.birthYear == 2011)
+    filters.years = ["2012"]
+    let missing = try await cursor.next(filters, access: nil, api: api)
+    #expect(missing.items.isEmpty)
   }
 }

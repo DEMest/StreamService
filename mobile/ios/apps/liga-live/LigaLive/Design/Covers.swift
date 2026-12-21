@@ -75,7 +75,7 @@ struct EventCover: View {
     Cover(image: poster ?? API.media(event.catalog?.thumbnailUrl),
           badge: event.badge, live: event.isLive,
           quad: poster == nil ? event.catalog?.thumbnailQuad : nil,
-          title: prominent ? summary([event.title, event.city, event.dates]) : nil,
+          title: prominent ? summary([event.title, event.details]) : nil,
           symbol: "trophy")
   }
 }

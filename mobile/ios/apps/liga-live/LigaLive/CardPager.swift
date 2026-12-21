@@ -75,7 +75,9 @@ final class CardPager<Item: Decodable & Identifiable> where Item.ID == String {
       cursor = page.nextCursor
       if selected.map({ !seen.contains($0) }) ?? true { selected = items.first?.id }
     } catch {
-      if !Task.isCancelled, generation == request { self.error = loadError(error) }
+      guard !Task.isCancelled, generation == request else { return }
+      if let api = error as? APIError, api.accessRevoked { reset() }
+      self.error = loadError(error)
     }
   }
 }

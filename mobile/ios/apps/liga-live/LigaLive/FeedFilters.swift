@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct FeedFilters: Equatable {
-  var archive = false
   var query = ""
   var surname = ""
   var sports: Set<String> = []
@@ -17,14 +16,13 @@ struct FeedFilters: Equatable {
       !surname.isEmpty || !school.isEmpty || !venue.isEmpty
   }
 
+  // Каталог принимает по одному значению. Несколько вариантов и поиск по школе
+  // проверяем по составу каждой схватки без потери совпадений из других турниров.
   var eventQuery: [URLQueryItem] {
     var items = [URLQueryItem]()
-    items.add("q", query)
-    items.add("sport", sports.first)
-    items.add("regionCode", regions.first)
-    items.add("birthYear", years.first)
-    items.add("weightClass", weight)
-    items.add("lastName", surname)
+    if sports.count == 1 { items.add("sport", sports.first) }
+    if regions.count == 1 { items.add("regionCode", regions.first) }
+    if years.count == 1 { items.add("birthYear", years.first) }
     return items
   }
 
@@ -36,15 +34,6 @@ struct FeedFilters: Equatable {
     items.add("venueNumber", venue)
     items.add("weightClass", weight)
     items.add("school", school)
-    return items
-  }
-
-  var globalQuery: [URLQueryItem] {
-    var items = [URLQueryItem]()
-    items.add("q", query)
-    for sport in sports.sorted() { items.add("sport", sport) }
-    for region in regions.sorted() { items.add("regionCode", region) }
-    for year in years.sorted() { items.add("birthYear", year) }
     return items
   }
 
@@ -60,7 +49,7 @@ struct FeedFilters: Equatable {
   }
 }
 
-struct FeedOptions: Decodable {
+struct FeedOptions {
   var sports: [String] = []
   var regionCodes: [String] = []
   var birthYears: [Int] = []
@@ -98,7 +87,7 @@ struct FilterButton: View {
 }
 
 struct FilterSheet: View {
-  enum Mode { case event, global, bouts }
+  enum Mode { case global, bouts }
   @Binding var filters: FeedFilters
   let mode: Mode
   let options: FeedOptions
@@ -111,23 +100,17 @@ struct FilterSheet: View {
   var body: some View {
     NavigationStack {
       Form {
-        if mode == .event {
-          TextField("Фамилия спортсмена", text: $draft.surname, prompt: Text("Фамилия спортсмена").foregroundColor(.muted))
-        }
         if mode == .bouts {
           picker("Ковёр", values: venues.map { String($0.number) }, selection: $draft.venue)
           picker("Школа", values: bouts.schools, selection: $draft.school)
-        }
-        if mode != .global {
           picker("Весовая категория", values: bouts.weightClasses, selection: $draft.weight)
-        }
-        if mode != .bouts {
+        } else {
           choices("Вид спорта", options.sports, $draft.sports)
           choices("Регион", options.regionCodes, $draft.regions)
         }
         choices("Год рождения", options.birthYears.map(String.init), $draft.years)
         Button("Сбросить фильтры") {
-          draft = FeedFilters(archive: draft.archive, query: draft.query)
+          draft = FeedFilters(query: draft.query)
         }
       }
       .navigationTitle("Фильтры").navigationBarTitleDisplayMode(.inline)

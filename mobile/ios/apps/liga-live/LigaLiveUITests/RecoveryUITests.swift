@@ -12,6 +12,21 @@ final class RecoveryUITests: ViewerTestCase {
     XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "Запустите стенд с LIGA_NETWORK_TEST=1")
   }
 
+  func testColdStartWithoutConnection() async throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["LIGA_NETWORK_TEST"] == "1",
+                      "Для сценария нужен отдельный стенд с LIGA_NETWORK_TEST=1")
+    try await delayServer(seconds: 16)
+    launch()
+    capture("loading")
+    wait("Нет соединения. Проверьте подключение к интернету.", timeout: 20)
+    let stream = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel-bars/'")).firstMatch
+    XCTAssertFalse(stream.exists)
+    capture("first-offline")
+    tap("Повторить")
+    XCTAssertTrue(stream.waitForExistence(timeout: 15))
+    XCTAssertFalse(app.buttons["Повторить"].firstMatch.exists)
+  }
+
   func testRefreshKeepsPreviousContentUntilRetry() async throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["LIGA_NETWORK_TEST"] == "1",
                       "Для сценария нужен отдельный стенд с LIGA_NETWORK_TEST=1")

@@ -96,7 +96,9 @@ struct BoutCard: View {
     Button { athlete = person } label: {
       VStack(spacing: compact ? 3 : 6) {
         AthleteAvatar(athlete: person, color: color, size: compact ? 46 : 66)
-        Text(person?.lastName ?? label ?? "—").font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+        Text(person?.lastName ?? label ?? "—")
+          .font(.headline).lineLimit(type.isAccessibilitySize ? nil : 3).minimumScaleFactor(0.78)
+          .fixedSize(horizontal: false, vertical: true)
         if let person {
           Text([person.firstName, person.school].compactMap { $0 }.joined(separator: type.isAccessibilitySize ? "\n" : " · "))
             .font(.caption).foregroundStyle(Color.muted).lineLimit(type.isAccessibilitySize ? nil : 2)

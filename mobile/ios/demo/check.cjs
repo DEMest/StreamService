@@ -123,6 +123,19 @@ test('каталог, карта, глобальный поиск и истор�
   assert.ok(profile.bouts.items.some(item => item.id === 'final' && item.hasRecording));
 });
 
+test('две страницы спортсменов без повтора и потери участников', async () => {
+  const path = '/v1/public/athletes?eventId=siberia-cup';
+  const first = await json(path);
+  assert.equal(first.items.length, 20);
+  assert.ok(first.nextCursor);
+  const last = await json(path + '&cursor=' + encodeURIComponent(first.nextCursor));
+  assert.equal(last.items.length, 12);
+  assert.ok(!last.nextCursor);
+  const ids = [...first.items, ...last.items].map(item => item.id);
+  assert.equal(new Set(ids).size, 32);
+  assert.ok(last.items.some(athlete => athlete.id === 'athlete-4-3-1'));
+});
+
 test('эфир и общий архив открываются через адреса канала', async () => {
   const { items } = await json('/v1/public/streams/live');
   const { venues } = await json(cup);

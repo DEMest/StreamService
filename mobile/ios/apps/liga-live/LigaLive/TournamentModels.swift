@@ -42,16 +42,26 @@ struct Event: Identifiable, Decodable {
     return catalog?.calendarNow == true ? "По календарю" : "Скоро"
   }
 
-  var dates: String {
-    if datesPending == true { return "Даты уточняются" }
+  private static let calendarDate: DateFormatter = {
     let source = DateFormatter()
     source.locale = Locale(identifier: "en_US_POSIX")
+    source.timeZone = .gmt
     source.dateFormat = "yyyy-MM-dd"
+    return source
+  }()
+
+  private static let visibleDate: DateFormatter = {
     let display = DateFormatter()
     display.locale = Locale(identifier: "ru_RU")
+    display.timeZone = .gmt
     display.dateFormat = "d MMM yyyy"
+    return display
+  }()
+
+  var dates: String {
+    if datesPending == true { return "Даты уточняются" }
     func date(_ value: String) -> String {
-      source.date(from: value).map(display.string) ?? value
+      Self.calendarDate.date(from: value).map(Self.visibleDate.string) ?? value
     }
     return startsOn == endsOn ? date(startsOn) : "\(date(startsOn)) – \(date(endsOn))"
   }

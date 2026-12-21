@@ -29,17 +29,18 @@ struct Home: View {
       if let error = library.streams.error ?? library.headlines.error ?? library.records.error {
         RetryNotice(message: error) { await load(force: true) }
       }
-      shortcuts.padding(.top, 12)
       if streams.count > 1 {
-        SectionTitle("Прямые трансляции", action: "Все") { viewer.root(.live) }
+        SectionTitle("Другие трансляции", action: "Все") { viewer.root(.live) }
         CatalogGrid {
-          ForEach(streams.dropFirst().prefix(3)) { StreamCard(stream: $0, updatedAt: library.streams.updatedAt) }
+          ForEach(streams.dropFirst().prefix(2)) { StreamCard(stream: $0, updatedAt: library.streams.updatedAt) }
         }
       }
-      if !events.isEmpty {
-        SectionTitle("Турниры", action: "Все") { viewer.root(.events) }
-        CatalogGrid { ForEach(events) { EventCard(event: $0) } }
+      let moreEvents = events.dropFirst(streams.isEmpty ? 1 : 0)
+      if !moreEvents.isEmpty {
+        SectionTitle(streams.isEmpty ? "Другие турниры" : "Турниры", action: "Все") { viewer.root(.events) }
+        CatalogGrid { ForEach(moreEvents) { EventCard(event: $0) } }
       }
+      shortcuts.padding(.top, 12)
       let other = (library.records.value ?? []).filter { $0.ready && $0.id != recording?.id }
       if !other.isEmpty {
         SectionTitle("Последние записи", action: "Архив") { viewer.root(.archive) }
@@ -86,9 +87,12 @@ struct Home: View {
   private var shortcuts: some View {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10)], spacing: 10) {
       Shortcut(title: "Прямой эфир", symbol: "dot.radiowaves.left.and.right",
-               subtitle: !streams.isEmpty ? "Трансляций в эфире — \(streams.count)" :
+               subtitle: !streams.isEmpty ? "Все трансляции" :
                 library.streams.initial || library.streams.failed ? nil : "Сейчас эфиров нет") { viewer.root(.live) }
-      Shortcut(title: "Карта турниров", symbol: "map", subtitle: "Соревнования на карте") { viewer.open(.map) }
+      Shortcut(title: "Карта турниров", symbol: "map",
+               subtitle: library.headlines.value?.isEmpty == true ? "Пока нет турниров" : "Найти соревнования рядом") {
+        viewer.open(.map)
+      }
       Shortcut(title: "Спортсмены", symbol: "person.2", subtitle: "Профили и результаты") { viewer.open(.athletes) }
     }
   }

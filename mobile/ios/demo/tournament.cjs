@@ -43,6 +43,10 @@ async function seedTournament(db, now, mode) {
           firstName: ['Иван', 'Пётр'][side], lastName: names[((n - 1) * 2 + side + slot) % names.length],
           birthYear: 2011 + slot, school: ['Барс', 'Олимп'][side],
         };
+        if (n === 3 && slot === 1 && side === 0) {
+          profile.lastName = 'Александров-Забайкальский';
+          profile.school = 'Спортивная школа олимпийского резерва';
+        }
         const id = `athlete-${n}-${slot}-${side}`;
         await db.athlete.create({ data: {
           id, ...profile, orgId: 'bars', identityKey: athleteIdentityKey(profile),
