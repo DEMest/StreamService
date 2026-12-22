@@ -123,7 +123,7 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
     }
   }
 
-  return <div className="studio-schedule-form space-y-4 rounded-lg border border-studio-line max-lg:bg-surface-primary/50 lg:bg-studio-soft p-4">
+  return <div className="studio-schedule-form space-y-4 rounded-lg border border-studio-line bg-studio-soft p-4">
     <form aria-label={bout ? 'Редактирование схватки' : 'Новая схватка'} onSubmit={submit} className="space-y-4">
       <h3 className="font-medium text-studio-title">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -237,7 +237,7 @@ function EmptySchedule({ event }: { event: StudioEvent }) {
     <Link href={secretaryUrl(event.id)} className="underline">включите профиль борьбы в разделе «Секретарь»</Link>.
   </p>;
   return <div className="space-y-3 rounded-lg border border-studio-control p-4 text-sm text-studio-label">
-    <h3 className="font-semibold max-lg:text-white lg:text-studio-title">Турнир без расписания</h3>
+    <h3 className="font-semibold text-studio-title">Турнир без расписания</h3>
     <p>{!event.publishedAt && 'Можно опубликовать турнир без списка схваток. '}
       Секретарь сможет начать схватку на ковре и вписать имена или номера участников позже.
     </p>

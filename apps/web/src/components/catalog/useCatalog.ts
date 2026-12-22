@@ -12,8 +12,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useCatalogDesktop(phone: boolean) {
-  const wide = useSyncExternalStore(subscribe, () => window.matchMedia(desktop).matches, () => true);
-  return !phone && wide;
+  return useSyncExternalStore(subscribe, () => window.matchMedia(desktop).matches, () => !phone);
 }
 
 export function useCatalog(kind: CatalogKind) {

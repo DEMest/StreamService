@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './channels.css';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutEditor } from '@/components/dashboard/LayoutEditor';
 import { api, type ApiSchemas } from '@/lib/api';
 import { channelName } from '@/components/dashboard/channel';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { StorageCard } from '@/components/dashboard/StorageCard';
 import { ImageCropModal } from '@/components/ImageCropModal';
@@ -42,9 +43,9 @@ const CHAT_TTL_PRESETS: { minutes: number; label: string }[] = [
   { minutes: 300, label: '5 часов' },
 ];
 
-const inputClasses = 'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 max-lg:focus:ring-brand/30 lg:focus:ring-transparent outline-none transition-colors';
-const studioLink = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-studio-panel px-3 py-2 text-sm text-studio-body max-sm:hover:bg-studio-soft sm:min-h-0 sm:rounded-lg sm:border sm:border-studio-control sm:bg-transparent sm:hover:border-studio-primary';
-const primaryButton = 'bg-[#f7d155] text-zinc-950 sm:bg-studio-primary sm:text-white sm:hover:bg-studio-primary-hover font-semibold rounded-xl sm:rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const inputClasses = 'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 focus:ring-transparent outline-none transition-colors';
+const studioLink = 'inline-flex items-center justify-center gap-2 rounded-lg border border-studio-control px-3 py-2 text-sm text-studio-body hover:border-studio-primary';
+const primaryButton = 'bg-studio-primary text-white hover:bg-studio-primary-hover font-semibold rounded-xl sm:rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export default function DashboardPage() {
   const qc = useQueryClient();
@@ -55,7 +56,7 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
 
-  const { data: profile } = useQuery({
+  const { data: profile, isLoading: loadingProfile } = useQuery({
     queryKey: ['org-profile'],
     queryFn: () => api.get<OrgProfile>('/v1/org/me'),
     refetchInterval: 30_000,
@@ -159,54 +160,39 @@ export default function DashboardPage() {
 
   return (
     <DashboardLayout section="streams">
-      <div className="studio-overview max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:max-w-6xl space-y-5 [overflow-wrap:anywhere]
-        max-sm:[&>section]:rounded-2xl max-sm:[&>section]:p-4 max-sm:[&_button]:min-h-11">
+      <div className="studio-overview space-y-5">
         <div className="studio-heading flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <div className="min-w-0">
-            <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-widest sm:hidden">
-              <span className="h-1.5 w-7 rounded-full bg-[#f7d155]" /> ЛИГА ЛАЙВ
-            </div>
-            {profile && <p className="catalog-kicker hidden lg:block">Студия</p>}
-            <h1 className="text-3xl font-bold max-lg:text-zinc-50 lg:text-studio-title sm:text-xl sm:font-semibold sm:tracking-tight">
-              {profile && <span className="hidden sm:inline">{profile.name}<span className="lg:hidden"> — </span></span>}
-              <span className={profile ? 'lg:hidden' : ''}>Студия</span>
-            </h1>
-            {profile && <p className="mt-1 text-sm text-studio-muted sm:hidden">{profile.name}</p>}
+            {(profile || loadingProfile) && <p className="catalog-kicker">Студия</p>}
+            {loadingProfile ? <div aria-hidden className="catalog-skeleton h-14 w-4/5" />
+              : <h1>{profile?.name || 'Студия'}</h1>}
           </div>
-          <nav aria-label="Настройки Студии" className="hidden gap-2 lg:flex">
+          <nav aria-label="Настройки Студии" className="studio-settings flex flex-wrap gap-2">
             <a href="#storage" className="catalog-outline"><HardDrives size={18} aria-hidden /> Хранилище</a>
             <a href="#organization" className="catalog-outline"><Gear size={18} aria-hidden /> Настройки организации</a>
           </nav>
-          <div className="grid grid-cols-2 gap-2 sm:flex lg:hidden">
-            <Link href="/dashboard/events" className={studioLink}>
-              Турниры <ArrowRight size={14} />
-            </Link>
-            <Link href="/dashboard/access" className={studioLink}>
-              Доступы <ArrowRight size={14} />
-            </Link>
-          </div>
         </div>
 
         {/* Streams list */}
-        <section id="channels" className="studio-channels scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+        <section id="channels" className="studio-channels scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
-              <Stack size={18} weight="fill" className="text-studio-accent sm:text-studio-primary lg:hidden" />
-              <span className="lg:hidden">Мои стримы</span><span className="hidden lg:inline">Каналы</span>
+              <Stack size={18} weight="fill" aria-hidden className="text-studio-primary lg:hidden" />
+              Каналы
               <span className="studio-count ml-1 text-xs text-studio-muted sm:text-studio-hint font-mono tabular-nums">
-                {sortedStreams.length}
+                {streamsList ? sortedStreams.length : '—'}
               </span>
             </h2>
             <button
               onClick={() => setCreateOpen(true)}
               className={`${primaryButton} studio-action inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm sm:text-xs sm:font-medium`}
             >
-              <Plus size={16} weight="bold" aria-hidden className="max-lg:size-3.5" />
+              <Plus size={16} weight="bold" aria-hidden />
               Новый стрим
             </button>
           </div>
 
-          <div className="studio-channel-tools max-lg:contents">
+          <div className="studio-channel-tools">
             {profile && streamsList && <LayoutEditor layout={profile.overviewLayout}
               refresh={() => qc.invalidateQueries({ queryKey: ['org-profile'] })}
               items={streamsList.filter(s => s.isPublic).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(s => ({
@@ -216,9 +202,9 @@ export default function DashboardPage() {
             {streamsError && <p role="alert" className="mb-3 text-sm text-studio-red">
               Не удалось обновить каналы. <button className="underline" onClick={() => void reloadStreams()}>Повторить</button>
             </p>}
-            {sortedStreams.length > 0 && <div className={`studio-filters mb-4 flex-wrap items-center gap-3 ${search || liveOnly ? 'flex' : 'hidden lg:flex'}`}>
-              <label className="studio-search max-lg:contents">
-                <MagnifyingGlass size={20} aria-hidden className="hidden lg:block" />
+            {sortedStreams.length > 0 && <div className="studio-filters flex flex-wrap items-center">
+              <label className="studio-search">
+                <MagnifyingGlass size={20} aria-hidden />
                 <input type="search" aria-label="Поиск каналов" placeholder="Название или адрес канала"
                   className={`${inputClasses} max-w-sm`} value={search} onChange={event => setSearch(event.target.value)} />
               </label>
@@ -230,11 +216,11 @@ export default function DashboardPage() {
                 onClick={() => { setSearch(''); setLiveOnly(false); }}>Сбросить</button>}
             </div>}
           </div>
-          {loadingStreams ? <p role="status" className="text-sm text-studio-muted">
-            {streamsPaused ? 'Ждём подключения к сети…' : 'Загружаем каналы…'}
-          </p>
+          {loadingStreams ? streamsPaused
+            ? <p role="status" className="text-sm text-studio-muted">Ждём подключения к сети…</p>
+            : <FormLoading>Загружаем каналы…</FormLoading>
             : !streamsList ? null : sortedStreams.length === 0 ? (
-            <div className="flex flex-col items-center py-4 sm:py-8 gap-2 sm:max-lg:opacity-40 lg:bg-studio-soft lg:rounded-xl">
+            <div className="flex flex-col items-center py-4 sm:py-8 gap-2 bg-studio-soft rounded-xl">
               <VideoCamera size={32} weight="thin" className="text-studio-hint" />
               <p className="text-studio-muted sm:text-studio-meta text-sm">Стримы не настроены</p>
             </div>
@@ -245,11 +231,11 @@ export default function DashboardPage() {
               {visibleStreams.map((s) => (
                 <div
                   key={s.id}
-                  className="studio-channel relative flex flex-col gap-2.5 p-4 rounded-xl bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line hover:border-studio-control transition-colors"
+                  className="studio-channel relative flex flex-col gap-2.5 p-4 rounded-xl bg-studio-inset border border-studio-line hover:border-studio-control transition-colors"
                 >
                   <div className="studio-channel-heading flex items-start justify-between gap-2 min-w-0">
-                    <span className="hidden shrink-0 lg:grid"><VideoCamera size={23} aria-hidden /></span>
-                    <div className="min-w-0 lg:flex-1">
+                    <span className="grid shrink-0"><VideoCamera size={23} aria-hidden /></span>
+                    <div className="min-w-0 flex-1">
                       <div className="studio-channel-name text-sm font-medium text-studio-title sm:truncate" title={channelName(s)}>
                         {channelName(s)}
                       </div>
@@ -297,16 +283,16 @@ export default function DashboardPage() {
                   <div className="studio-channel-state flex items-center gap-1.5 flex-wrap">
                     {s.isLive ? (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
-                        <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" /> <span className="lg:hidden">LIVE</span><span className="hidden lg:inline">В эфире</span>
+                        <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" /> В эфире
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md max-lg:bg-zinc-800/60 lg:bg-studio-soft border max-lg:border-zinc-700/40 lg:border-studio-line text-studio-meta text-[10px] font-medium">
-                        <span className="w-1 h-1 rounded-full bg-zinc-600" /> <span className="lg:hidden">OFF</span><span className="hidden lg:inline">Нет эфира</span>
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-studio-soft border border-studio-line text-studio-meta text-[10px] font-medium">
+                        <span className="w-1 h-1 rounded-full bg-zinc-600" /> Нет эфира
                       </span>
                     )}
                     {!s.isPublic && (
                       <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md max-lg:bg-zinc-800/60 lg:bg-studio-soft border max-lg:border-zinc-700/40 lg:border-studio-line text-studio-label text-[10px] font-medium"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-studio-soft border border-studio-line text-studio-label text-[10px] font-medium"
                         title="Смотреть можно только по ссылке-приглашению"
                       >
                         <LockSimple size={10} weight="bold" /> Приватная
@@ -314,13 +300,13 @@ export default function DashboardPage() {
                     )}
                     {profile?.slug && s.isPublic && s.isLive && <Link prefetch={false}
                       href={`/watch/${encodeURIComponent(profile.slug)}${s.slug ? `/${encodeURIComponent(s.slug)}` : ''}`}
-                      className="ml-auto hidden text-xs text-studio-body underline max-lg:hover:text-white lg:hover:text-studio-primary lg:inline"
+                      className="ml-auto inline-flex items-center text-xs text-studio-body underline hover:text-studio-primary"
                       aria-label={`Смотреть эфир · ${channelName(s)}`}>Смотреть эфир</Link>}
                   </div>
 
                   <Link
                     href={`/dashboard/streams/${s.id}`} prefetch={false} aria-label={`Открыть · ${channelName(s)}`}
-                    className="studio-channel-open mt-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded-xl max-sm:min-h-11 sm:max-lg:bg-brand/20 sm:max-lg:hover:bg-brand/30 sm:text-studio-primary lg:bg-studio-soft lg:hover:bg-studio-hover sm:text-xs sm:rounded-md font-medium transition-all active:scale-[0.98] no-underline"
+                    className="studio-channel-open inline-flex items-center justify-center text-sm rounded-xl transition-colors"
                   >
                     Открыть <ArrowRight size={12} weight="bold" />
                   </Link>
@@ -334,7 +320,7 @@ export default function DashboardPage() {
         <StorageCard />
 
         {/* Org-level settings (chat policy) */}
-        <section id="organization" aria-labelledby="org-title" className="scroll-mt-4 bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5 max-sm:[&_label]:text-studio-label">
+        <section id="organization" aria-labelledby="org-title" className="scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5 max-sm:[&_label]:text-studio-label">
           <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4" id="org-title">
             <Gear size={18} className="text-studio-muted" />
             Настройки организации
@@ -375,7 +361,7 @@ export default function DashboardPage() {
                   <button
                     onClick={() => { if (confirm('Удалить картинку организации?')) deleteImageMutation.mutate(); }}
                     disabled={deleteImageMutation.isPending}
-                    className="px-2.5 py-1.5 max-lg:bg-red-900/30 lg:bg-red-50 max-lg:hover:bg-red-900/60 lg:hover:bg-red-100 text-studio-danger max-lg:hover:text-red-300 lg:hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                   >
                     Удалить
                   </button>
@@ -437,7 +423,7 @@ export default function DashboardPage() {
                       disabled={updateSettingsMutation.isPending}
                       aria-pressed={active}
                       className={`flex-1 sm:px-2 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                        active ? 'bg-[#f7d155] text-zinc-950 sm:bg-studio-primary sm:text-white shadow-sm' : 'text-studio-muted hover:text-studio-body'
+                        active ? 'bg-studio-primary text-white shadow-sm' : 'text-studio-muted hover:text-studio-body'
                       } disabled:opacity-50`}
                     >
                       {p.label}
@@ -498,32 +484,27 @@ interface ModalShellProps {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-  widthClass?: string;
 }
 
-function ModalShell({ title, onClose, children, widthClass = 'max-w-md' }: ModalShellProps) {
+function ModalShell({ title, onClose, children }: ModalShellProps) {
+  const panel = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const node = panel.current;
+    if (!node) return;
+    node.showModal();
+    return () => node.close();
+  }, []);
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+    <dialog
+      ref={panel}
+      onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      aria-label={title}
+      className="studio-modal m-auto w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain bg-studio-panel text-studio-body border border-studio-line rounded-2xl backdrop:bg-black/60"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`studio-modal w-full ${widthClass} max-h-full overflow-y-auto overscroll-contain [overflow-wrap:anywhere]
-          bg-studio-panel border border-studio-line rounded-2xl shadow-2xl shadow-black/40 max-sm:[&_button]:min-h-11 max-sm:[&_label]:text-studio-label`}
-      >
-        <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4 border-b max-lg:border-zinc-800/60 lg:border-studio-line">
+      <div>
+        <div className="flex items-center justify-between gap-3 px-4 py-2 sm:px-5 sm:py-4 border-b border-studio-line">
           <h3 className="text-base font-semibold text-studio-title tracking-tight">{title}</h3>
           <button
             onClick={onClose}
@@ -535,7 +516,7 @@ function ModalShell({ title, onClose, children, widthClass = 'max-w-md' }: Modal
         </div>
         <div className="p-4 sm:p-5">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -611,7 +592,7 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
         </div>
 
         {visibleError && !conflict && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
+          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
             <Warning size={14} className="shrink-0 mt-0.5" weight="fill" />
             <span>{visibleError}</span>
           </div>
@@ -661,7 +642,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
         </div>
 
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
+          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
             {errorMessage}
           </div>
         )}
@@ -679,7 +660,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
             type="button"
             onClick={onConfirm}
             disabled={isSubmitting}
-            className="px-4 py-2 max-lg:bg-red-500 max-lg:hover:bg-red-600 lg:bg-studio-danger lg:hover:bg-red-800 text-white text-sm font-medium rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 bg-studio-danger hover:bg-red-800 text-white text-sm font-medium rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? 'Удаление…' : 'Удалить'}
           </button>
@@ -727,7 +708,7 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
         </div>
 
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 max-lg:text-red-300 lg:text-studio-danger text-xs">
+          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
             {errorMessage}
           </div>
         )}

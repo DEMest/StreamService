@@ -5,10 +5,12 @@ jest.mock('next/link', () => 'a');
 jest.mock('./Header', () => ({ Header: 'header' }));
 jest.mock('./Footer', () => ({ Footer: 'footer' }));
 
-it('показывает организатору каналы, турниры и управление доступами', () => {
+it('показывает организатору каналы, турниры, доступы и справку', () => {
   const { root } = create(<DashboardLayout section="events">Кубок</DashboardLayout>);
   expect(root.findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard/events');
-  expect(root.findAllByType('a').map(link => link.props.href)).toEqual(['/dashboard', '/dashboard/events', '/dashboard/access']);
+  expect(root.findAllByType('a').map(link => link.props.href)).toEqual([
+    '/dashboard', '/dashboard/events', '/dashboard/access', '/dashboard/help',
+  ]);
 });
 
 it('не добавляет ссылки организатора на общий пульт секретаря', () => {

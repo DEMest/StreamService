@@ -7,6 +7,7 @@ import { Header } from '../Header';
 import { Footer } from '../Footer';
 import { ServiceNotice } from '../ServiceNotice';
 import { CatalogError, CatalogLoading } from './CatalogStates';
+import { pad } from '../afisha/design';
 
 interface Props<T> {
   title: string;
@@ -50,6 +51,9 @@ export function ViewerCollection<T>({ title, placeholder, items, query, notice, 
           <h2>Совпадений нет</h2>
           <p>Попробуйте другое название или измените запрос.</p>
           <button type="button" className="catalog-outline" onClick={() => setSearch('')}>Сбросить поиск</button>
+        </div>}
+        {!!matches?.length && notice === 'archive' && <div className="af">
+          <div className="section"><h2>{needle ? 'Найдено' : 'Все записи'}<span className="mono red">{pad(matches.length)}</span></h2></div>
         </div>}
         {!!matches?.length && <div className="catalog-grid">{matches.map(item => children(item))}</div>}
       </main>

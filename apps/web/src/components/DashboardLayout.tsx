@@ -5,7 +5,7 @@ import { Footer } from './Footer';
 interface DashboardProps {
   children: React.ReactNode;
   containerClassName?: string;
-  section?: 'streams' | 'events' | 'access' | 'channels';
+  section?: 'streams' | 'events' | 'access' | 'channels' | 'help';
   delegated?: boolean;
   hasDelegatedStreams?: boolean;
 }
@@ -19,20 +19,22 @@ export function DashboardLayout({ children, section, delegated, hasDelegatedStre
       { id: 'streams', href: '/dashboard', title: 'Каналы' },
       events,
       { id: 'access', href: '/dashboard/access', title: 'Доступы' },
+      { id: 'help', href: '/dashboard/help', title: 'Справка' },
     ];
   return (
-    <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-surface-primary text-zinc-200">
+    <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-studio-panel text-studio-body">
       <Header />
-      {section && <nav aria-label="Разделы Студии" className={`studio-container ${delegated && links.length > 1 ? '' : 'hidden lg:block'}`}>
-        <div className="catalog-tabs max-lg:gap-4 max-lg:px-4 max-lg:text-sm">
-          {links.map(({ id, href, title }) => <Link key={id} href={href} prefetch={false}
-            className="max-lg:flex max-lg:min-h-11 max-lg:items-center"
-            aria-current={section === id ? 'page' : undefined}>
-            {title}
-          </Link>)}
-        </div>
-      </nav>}
-      <main className={containerClassName ? `studio-container mx-auto w-full flex-1 ${containerClassName}` : 'studio-container flex-1'}>{children}</main>
+      <main className={containerClassName ? `studio-container mx-auto w-full flex-1 ${containerClassName}` : 'studio-container flex-1'}>
+        {section && <nav aria-label="Разделы Студии" className="studio-sections">
+          <div className="catalog-tabs">
+            {links.map(({ id, href, title }) => <Link key={id} href={href} prefetch={false}
+              aria-current={section === id ? 'page' : undefined}>
+              {title}
+            </Link>)}
+          </div>
+        </nav>}
+        {children}
+      </main>
       <Footer variant="compact" containerClassName={containerClassName} />
     </div>
   );

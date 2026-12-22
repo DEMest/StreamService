@@ -1,0 +1,29 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { searchArticles } from './search';
+
+const directory = join(__dirname, '../../../../../../docs/knowledge-base');
+const articles = readdirSync(directory).filter(name => name.endsWith('.md')).map(name => {
+  const [heading, ...lines] = readFileSync(join(directory, name), 'utf8').split('\n');
+  return { id: name.slice(0, -3), title: heading.slice(2), body: lines.join('\n') };
+});
+
+it.each([
+  ['Как запустить мультивью из разных потоков на стрим?', 'multiview'],
+  ['Четыре камеры и два ноутбука, как показать все ковры?', 'multiview'],
+  ['Как подключить OBS по SRT?', 'obs'],
+  ['Как подключить вмикс?', 'vmix'],
+  ['Как опубликовать турнир без расписания?', 'premiere'],
+  ['Где скачать запись?', 'recordings'],
+  ['Как сделать обложку турнира?', 'tournaments'],
+  ['Как зрителю добавить запись в избранное?', 'recordings'],
+  ['Как сменить ссылку на приватную трансляцию?', 'privacy'],
+  ['Как отключить чат?', 'chat'],
+  ['Почему нет звука?', 'troubleshooting'],
+])('выбирает инструкцию для вопроса «%s»', (question, expected) => {
+  expect(searchArticles(articles, question)[0]?.id).toBe(expected);
+});
+
+it('ставит совпадение в заголовке выше упоминания в тексте', () => {
+  expect(searchArticles(articles, 'OBS')[0].id).toBe('obs');
+});

@@ -2,16 +2,18 @@
 
 import Link from 'next/link';
 import { ArrowRight, CalendarBlank, ListNumbers, MapPin, Play, SquaresFour } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useCatalogReturn } from '@/components/catalog/CatalogReturn';
 import { CatalogFilters } from '@/components/catalog/CatalogFilters';
 import { CatalogEmpty, CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
 import { Coverage } from '@/components/catalog/CatalogStatus';
 import { EventCover } from '@/components/catalog/EventCover';
-import { useCatalog, useCatalogDesktop } from '@/components/catalog/useCatalog';
+import { useCatalog } from '@/components/catalog/useCatalog';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
+import { Bookmark } from '@/components/afisha/saved';
+import { ArchiveTournaments } from '@/components/afisha/ArchiveTournaments';
 import { eventPath, pageCoverage, shortDates, videoLink, type CatalogEvent, type EventQuery } from '@/lib/catalog';
 import { levels } from '@/lib/tournament';
-import { TournamentFeed } from './TournamentFeed';
 import { eventCards, useEventPages, type EventPage } from './useEventPages';
 
 function leadTarget(event: CatalogEvent) {
@@ -48,6 +50,7 @@ export function Headliner({ event }: { event: CatalogEvent }) {
         <Link className="catalog-action" prefetch={false} href={href}>
           <Icon aria-hidden weight={Icon === Play ? 'fill' : 'bold'} />{label}
         </Link>
+        <div className="af"><Bookmark id={`e-${event.id}`} /></div>
         {!!info?.liveCount && info.venueCount > 1 ?
           <Link className="catalog-outline" prefetch={false} href={`${path}/multiview`}>
             <SquaresFour aria-hidden />Мультивью
@@ -71,6 +74,7 @@ export function PosterGrid({ items }: { items: CatalogEvent[] }) {
         <strong>{event.title}</strong>
         <span>{[event.city || event.catalog?.country, event.catalog?.disciplines.join(', ') || event.sport].filter(Boolean).join(' · ')}</span>
       </Link>
+      <div className="af af-live-save"><Bookmark id={`e-${event.id}`} /></div>
     </article>)}
   </div>;
 }
@@ -85,14 +89,14 @@ function Notice({ event }: { event: CatalogEvent }) {
   return <p className="catalog-note" role="status">{text}</p>;
 }
 
-function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: number }) {
+export function EventsCatalog({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: number }) {
   const controls = useCatalog('events');
   const { params } = controls;
-  const [open, setOpen] = useState('');
   const key = params.toString();
-  const expanded = open === `all:${key}` || !!key;
+  const expanded = useSearchParams().get('all') === '1' || !!key;
   const query: EventQuery = { ...Object.fromEntries(params), catalog: 'world', limit: 16 };
   const list = useEventPages(query, true, fetchedAt, !key ? initial : undefined);
+  const position = useCatalogReturn('/events', !list.isPending);
   const [hero, ...others] = eventCards(list.data);
   const coverage = pageCoverage(list.data?.pages);
   const more = list.hasNextPage || others.length > 3;
@@ -101,10 +105,15 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
   const showNext = () => void list.fetchNextPage();
   const archive = hero?.catalog?.marker === 'finished' && !key;
   return <main className="liga-catalog catalog-scroll">
-    <div className="catalog-main">
+    <div className="catalog-main" {...position}>
+      <div className={hero ? 'af-catalog-head af-compact-head' : 'af-catalog-head'}>
+        {hero ? <p>Турниры</p> : <h1>Турниры</h1>}
+        <Link prefetch={false} href="/events?feed=1" className="catalog-link"><SquaresFour aria-hidden />Афиши</Link>
+      </div>
       <CatalogFilters controls={controls} hasBroadcast={!!hero?.catalog?.liveCount || others.some(e => !!e.catalog?.liveCount)} />
       {list.isPending ? <CatalogLoading /> : !hero && list.isError ?
         <CatalogError retry={() => void list.refetch()} reset={key ? controls.reset : undefined} /> :
+        !hero && !list.hasNextPage && !key && !coverage?.unavailable.length ? <ArchiveTournaments reset={controls.reset} /> :
         !hero && !list.hasNextPage ? <CatalogEmpty kind="events" filtered={!!key} reset={controls.reset}
           disabled={disabled} subscriptions={params.has('subscriptions')} /> : <>
           {hero && !key && <Notice event={hero} />}
@@ -116,7 +125,7 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
             <div className="catalog-section">
               <h2>{archive ? 'Прошедшие турниры' : 'Другие турниры'}</h2>
               {!expanded && more && <button className="catalog-link" type="button" onClick={() => {
-                setOpen(`all:${key}`);
+                window.history.replaceState(null, '', '/events?all=1');
                 if (others.length <= 3 && list.hasNextPage) showNext();
               }}>Все турниры<ArrowRight aria-hidden weight="bold" /></button>}
             </div>
@@ -128,10 +137,4 @@ function Listings({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: numb
       <Coverage data={coverage} calendar />
     </div>
   </main>;
-}
-
-export function EventsCatalog({ initial, fetchedAt }: { initial?: EventPage; fetchedAt: number }) {
-  return useCatalogDesktop(false)
-    ? <Listings initial={initial} fetchedAt={fetchedAt} />
-    : <TournamentFeed phone={false} fetchedAt={fetchedAt} />;
 }

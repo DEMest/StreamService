@@ -8,6 +8,8 @@ import './catalog.css';
 import './viewer.css';
 import './viewer-media.css';
 import './entrance.css';
+import './mobile.css';
+import './afisha.css';
 import { Providers } from './providers';
 import { JsonLd } from '@/components/JsonLd';
 import { websiteJsonLd } from '@/lib/json-ld';
@@ -39,28 +41,29 @@ export const metadata: Metadata = {
     apple: [{ url: '/apple-icon.png', type: 'image/png', sizes: '180x180' }],
   },
   title: {
-    default: 'Liga Live — прямые трансляции матчей и мероприятий',
+    default: 'ЛИГА LIVE — афиша, прямые трансляции и записи турниров',
     // Через «|», а не тире: заголовки страниц сами содержат тире
     // («Центральный корт — прямой эфир»), и второе подряд читается как опечатка.
-    template: '%s | Liga Live',
+    template: '%s | ЛИГА LIVE',
   },
   description:
     'Прямые трансляции спортивных матчей и мероприятий: живой эфир в HD, чат со зрителями и архив записей. Подключите свою организацию и ведите трансляции с камер или vMix.',
-  applicationName: 'Liga Live',
+  applicationName: 'ЛИГА LIVE',
+  appleWebApp: { capable: true, title: 'ЛИГА LIVE', statusBarStyle: 'default' },
   // canonical здесь НЕ задаём: он унаследовался бы страницами, которые своего
   // не выставили. Для лендинга он живёт в app/(landing)/layout.tsx.
   openGraph: {
     type: 'website',
-    siteName: 'Liga Live',
+    siteName: 'ЛИГА LIVE',
     locale: 'ru_RU',
-    title: 'Liga Live — прямые трансляции матчей и мероприятий',
+    title: 'ЛИГА LIVE — афиша, прямые трансляции и записи турниров',
     description:
       'Прямые трансляции спортивных матчей и мероприятий: живой эфир, чат и архив записей.',
     ...(site ? { url: site } : {}),
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Liga Live — прямые трансляции матчей и мероприятий',
+    title: 'ЛИГА LIVE — афиша, прямые трансляции и записи турниров',
     description: 'Живой эфир, чат и архив записей спортивных трансляций.',
   },
   // Коды подтверждения прав в Search Console и Яндекс.Вебмастере. Нужны

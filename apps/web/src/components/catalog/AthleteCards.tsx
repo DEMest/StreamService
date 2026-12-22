@@ -1,5 +1,7 @@
 'use client';
 
+import { useCatalogReturn } from './CatalogReturn';
+
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { PlayCircle } from '@phosphor-icons/react';
@@ -41,7 +43,9 @@ export function AthleteCards({ filters, reset }: { filters: AthleteQuery; reset?
     getNextPageParam: page => page.nextCursor,
     retry: retryRateLimitedRead,
     staleTime: 30_000,
+    refetchInterval: query => reset && !params.size && query.state.data?.pages[0]?.items.length === 0 ? 60_000 : false,
   });
+  const list = useCatalogReturn('/athletes', !result.isPending);
   const items = uniqueItems(result.data?.pages);
   const coverage = pageCoverage(result.data?.pages);
   const disabled = filters.source && coverage && !coverage.enabled.includes(filters.source);
@@ -55,7 +59,7 @@ export function AthleteCards({ filters, reset }: { filters: AthleteQuery; reset?
     {!items.length && !result.hasNextPage && (reset ? <CatalogEmpty kind="athletes" filtered={params.size > 0}
       disabled={disabled} reset={reset} /> : <p className="catalog-note">Состав пока не опубликован.</p>)}
     {!items.length && result.hasNextPage && <p role="status" className="catalog-note">В этой части списка совпадений нет. Продолжите поиск.</p>}
-    <div className="catalog-grid">{items.map(athlete => <AthleteCard key={athlete.id} athlete={athlete} />)}</div>
+    <div className="catalog-grid" {...list}>{items.map(athlete => <AthleteCard key={athlete.id} athlete={athlete} />)}</div>
     {result.hasNextPage && <MoreResults pending={result.isFetchingNextPage} failed={result.isFetchNextPageError}
       next={() => void result.fetchNextPage()} />}
   </>;

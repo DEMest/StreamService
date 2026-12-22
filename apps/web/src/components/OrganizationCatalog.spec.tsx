@@ -5,12 +5,7 @@ import { ArchiveFeed } from '@/app/archive/ArchiveFeed';
 import { StreamsCatalog } from '@/app/streams/StreamsCatalog';
 import OrganizationsPage from '@/app/organizations/page';
 
-let mockDesktop = true;
-let mockPhone = false;
-jest.mock('@/lib/phone-request', () => ({ isPhoneRequest: () => mockPhone }));
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => mockDesktop && !phone }));
 jest.mock('next/link', () => 'a');
-jest.mock('framer-motion', () => ({ motion: new Proxy({}, { get: (_, tag) => tag }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: () => <header /> }));
 jest.mock('./Footer', () => ({ Footer: () => <footer /> }));
@@ -34,7 +29,7 @@ it.each([<StreamsCatalog />, <OrganizationsPage />, <ArchiveFeed />])(
 );
 
 it.each([
-  [StreamsCatalog, 'Сейчас нет активных трансляций', ['/watch/cup']],
+  [StreamsCatalog, 'Сейчас эфиров нет', ['/watch/cup']],
   [OrganizationsPage, 'Организаций пока нет', ['/watch/cup', '/watch/club']],
 ] as const)('в каталоге %p показывает сбой, позволяет повторить и сохраняет карточки при сбое обновления',
   async (Catalog, empty, links) => {
@@ -104,7 +99,8 @@ it('находит запись по организации, открывает 
 it('при отсутствии эфиров на десктопе даёт готовую запись из архива без признака прямого эфира', () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(['catalog'], [{ orgSlug: 'cup', orgName: 'Кубок', liveCount: 0, hasImage: false }]);
-  const item = { orgSlug: 'cup', orgName: 'Кубок', streamSlug: 'mat', title: 'Финал', hasPreview: true };
+  const item = { orgSlug: 'cup', orgName: 'Кубок', streamSlug: 'mat', title: 'Финал', hasPreview: true,
+    startedAt: '2026-03-04T10:00:00Z', endedAt: '2026-03-04T12:00:00Z' };
   client.setQueryData(['global-archive'], [
     { ...item, id: 'later', recording: { status: 'processing' } },
     { ...item, id: 'final', recording: { status: 'ready' } },
@@ -112,15 +108,11 @@ it('при отсутствии эфиров на десктопе даёт го
   let tree!: ReactTestRenderer;
   try {
     act(() => { tree = create(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>); });
-    expect(tree.root.findByProps({ children: 'Сейчас нет активных трансляций' })).toBeDefined();
+    expect(tree.root.findByProps({ children: 'Сейчас эфиров нет' })).toBeDefined();
     expect(tree.root.findByProps({ href: '/watch/cup/mat/archive?broadcast=final' })).toBeDefined();
     expect(tree.root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
     expect(tree.root.findAllByProps({ href: '/watch/cup' })).toHaveLength(0);
-    mockDesktop = false;
-    act(() => tree.update(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>));
-    expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual(['/archive']);
   } finally {
-    mockDesktop = true;
     act(() => tree.unmount());
     client.clear();
   }
@@ -147,15 +139,13 @@ it('в общем архиве не выдаёт сбой обработки з�
   }
 });
 
-it('для телефона выбирает узкую разметку организаций до измерения окна', () => {
+it('выводит общий каталог организаций до измерения окна', () => {
   const client = new QueryClient();
   let tree!: ReactTestRenderer;
-  mockPhone = true;
   try {
     act(() => { tree = create(<QueryClientProvider client={client}><OrganizationsPage /></QueryClientProvider>); });
-    expect(tree.root.findByType('main').props.className).not.toContain('liga-catalog');
+    expect(tree.root.findByType('main').props.className).toContain('liga-catalog');
   } finally {
-    mockPhone = false;
     act(() => tree.unmount());
     client.clear();
   }

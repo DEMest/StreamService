@@ -8,8 +8,8 @@ const mockCookies = new Map<string, { value: string }>();
 jest.mock('next/headers', () => ({ headers: () => mockHeaders, cookies: () => mockCookies }));
 jest.mock('server-only', () => ({}), { virtual: true });
 jest.mock('next/link', () => 'a');
-jest.mock('@phosphor-icons/react', () => ({ Play: 'svg', Broadcast: 'svg' }));
-jest.mock('@/components/Header', () => ({ Header: ({ phone }: { phone: boolean }) => phone ? <nav /> : <header /> }));
+jest.mock('@phosphor-icons/react', () => ({ Play: 'svg', Broadcast: 'svg', VideoCamera: 'svg' }));
+jest.mock('@/components/Header', () => ({ Header: () => <header /> }));
 jest.mock('./StreamsCatalog', () => ({ StreamsCatalog: () => <section>Каталог организаций</section> }));
 
 const mat = {
@@ -69,9 +69,9 @@ it('сразу открывает каждый стрим по своей ссы
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/v1\/public\/streams\/live$/),
     expect.objectContaining({ cache: 'no-store', headers: undefined }));
   expect(get).not.toHaveBeenCalled();
-  expect(root.findByType('nav')).toBeDefined();
+  expect(root.findByType('header')).toBeDefined();
   expect(root.findAllByType('a').map(link => link.props.href)).toEqual(['/watch/club/one', '/watch/club/two']);
-  expect(root.findAllByType('h2').map(node => node.children[0])).toEqual(['Ковёр 1', 'Ковёр 2']);
+  expect(root.findAllByType('strong').map(node => node.children[0])).toEqual(['Ковёр 1', 'Ковёр 2']);
   const first = root.findAllByType('li')[0];
   expect(first.findByType('img').props.src).toBe(mat.thumbnailUrl);
   act(() => first.findByType('img').props.onError());
@@ -80,25 +80,26 @@ it('сразу открывает каждый стрим по своей ссы
   get.mockResolvedValueOnce({ items: [mat], nextCursor: null });
   await act(async () => {
     await jest.advanceTimersByTimeAsync(15_000);
-    await client.invalidateQueries();
+    await client.invalidateQueries({ queryKey: ['public-live-streams'] });
     await jest.advanceTimersByTimeAsync(5);
   });
   expect(first.findByType('img').props.src).toBe(mat.thumbnailUrl);
 });
 
 it('при смене эфиров обновляет пустой экран и список без диалога', async () => {
+  client.setQueryData(['global-archive'], []);
   const root = await render(empty);
   expect(root.findAllByType('dialog')).toHaveLength(0);
   expect(root.findAllByType('button')).toHaveLength(0);
-  expect(root.findByProps({ role: 'status' }).findAllByType('p')[0].children).toContain('Сейчас эфиров нет');
+  expect(root.findByProps({ role: 'status' }).findByType('h2').children).toContain('Сейчас эфиров нет');
   get.mockResolvedValueOnce({ items: [mat], nextCursor: null }).mockResolvedValueOnce(empty);
   for (const count of [1, 0]) {
     await act(async () => {
-      await client.invalidateQueries();
+      await client.invalidateQueries({ queryKey: ['public-live-streams'] });
       await jest.advanceTimersByTimeAsync(5);
     });
-    expect(root.findAllByType('a')).toHaveLength(count);
-    expect(root.findByType('nav')).toBeDefined();
+    expect(root.findAllByType('li')).toHaveLength(count);
+    expect(root.findByType('header')).toBeDefined();
   }
 });
 
@@ -108,19 +109,19 @@ it('запрашивает продолжение по курсору, у ста
     items: [{ ...mat, streamName: '', streamSlug: '', thumbnailUrl: null }], nextCursor: null,
   });
   await act(async () => {
-    root.findByType('button').props.onClick();
+    root.findByProps({ children: 'Ещё трансляции' }).props.onClick();
     await jest.advanceTimersByTimeAsync(5);
   });
   expect(get).toHaveBeenCalledWith('/v1/public/streams/live?cursor=next%2F%2B',
     expect.objectContaining({ signal: expect.anything() }));
   expect(root.findAllByType('a').map(link => link.props.href)).toEqual(['/watch/club/one', '/watch/club']);
-  expect(root.findAllByType('button')).toHaveLength(0);
+  expect(root.findAllByType('button').some(b => b.children.includes('Ещё трансляции'))).toBe(false);
 });
 
 it('при сбое сервера показывает загрузку, ошибку и повтор вместо пустого списка', async () => {
   get.mockRejectedValue(new Error('offline'));
   const root = await render();
-  expect(root.findByProps({ role: 'status' }).children).toContain('Загружаем эфиры…');
+  expect(root.findByProps({ role: 'status' }).findByProps({ className: 'sr-only' }).children).toContain('Загружаем эфиры…');
   await act(async () => { await jest.advanceTimersByTimeAsync(1100); });
   expect(root.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить эфиры');
   get.mockResolvedValueOnce({ items: [mat], nextCursor: null });

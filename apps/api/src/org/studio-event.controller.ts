@@ -20,11 +20,12 @@ import { CursorQueryDto } from '../common/api/cursor';
 import { EventBoutParamsDto, EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
 import {
-  StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
+  StudioArticleDto, StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
   StudioEventPageDto, StudioEventQueryDto, StudioVenueStreamDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
   StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventAccess } from './studio-event-access';
+import { studioArticles } from './studio-knowledge';
 import { StudioEventService } from './studio-event.service';
 
 const jpeg = { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } };
@@ -92,6 +93,15 @@ export class StudioEventController {
   @ApiServiceUnavailableResponse({ type: ApiErrorDto })
   assist(@CurrentUser() user: JwtPayload, @Body() input: StudioAssistantInputDto): Promise<StudioSavedDto> {
     return this.studio.assist(organization(user), input);
+  }
+
+  @Get('assistant/help')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: [StudioArticleDto] })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  async help(@CurrentUser() user: JwtPayload): Promise<StudioArticleDto[]> {
+    await this.studio.assistantStatus(organization(user));
+    return studioArticles();
   }
 
   @Get(':eventId')

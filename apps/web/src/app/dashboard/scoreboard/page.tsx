@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowSquareOut } from '@phosphor-icons/react';
+import { FormLoading } from '@/components/FormLoading';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import { BoutResult, boutScoreText } from '@/components/BoutResult';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
@@ -85,7 +86,7 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
     }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-medium text-studio-title">{boutLabel(bout)}</h2>
-        <span className={bout.status === 'live' ? 'text-sm font-semibold max-lg:text-emerald-400 lg:text-studio-success' : 'text-sm text-studio-muted'}>
+        <span className={bout.status === 'live' ? 'text-sm font-semibold text-studio-success' : 'text-sm text-studio-muted'}>
           {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
         </span>
       </div>
@@ -176,8 +177,8 @@ function EventDesk({ event }: { event: StudioEvent }) {
       <div className="studio-score-links flex flex-wrap items-center justify-between gap-3">
         <h2 className="mr-auto text-lg font-semibold text-studio-title">{event.title || 'Турнир без названия'}</h2>
         <Link href={organizerUrl(event.id)} prefetch={false}
-          className="hidden text-sm text-studio-label max-lg:hover:text-white lg:hover:text-studio-primary lg:inline-flex">Управление турниром</Link>
-        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-studio-label max-lg:hover:text-white lg:hover:text-studio-primary">
+          className="inline-flex text-sm text-studio-label hover:text-studio-primary">Управление турниром</Link>
+        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-studio-label hover:text-studio-primary">
           Табло для зрителей <ArrowSquareOut size={16} />
         </Link>}
       </div>
@@ -208,7 +209,7 @@ function EventDesk({ event }: { event: StudioEvent }) {
         {event.venues.length === 0 && <p className="text-sm text-studio-muted">У турнира пока нет ковров.</p>}
         <div role="group" className="studio-score-mats flex flex-wrap gap-2" aria-label="Ковры">
           {event.venues.map((item) => <button key={item.id} type="button" aria-pressed={venue?.id === item.id}
-            className={`${buttonClass} aria-pressed:border-studio-primary max-lg:aria-pressed:bg-brand/10 lg:aria-pressed:bg-studio-soft`} onClick={() => {
+            className={`${buttonClass} aria-pressed:border-studio-primary aria-pressed:bg-studio-soft`} onClick={() => {
               setVenueId(item.id);
               setBoutId(undefined);
             }}>
@@ -233,10 +234,10 @@ function EventDesk({ event }: { event: StudioEvent }) {
               {venue.bouts.map(item => <li key={item.id}>
                 <button type="button" aria-pressed={item.id === bout.id} onClick={() => chooseBout(item.id)}
                   ref={item.id === bout.id ? activeRow : undefined}
-                  className="w-full border-l-2 border-transparent px-4 py-3 text-left text-sm max-lg:hover:bg-white/5 lg:hover:bg-studio-soft
-                    focus-visible:outline-offset-[-2px] max-lg:aria-pressed:border-[#f7d155] lg:aria-pressed:border-studio-primary max-lg:aria-pressed:bg-white/10 lg:aria-pressed:bg-studio-soft">
+                  className="w-full border-l-2 border-transparent px-4 py-3 text-left text-sm hover:bg-studio-soft
+                    focus-visible:outline-offset-[-2px] aria-pressed:border-studio-primary aria-pressed:bg-studio-soft">
                   <span className="block font-medium">{boutLabel(item)}</span>
-                  <span className={item.status === 'live' ? 'max-lg:text-emerald-400 lg:text-studio-success' : 'text-studio-muted'}>
+                  <span className={item.status === 'live' ? 'text-studio-success' : 'text-studio-muted'}>
                     {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
                     {item.status !== 'waiting' && ` · ${boutScoreText(item)}`}
                   </span>
@@ -283,10 +284,10 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
           <ArrowLeft size={16} /> Турниры
         </Link>
         <div>
-          <p className="catalog-kicker hidden lg:block">Студия</p>
-          <h1 className="text-xl font-semibold max-lg:text-zinc-50 lg:text-studio-title">Ведение счёта</h1>
+          <p className="catalog-kicker">Студия</p>
+          <h1 className="text-xl font-semibold text-studio-title">Ведение счёта</h1>
         </div>
-        {events.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем турниры…</p>}
+        {events.isPending && <FormLoading>Загружаем турниры…</FormLoading>}
         {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message}</p>}
         {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">Пока нет доступных турниров.</p>}
         {choices.length > 0 && <label className="studio-event-picker block space-y-1.5 text-sm text-studio-label">
@@ -299,7 +300,7 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
           </select>
         </label>}
         {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
-        {eventId && event.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем схватки…</p>}
+        {eventId && event.isPending && <FormLoading>Загружаем схватки…</FormLoading>}
         {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message}</p>}
         {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data} />}
       </div>

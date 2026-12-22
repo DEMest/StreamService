@@ -270,7 +270,7 @@ export function ImageCropModal({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-lg bg-studio-inset border border-studio-line touch-none select-none cursor-grab active:cursor-grabbing"
+              className="studio-crop-stage relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-lg bg-studio-inset border border-studio-line touch-none select-none cursor-grab active:cursor-grabbing"
             >
               {objectUrl && (
                 /* eslint-disable-next-line @next/next/no-img-element */

@@ -4,16 +4,10 @@ import Link from 'next/link';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { homeForRole, isAdminPath, secretarySection } from '@/lib/sections';
 import { Header } from '@/components/Header';
-import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { Footer } from '@/components/Footer';
 import { Eye, EyeSlash, Warning, Broadcast, VideoCamera, ChatCircle, Archive } from '@phosphor-icons/react';
 
-function LoginHeader() {
-  const desktop = useCatalogDesktop(false);
-  return desktop ? <div className="hidden lg:block"><Header phone={false} /></div> : null;
-}
-
-export function LoginView({ panel, phone }: { panel: 'admin' | 'ads' | null; phone: boolean }) {
+export function LoginView({ panel }: { panel: 'admin' | 'ads' | null }) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -54,8 +48,8 @@ export function LoginView({ panel, phone }: { panel: 'admin' | 'ads' | null; pho
   }
 
   return (
-    <div className={`min-h-[100dvh] flex flex-col ${!panel && !phone ? 'viewer-page viewer-login' : ''}`}>
-      {!panel && !phone && <LoginHeader />}
+    <div className={`min-h-[100dvh] flex flex-col ${!panel ? 'viewer-page viewer-login' : ''}`}>
+      {!panel && <Header />}
       <main className="login-content flex-1 flex">
         {/* Left panel — branding */}
         <div className="login-intro hidden lg:flex lg:w-1/2 bg-surface-primary relative overflow-hidden">
@@ -114,12 +108,11 @@ export function LoginView({ panel, phone }: { panel: 'admin' | 'ads' | null; pho
 
         {/* Right panel — login form */}
         <div className="login-panel flex-1 flex flex-col bg-surface-elevated lg:bg-surface-card">
-          {/* Mobile header */}
-          <div className="lg:hidden flex items-center justify-between p-4 border-b border-zinc-800/40">
-            <a href={panel ? '/events' : '/'} className="text-zinc-50 no-underline font-semibold text-lg tracking-tight">
+          {panel && <div className="lg:hidden flex items-center justify-between p-4 border-b border-zinc-800/40">
+            <a href="/events" className="text-zinc-50 no-underline font-semibold text-lg tracking-tight">
               Liga Live
             </a>
-          </div>
+          </div>}
 
           <div className="flex-1 flex items-center justify-center px-6 py-12">
             <div className="viewer-form w-full max-w-sm">
@@ -194,7 +187,8 @@ export function LoginView({ panel, phone }: { panel: 'admin' | 'ads' | null; pho
               </form>
 
               {!panel && <p className="text-xs text-zinc-600 mt-6 text-center">
-                Нет аккаунта?{' '}
+                <Link prefetch={false} href="/profile" className="flex items-center justify-center min-h-11 lg:hidden">Создать аккаунт</Link>
+                <span className="hidden lg:inline">Нет аккаунта? </span>
                 <a href="/#contact" className="text-brand hover:text-brand-hover no-underline transition-colors">
                   Оставить заявку
                 </a>

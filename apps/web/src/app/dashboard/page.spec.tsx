@@ -2,7 +2,8 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DashboardPage from './page';
 
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
+jest.mock('@/components/Header', () => ({ Header: 'header' }));
+jest.mock('@/components/Footer', () => ({ Footer: 'footer' }));
 jest.mock('@/components/dashboard/StorageCard', () => ({ StorageCard: 'section' }));
 jest.mock('@/components/ImageCropModal', () => ({ ImageCropModal: 'section' }));
 jest.mock('next/link', () => 'a');

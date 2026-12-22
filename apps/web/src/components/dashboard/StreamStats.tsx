@@ -89,7 +89,7 @@ function Sparkline({
   if (points.length < 2) {
     return (
       <div
-        className="flex items-center justify-center rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line text-[11px] text-studio-hint"
+        className="flex items-center justify-center rounded-lg bg-studio-inset border border-studio-line text-[11px] text-studio-hint"
         style={{ height }}
       >
         накопление данных…
@@ -139,7 +139,7 @@ function Sparkline({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        className="w-full block rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line"
+        className="w-full block rounded-lg bg-studio-inset border border-studio-line"
         style={{ height }}
         role="img"
         aria-label={label ?? 'график'}
@@ -191,7 +191,7 @@ function Sparkline({
           </span>
         </>
       )}
-      <span className="absolute bottom-1 right-2 text-[10px] max-lg:text-zinc-700 lg:text-studio-muted pointer-events-none">10 мин</span>
+      <span className="absolute bottom-1 right-2 text-[10px] text-studio-muted pointer-events-none">10 мин</span>
     </div>
   );
 }
@@ -206,9 +206,9 @@ function Tile({
   tone?: 'normal' | 'warn' | 'bad';
 }) {
   const valueTone =
-    tone === 'bad' ? 'max-lg:text-red-300 lg:text-studio-danger' : tone === 'warn' ? 'text-studio-warning' : 'text-studio-title';
+    tone === 'bad' ? 'text-studio-danger' : tone === 'warn' ? 'text-studio-warning' : 'text-studio-title';
   return (
-    <div className="flex flex-col gap-1 p-3 rounded-lg bg-studio-inset border max-lg:border-zinc-800/60 lg:border-studio-line">
+    <div className="flex flex-col gap-1 p-3 rounded-lg bg-studio-inset border border-studio-line">
       <span className="flex items-center gap-1.5 text-[11px] text-studio-meta">
         {icon}
         {label}
@@ -221,7 +221,7 @@ function Tile({
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5 border-b max-lg:border-zinc-800/40 lg:border-studio-line last:border-0">
+    <div className="flex items-baseline justify-between gap-3 py-1.5 border-b border-studio-line last:border-0">
       <span className="text-[11px] text-studio-meta shrink-0">{label}</span>
       <span className="text-xs text-studio-label tabular-nums text-right break-all">{value}</span>
     </div>
@@ -247,7 +247,7 @@ export function StreamStats({ streamId, scope }: { streamId: string; scope?: str
   const droppedRecent = history.slice(-30).reduce((a, s) => a + (s.dropped ?? 0), 0);
 
   return (
-    <section className="bg-studio-panel border max-lg:border-zinc-800/50 lg:border-studio-line rounded-xl p-5">
+    <section className="bg-studio-panel border border-studio-line rounded-xl p-5">
       <div className="flex items-center justify-between gap-3 mb-4">
         <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
           <Pulse size={18} className="text-studio-muted" />
@@ -260,7 +260,7 @@ export function StreamStats({ streamId, scope }: { streamId: string; scope?: str
                 ? 'bg-amber-500/15 border-amber-500/30 text-studio-warning'
                 : data.live
                   ? 'bg-emerald-500/15 border-emerald-500/30 text-studio-success'
-                  : 'max-lg:bg-zinc-800/60 lg:bg-studio-soft max-lg:border-zinc-700/40 lg:border-studio-line text-studio-meta'
+                  : 'bg-studio-soft border-studio-line text-studio-meta'
             }`}
           >
             <span
@@ -277,7 +277,7 @@ export function StreamStats({ streamId, scope }: { streamId: string; scope?: str
       {isError && !data && <p className="text-sm text-studio-danger">Не удалось получить статистику</p>}
 
       {data && !data.connected && (
-        <p className="text-sm max-lg:text-amber-300/80 lg:text-studio-warning">
+        <p className="text-sm text-studio-warning">
           Не удалось получить состояние от медиасервера. Эфир при этом может идти —
           показания появятся, как только связь восстановится.
         </p>
@@ -324,7 +324,7 @@ export function StreamStats({ streamId, scope }: { streamId: string; scope?: str
           {tc && !tc.healthy && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/25">
               <Warning size={16} className="shrink-0 mt-px text-studio-danger" />
-              <p className="text-xs max-lg:text-red-200 lg:text-studio-danger leading-relaxed">
+              <p className="text-xs text-studio-danger leading-relaxed">
                 Сервер не успевает обрабатывать поток в реальном времени
                 {tc.speed != null && ` (скорость ${tc.speed.toFixed(2).replace('.', ',')}× вместо 1,00×)`}
                 {droppedRecent > 0 && `, за последнюю минуту выброшено ${droppedRecent} кадров`}.
@@ -366,7 +366,7 @@ export function StreamStats({ streamId, scope }: { streamId: string; scope?: str
                 <span className="text-xs text-studio-muted">Пропуск кадров</span>
                 <span
                   className={`text-sm font-semibold tabular-nums ${
-                    droppedRecent > 0 ? 'max-lg:text-red-300 lg:text-studio-danger' : 'text-studio-muted'
+                    droppedRecent > 0 ? 'text-studio-danger' : 'text-studio-muted'
                   }`}
                 >
                   {droppedRecent > 0 ? `${droppedRecent} за минуту` : '0'}

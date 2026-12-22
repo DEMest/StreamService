@@ -1,5 +1,5 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import { useAssistantBusy, useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
 import StudioEventsPage from './page';
@@ -71,6 +71,22 @@ async function render(eventId?: string, step?: string) {
   await advance();
   await advance();
 }
+
+it('при отсутствии сети ждёт подключения и показывает действия организатора только после загрузки', async () => {
+  onlineManager.setOnline(false);
+  try {
+    await render();
+    expect(text()).toContain('Ждём подключения к сети');
+    expect(text()).not.toContain('Загружаем турниры');
+    expect(button('Создать турнир')).toBeUndefined();
+    expect(button('Передать в исполнение')).toBeUndefined();
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+  await advance();
+  expect(button('Создать турнир')).toBeDefined();
+  expect(button('Передать в исполнение')).toBeDefined();
+});
 
 it('создаёт пустой черновик только по нажатию и сразу открывает событие', async () => {
   await render();

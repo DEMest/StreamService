@@ -15,8 +15,6 @@ jest.mock('@/components/catalog/useCatalog', () => ({
   ...jest.requireActual('@/components/catalog/useCatalog'), useCatalogDesktop: () => mockDesktop,
 }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'svg' }));
-jest.mock('./TournamentFeed', () => ({ TournamentFeed: () => <div>Лента</div> }));
-jest.mock('@/components/BoutFeed', () => ({ BoutFeed: () => <div>Схватки в ленте</div> }));
 jest.mock('@/components/TournamentSubscription', () => ({ TournamentSubscription: () => <button>Подписаться</button> }));
 jest.mock('@/components/VenueVideo', () => ({ VenueVideo: () => <video /> }));
 jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map() }) }));
@@ -41,6 +39,8 @@ const button = (label: string) => tree.root.findAllByType('button').find(b => b.
 beforeEach(() => {
   jest.useFakeTimers();
   mockDesktop = true;
+  Object.assign(globalThis, { window: { history: { replaceState: jest.fn() } } });
+  mockParams.delete('all');
   mockParams.delete('tab');
   mockParams.delete('q');
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => tree?.unmount());
   client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
   jest.useRealTimers();
 });
 afterAll(() => get.mockRestore());
@@ -66,6 +67,9 @@ it('сразу открывает эфир с указанного ковра, �
   expect(hrefs()).toContain('/events/c0/multiview');
   expect(tree.root.findAllByProps({ className: 'catalog-poster' })).toHaveLength(3);
   act(() => button('Все турниры').props.onClick());
+  expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/events?all=1');
+  mockParams.set('all', '1');
+  act(() => tree.update(<QueryClientProvider client={client}><EventsCatalog initial={page} fetchedAt={Date.now()} /></QueryClientProvider>));
   expect(tree.root.findAllByProps({ className: 'catalog-poster' })).toHaveLength(6);
   expect(hrefs().filter(href => href === '/events/c0')).toHaveLength(1);
 });
@@ -91,6 +95,8 @@ it('при ошибке афиши использует четверть сос�
   act(() => img().props.onError());
   expect(img().props.src).toEqual('/preview');
   expect(img().props.style.transformOrigin).toBe('right bottom');
+  act(() => img().props.onError());
+  expect(img().props.src).toEqual(expect.stringMatching(/throw\.webp$/));
   act(() => img().props.onError());
   expect(tree.root.findAllByType('img')).toHaveLength(0);
   expect(text()).toContain('Смотреть эфир');
@@ -123,25 +129,31 @@ it('показывает ожидание ответа и сброс для пу
 });
 
 it('разрешает повторить запрос при ошибке, не печатает текст исключения', async () => {
-  get.mockRejectedValueOnce(new Error('private upstream details')).mockResolvedValueOnce({ items: [], nextCursor: null });
+  get.mockRejectedValueOnce(new Error('private upstream details')).mockResolvedValueOnce({ items: [], nextCursor: null })
+    .mockResolvedValueOnce([]);
   await render(<EventsCatalog fetchedAt={Date.now()} />);
   expect(text()).not.toContain('private upstream details');
   act(() => button('Повторить').props.onClick());
   await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
   expect(text()).toContain('Ждём новые турниры');
 });
 
-it('оставляет старую ленту на узком экране', async () => {
+it('на узком экране открывает каталог, отдельные афиши и фильтры в диалоге', async () => {
   mockDesktop = false;
-  await render(<><EventsCatalog fetchedAt={Date.now()} /><TournamentPage eventId="cup" phone incomingQuery="" /></>);
-  expect(text()).toContain('Лента');
-  expect(text()).toContain('Схватки в ленте');
-  expect(get).not.toHaveBeenCalled();
+  get.mockResolvedValueOnce({ items: [card], nextCursor: null });
+  await render(<EventsCatalog fetchedAt={Date.now()} />);
+  expect(hrefs()).toContain('/events?feed=1');
+  expect(hrefs()).toContain('/events/cup');
+  act(() => button('Фильтры').props.onClick());
+  expect(tree.root.findByType('dialog').props['aria-label']).toBe('Фильтры');
+  act(() => button('Сбросить фильтры').props.onClick());
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
 });
 
 it('не запрашивает состав, записи или протокол при открытии обзора', async () => {
   get.mockResolvedValueOnce({ ...card, partner: null });
-  await render(<TournamentPage eventId="cup" phone={false} incomingQuery="" />);
+  await render(<TournamentPage eventId="cup" />);
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith('/v1/public/events/cup?catalog=world', expect.anything());
   expect(button('Трансляции')).toBeDefined();
@@ -160,7 +172,7 @@ it('для сетки читает только нужный вес, сохра�
     red: { firstName: 'Иван', lastName: 'Иванов', id: 'one' }, blue: { firstName: 'Антон', lastName: 'Петров' },
     round: 'Final 1-2', finished: true, winner: 'blue', redScore: 0, blueScore: 2, durationSeconds: 30,
   }] });
-  await render(<TournamentPage eventId="cup" phone={false} incomingQuery="" />);
+  await render(<TournamentPage eventId="cup" />);
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
   expect(get).toHaveBeenCalledTimes(2);
   expect(get).toHaveBeenLastCalledWith('/v1/public/events/cup/protocol?part=matches&category=fs%3Aa', expect.anything());

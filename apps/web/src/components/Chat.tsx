@@ -44,7 +44,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
   const [ttlMinutes, setTtlMinutes] = useState(180);
   const [chatEnabled, setChatEnabled] = useState(true);
   const pendingContentRef = useRef<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const onViewersRef = useRef(onViewersChange);
   const onAccessChangedRef = useRef(onAccessChanged);
   useEffect(() => {
@@ -106,7 +106,11 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
     };
   }, [orgSlug, streamSlug, previewKey]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  // scrollIntoView сдвигает и страницу с плеером в низком альбомном окне.
+  useEffect(() => {
+    const list = messagesRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages]);
 
   // Auto-prune messages older than configured TTL
   useEffect(() => {
@@ -161,7 +165,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
     <div className="chat-pane flex flex-col h-full bg-surface-elevated">
       {nicknameModalOpen && <NicknameModal onConfirm={handleNicknameConfirm} onCancel={handleNicknameCancel} />}
 
-      <div className="chat-messages flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
+      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto motion-safe:scroll-smooth p-3 space-y-1 scrollbar-thin">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40">
             <ChatCircle size={28} className="text-zinc-600" />
@@ -176,7 +180,6 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             <span className="text-zinc-300 text-sm">{m.content}</span>
           </div>
         ))}
-        <div ref={bottomRef} />
       </div>
 
       {chatEnabled ? (
@@ -188,13 +191,13 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             aria-label="Сообщение в чат"
             placeholder="Сообщение..."
             maxLength={500}
-            className="flex-1 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
+            className="flex-1 max-lg:w-0 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
           />
           <button
             type="submit"
             aria-label="Отправить сообщение"
             disabled={!joinedSocket}
-            className="p-2 disabled:opacity-40 bg-brand hover:bg-brand-hover text-white rounded-lg transition-all duration-200 active:scale-95"
+            className="p-2 grid place-items-center disabled:opacity-40 bg-brand hover:bg-brand-hover text-white rounded-lg transition-all duration-200 active:scale-95"
           >
             <PaperPlaneRight size={16} weight="fill" />
           </button>

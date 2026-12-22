@@ -23,13 +23,9 @@ export default function AccessPage() {
 
   return <DashboardLayout section="access" containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="space-y-5 py-4 [overflow-wrap:anywhere] max-lg:[&_button]:min-h-11 sm:py-8">
-      <div className="flex items-center justify-between gap-4 text-sm text-studio-muted lg:hidden">
-        <Link className="py-3" href="/dashboard">← Студия</Link>
-        <Link className="py-3" href="/dashboard/events">Турниры</Link>
-      </div>
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="catalog-kicker hidden lg:block">Студия</p>
+          <p className="catalog-kicker">Студия</p>
           <h1 className="text-2xl font-semibold text-studio-title">Доступы</h1>
         </div>
         <button type="button" className={primaryClass} onClick={() => setDialog({})}
