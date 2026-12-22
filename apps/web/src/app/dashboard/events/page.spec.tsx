@@ -7,7 +7,6 @@ import StudioEventPage from './[eventId]/page';
 
 jest.mock('next/link', () => 'a');
 jest.mock('next/dynamic', () => () => 'studio-map');
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 jest.mock('@/components/dashboard/assistant/StudioAssistantContext', () => ({
   useAssistantBusy: jest.fn(), useAssistantRevision: jest.fn(), useStudioDraft: jest.fn(),
 }));
@@ -71,6 +70,16 @@ async function render(eventId?: string, step?: string) {
   await advance();
   await advance();
 }
+
+it('показывает обложку прямо из списка и подставляет графику по дисциплине при ошибке', async () => {
+  event = { ...draft, title: 'Кубок лиги', discipline: 'Самбо', posterUrl: '/api/v1/org/events/cup/poster' };
+  await render();
+  const cover = () => tree.root.findByType('img');
+  expect(cover().props.src).toEqual(event.posterUrl);
+  act(() => cover().props.onError());
+  expect(cover().props.src).toEqual('/static/afisha-art-v1/sambo.webp');
+  expect(get).not.toHaveBeenCalledWith(path + '/cup');
+});
 
 it('при отсутствии сети ждёт подключения и показывает действия организатора только после загрузки', async () => {
   onlineManager.setOnline(false);
@@ -334,7 +343,7 @@ it('защищает правки партнёра при переходе из 
   act(() => tree.root.findByProps({ 'aria-label': 'Партнёр турнира' }).props.onChange());
   expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: true }));
   confirm.mockReturnValueOnce(false);
-  act(() => tree.update(page('cup', '2')));
+  await act(async () => { tree.update(page('cup', '2')); });
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(mockRouter.replace).toHaveBeenCalledWith('/dashboard/events/cup?step=1', { scroll: false });
   expect(button('1. Событие').props['aria-current']).toBe('step');
@@ -342,7 +351,7 @@ it('защищает правки партнёра при переходе из 
 
   act(() => tree.update(page('cup', '1')));
   confirm.mockReturnValueOnce(true);
-  act(() => tree.update(page('cup', '2')));
+  await act(async () => { tree.update(page('cup', '2')); });
   expect(button('Добавить ковёр')).toBeDefined();
   expect(useStudioDraft).toHaveBeenLastCalledWith(expect.objectContaining({ dirty: false }));
   act(() => tree.update(page('cup', '3')));

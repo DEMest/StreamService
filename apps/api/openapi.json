@@ -14841,6 +14841,16 @@
             "format": "date-time",
             "nullable": true
           },
+          "sport": {
+            "type": "string"
+          },
+          "discipline": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "orgName": {
             "type": "string"
           },

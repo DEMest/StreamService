@@ -4,7 +4,6 @@ import { api } from '@/lib/api';
 import StreamDetailPage from '../streams/[id]/page';
 import ChannelsPage from './page';
 
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 jest.mock('@/components/dashboard/RecordingControl', () => ({ RecordingControl: 'section' }));
 jest.mock('@/components/dashboard/StreamStats', () => ({ StreamStats: 'section' }));
 jest.mock('@/components/dashboard/StreamAccessControl', () => ({ StreamAccessControl: 'section' }));
@@ -55,7 +54,6 @@ it('показывает в списке только каналы активн�
   client.setQueryData(['delegated-streams', 'person'], [stream]);
   client.setQueryData(['delegated-streams', 'other'], [{ ...stream, name: 'Чужой канал' }]);
   render(ChannelsPage);
-  expect(tree.root.findByProps({ section: 'channels' }).props.delegated).toBe(true);
   const link = tree.root.findByProps({ href: '/dashboard/streams/alpha' });
   expect(link.props.prefetch).toBe(false);
   const text = JSON.stringify(tree.toJSON());

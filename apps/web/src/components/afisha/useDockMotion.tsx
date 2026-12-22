@@ -19,7 +19,7 @@ type Position = {
   caption?: { text: string; left: number };
 };
 type Slide = { from: Position; started: number };
-type Frame = { path: string; selected: string; position: Position; slide?: Slide };
+type Frame = { group: string; path: string; selected: string; position: Position; slide?: Slide };
 
 // Страницы и их Suspense-заглушки монтируют разные шапки. Через общий layout
 // передаём только геометрию и время, без DOM старой страницы или данных сессии.
@@ -119,18 +119,18 @@ function glide(nav: HTMLElement, from: Position, to: Position, elapsed: number) 
   return finish;
 }
 
-export function useDockMotion(path: string, active: string) {
+export function useDockMotion(path: string, active: string, group = '') {
   const nav = useRef<HTMLElement>(null);
   const history = useContext(DockHistory);
-  const [pending, setPending] = useState<{ path: string; href: string }>();
-  const selected = pending?.path === path ? pending.href : active;
+  const [pending, setPending] = useState<{ group: string; path: string; href: string }>();
+  const selected = pending?.path === path && pending.group === group ? pending.href : active;
 
   function select(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey ||
         event.altKey || !nav.current || !history?.current || href === selected || reduce()) return;
     // Повторное нажатие во время движения продолжаем с видимой позиции.
     history.current.position = measure(nav.current);
-    setPending({ path, href });
+    setPending({ group, path, href });
   }
 
   useEffect(() => {
@@ -150,19 +150,20 @@ export function useDockMotion(path: string, active: string) {
       if (history) history.current = undefined;
       return;
     }
-    const previous = history.current;
+    // При смене профиля у вкладок другой состав и геометрия.
+    const previous = history.current?.group === group ? history.current : undefined;
     const position = measure(node);
     const now = performance.now();
     const slide = previous && previous.selected !== selected
       ? { from: previous.position, started: now } : previous?.slide;
     const loading = node.closest('[data-route-loading]');
     const page = loading && previous ? previous.path : path;
-    history.current = { path: page, selected, position, slide };
+    history.current = { group, path: page, selected, position, slide };
     node.closest('header')?.toggleAttribute('data-section-enter', !!previous && previous.path !== page && page === active);
     if (!slide || now - slide.started >= duration || !position.width || !slide.from.width ||
         Math.abs(slide.from.bar - position.bar) > 1 || slide.from.height !== position.height) return;
     return glide(node, slide.from, position, now - slide.started);
-  }, [history, selected, path, active]);
+  }, [history, group, selected, path, active]);
 
   return { nav, selected, select };
 }

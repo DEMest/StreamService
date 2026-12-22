@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import StudioScoreboardPage from './page';
 
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({ ArrowLeft: 'svg', ArrowSquareOut: 'svg' }));
 
@@ -113,7 +112,7 @@ it.each([
   const messages = () => tree.root.findAllByProps({ role: 'status' }).map((node) => node.children.join('')).join(' ');
   expect(messages()).toContain(hint);
   const start = tree.root.findAllByType('button').find((button) => button.children[0] === 'Начать схватку')!;
-  expect(tree.root.findByType('fieldset').props.disabled).toBe(false);
+  expect(tree.root.findByType('fieldset').props['aria-busy']).toBe(false);
   await act(async () => {
     start.props.onClick();
     await jest.advanceTimersByTimeAsync(10);
@@ -139,4 +138,41 @@ it('открывает указанный ручной ковёр в смеша�
   expect(mats.map(mat => mat.children[0])).toEqual(['Ковёр 1', 'Ковёр 4']);
   expect(tree.root.findByProps({ 'aria-label': 'Счёт красного' }).props.value).toBe('3');
   expect(tree.root.findByProps({ href: '/dashboard/events/cup?step=4' })).toBeDefined();
+});
+
+it('не заменяет поле при новой версии, сохраняет местный ввод до неё и отправляет одно действие', async () => {
+  const bout = { id: 'one', status: 'live', clipStatus: 'linked', redScore: 4, blueScore: 2, revision: 3 };
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live',
+    venues: [{ id: 'mat', number: 1, bouts: [bout] }] };
+  get.mockImplementation(async url => url.endsWith('/cup') ? event : { items: [event], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  const red = () => tree.root.findByProps({ 'aria-label': 'Счёт красного' });
+  const input = red();
+  act(() => tree.root.findByProps({ 'aria-label': 'Красный · плюс один' }).props.onClick());
+  expect(red().props.value).toBe('5');
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['studio-scoreboard', 'cup'] });
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(red().props.value).toBe('5');
+  const next = { ...bout, redScore: 6, revision: 4 };
+  post.mockImplementation(async () => {
+    event.venues[0].bouts[0] = next;
+    return next;
+  });
+  await act(async () => {
+    const save = tree.root.findByType('form').props.onSubmit;
+    save({ preventDefault: jest.fn() });
+    save({ preventDefault: jest.fn() });
+    await jest.advanceTimersByTimeAsync(20);
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith('/v1/org/scoreboard/events/cup/bouts/one/actions',
+    { kind: 'score', redScore: 5, blueScore: 2, revision: 3 });
+  expect(red()).toBe(input);
+  expect(red().props.value).toBe('6');
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './studio.css';
+import { DashboardLayout } from '@/components/DashboardLayout';
 import './assistant.css';
 import { StudioPlugins } from '@/components/dashboard/assistant/StudioPlugins';
 
@@ -13,6 +14,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return <StudioPlugins>{children}</StudioPlugins>;
+export default function StudioLayout({ children }: { children: React.ReactNode }) {
+  return <StudioPlugins><DashboardLayout>{children}</DashboardLayout></StudioPlugins>;
 }

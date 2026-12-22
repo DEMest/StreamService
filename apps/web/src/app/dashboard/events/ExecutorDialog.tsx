@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   buttonClass, ErrorMessage, Field, inputClass, primaryClass, studioEventsUrl,
@@ -34,7 +35,7 @@ export function ExecutorDialog({ event, draft, executorId, onClose }: DialogProp
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
   const [selected, setSelected] = useState(executorId ?? event?.executions?.[0]?.id ?? '');
-  const { data, isPending, isError, refetch } = useAccess();
+  const { data, isPending, isPaused, isError, refetch } = useAccess();
   const person = data?.executors.find(item => item.id === selected);
   const missing = data && ((selected && !person) || (event && !data.events.some(item => item.id === event.id)));
   const title = event ? event.title || 'Турнир без названия' : draft ? 'Новый турнир' : 'Студия';
@@ -47,11 +48,11 @@ export function ExecutorDialog({ event, draft, executorId, onClose }: DialogProp
 
   return <dialog ref={dialog} aria-labelledby="executor-title"
     onCancel={e => { e.preventDefault(); if (!saving.current) onClose(); }}
-    className="studio-modal m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-studio-line bg-studio-panel text-sm text-studio-body shadow-2xl [overflow-wrap:anywhere] backdrop:bg-black/60 max-lg:[&_button]:min-h-11">
+    className="studio-modal studio-executor m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-studio-line bg-studio-panel text-sm text-studio-body shadow-2xl [overflow-wrap:anywhere] backdrop:bg-black/60 max-lg:[&_button]:min-h-11">
     <div className="space-y-4 p-4 sm:p-6">
       <header className="sticky top-0 z-10 -mx-4 -mt-4 flex items-start justify-between gap-3 border-b border-studio-line bg-studio-panel px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6">
         <div>
-          <p className="mb-1 line-clamp-2 text-studio-muted">{title}</p>
+          <p className="mb-1 text-studio-muted">{title}</p>
           <h2 id="executor-title" className="text-xl font-semibold text-studio-title">
             {executorId ? 'Настроить доступ' : 'Дать доступ'}
           </h2>
@@ -59,7 +60,7 @@ export function ExecutorDialog({ event, draft, executorId, onClose }: DialogProp
         <button type="button" className="px-2 py-1 text-studio-muted hover:underline"
           onClick={() => { if (!saving.current) onClose(); }}>Закрыть</button>
       </header>
-      {isPending && <p role="status">Загружаем доступы…</p>}
+      {isPending && <p role="status">{isPaused ? 'Ждём подключения к сети…' : 'Загружаем доступы…'}</p>}
       {isError && !data && <p role="alert" className="text-studio-red">
         Не удалось загрузить доступы. <button className="underline" onClick={() => void refetch()}>Повторить</button>
       </p>}
@@ -74,6 +75,7 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
   data: Access; executor?: Executor; choose?: (id: string) => void; saving: { current: boolean };
 }) {
   const client = useQueryClient();
+  const confirm = useStudioConfirm();
   // Сохраняем версию на момент открытия, чтобы обновление списка не затёрло чужие правки.
   const [person] = useState(executor);
   const [nickname, setNickname] = useState(person?.nickname ?? '');
@@ -108,13 +110,13 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
     onSettled: () => { saving.current = false; },
   });
 
-  function submit(action: 'save' | 'revoke') {
+  async function submit(action: 'save' | 'revoke') {
     if (saving.current || changed || (action === 'save' && !valid)) return;
     if (person && action === 'revoke') {
       const message = person.accountId
         ? `Отозвать все права исполнителя «${person.nickname}» ${shortId(person)} на турниры и трансляции? Назначения на ковры сохранятся.${person.streamIds.length ? ' ' + keyNotice : ''}`
         : `Отменить приглашение «${person.nickname}» ${shortId(person)}?`;
-      if (!window.confirm(message)) return;
+      if (!await confirm(message, person.accountId ? 'Отозвать права' : 'Отменить приглашение')) return;
     }
     saving.current = true;
     change.mutate(action);
@@ -144,7 +146,7 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
     </div>
   </>;
 
-  return <form className="space-y-4" onSubmit={e => { e.preventDefault(); submit('save'); }}>
+  return <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit('save'); }}>
     <fieldset className="min-w-0 space-y-4" disabled={change.isPending}>
       {choose && !!data.executors.length && <Field label="Исполнитель">
         <select className={inputClass} name="executor" value={person?.id ?? ''} onChange={e => choose(e.target.value)}>
@@ -172,8 +174,8 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
     {changed || change.error instanceof ApiRequestError && change.error.status === 409
       ? <p role="alert" className="text-studio-red">Права изменились. Обновите страницу и проверьте доступы ещё раз.</p>
       : <ErrorMessage error={change.error} />}
-    {person && <button type="button" className="text-studio-red hover:underline disabled:opacity-50"
-      disabled={changed || change.isPending} onClick={() => submit('revoke')}>
+    {person && <button type="button" className="studio-button studio-remove disabled:opacity-50"
+      disabled={changed || change.isPending} onClick={() => void submit('revoke')}>
       {person.accountId ? 'Отозвать весь доступ' : 'Отменить приглашение'}
     </button>}
     <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap items-center justify-between gap-2 border-t border-studio-line bg-studio-panel p-4 sm:-mx-6 sm:-mb-6 sm:px-6">

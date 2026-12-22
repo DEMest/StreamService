@@ -5,7 +5,6 @@ import { accessKey, accessUrl, type Access } from './access';
 import AccessPage from './page';
 
 jest.mock('next/link', () => 'a');
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 
 const data: Access = {
   events: [

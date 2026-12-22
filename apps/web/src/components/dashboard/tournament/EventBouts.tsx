@@ -1,5 +1,6 @@
 'use client';
 
+import { useStudioConfirm } from '../StudioConfirm';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
@@ -10,7 +11,7 @@ import { CatalogLinkPicker, fillEmpty, linkChange } from './CatalogLinkPicker';
 import { BoutHighlights } from './BoutHighlights';
 import { premiereHint } from './premiere';
 import { boutTemplate, parseBoutTable } from './bout-import';
-import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
+import { buttonClass, ErrorMessage, Field, ScheduleHeading, inputClass, optionalText, panelClass, primaryClass, StudioImage, studioEventsUrl } from './StudioFields';
 
 type StudioEvent = ApiSchemas['StudioTournamentDto'];
 type Bout = ApiSchemas['StudioScheduledBoutDto'];
@@ -103,6 +104,7 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    if (busy) return;
     const fields = new FormData(form.currentTarget);
     setBusy(true);
     setError(null);
@@ -125,7 +127,7 @@ function BoutForm({ event, bout, saved, refresh, cancel }: {
 
   return <div className="studio-schedule-form space-y-4 rounded-lg border border-studio-line bg-studio-soft p-4">
     <form aria-label={bout ? 'Редактирование схватки' : 'Новая схватка'} onSubmit={submit} className="space-y-4">
-      <h3 className="font-medium text-studio-title">{bout ? 'Редактирование схватки' : 'Новая схватка'}</h3>
+      <ScheduleHeading>{bout ? 'Редактирование схватки' : 'Новая схватка'}</ScheduleHeading>
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field label="Ковёр"><select name="venueId" defaultValue={bout?.venueId} disabled={!!venueFixed} className={inputClass} required>
           {event.venues.map((venue) => <option key={venue.id} value={venue.id}>Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</option>)}
@@ -248,6 +250,7 @@ function EmptySchedule({ event }: { event: StudioEvent }) {
 }
 
 export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: () => Promise<unknown> }) {
+  const confirm = useStudioConfirm();
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -258,7 +261,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   const hint = premiereHint(event);
 
   async function remove(bout: Bout) {
-    if (!window.confirm('Удалить схватку из расписания?')) return;
+    if (!await confirm('Удалить схватку из расписания?', 'Удалить')) return;
     setBusy(true);
     setError(null);
     try {
@@ -272,6 +275,7 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
   }
 
   async function publish() {
+    if (publishing || hint || busy || editing) return;
     setPublishing(true);
     setPublishError(null);
     try {
@@ -293,8 +297,8 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
       <ErrorMessage error={publishError} />
     </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-studio-title">Схватки <span className="studio-count hidden">{event.bouts.length}</span></h2>
-      <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
+      <h2 className="text-xl font-semibold text-studio-title">Схватки <span className="studio-count">{event.bouts.length}</span></h2>
+      <button type="button" className={primaryClass} onClick={() => setEditing('new')} disabled={editing !== undefined || busy}>Добавить вручную</button>
     </div>
     {editing && <BoutForm key={editing} event={event} bout={selected} refresh={refresh} cancel={() => setEditing(undefined)}
       saved={async (id) => { await refresh(); setEditing(id); }} />}

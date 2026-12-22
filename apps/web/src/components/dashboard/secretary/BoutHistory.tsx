@@ -17,7 +17,7 @@ export function BoutHistory({ eventId, venue, bout }: { eventId: string; venue: 
     gcTime: 0, retry: false,
   });
   const actions = history.data?.pages.flatMap(page => page.items) ?? [];
-  return <section className="space-y-2">
+  return <section className="studio-bout-history space-y-2">
     <h3 className="text-sm font-semibold">История счёта</h3>
     {history.isPending && <p role="status" className="text-sm text-studio-muted">Загружаем историю…</p>}
     {history.isError ? <p role="alert" className="text-sm text-studio-red">
@@ -66,7 +66,7 @@ export function FinishedBouts({ board, venue, blocked, send }: {
             bout={bout} send={send} blocked={blocked} />}
           <BoutHistory eventId={board.id} venue={venue} bout={bout} />
           {board.organizer && board.status === 'live' && <fieldset className="min-w-0" disabled={blocked}>
-            <BoutResultForm key={bout.revision} venue={venue} bout={bout} technicalDifference={board.technicalDifference}
+            <BoutResultForm key={bout.revision} blocked={blocked} venue={venue} bout={bout} technicalDifference={board.technicalDifference}
               onAction={action => send(venue, { bout, action })} />
           </fieldset>}
         </>}

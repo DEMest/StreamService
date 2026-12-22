@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import StudioHelpPage from './page';
 
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const get = jest.spyOn(api, 'get');
 const articles = [
@@ -47,6 +48,7 @@ it('открывает статью по прямой ссылке и перек
   expect(tree.root.findByType('h2').children).toEqual(['Мультивью']);
   act(() => tree.root.findByProps({ children: 'Начало' }).props.onClick());
   expect(tree.root.findByType('h2').children).toEqual(['Начало']);
+  expect(mockPush).toHaveBeenCalledWith('/dashboard/help?article=getting-started', { scroll: false });
 });
 
 it('позволяет повторить загрузку при ошибке', async () => {

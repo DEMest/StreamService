@@ -1,5 +1,6 @@
 'use client';
 
+import { useStudioConfirm } from '../StudioConfirm';
 import { useState, type FormEvent } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
 import { buttonClass, ErrorMessage, Field, inputClass, primaryClass, studioEventsUrl } from './StudioFields';
@@ -9,6 +10,7 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
   refresh: () => Promise<unknown>;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const confirm = useStudioConfirm();
   const { partner } = event;
   const path = `${studioEventsUrl}/${event.id}/partner`;
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,7 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
 
   async function change(form?: FormEvent<HTMLFormElement>) {
     form?.preventDefault();
-    if (!form && !window.confirm('Убрать партнёра со всех карточек турнира?')) return;
+    if (!form && !await confirm('Убрать партнёра со всех карточек турнира?', 'Убрать')) return;
     setBusy(true);
     setError(null);
     setStatus('');
@@ -43,7 +45,7 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
     }
   }
 
-  return <section className="studio-event-partner space-y-3 border-t border-studio-line pt-4">
+  return <section id="partner" className="studio-event-partner space-y-3 border-t border-studio-line pt-4">
     <h3 className="font-semibold text-studio-title">Партнёр турнира · по желанию</h3>
     <p className="text-sm text-studio-muted">На каждой карточке появится логотип. На обороте зрители увидят текст и ссылку.</p>
     {partner && <img src={`${partner.logoUrl}?v=${stamp}`} alt="Логотип партнёра" className="size-16 rounded-lg bg-white object-contain" />}
@@ -54,14 +56,14 @@ export function EventPartnerForm({ event, refresh, onDirtyChange }: {
         </Field>
         <Field label="Ссылка на сайт или канал">
           <input name="link" defaultValue={partner?.link} inputMode="url" autoCapitalize="none" spellCheck={false}
-            placeholder="https://example.org или /watch/club/mat" required maxLength={2048} className={inputClass} />
+            placeholder="https://example.org" required maxLength={2048} className={inputClass} />
         </Field>
         <Field label={`${partner ? 'Заменить логотип' : 'Логотип'} · JPEG, PNG или WebP до 2 МБ`}>
           <input name="file" type="file" accept="image/jpeg,image/png,image/webp" required={!partner} className={inputClass} />
         </Field>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={primaryClass}>Сохранить партнёра</button>
-          {partner && <button type="button" className={buttonClass} onClick={() => void change()}>Убрать партнёра</button>}
+          {partner && <button type="button" className={buttonClass + ' studio-remove'} onClick={() => void change()}>Убрать партнёра</button>}
         </div>
       </fieldset>
     </form>

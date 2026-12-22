@@ -45,7 +45,7 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
 
 export function Header() {
   const pathname = usePathname();
-  return isAdminPath(pathname) || pathname === '/dashboard' || pathname.startsWith('/dashboard/')
+  return isAdminPath(pathname)
     ? <WorkspaceHeader pathname={pathname} />
     : <PublicHeader pathname={pathname} />;
 }

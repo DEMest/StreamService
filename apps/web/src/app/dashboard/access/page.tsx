@@ -2,14 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { buttonClass, inputClass, panelClass, primaryClass } from '@/components/dashboard/tournament/StudioFields';
+import { Icon } from '@/components/afisha/Icon';
+import './access.css';
 import { ExecutorDialog } from '../events/ExecutorDialog';
 import { deadline, eventNames, hasAssignments, shortId, status, streamName, useAccess } from './access';
 
 export default function AccessPage() {
-  const { data, isPending, isError, refetch } = useAccess();
+  const { data, isPending, isPaused, isError, refetch } = useAccess();
   const [dialog, setDialog] = useState<{ executorId?: string }>();
   const [search, setSearch] = useState('');
   const term = search.trim().toLowerCase();
@@ -21,35 +22,35 @@ export default function AccessPage() {
     ...person.streamIds.map(id => streams.get(id)),
   ].some(value => value?.toLowerCase().includes(term)));
 
-  return <DashboardLayout section="access" containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
-    <div className="space-y-5 py-4 [overflow-wrap:anywhere] max-lg:[&_button]:min-h-11 sm:py-8">
+  return <>
+    <div className="studio-access">
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="catalog-kicker">Студия</p>
-          <h1 className="text-2xl font-semibold text-studio-title">Доступы</h1>
-        </div>
+        <h1>Доступы</h1>
         <button type="button" className={primaryClass} onClick={() => setDialog({})}
           aria-haspopup="dialog" disabled={!data || isError}>Дать доступ</button>
       </header>
-      <p className="text-sm text-studio-muted">Можно назначить нескольких исполнителей на один турнир или трансляцию. Зрители видят только организатора.</p>
-      {isPending && <p role="status">Загружаем доступы…</p>}
+      <p>Назначайте исполнителей на турниры и каналы. Зрители видят только организатора.</p>
+      {isPending && <p role="status">{isPaused ? 'Ждём подключения к сети…' : 'Загружаем доступы…'}</p>}
       {isError && <p role="alert" className="text-sm text-studio-red">
         Не удалось загрузить доступы. <button className="underline" onClick={() => void refetch()}>Повторить</button>
       </p>}
       {data && !isError && <>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-studio-title">Исполнители <span className="text-studio-muted">{data.executors.length}</span></h2>
-          {!!data.executors.length && <input type="search" aria-label="Поиск по исполнителю, турниру или трансляции"
-            className={`${inputClass} sm:max-w-sm`} placeholder="Исполнитель, турнир или трансляция"
-            value={search} onChange={e => setSearch(e.target.value)} />}
+        <div className="studio-access-filter">
+          <h2>Исполнители<span className="studio-count">{String(data.executors.length).padStart(2, '0')}</span></h2>
+          {!!data.executors.length && <label>
+            <Icon name="search" size={19} />
+            <input type="search" aria-label="Поиск по исполнителю, турниру или трансляции"
+              className={inputClass} placeholder="Найти исполнителя"
+              value={search} onChange={e => setSearch(e.target.value)} />
+          </label>}
         </div>
         {!executors?.length ? <p role="status" className={`${panelClass} text-studio-muted`}>
           {data.executors.length ? 'По вашему запросу никого не нашли.' : 'Здесь появятся приглашения и права каждого исполнителя. Нажмите «Дать доступ», чтобы пригласить первого.'}
-        </p> : <ul className="max-lg:space-y-3 lg:divide-y lg:divide-studio-line lg:border-y lg:border-studio-line">
-          {executors.map(person => <li key={person.id}
-            className="grid items-start gap-4 py-5 text-sm max-lg:rounded-xl max-lg:border max-lg:border-studio-line max-lg:bg-studio-panel max-lg:px-4 sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_1fr_auto]">
-            <div className="space-y-1 sm:max-lg:col-span-2">
-              <h3 className="text-lg font-semibold text-studio-title">{person.nickname}</h3>
+        </p> : <ul className="studio-people">
+          {executors.map(person => <li key={person.id}>
+            <div className="studio-person space-y-1">
+              <span className="studio-initial" aria-hidden>{Array.from(person.nickname.trim())[0]?.toUpperCase()}</span>
+              <h3>{person.nickname}</h3>
               <p className="text-studio-muted">
                 {person.displayName ? `Аккаунт · ${person.displayName}` : 'Приглашение'} <span className="text-xs">{shortId(person)}</span>
               </p>
@@ -90,5 +91,5 @@ export default function AccessPage() {
       </>}
     </div>
     {dialog && <ExecutorDialog executorId={dialog.executorId} onClose={() => setDialog(undefined)} />}
-  </DashboardLayout>;
+  </>;
 }

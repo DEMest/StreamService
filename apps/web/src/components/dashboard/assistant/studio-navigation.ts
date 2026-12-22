@@ -26,7 +26,7 @@ export function studioLink(topic: Topic, path: string, eventId?: string) {
       if (studioSection(path) !== 'stream') return streams;
       return topic === 'access'
         ? { href: path + '#access', label: 'К настройке доступа' }
-        : { href: path + '#broadcast', label: 'К параметрам трансляции' };
+        : { href: path + '#broadcast', label: 'К эфиру и записи' };
     case 'organization': return { href: '/dashboard#organization', label: 'К настройкам организации' };
     case 'chat': return { href: '/dashboard#chat', label: 'К настройкам чата' };
     case 'events': return events;

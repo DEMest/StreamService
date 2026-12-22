@@ -1,5 +1,6 @@
 'use client';
 
+import { useStudioConfirm } from '../StudioConfirm';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -47,6 +48,7 @@ function MatSettings({ venue, status, now, online, event, stream, save, busy }: 
   venue: Venue; status: Status; now: number; online: boolean; event: Tournament; stream?: Stream;
   save: (input: ApiSchemas['MappingDto'] | FormData) => Promise<void>; busy: boolean;
 }) {
+  const confirm = useStudioConfirm();
   const [mat, setMat] = useState(venue.matId ?? '');
   const [source, setSource] = useState(venue.source);
   const [delay, setDelay] = useState(String(venue.delayMs / 1000));
@@ -67,9 +69,9 @@ function MatSettings({ venue, status, now, online, event, stream, save, busy }: 
 
   async function submit() {
     if (!changed || invalidTemplate || busy || (publishing && !canPublish)) return;
-    if (publishing && !window.confirm(`Публиковать счёт с табло «${label}»? Ввод вручную и через секретаря будет заблокирован.`)) return;
+    if (publishing && !await confirm(`Публиковать счёт с табло «${label}»? Ввод вручную и через секретаря будет заблокирован.`)) return;
     if (venue.source === 'uww' && source !== 'uww' &&
-      !window.confirm(`Отключить публикацию UWWTiming на ковре «${label}»? Последний подтверждённый счёт сохранится.`)) return;
+      !await confirm(`Отключить публикацию UWWTiming на ковре «${label}»? Последний подтверждённый счёт сохранится.`)) return;
     setError(null);
     try {
       await save(withGraphics({
@@ -152,6 +154,7 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
   event: Tournament; refresh: () => Promise<unknown>; editVenues: () => void; disabled?: boolean;
 }) {
   const path = `${studioEventsUrl}/${encodeURIComponent(event.id)}/bridge`;
+  const confirm = useStudioConfirm();
   const [pair, setPair] = useState<PairCode>();
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -201,9 +204,9 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
     }
   }
 
-  return <section className="space-y-4">
+  return <section className="studio-bridge space-y-4">
     <h2 className="text-xl font-semibold text-studio-title">Интеграция с судейским оборудованием</h2>
-    {query.isPending && <p role="status">Загружаем настройки…</p>}
+    {query.isPending && <p role="status">{query.isPaused ? 'Ждём подключения к сети…' : 'Загружаем настройки…'}</p>}
     {query.isError && <p role="alert" className="text-sm text-studio-red">Не удалось обновить настройки. <button className="underline" onClick={() => void query.refetch()}>Повторить</button></p>}
     {data && <fieldset className="min-w-0 space-y-4" disabled={busy || disabled}>
       <div className={`${panelClass} space-y-3 text-sm text-studio-label`}>
@@ -236,16 +239,16 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
           {!data.paired && <button type="button" className={primaryClass} onClick={() => void command('code')}>
             {pair ? 'Заменить код' : 'Создать одноразовый код'}
           </button>}
-          <button type="button" className={buttonClass} onClick={() => {
-            if (window.confirm('Отозвать код и доступ Bridge? На всех коврах UWWTiming останется последний подтверждённый счёт и включится ручной ввод.')) {
+          <button type="button" className={buttonClass + ' studio-remove'} onClick={async () => {
+            if (await confirm('Отозвать код и доступ Bridge? На всех коврах UWWTiming останется последний подтверждённый счёт и включится ручной ввод.')) {
               void command('revoke', {}, 'Прежний код и доступ отозваны.');
             }
           }}>{data.paired ? 'Отозвать доступ' : 'Отозвать прежний код и доступ'}</button>
           {data.paired && <>
             <Field label="Соревнование Arena"><select value={data.arenaEventId ?? ''} disabled={!online || !data.events.length}
-              className={inputClass} onChange={e => {
+              className={inputClass} onChange={async e => {
                 const arenaEventId = e.target.value;
-                if (!data.arenaEventId || window.confirm('Сменить соревнование Arena? Проверьте привязки ковров перед публикацией.')) {
+                if (!data.arenaEventId || await confirm('Сменить соревнование Arena? Проверьте привязки ковров перед публикацией.')) {
                   void command('select', { arenaEventId });
                 }
               }}>

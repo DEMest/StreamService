@@ -63,7 +63,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
             <button type="button" disabled={busy} aria-current={active || undefined} onClick={() => onSelect(item.id)}
               className="min-w-0 flex-1 space-y-1 rounded-xl p-3 pr-1 text-left disabled:opacity-50">
               <span className="flex items-baseline gap-2">
-                <span className="flex-1 truncate font-medium" title={item.name}>{item.name}</span>
+                <span className="flex-1 font-medium" title={item.name}>{item.name}</span>
                 <time dateTime={item.updatedAt} title={updated.toLocaleString('ru-RU')} className="shrink-0 text-xs tabular-nums text-studio-muted">
                   {updated.toDateString() === today ? updated.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
                     : updated.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
@@ -71,7 +71,7 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
               </span>
               <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-studio-accent' : 'text-studio-muted'}`}>
                 <Icon size={15} className="shrink-0" aria-hidden />
-                <span className="truncate" title={context}>{context}</span>
+                <span title={context}>{context}</span>
               </span>
             </button>
             <button type="button" aria-label={`Удалить чат ${item.name}`} disabled={busy || deleting?.id === item.id}
@@ -118,7 +118,7 @@ function NewSession({ orgId, draft, streamId, busy, onCreate }: Props) {
     {draft && <button type="button" className={choice} disabled={busy} onClick={() => onCreate({ eventId: draft.id, title: draft.title })}>
       <Trophy size={20} className={icon} aria-hidden />
       <span className="min-w-0">
-        <span className="block truncate font-medium">{draft.title || 'Турнир без названия'}</span>
+        <span className="block font-medium">{draft.title || 'Турнир без названия'}</span>
         <span className="mt-1 block text-xs text-studio-muted">Открытый черновик</span>
       </span>
     </button>}
@@ -135,8 +135,8 @@ function NewSession({ orgId, draft, streamId, busy, onCreate }: Props) {
       onClick={() => onCreate({ streamId: channel.id, streamName: channel.name || channel.slug || 'Основной канал' })}>
       <Broadcast size={20} className={icon} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{channel.name || channel.slug || 'Основной канал'}</span>
-        {(channel.slug || channel.id === streamId) && <span className="mt-1 block truncate text-xs text-studio-muted">
+        <span className="block font-medium">{channel.name || channel.slug || 'Основной канал'}</span>
+        {(channel.slug || channel.id === streamId) && <span className="mt-1 block text-xs text-studio-muted">
           {[channel.id === streamId && 'Текущий', channel.slug && `/${channel.slug}`].filter(Boolean).join(' · ')}
         </span>}
       </span>

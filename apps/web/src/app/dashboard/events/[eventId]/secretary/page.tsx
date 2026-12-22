@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { FormLoading } from '@/components/FormLoading';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { SecretaryAccess, SecretaryProfile, useSecretaryAccess } from '@/components/dashboard/secretary/SecretaryAccess';
 import { SecretaryDesk } from '@/components/dashboard/secretary/SecretaryDesk';
 import { basicDeskUrl, organizerUrl, subscriptionEnd } from '@/components/dashboard/secretary/secretary';
@@ -20,7 +19,7 @@ function Secretary({ eventId }: { eventId: string }) {
   const admin = useSecretaryAccess(eventId, canAssign);
   const access = canAssign && admin.query.isSuccess ? admin.query.data : undefined;
   if (!data) return <>
-    <Link href="/profile" className="text-sm text-studio-muted hover:text-studio-primary">← Профиль</Link>
+    <Link href="/profile" className="studio-back">← Профиль</Link>
     <h1 className="text-2xl font-semibold">Секретарь</h1>
     {noConnection ? <p role="alert" className="text-sm text-studio-red">
       Нет связи с пультом. <button className="underline" onClick={() => void board.refetch()}>Повторить</button>
@@ -38,10 +37,10 @@ function Secretary({ eventId }: { eventId: string }) {
         Табло для зрителей
       </Link>}
     </nav>
-    <header className="studio-desk-title space-y-2">
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <p className="font-semibold text-studio-warning">Секретарь</p>
-        <p role="status" data-warning={warning} className="text-studio-label">{accessTab && !noConnection ? 'Доступ' : status}</p>
+    <header className="studio-desk-title">
+      <div className="studio-meta">
+        <p>Секретарь</p>
+        <p role="status" data-warning={warning} className="studio-desk-connection">{accessTab && !noConnection ? 'Доступ' : status}</p>
       </div>
       <h1 className="text-xl font-semibold text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
@@ -87,9 +86,7 @@ function Secretary({ eventId }: { eventId: string }) {
 }
 
 export default function SecretaryPage({ params }: { params: { eventId: string } }) {
-  return <DashboardLayout containerClassName="max-w-4xl px-3 sm:px-6">
-    <div className="studio-secretary space-y-4 py-5 [overflow-wrap:anywhere] sm:py-8">
-      <Secretary key={params.eventId} eventId={params.eventId} />
-    </div>
-  </DashboardLayout>;
+  return <div className="studio-secretary">
+    <Secretary key={params.eventId} eventId={params.eventId} />
+  </div>;
 }

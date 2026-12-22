@@ -102,7 +102,8 @@ export class StudioEventService {
         org: { isActive: true }, id: after && { lt: after.id },
       },
       select: {
-        ...eventSummarySelect, org: { select: { name: true } },
+        ...eventSummarySelect, sport: true, discipline: true, posterPath: true,
+        org: { select: { name: true } },
         executors: {
           where: { executor: delegated ? { accountId: scope.executorAccountId } : {
             orgId: scope.orgId, OR: [{ accountId: { not: null } }, { expiresAt: { gt: new Date() } }],
@@ -121,6 +122,8 @@ export class StudioEventService {
       }));
       return {
         ...toSummary(row), orgName: row.org.name, executions,
+        sport: row.sport, discipline: row.discipline ?? undefined,
+        posterUrl: row.posterPath ? `${STUDIO_URL}/${row.id}/poster` : null,
         execution: executions.length === 1 ? executions[0] : null,
       };
     });

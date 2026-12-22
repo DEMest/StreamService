@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowSquareOut } from '@phosphor-icons/react';
 import { FormLoading } from '@/components/FormLoading';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { BoutResult, boutScoreText } from '@/components/BoutResult';
+import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
 import { organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { api, type ApiSchemas } from '@/lib/api';
 import { BOUT_STATUS_LABELS, scoreboardUrl } from '@/lib/scoreboard';
@@ -60,6 +60,33 @@ function isValidScore(value: string) {
   return /^\d+$/.test(value) && Number(value) <= 2147483647;
 }
 
+function CornerInput({ side, name, value, setValue, finished, busy, hint }: {
+  side: 'red' | 'blue'; name: string | null; value: string; setValue: (value: string) => void;
+  finished: boolean; busy: boolean; hint: string;
+}) {
+  const corner = side === 'red' ? 'Красный' : 'Синий';
+  const label = side === 'red' ? 'Счёт красного' : 'Счёт синего';
+  const valid = isValidScore(value);
+  return <div className="studio-score-side" data-corner={side}>
+    <label>
+      <span>{name || corner}</span>
+      <input aria-label={label} aria-invalid={!valid} aria-describedby={valid ? undefined : hint}
+        style={{ '--digits': Math.max(value.length, 1) } as CSSProperties}
+        inputMode="numeric" maxLength={10} value={value} readOnly={busy || finished}
+        onFocus={e => e.currentTarget.select()} onChange={event => setValue(event.target.value)} />
+    </label>
+    {!finished && <div>
+      {[-1, 1].map(delta => {
+        const next = String(Number(value) + delta);
+        const blocked = busy || !valid || !isValidScore(next);
+        return <button key={delta} type="button" aria-disabled={blocked}
+          aria-label={corner + ' · ' + (delta === 1 ? 'плюс один' : 'минус один')}
+          onClick={() => { if (!blocked) setValue(next); }}>{delta === 1 ? '+' : '−'}</button>;
+      })}
+    </div>}
+  </div>;
+}
+
 function ScoreEditor({ bout, canStart, busy, error, onAction }: {
   bout: StudioBout;
   canStart: boolean;
@@ -67,15 +94,18 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
   error?: string;
   onAction: (action: Action) => void;
 }) {
-  const [red, setRed] = useState(String(bout.redScore));
-  const [blue, setBlue] = useState(String(bout.blueScore));
+  // Черновик привязан к версии счёта. При обновлении меняются значения,
+  // но не сами DOM-узлы ввода и кнопки под пальцем.
+  const [draft, setDraft] = useState<{ revision: number; red: string; blue: string }>();
+  const { red, blue } = draft?.revision === bout.revision ? draft :
+    { red: String(bout.redScore), blue: String(bout.blueScore) };
   const score = { redScore: Number(red), blueScore: Number(blue) };
   const hint = useId();
   const validRed = isValidScore(red);
   const validBlue = isValidScore(blue);
   const valid = validRed && validBlue;
   const changed = score.redScore !== bout.redScore || score.blueScore !== bout.blueScore;
-  const send = (kind: Action['kind']) => onAction({
+  const send = (kind: Action['kind']) => !busy && onAction({
     kind, revision: bout.revision, ...((kind === 'score' || kind === 'finish') && score),
   });
 
@@ -84,37 +114,35 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
       event.preventDefault();
       if (bout.status === 'live' && valid && changed && !busy) send('score');
     }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-medium text-studio-title">{boutLabel(bout)}</h2>
-        <span className={bout.status === 'live' ? 'text-sm font-semibold text-studio-success' : 'text-sm text-studio-muted'}>
+      <div className="studio-score-head">
+        <h2>Схватка</h2>
+        <span className="studio-meta" data-live={bout.status === 'live'}>
           {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
         </span>
       </div>
-      <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <div className="studio-score-inputs grid grid-cols-2 gap-3">
-          <label className="min-w-0 space-y-1.5 text-sm font-medium text-studio-red">
-            <span className="block break-words">Красный{bout.redLastName ? ` · ${bout.redLastName}` : ''}</span>
-            <input aria-label="Счёт красного" aria-invalid={!validRed} aria-describedby={validRed ? undefined : hint}
-              inputMode="numeric" maxLength={10} value={red} onChange={(event) => setRed(event.target.value)} disabled={bout.status === 'finished'} className={`${selectClass} border-rose-900/70 text-center text-2xl tabular-nums`} />
-          </label>
-          <label className="min-w-0 space-y-1.5 text-sm font-medium text-studio-blue">
-            <span className="block break-words">Синий{bout.blueLastName ? ` · ${bout.blueLastName}` : ''}</span>
-            <input aria-label="Счёт синего" aria-invalid={!validBlue} aria-describedby={validBlue ? undefined : hint}
-              inputMode="numeric" maxLength={10} value={blue} onChange={(event) => setBlue(event.target.value)} disabled={bout.status === 'finished'} className={`${selectClass} border-sky-900/70 text-center text-2xl tabular-nums`} />
-          </label>
+      <fieldset aria-busy={busy} className="min-w-0">
+        <div className="studio-score-inputs">
+          <CornerInput side="red" name={bout.redLastName} value={red} busy={busy} hint={hint}
+            finished={bout.status === 'finished'} setValue={value => setDraft({ revision: bout.revision, red: value, blue })} />
+          <CornerInput side="blue" name={bout.blueLastName} value={blue} busy={busy} hint={hint}
+            finished={bout.status === 'finished'} setValue={value => setDraft({ revision: bout.revision, red, blue: value })} />
         </div>
         {!valid && <p id={hint} role="alert" className="text-sm text-studio-red">Введите целый неотрицательный счёт для обоих участников.</p>}
-        {(bout.status !== 'waiting' || canStart) && <ClipStatus bout={bout} />}
-        <div className="flex flex-wrap gap-2">
-          {canStart && bout.status === 'waiting' && <button className={primaryButton} type="button" onClick={() => send('start')}>Начать схватку</button>}
-          {bout.status === 'live' && <button className={primaryButton} type="submit" disabled={!valid || !changed}>Сохранить счёт</button>}
-          {bout.status !== 'finished' && <button className={buttonClass} type="button" disabled={!valid} onClick={() => send('finish')}>
-            {bout.status === 'waiting' ? 'Записать итог' : 'Завершить схватку'}
-          </button>}
-          <button className={buttonClass} type="button" disabled={!bout.canUndo} onClick={() => send('undo')}>Отменить последнее действие</button>
+        <div className="studio-score-actions">
+          {canStart && bout.status === 'waiting' && <button className={primaryButton} type="button" aria-disabled={busy} onClick={() => send('start')}>Начать схватку</button>}
+          {bout.status === 'live' && <button className={primaryButton} type="submit" aria-disabled={!valid || !changed || busy}>Сохранить счёт</button>}
+          <button className={buttonClass} type="button" aria-disabled={!bout.canUndo || busy}
+            onClick={() => { if (bout.canUndo) send('undo'); }}>Отменить последнее действие</button>
         </div>
+        {(bout.status !== 'waiting' || canStart) && <ClipStatus bout={bout} />}
+        {bout.status !== 'finished' && <button className={buttonClass + ' studio-score-finish'} type="button"
+          aria-disabled={!valid || busy} onClick={() => { if (valid) send('finish'); }}>
+          {bout.status === 'waiting' ? 'Записать итог' : 'Завершить схватку'}
+        </button>}
       </fieldset>
-      {busy && <p role="status" className="text-sm text-studio-muted">Сохраняем действие…</p>}
+      <p role="status" className="studio-score-feedback text-sm text-studio-muted">
+        {busy ? 'Сохраняем действие…' : changed && valid && bout.status === 'live' ? 'Счёт ещё не сохранён' : ''}
+      </p>
       {error && <p role="alert" className="text-sm text-studio-red">{error}</p>}
     </form>
   );
@@ -122,6 +150,8 @@ function ScoreEditor({ bout, canStart, busy, error, onAction }: {
 
 function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?: string }) {
   const client = useQueryClient();
+  const confirm = useStudioConfirm();
+  const sending = useRef(false);
   const [venueId, setVenueId] = useState(initialVenue);
   const [boutId, setBoutId] = useState<string>();
   const activeRow = useRef<HTMLButtonElement>(null);
@@ -159,7 +189,10 @@ function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?:
   const eventAction = useMutation({
     mutationFn: (command: 'start' | 'finish') => api.post<ApiSchemas['StudioEventDto']>(`${eventUrl}/${command}`),
     onSuccess: (updated) => client.setQueryData<StudioEvent>(queryKey, (current) => current && ({ ...current, ...updated })),
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: async () => {
+      try { await client.invalidateQueries({ queryKey }); }
+      finally { sending.current = false; }
+    },
   });
   const action = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Action }) => api.post<StudioBout>(
@@ -172,38 +205,37 @@ function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?:
         bouts: item.bouts.map((existing) => existing.id === updated.id && updated.revision >= existing.revision ? updated : existing),
       })),
     })),
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: async () => {
+      try { await client.invalidateQueries({ queryKey }); }
+      finally { sending.current = false; }
+    },
   });
 
+  const busy = action.isPending || eventAction.isPending;
+  async function changeEvent(kind: 'start' | 'finish') {
+    if (busy || sending.current) return;
+    if (kind === 'finish' && !await confirm('Завершить турнир? Запустить его повторно нельзя.', 'Завершить турнир')) return;
+    sending.current = true;
+    eventAction.mutate(kind);
+  }
+
   return (
-    <section className="studio-score-event space-y-4">
-      <div className="studio-score-links flex flex-wrap items-center justify-between gap-3">
-        <h2 className="mr-auto text-lg font-semibold text-studio-title">{event.title || 'Турнир без названия'}</h2>
-        <Link href={organizerUrl(event.id)} prefetch={false}
-          className="inline-flex text-sm text-studio-label hover:text-studio-primary">Управление турниром</Link>
-        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 text-sm text-studio-label hover:text-studio-primary">
-          Табло для зрителей <ArrowSquareOut size={16} />
-        </Link>}
-      </div>
-      <div className="studio-score-controls flex flex-wrap items-center gap-3">
-        <p role="status" className="text-sm text-studio-label">
+    <section className="studio-score-event">
+      <div className="studio-score-links">
+        <p role="status" className="studio-meta" data-live={event.status === 'live'}>
           {event.isPublished ? eventStatusLabels[event.status] : 'Черновик'}
         </p>
-        {event.isPublished && event.status === 'waiting' && (
-          <button type="button" className={primaryButton} disabled={eventAction.isPending || action.isPending}
-            onClick={() => eventAction.mutate('start')}>
-            Начать турнир
-          </button>
-        )}
-        {event.isPublished && event.status === 'live' && (
-          <button type="button" className={buttonClass} disabled={eventAction.isPending || action.isPending}
-            onClick={() => { if (confirm('Завершить турнир? Запустить его повторно нельзя.')) eventAction.mutate('finish'); }}>
-            Завершить турнир
-          </button>
-        )}
+        <Link href={organizerUrl(event.id)} prefetch={false}>К турниру</Link>
+        {event.isPublished && <Link href={scoreboardUrl(event.id)} target="_blank" rel="noopener">
+          Зрителям <ArrowSquareOut size={16} />
+        </Link>}
         <Link href={secretaryUrl(event.id)} className={event.secretaryEnabled ? primaryButton : buttonClass}>
           {event.secretaryEnabled ? 'Открыть пульт «Секретарь»' : 'Секретарь'}
         </Link>
+        {event.isPublished && event.status === 'waiting' &&
+          <button type="button" className={primaryButton} disabled={busy} onClick={() => void changeEvent('start')}>
+            Начать турнир
+          </button>}
       </div>
       {eventAction.isError && <p role="alert" className="text-sm text-studio-red">{eventAction.error.message}</p>}
       {!event.venues.length && <p className="text-sm text-studio-muted">У турнира пока нет ковров.</p>}
@@ -222,16 +254,16 @@ function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?:
           </button>)}
         </div>
         {venue && !bout && <p className="text-sm text-studio-muted">На этом ковре пока нет схваток.</p>}
-        {bout && venue && <div className="studio-score-desk space-y-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5 lg:space-y-0">
-          <label className="block space-y-1.5 text-sm text-studio-label lg:hidden">
+        {bout && venue && <div className="studio-score-desk">
+          <label className="studio-bout-picker">
             <span>Схватка</span>
-            <select className={selectClass} value={bout.id} onChange={(event) => chooseBout(event.target.value)}>
+            <select aria-label="Схватка" className={selectClass} value={bout.id} onChange={(event) => chooseBout(event.target.value)}>
               {venue.bouts.map((item) => <option key={item.id} value={item.id}>
                 {boutLabel(item)} · {BOUT_STATUS_LABELS[item.status] ?? BOUT_STATUS_LABELS.waiting}
               </option>)}
             </select>
           </label>
-          <div className="studio-score-queue hidden min-w-0 overflow-hidden rounded-xl border border-studio-line lg:block">
+          <div className="studio-score-queue">
             <h3 className="bg-studio-panel px-4 py-3 text-sm font-medium">
               {venue.name || `Ковёр ${venue.number}`} · Схватки ({venue.bouts.length})
             </h3>
@@ -251,22 +283,31 @@ function EventDesk({ event, initialVenue }: { event: StudioEvent; initialVenue?:
               </li>)}
             </ol>
           </div>
-          <ScoreEditor key={`${bout.id}:${bout.revision}`} bout={bout}
-            canStart={event.isPublished && event.status !== 'finished'} busy={action.isPending || eventAction.isPending}
+          <ScoreEditor key={bout.id} bout={bout}
+            canStart={event.isPublished && event.status !== 'finished'} busy={busy}
             error={action.variables?.id === bout.id ? action.error?.message : undefined}
             onAction={(data) => {
+              if (sending.current) return;
+              sending.current = true;
               setVenueId(venue.id);
               setBoutId(bout.id);
               action.mutate({ id: bout.id, data });
             }} />
         </div>}
       </>}
+      {event.isPublished && event.status === 'live' && <div className="studio-score-end">
+        <span>{event.title || 'Турнир без названия'}</span>
+        <button type="button" className={buttonClass + ' studio-remove'} disabled={busy} onClick={() => void changeEvent('finish')}>
+          Завершить турнир
+        </button>
+      </div>}
     </section>
   );
 }
 
 export default function StudioScoreboardPage({ searchParams }: { searchParams?: { eventId?: string; venueId?: string } }) {
   const [selectedId, setSelectedId] = useState(searchParams?.eventId);
+  useEffect(() => setSelectedId(searchParams?.eventId), [searchParams?.eventId]);
   const events = useInfiniteQuery({
     queryKey: ['studio-scoreboard-events'],
     queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventsDto']>(pageParam ? `${eventsUrl}?cursor=${encodeURIComponent(pageParam)}` : eventsUrl),
@@ -283,33 +324,28 @@ export default function StudioScoreboardPage({ searchParams }: { searchParams?: 
   });
 
   return (
-    <DashboardLayout>
-      <div className="studio-scoreboard mx-auto max-w-[820px] space-y-5 px-4 py-4 sm:px-6 sm:py-8 lg:max-w-6xl [overflow-wrap:anywhere]">
-        <Link href="/dashboard/events" className="inline-flex items-center gap-2 max-sm:min-h-11 text-sm text-studio-muted hover:text-studio-title">
-          <ArrowLeft size={16} /> Турниры
-        </Link>
-        <div>
-          <p className="catalog-kicker">Студия</p>
-          <h1 className="text-xl font-semibold text-studio-title">Ведение счёта</h1>
-        </div>
-        {events.isPending && <FormLoading>Загружаем турниры…</FormLoading>}
-        {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message}</p>}
-        {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">Пока нет доступных турниров.</p>}
-        {choices.length > 0 && <label className="studio-event-picker block space-y-1.5 text-sm text-studio-label">
-          <span>Турнир</span>
-          <select className={selectClass} value={eventId} onChange={(event) => setSelectedId(event.target.value)}>
-            {eventId && !choices.some(({ id }) => id === eventId) && (
-              <option value={eventId}>{event.data?.title ?? 'Выбранный турнир'}</option>
-            )}
-            {choices.map(({ id, title, isPublished }) => <option key={id} value={id}>{title || 'Турнир без названия'}{isPublished ? '' : ' · Черновик'}</option>)}
-          </select>
-        </label>}
-        {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
-        {eventId && event.isPending && <FormLoading>Загружаем схватки…</FormLoading>}
-        {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message}</p>}
-        {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data}
-          initialVenue={eventId === searchParams?.eventId ? searchParams?.venueId : undefined} />}
+    <div className="studio-scoreboard">
+      <div>
+        <Link href="/dashboard/events" className="studio-back"><ArrowLeft size={16} /> Турниры</Link>
+        <h1>Табло</h1>
       </div>
-    </DashboardLayout>
+      {events.isPending && (events.isPaused ? <p role="status">Ждём подключения к сети…</p> : <FormLoading>Загружаем турниры…</FormLoading>)}
+      {events.isError && <p role="alert" className="text-sm text-studio-red">{events.error.message} <button type="button" className="underline" onClick={() => void events.refetch()}>Повторить</button></p>}
+      {events.isSuccess && choices.length === 0 && <p className="text-sm text-studio-muted">Пока нет доступных турниров.</p>}
+      {choices.length > 0 && <label className="studio-event-picker block space-y-1.5 text-sm text-studio-label">
+        <span>Турнир</span>
+        <select aria-label="Турнир" className={selectClass} value={eventId} onChange={(event) => setSelectedId(event.target.value)}>
+          {eventId && !choices.some(({ id }) => id === eventId) && (
+            <option value={eventId}>{event.data?.title ?? 'Выбранный турнир'}</option>
+          )}
+          {choices.map(({ id, title, isPublished }) => <option key={id} value={id}>{title || 'Турнир без названия'}{isPublished ? '' : ' · Черновик'}</option>)}
+        </select>
+      </label>}
+      {events.hasNextPage && <button className={buttonClass} type="button" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
+      {eventId && event.isPending && (event.isPaused ? <p role="status">Ждём подключения к сети…</p> : <FormLoading>Загружаем схватки…</FormLoading>)}
+      {event.isError && <p role="alert" className="text-sm text-studio-red">{event.error.message} <button type="button" className="underline" onClick={() => void event.refetch()}>Повторить</button></p>}
+      {event.data && !event.isError && <EventDesk key={event.data.id} event={event.data}
+        initialVenue={eventId === searchParams?.eventId ? searchParams?.venueId : undefined} />}
+    </div>
   );
 }

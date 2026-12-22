@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUp, Broadcast, Chats, LinkSimple, Plus, Sparkle, Trophy, X } from '@phosphor-icons/react';
 import { ErrorMessage } from '../tournament/StudioFields';
 import { organizerUrl } from '../secretary/secretary';
@@ -24,12 +25,13 @@ const starters = {
 export function StudioAssistant({ orgId, open, onOpenChange }: {
   orgId: string; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
+  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sessions = useStudioChat(orgId, open);
-  const { chat, prompt, setPrompt, send, sending, blocked, target, link, canLeave, editor,
+  const { chat, prompt, setPrompt, send, sending, blocked, target, link, dirty, confirmChanges, editor,
     error, failed, retry, mode, show, channel, deleting } = sessions;
   const conversation = mode === 'chat';
   const name = sessions.items.find(item => item.id === sessions.selected)?.name;
@@ -37,9 +39,15 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   const context = channel ? 'Канал · ' + chat?.streamName : 'Черновик · ' + (target?.title || 'Турнир без названия');
   const headerButton = 'grid size-11 shrink-0 place-items-center rounded-xl text-studio-muted hover:bg-studio-soft hover:text-studio-primary disabled:opacity-40';
 
-  function followLink(event: React.MouseEvent, sameEditor: boolean) {
-    if (!sameEditor && !canLeave()) event.preventDefault();
-    else if (!window.matchMedia('(min-width: 1280px)').matches) changeOpen(false);
+  async function followLink(event: React.MouseEvent<HTMLAnchorElement>, sameEditor: boolean) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!sameEditor && dirty) {
+      event.preventDefault();
+      const href = event.currentTarget.getAttribute('href');
+      if (!href || !await confirmChanges()) return;
+      router.push(href);
+    }
+    if (!window.matchMedia('(min-width: 1280px)').matches) changeOpen(false);
   }
 
   function changeOpen(next: boolean) {
@@ -54,10 +62,12 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
     const wide = window.matchMedia('(min-width: 1280px)');
     const previousOverflow = document.body.style.overflow;
     const display = () => {
+      const focused = document.activeElement;
       panel.close();
       document.body.style.overflow = wide.matches ? previousOverflow : 'hidden';
       if (wide.matches) panel.show();
       else panel.showModal();
+      if (focused instanceof HTMLElement && panel.contains(focused)) focused.focus({ preventScroll: true });
     };
     display();
     wide.addEventListener('change', display);
@@ -67,6 +77,14 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
       document.body.style.overflow = previousOverflow;
     };
   }, [open]);
+
+  useEffect(() => {
+    const panel = dialog.current;
+    // После удаления чата или выбора контекста кнопка исчезает из DOM.
+    // Возвращаем клавиатуру в панель, если фокус не ушёл в рабочую область.
+    if (!panel || deleting || document.activeElement !== document.body) return;
+    panel.querySelector<HTMLButtonElement>('header button:enabled')?.focus({ preventScroll: true });
+  }, [mode, deleting]);
 
   const messages = chat?.messages ?? [];
   useEffect(() => {
@@ -79,11 +97,8 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   return <>
     <button type="button" ref={toggle} aria-label="Открыть ИИ-помощника" aria-haspopup="dialog"
       aria-expanded={open} aria-controls={open ? 'studio-chat' : undefined} hidden={open} onClick={() => changeOpen(true)}
-      className="studio-chat-toggle fixed bottom-6 right-4 z-40 rounded-full bg-studio-primary p-3 text-white shadow-lg shadow-black/30 hover:bg-studio-primary-hover focus-visible:outline focus-visible:outline-white sm:right-6 lg:px-4">
-      <span className="flex items-center gap-2 text-sm font-semibold">
-        <Sparkle size={22} weight="fill" aria-hidden />
-        <span className="hidden lg:inline">{title}</span>
-      </span>
+      className="studio-chat-toggle" title={title}>
+      <Sparkle size={23} weight="fill" aria-hidden />
     </button>
     {open && <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
       onCancel={event => { event.preventDefault(); changeOpen(false); }}
@@ -98,14 +113,14 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             : <button type="button" className={headerButton} aria-label="Назад к диалогу" disabled={deleting}
                 onClick={() => show('chat')}><ArrowLeft size={20} aria-hidden /></button>}
           <div className="min-w-0 flex-1">
-            <h2 id="studio-chat-title" className="truncate text-base font-semibold">
+            <h2 id="studio-chat-title" className="text-base font-semibold">
               {conversation ? title : mode === 'list' ? 'Чаты' : 'Выбрать контекст'}
             </h2>
             {conversation && (contextHref
               ? <Link prefetch={false} href={contextHref} title={context}
-                  onClick={event => followLink(event, target?.id === editor?.id)}
-                  className="block truncate text-xs text-studio-accent hover:underline">{context}</Link>
-              : <p className="truncate text-xs text-studio-muted" title={name}>
+                  onClick={event => followLink(event, !!target && target.id === editor?.id)}
+                  className="block text-xs text-studio-accent hover:underline">{context}</Link>
+              : <p className="text-xs text-studio-muted" title={name}>
                   {chat?.messages.length ? name || chat.messages[0].content : 'Новый чат'}
                 </p>)}
           </div>
@@ -122,9 +137,10 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
           onRetry={mode === 'list' && failed ? () => void retry() : undefined}
           onNew={sessions.start} onCreate={sessions.bind} onDelete={sessions.remove} /> : <>
 
-          <div ref={scroll} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 text-sm leading-relaxed">
+          <div ref={scroll} className="studio-chat-body scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 text-sm leading-relaxed">
             {!chat && !error && <p role="status" className="text-studio-muted">Загружаем диалог…</p>}
             {chat && !messages.length && !sending && <div className="studio-chat-welcome space-y-4 pt-3">
+              <div aria-hidden className="studio-spark"><Sparkle size={38} weight="fill" /></div>
               <h3 className="text-xl font-semibold tracking-tight">Чем помочь?</h3>
               <p className="text-studio-label">{channel
                 ? 'Подскажу, как подключить трансляцию, включить запись и настроить доступ к каналу.'
@@ -175,7 +191,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             </p>}
             {sending && <div className="mt-4">
               <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-studio-soft px-4 py-2.5 [overflow-wrap:anywhere]">{sending}</p>
-              <p role="status" className="mt-4 text-studio-muted">Готовлю ответ…</p>
+              <p role="status" className="studio-chat-wait mt-4 text-studio-muted">Готовлю ответ…</p>
             </div>}
             {!!error && <div className="mt-3 text-studio-red">
               <ErrorMessage error={error} />

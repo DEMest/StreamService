@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormLoading } from '@/components/FormLoading';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantRevision, useStudioDraft } from '@/components/dashboard/assistant/StudioAssistantContext';
-import { organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
+import { Icon } from '@/components/afisha/Icon';
+import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { premiereHint } from '@/components/dashboard/tournament/premiere';
 import { EventDetailsForm } from '@/components/dashboard/tournament/EventDetailsForm';
 import { EventVenues } from '@/components/dashboard/tournament/EventVenues';
@@ -32,7 +33,7 @@ function Steps({ step, available, select, disabled }: { step: number; available:
   return <nav ref={tabs} className="studio-steps" aria-label="Шаги мастера">
     <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {steps.map((label, index) => <li key={label}>
-        <button type="button" onClick={() => select(index)} disabled={disabled || (index === 3 ? !available : index > available)} aria-current={index === step ? 'step' : undefined}
+        <button type="button" onClick={() => { select(index); }} disabled={disabled || (index === 3 ? !available : index > available)} aria-current={index === step ? 'step' : undefined}
           className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary aria-[current=step]:bg-studio-soft aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
           {index + 1}. {label}
         </button>
@@ -44,6 +45,7 @@ function Steps({ step, available, select, disabled }: { step: number; available:
 function TournamentWizard({ event, refresh, requestedStep }: {
   event: StudioEvent; refresh: () => Promise<unknown>; requestedStep?: string;
 }) {
+  const confirm = useStudioConfirm();
   const available = event.venues.length ? 2 : 1;
   const openDetails = !event.publishedAt && (!event.title || !event.venues.length || event.assistantMessages?.length);
   const initialStep = requestedStep === '1' || (!requestedStep && openDetails) ? 0
@@ -67,16 +69,16 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   const client = useQueryClient();
   const path = `${studioEventsUrl}/${event.id}`;
 
-  function changeStep(next: number, saved = false) {
-    if ((partnerDirty || (dirty && !saved)) && !window.confirm('Перейти на другой шаг? Несохранённые правки будут потеряны.')) return false;
+  async function changeStep(next: number, saved = false) {
+    if ((partnerDirty || (dirty && !saved)) && !await confirm('Перейти на другой шаг? Несохранённые правки будут потеряны.', 'Перейти')) return false;
     setDirty(false);
     setPartnerDirty(false);
     setActiveStep(next);
     return true;
   }
 
-  function setStep(next: number, saved = false) {
-    if (step === next || assistantBusy || !changeStep(next, saved)) return;
+  async function setStep(next: number, saved = false) {
+    if (step === next || assistantBusy || !await changeStep(next, saved)) return;
     router.replace(`${organizerUrl(event.id)}?step=${next + 1}`, { scroll: false });
   }
 
@@ -84,13 +86,15 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   useEffect(() => {
     if (busy || previousStep.current === requestedStep) return;
     previousStep.current = requestedStep;
-    if (initialStep !== step && !changeStep(initialStep)) {
-      router.replace(`${organizerUrl(event.id)}?step=${step + 1}`, { scroll: false });
-    }
+    if (initialStep !== step) void changeStep(initialStep).then(changed => {
+      if (!changed && previousStep.current === requestedStep) {
+        router.replace(`${organizerUrl(event.id)}?step=${step + 1}`, { scroll: false });
+      }
+    });
   });
 
   async function remove() {
-    if (!window.confirm(`Удалить турнир «${title}» вместе с коврами и расписанием?`)) return;
+    if (!await confirm(`Удалить турнир «${title}» вместе с коврами и расписанием?`, 'Удалить турнир')) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -104,7 +108,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   }
 
   return <>
-    <header className="studio-heading flex flex-wrap items-start justify-between gap-3">
+    <header className="studio-heading studio-event-heading">
       <div className="min-w-0">
         <h1 className="break-words text-2xl font-semibold text-studio-title">{title}</h1>
         {event.delegated && <p className="mt-1 text-sm text-studio-accent">Передан в исполнение</p>}
@@ -113,8 +117,9 @@ function TournamentWizard({ event, refresh, requestedStep }: {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Link href={basicDeskUrl(event.id)} className={buttonClass}>Табло</Link>
         <Link href={secretaryUrl(event.id)} className={buttonClass}>Секретарь</Link>
-        {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass}>Открыть для зрителей</Link>}
+        {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass} aria-label="Открыть для зрителей">Зрителям <Icon name="arrow" size={16} /></Link>}
       </div>
     </header>
     <Steps step={step} available={available} disabled={busy} select={setStep} />
@@ -123,6 +128,10 @@ function TournamentWizard({ event, refresh, requestedStep }: {
       {!hint && <button type="button" className={buttonClass} disabled={busy} onClick={() => setStep(2)}>К публикации</button>}
     </div>}
     {step === 0 && <fieldset className="min-w-0 disabled:pointer-events-none" disabled={busy}>
+      <div className="studio-event-jumps">
+        <a href="#poster">Афиша <Icon name="art" size={17} /></a>
+        <a href="#partner">Партнёр <Icon name="next" size={16} /></a>
+      </div>
       <EventDetailsForm event={event} refresh={refresh} onEdit={() => setDirty(true)} onPartnerDirtyChange={setPartnerDirty} save={async (input) => {
         if (busy) return;
         setSaving(true);
@@ -130,7 +139,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
           await api.patch(path, input);
           await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['studio-events'] })]);
           setDirty(false);
-          setStep(1, true);
+          await setStep(1, true);
         } finally {
           setSaving(false);
         }
@@ -149,7 +158,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
       }} />}
     </fieldset>}
     {!event.delegated && step === 0 && (!event.startedAt || event.endedAt) && <div className="space-y-2">
-      <button type="button" className="min-h-10 text-sm text-studio-red hover:underline disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
+      <button type="button" className="studio-button studio-remove disabled:opacity-50" onClick={() => void remove()} disabled={busy}>
         {deleting ? 'Удаляем турнир…' : 'Удалить турнир'}
       </button>
       <ErrorMessage error={deleteError} />
@@ -196,11 +205,11 @@ export default function StudioEventPage({ params, searchParams }: {
     enabled: !isNew, retry: false, gcTime: 0,
   });
 
-  return <DashboardLayout section={isNew || query.isSuccess ? 'events' : undefined} delegated={query.data?.delegated} containerClassName="max-w-4xl px-4 sm:px-6">
-    <div className="studio-tournament space-y-5 py-8">
-      <Link href="/dashboard/events" className="studio-back text-sm text-studio-muted hover:text-studio-primary">← Турниры</Link>
+  return (
+    <div className="studio-tournament">
+      <Link href="/dashboard/events" className="studio-back"><Icon name="back" size={16} /> Турниры</Link>
       {isNew ? <NewTournament /> : <>
-        {query.isPending && <FormLoading>Загружаем турнир…</FormLoading>}
+        {query.isPending && (query.isPaused ? <p role="status">Ждём подключения к сети…</p> : <FormLoading>Загружаем турнир…</FormLoading>)}
         {query.isError && <p role="alert" className="text-sm text-studio-red">
           {query.error instanceof ApiRequestError && query.error.status === 404 ? 'Турнир не найден.' : <>
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
@@ -210,5 +219,5 @@ export default function StudioEventPage({ params, searchParams }: {
           requestedStep={searchParams.step} />}
       </>}
     </div>
-  </DashboardLayout>;
+  );
 }

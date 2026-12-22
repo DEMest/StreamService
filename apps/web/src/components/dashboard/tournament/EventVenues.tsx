@@ -1,11 +1,12 @@
 'use client';
 
+import { useStudioConfirm } from '../StudioConfirm';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import { channelName } from '../channel';
 import { LayoutEditor } from '../LayoutEditor';
-import { buttonClass, ErrorMessage, Field, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
+import { buttonClass, ErrorMessage, Field, ScheduleHeading, inputClass, optionalText, panelClass, primaryClass, studioEventsUrl } from './StudioFields';
 
 type StudioEvent = ApiSchemas['StudioTournamentDto'];
 type Venue = ApiSchemas['StudioTournamentVenueDto'];
@@ -28,6 +29,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    if (busy) return;
     const fields = new FormData(form.currentTarget);
     setBusy(true);
     setError(null);
@@ -49,7 +51,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
   }
 
   return <form aria-label={venue ? `Ковёр ${venue.number}` : 'Новый ковёр'} onSubmit={submit} className="studio-schedule-form space-y-4 rounded-lg border border-studio-line bg-studio-soft p-4">
-    <h3 className="font-medium text-studio-title">{venue ? `Ковёр ${venue.number}` : 'Новый ковёр'}</h3>
+    <ScheduleHeading>{venue ? `Ковёр ${venue.number}` : 'Новый ковёр'}</ScheduleHeading>
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Номер ковра"><input name="number" type="number" min={1} max={2147483647} defaultValue={venue?.number ?? nextNumber} required className={inputClass} /></Field>
       <Field label="Название ковра"><input name="name" maxLength={100} defaultValue={venue?.name ?? ''} className={inputClass} /></Field>
@@ -86,6 +88,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
 export function EventVenues({ event, refresh, next }: {
   event: StudioEvent; refresh: () => Promise<unknown>; next: () => void;
 }) {
+  const confirm = useStudioConfirm();
   const [editing, setEditing] = useState<string>();
   const [deleting, setDeleting] = useState<string>();
   const [error, setError] = useState<unknown>();
@@ -96,7 +99,7 @@ export function EventVenues({ event, refresh, next }: {
   const selected = event.venues.find(({ id }) => editing === id);
 
   async function remove(venue: Venue) {
-    if (!window.confirm(`Удалить ковёр ${venue.number}?`)) return;
+    if (!await confirm(`Удалить ковёр ${venue.number}?`, 'Удалить')) return;
     setDeleting(venue.id);
     setError(null);
     try {
@@ -111,8 +114,8 @@ export function EventVenues({ event, refresh, next }: {
 
   return <section className={`${panelClass} studio-schedule space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold text-studio-title">Ковры <span className="studio-count hidden">{event.venues.length}</span></h2>
-      <button type="button" className={buttonClass} onClick={() => setEditing('new')} disabled={editing !== undefined || streams.isPending}>Добавить ковёр</button>
+      <h2 className="text-xl font-semibold text-studio-title">Ковры <span className="studio-count">{event.venues.length}</span></h2>
+      <button type="button" className={primaryClass} onClick={() => setEditing('new')} disabled={editing !== undefined || streams.isPending}>Добавить ковёр</button>
     </div>
     <LayoutEditor eventId={event.id} layout={event.multiviewLayout} refresh={refresh}
       items={event.venues.map(v => {
@@ -125,6 +128,7 @@ export function EventVenues({ event, refresh, next }: {
             ? `/api/v1/public/events/${event.id}/venues/${v.id}/thumbnail` : undefined,
         };
       })} />
+    {streams.isPaused && <p role="status">Ждём подключения к сети…</p>}
     {streams.isError && <p className="text-sm text-studio-red" role="alert">Не удалось загрузить потоки. <button className="underline" onClick={() => void streams.refetch()}>Повторить</button></p>}
     {!event.venues.length && !editing && <p className="text-sm text-studio-muted">Добавьте хотя бы один ковёр, чтобы составить расписание.</p>}
     {event.venues.length > 0 && <ul className="studio-venue-list divide-y divide-studio-line">
@@ -137,6 +141,9 @@ export function EventVenues({ event, refresh, next }: {
               ? [stream?.name || stream?.slug || 'Поток', venue.quad && `четверть ${venue.quad}`].filter(Boolean).join(' · ')
               : 'Без видео — только табло'}</p>
           </div>
+          {stream && !venue.streamLocked && <span className="studio-venue-state" data-live={stream.isLive}>
+            {stream.isLive ? 'В эфире' : 'Нет эфира'}
+          </span>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} aria-label={`Изменить ковёр ${venue.number}`} onClick={() => setEditing(venue.id)} disabled={editing !== undefined || !!deleting || streams.isPending}>Изменить</button>
             {!venue.streamLocked && <button type="button" className={`${buttonClass} studio-remove`} aria-label={`Удалить ковёр ${venue.number}`} onClick={() => void remove(venue)} disabled={editing !== undefined || !!deleting}>Удалить</button>}

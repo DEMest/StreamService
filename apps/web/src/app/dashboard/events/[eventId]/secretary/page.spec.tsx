@@ -5,7 +5,6 @@ import type { Access, Board, Bout, Venue } from '@/components/dashboard/secretar
 import SecretaryPage from './page';
 
 jest.mock('next/link', () => 'a');
-jest.mock('@/components/DashboardLayout', () => ({ DashboardLayout: 'main' }));
 
 let tree: ReactTestRenderer;
 let client: QueryClient;

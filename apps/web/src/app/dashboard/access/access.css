@@ -1,0 +1,57 @@
+.studio-access > p { max-width: 46rem; font-size: 1.05rem; color: var(--low); }
+.studio-access > [role] { margin-top: 1rem; }
+.studio-access-filter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  margin-block: clamp(2rem, 3.8cqi, 4rem) 1.2rem;
+}
+.studio-access-filter label { flex: 1 1 18rem; max-width: 26rem; position: relative; }
+.studio-access-filter svg { position: absolute; top: 50%; left: 1rem; transform: translateY(-50%); color: var(--low); }
+.studio-page main .studio-access-filter input[type=search] { padding-left: 2.85rem; }
+.studio-people > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 1.5rem;
+  align-items: start;
+  border-top: 1px solid var(--hair);
+  padding-block: 1.75rem;
+}
+.studio-people > li:last-child { border-bottom: 1px solid var(--hair); }
+.studio-people h4 { font-size: .94rem; color: var(--low); font-weight: 500; margin-bottom: .65rem; }
+.studio-page main .studio-people a { font-weight: 580; letter-spacing: -.03em; font-size: 1.12rem; }
+.studio-person { position: relative; padding-left: 4.25rem; }
+.studio-page main .studio-person h3 { margin-top: 0; font-size: 1.45rem; font-weight: 680; }
+.studio-person p { font-size: .93rem; }
+.studio-initial {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  font-weight: 750;
+  width: 3.3rem;
+  aspect-ratio: 1;
+  background: #bedaff;
+  border-radius: 50%;
+  color: var(--ink);
+}
+.studio-people > li:nth-child(3n+2) .studio-initial { background: #ffcf38; }
+.studio-people > li:nth-child(3n) .studio-initial { background: #dfd1ff; }
+@container studio (max-width: 60rem) {
+  .studio-people > li { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .studio-person { grid-column: 1 / -1; padding-right: 10rem; }
+  .studio-people > li > button { grid-area: 1 / 2; justify-self: end; }
+}
+@container studio (max-width: 38rem) {
+  .studio-access-filter { gap: .8rem; }
+  .studio-access-filter label { max-width: none; }
+  .studio-people > li { grid-template-columns: minmax(0, 1fr); }
+  .studio-person { padding-right: 0; }
+  .studio-people > li > button { grid-area: auto; justify-self: stretch; }
+  .studio-people h4 { margin-bottom: 0; }
+  .studio-page main .studio-people a { display: flex; padding-block: .5rem; border-bottom: 1px solid var(--hair); }
+}

@@ -170,7 +170,7 @@ function LayoutForm(props: Props) {
     {tournament && <p className="text-sm font-medium">Положение табло на каждом ковре</p>}
     <ol className="max-h-96 divide-y divide-studio-line overflow-auto">
       {tiles.map(({ id, name, live }, i) => <li key={id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-        <span className="min-w-0 flex-1 basis-32 truncate">{i + 1}. {name}
+        <span className="min-w-0 flex-1 basis-32 break-words">{i + 1}. {name}
           {live && <span className="ml-2 text-xs text-studio-success">В эфире</span>}
         </span>
         {tournament && <select className={`${inputClass} order-last sm:order-none sm:!w-auto`} aria-label={`Табло · ${name}`}
