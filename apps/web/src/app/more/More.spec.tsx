@@ -47,8 +47,13 @@ it.each([org, executor])('открывает конструктор в рабо�
   expect(root.findAllByProps({ 'aria-label': 'Загружен инструмент' })).toHaveLength(1);
 });
 
-it.each([org, executor])('показывает переход к обложкам из «Ещё» для $role', async (me) => {
+it.each([
+  ['Организатор', org],
+  ['Исполнитель', executor],
+] as const)('показывает полное название роли «%s» и переход к обложкам в «Ещё»', async (role, me) => {
   const root = await render('menu', me);
+  expect(root.findByType('h2').children).toEqual([role]);
+  expect(root.findByProps({ href: '/profile' }).children[0]).toBe('Мой профиль');
   expect(root.findAllByType('a').filter((a) => a.props.href === '/more?tab=covers')).toHaveLength(1);
 });
 

@@ -107,9 +107,7 @@ export function More({ tab }: { tab: 'menu' | 'saved' | 'covers' }) {
               Проверяем профиль…
             </div>
           ) : (
-            <section
-              className={`identity-card${studio ? (me?.role === 'org_admin' ? ' account-organizer' : ' account-executor') : ''}`}
-            >
+            <section className="identity-card">
               <div className="identity-copy">
                 <span className="mono ash">Профиль</span>
                 <h2>{profile}</h2>
