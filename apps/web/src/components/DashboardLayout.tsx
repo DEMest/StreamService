@@ -5,16 +5,22 @@ import { Footer } from './Footer';
 interface DashboardProps {
   children: React.ReactNode;
   containerClassName?: string;
-  section?: 'streams' | 'events' | 'help';
+  section?: 'streams' | 'events' | 'access' | 'channels' | 'help';
   delegated?: boolean;
+  hasDelegatedStreams?: boolean;
 }
 
-export function DashboardLayout({ children, section, delegated, containerClassName }: DashboardProps) {
-  const links = [
-    { id: 'streams', href: '/dashboard', title: 'Каналы' },
-    { id: 'events', href: '/dashboard/events', title: 'Турниры' },
-    { id: 'help', href: '/dashboard/help', title: 'Справка' },
-  ].filter(link => !delegated || link.id === 'events');
+export function DashboardLayout({ children, section, delegated, hasDelegatedStreams, containerClassName }: DashboardProps) {
+  const events = { id: 'events', href: '/dashboard/events', title: 'Турниры' };
+  const channels = { id: 'channels', href: '/dashboard/channels', title: 'Трансляции' };
+  const links = delegated
+    ? (hasDelegatedStreams || section === 'channels' ? [events, channels] : [events])
+    : [
+      { id: 'streams', href: '/dashboard', title: 'Каналы' },
+      events,
+      { id: 'access', href: '/dashboard/access', title: 'Доступы' },
+      { id: 'help', href: '/dashboard/help', title: 'Справка' },
+    ];
   return (
     <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-studio-panel text-studio-body">
       <Header />

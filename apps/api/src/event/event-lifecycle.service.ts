@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
+import { executorFilter } from '../org/studio-event-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { publicEventWhere } from './event-visibility';
 
@@ -102,9 +103,12 @@ export class EventLifecycleService {
       SELECT e.id, e.title, e."publishedAt", e."startedAt", e."endedAt"
       FROM "Event" e JOIN "Organization" o ON o.id = e."orgId"
       WHERE e.id = ${eventId} AND e."orgId" = ${orgId} AND o."isActive"
-        ${executorAccountId ? Prisma.sql`AND e."executorAccountId" = ${executorAccountId}` : Prisma.empty}
       FOR NO KEY UPDATE OF e
     `;
+    // Назначение тоже могло измениться в ожидании блокировки турнира.
+    if (event && executorAccountId && !await tx.event.findUnique({
+      where: { id: eventId, orgId, ...executorFilter(executorAccountId) }, select: { id: true },
+    })) return;
     return event;
   }
 

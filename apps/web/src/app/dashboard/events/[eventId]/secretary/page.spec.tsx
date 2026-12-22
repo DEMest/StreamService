@@ -51,7 +51,7 @@ beforeEach(() => {
     sessionStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored), removeItem: stored.delete.bind(stored) },
   });
   board = {
-    id: 'cup', title: 'Кубок', organizer: false, status: 'live', enabled: true, isPublished: true,
+    id: 'cup', title: 'Кубок', organizer: false, canAssignSecretaries: false, status: 'live', enabled: true, isPublished: true,
     venues: [mat(3)], points: [1, 2, 4, 5], technicalDifference: 8,
   };
   access = {
@@ -486,8 +486,40 @@ it('до старта у назначенного секретаря нет за
   expect(tree.root.findAllByProps({ href: '/dashboard/scoreboard?eventId=cup' })).toHaveLength(0);
 });
 
+it('исполнитель без права назначения ведёт счёт без запроса контактов секретарей', async () => {
+  board.organizer = true;
+  await render();
+  expect(named('Красный +4')).toBeDefined();
+  expect(button('Доступ')).toBeUndefined();
+  expect(get.mock.calls.map(([url]) => url)).not.toContain('/v1/org/events/cup/secretaries');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Анна');
+});
+
+it('при отзыве права назначения скрывает открытую вкладку и переводит на ковры', async () => {
+  board = { ...board, organizer: true, canAssignSecretaries: true };
+  await render();
+  act(() => button('Доступ').props.onClick());
+  expect(button('Добавить секретаря')).toBeDefined();
+  board = { ...board, canAssignSecretaries: false };
+  await act(async () => { await client.invalidateQueries({ queryKey: ['secretary-board', 'cup'] }); });
+  await advance();
+  expect(button('Доступ')).toBeUndefined();
+  expect(button('Добавить секретаря')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Анна');
+  expect(named('Красный +4')).toBeDefined();
+});
+
+it('на выключенном пульте даёт исполнителю без права назначения перейти к табло', async () => {
+  board = { ...board, organizer: true, enabled: false, venues: [] };
+  await render();
+  expect(tree.root.findByProps({ href: '/dashboard/scoreboard?eventId=cup' }).children).toContain('Базовое табло');
+  expect(button('Включить профиль')).toBeUndefined();
+  expect(get.mock.calls.map(([url]) => url)).not.toContain('/v1/org/events/cup/secretaries');
+});
+
 it('при передаче оставляет организатору чтение и подтверждённый возврат ковра', async () => {
   board.organizer = true;
+  board.canAssignSecretaries = true;
   board.venues[0].canWrite = false;
   await render();
   expect(tree.root.findAllByProps({ 'aria-label': 'Красный +4' })).toHaveLength(0);
@@ -503,7 +535,7 @@ it('при передаче оставляет организатору чтен
 });
 
 it.each([true, false])('даёт включить профиль лишь с разрешения API · canActivate=%s', async canActivate => {
-  board = { ...board, enabled: false, organizer: true, venues: [] };
+  board = { ...board, enabled: false, organizer: true, canAssignSecretaries: true, venues: [] };
   access = { ...access, enabled: false, canActivate, secretaryProfile: null, locked: false };
   await render();
   expect(tree.root.findByProps({ href: '/dashboard/scoreboard?eventId=cup' }).children).toContain('Базовое табло');
@@ -519,6 +551,7 @@ it.each([true, false])('даёт включить профиль лишь с р�
 
 it('выбор всех ковров при приглашении не включает созданные позднее', async () => {
   board.organizer = true;
+  board.canAssignSecretaries = true;
   await render();
   act(() => button('Доступ').props.onClick());
   act(() => button('Добавить секретаря').props.onClick());

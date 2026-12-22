@@ -11,18 +11,18 @@ const date = (value: string) => new Date(value).toLocaleString('ru-RU', { dateSt
 type Change = (request: () => Promise<unknown>) => Promise<boolean>;
 type Props = { data: Access; change: Change };
 
-export function useSecretaryAccess(eventId: string, organizer: boolean) {
+export function useSecretaryAccess(eventId: string, canAssign: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['secretary-access', eventId],
     queryFn: ({ signal }) => api.get<Access>(`${studioEventsUrl}/${eventId}/secretaries`, { signal }),
-    enabled: organizer, retry: false, gcTime: 0, refetchInterval: 8_000,
+    enabled: canAssign, retry: false, gcTime: 0, refetchInterval: 8_000,
   });
   // Пароль подтверждения живёт только на время запроса, вне кэша мутаций.
   const change: Change = async request => {
-    if (!organizer || busy) return false;
+    if (!canAssign || busy) return false;
     setBusy(true);
     setError(null);
     try {

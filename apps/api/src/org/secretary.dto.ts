@@ -159,6 +159,9 @@ export class SecretaryBoardDto extends StudioEventDto {
   @ApiProperty()
   organizer: boolean;
 
+  @ApiProperty({ description: 'Разрешено менять профиль пульта, приглашать и переназначать секретарей.' })
+  canAssignSecretaries: boolean;
+
   @ApiProperty()
   enabled: boolean;
 

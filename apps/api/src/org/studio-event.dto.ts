@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { UWW_ATHLETE, UWW_EVENT } from '../catalog/catalog-source';
@@ -234,15 +234,51 @@ export class StudioEventQueryDto {
   eventId?: string;
 }
 
+export class StudioExecutorParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN) executorId: string;
+}
+
+export class StudioExecutorVersionDto {
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  @Type(() => Number) @IsInt() @Min(1) version: number;
+}
+
+export class StudioExecutorEventDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN) eventId: string;
+  @ApiProperty() @IsBoolean() canAssignSecretaries: boolean;
+}
+
 export class StudioExecutorInputDto {
   @ApiProperty({ maxLength: 80 })
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString() @Matches(/^[^\x00-\x1f\x7f]+$/u) @MaxLength(80)
   nickname: string;
 
-  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, description: 'Без ID создаётся новый черновик.' })
+  @ApiPropertyOptional({ type: [StudioExecutorEventDto], maxItems: 500 })
+  @ValidateIf((_body, value) => value !== undefined)
+  @IsArray() @ArrayMaxSize(500) @ArrayUnique(item => item?.eventId)
+  @IsObject({ each: true }) @ValidateNested({ each: true }) @Type(() => StudioExecutorEventDto)
+  events?: StudioExecutorEventDto[];
+
+  @ApiPropertyOptional({ type: [String], maxItems: 500 })
+  @ValidateIf((_body, value) => value !== undefined)
+  @IsArray() @ArrayUnique() @ArrayMaxSize(500) @Matches(EVENT_ID_PATTERN, { each: true })
+  streamIds?: string[];
+
+  @ApiPropertyOptional() @ValidateIf((_body, value) => value !== undefined) @IsBoolean()
+  createDraft?: boolean;
+
+  @ApiPropertyOptional() @ValidateIf((_body, value) => value !== undefined) @IsBoolean()
+  draftCanAssignSecretaries?: boolean;
+
+  @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, deprecated: true,
+    description: 'Совместимость с приглашениями на один турнир.' })
   @ValidateIf((_body, value) => value !== undefined) @Matches(EVENT_ID_PATTERN)
   eventId?: string;
+}
+
+export class StudioExecutorPatchDto extends StudioExecutorInputDto {
+  @ApiProperty({ type: 'integer', minimum: 1 }) @IsInt() @Min(1) version: number;
 }
 
 export class StudioExecutorAcceptDto {
@@ -256,7 +292,45 @@ export class StudioExecutorLinkDto extends StudioSavedDto {
   @ApiProperty({ format: 'date-time' }) expiresAt: string;
 }
 
-export class StudioExecutionDto {
+export class StudioExecutorUpdatedDto {
+  @ApiPropertyOptional({ type: StudioExecutorLinkDto, description: 'При изменении ожидающего приглашения старая ссылка аннулируется.' })
+  invitation?: StudioExecutorLinkDto;
+}
+
+export class StudioExecutorAcceptedDto extends StudioSavedDto {
+  @ApiPropertyOptional({ enum: ['events', 'channels'] }) section?: 'events' | 'channels';
+}
+
+export class StudioExecutorDto extends StudioSavedDto {
+  @ApiProperty() nickname: string;
+  @ApiProperty({ type: 'integer' }) version: number;
+  @ApiProperty({ type: String, nullable: true }) displayName: string | null;
+  @ApiProperty({ type: String, nullable: true }) accountId: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt: string | null;
+  @ApiProperty({ type: [StudioExecutorEventDto] }) events: StudioExecutorEventDto[];
+  @ApiProperty({ type: [String] }) streamIds: string[];
+}
+
+export class StudioAccessEventDto extends StudioSavedDto {
+  @ApiProperty() title: string;
+  @ApiProperty({ format: 'date' }) startsOn: string;
+  @ApiProperty() datesPending: boolean;
+}
+
+export class StudioAccessStreamDto extends StudioSavedDto {
+  @ApiProperty() name: string;
+  @ApiProperty() slug: string;
+  @ApiProperty() isPublic: boolean;
+}
+
+export class StudioAccessDto {
+  @ApiProperty({ type: [StudioExecutorDto] }) executors: StudioExecutorDto[];
+  @ApiProperty({ type: [StudioAccessEventDto] }) events: StudioAccessEventDto[];
+  @ApiProperty({ type: [StudioAccessStreamDto] }) streams: StudioAccessStreamDto[];
+}
+
+export class StudioExecutionDto extends StudioSavedDto {
+  @ApiProperty() canAssignSecretaries: boolean;
   @ApiProperty() nickname: string;
   @ApiProperty() pending: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt: string | null;
@@ -264,11 +338,13 @@ export class StudioExecutionDto {
 
 export class StudioEventListItemDto extends StudioEventSummaryDto {
   @ApiProperty() orgName: string;
-  @ApiProperty({ type: StudioExecutionDto, nullable: true }) execution: StudioExecutionDto | null;
+  @ApiProperty({ type: [StudioExecutionDto] }) executions: StudioExecutionDto[];
+  @ApiProperty({ type: StudioExecutionDto, nullable: true, deprecated: true }) execution: StudioExecutionDto | null;
 }
 
 export class StudioEventPageDto extends CursorPage(StudioEventListItemDto) {
   @ApiProperty() delegated: boolean;
+  @ApiPropertyOptional() hasDelegatedStreams?: boolean;
 }
 
 export class StudioVenueStreamDto extends StudioSavedDto {
@@ -281,6 +357,7 @@ export class StudioVenueStreamDto extends StudioSavedDto {
 }
 
 export class StudioTournamentVenueDto extends StudioSavedDto {
+  @ApiPropertyOptional() streamLocked?: boolean;
   @ApiProperty({ type: 'integer' }) number: number;
   @ApiProperty({ type: String, nullable: true }) name: string | null;
   @ApiProperty({ type: String, nullable: true }) streamId: string | null;

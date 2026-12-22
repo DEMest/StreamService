@@ -158,19 +158,19 @@ export function ProfileAccount() {
   const studio = studioHref(me);
   const personal = me?.role === 'account' && account && !account.needsContextSelection && !account.needsConsent;
 
-  async function acceptTournament() {
+  async function acceptStudioAccess() {
     if (!personal || !executor.token || progress.current?.open) return;
     progress.current?.showModal();
     executor.setError('');
     try {
       const body: ApiSchemas['StudioExecutorAcceptDto'] = { token: executor.token };
-      const { id } = await api.post<ApiSchemas['StudioSavedDto']>('/v1/me/executor-invitations/accept', body);
+      const { id, section } = await api.post<ApiSchemas['StudioExecutorAcceptedDto']>('/v1/me/executor-invitations/accept', body);
       executor.close();
       await Promise.all([
         client.invalidateQueries({ queryKey: ['me'] }),
         client.invalidateQueries({ queryKey: ['studio-events'] }),
       ]);
-      router.push(organizerUrl(id));
+      router.push(section ? `/dashboard/${section}` : organizerUrl(id));
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.status === 401) await session.refetch();
       executor.setError(reason instanceof ApiRequestError ? reason.message : 'Нет связи. Попробуйте ещё раз.');
@@ -226,10 +226,10 @@ export function ProfileAccount() {
             Приглашение исполнителя{executor.nickname && ` · ${executor.nickname}`}
           </h2>
           {executor.token && <>
-            <p>Вам предлагают подготовить и провести турнир. Зрители увидят только организатора.</p>
+            <p>Вас приглашают в Студию. После принятия откроются выбранные организатором турниры или трансляции. Зрители увидят только организатора.</p>
             {personal ? (
-              <button type="button" className={primary} onClick={() => void acceptTournament()}>
-                Принять турнир
+              <button type="button" className={primary} onClick={() => void acceptStudioAccess()}>
+                Принять приглашение
               </button>
             ) : guest ? (
               <p>Войдите или создайте аккаунт. После подтверждения почты вернитесь в эту вкладку.</p>

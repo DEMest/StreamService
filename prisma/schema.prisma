@@ -42,6 +42,7 @@ model Account {
   tournamentSubscriptions TournamentSubscription[]
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
+  studioAccess      StudioExecutor[]
 }
 
 model AccountSession {
@@ -80,6 +81,7 @@ model Organization {
   assistantChat  StudioAssistantChat?
   assistantSessions StudioAssistantSession[]
   events         Event[]
+  executors      StudioExecutor[]
   athletes       Athlete[]
 
   @@index([ownerAccountId])
@@ -109,8 +111,48 @@ model Stream {
   broadcasts         Broadcast[]
   chatMessages       ChatMessage[]
   venues             Venue[]
+  executors          ExecutorStream[]
 
   @@unique([orgId, slug])
+}
+
+/// У одной организации один набор прав на аккаунт. До принятия ссылки аккаунт не известен.
+model StudioExecutor {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  accountId  String?
+  account    Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  nickname   String
+  version    Int          @default(1)
+  tokenHash  String?      @unique
+  expiresAt  DateTime?
+  events     ExecutorEvent[]
+  streams    ExecutorStream[]
+
+  @@unique([orgId, accountId])
+  @@index([accountId])
+}
+
+model ExecutorEvent {
+  executorId           String
+  executor             StudioExecutor @relation(fields: [executorId], references: [id], onDelete: Cascade)
+  eventId              String
+  event                Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  canAssignSecretaries Boolean        @default(false)
+
+  @@id([executorId, eventId])
+  @@index([eventId])
+}
+
+model ExecutorStream {
+  executorId String
+  executor   StudioExecutor @relation(fields: [executorId], references: [id], onDelete: Cascade)
+  streamId   String
+  stream     Stream         @relation(fields: [streamId], references: [id], onDelete: Cascade)
+
+  @@id([executorId, streamId])
+  @@index([streamId])
 }
 
 model Broadcast {
@@ -340,7 +382,8 @@ model AdEvent {
 /// своя сущность встречи, а турнир, площадки и спортсмены останутся этими.
 model Event {
   multiviewLayout Json?
-  /// Исполнение одного турнира. До принятия ссылки хранится только её хеш.
+  executors ExecutorEvent[]
+  /// Старые поля остаются до завершения перехода с одного исполнителя. Права читаются из ExecutorEvent.
   executorAccountId String?
   executorAccount   Account? @relation(fields: [executorAccountId], references: [id], onDelete: SetNull)
   executorNickname  String?

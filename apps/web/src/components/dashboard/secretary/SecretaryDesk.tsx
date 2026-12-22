@@ -107,7 +107,7 @@ function SelectedVenue({ venue, board, blocked, warning, status, send }: Props &
       {live && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
     </>}
     {!venue.canWrite && board.status === 'live' && <p className="text-sm text-studio-muted">
-      Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}
+      Ковёр ведёт другой секретарь.{board.canAssignSecretaries && ' Для смены ответственного откройте «Доступ».'}
     </p>}
     {waiting.length > 0 && <section className={panelClass}>
       <h2 className="font-semibold">Очередь</h2>

@@ -88,7 +88,7 @@ describe('общий чат Студии через MCP', () => {
     provider.mockResolvedValue({ name: guide, arguments: { topic: 'events' } });
     await runStudioChat({ ...selected, history, prompt: 'А сколько она действует?' }, save, provider);
     expect(provider.mock.calls[0][2].map(tool => tool.name)).toEqual([guide, ask]);
-    expect(provider.mock.calls[0][1][0].content).toContain('Принять турнир');
+    expect(provider.mock.calls[0][1][0].content).toContain('Принять приглашение');
     expect(save.mock.calls[0][0].content).toContain('24 часа');
   });
 

@@ -160,6 +160,12 @@ describePostgres('Закрытый пульт секретаря через HTTP
     expect(response.status).toBe(204);
   }
 
+  function grant(accountId: string, canAssignSecretaries = false) {
+    return prisma.studioExecutor.create({
+      data: { orgId, accountId, nickname: 'Исполнитель', events: { create: { eventId, canAssignSecretaries } } },
+    });
+  }
+
   beforeEach(async () => {
     publishBoutUpdate.mockClear();
     invitations.clear();
@@ -238,13 +244,21 @@ describePostgres('Закрытый пульт секретаря через HTTP
   it('исполнитель видит все ковры, соблюдает назначения и теряет доступ к пульту при отзыве', async () => {
     const executor = await delegate('Исполнитель');
     await delegate('Секретарь', first);
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: executor.id } });
+    const manager = await delegate('Старший');
+    await grant(manager.id, true);
+    const access = await grant(executor.id);
     const other = await prisma.event.create({ data: { ...tournament, orgId } });
     expect((await request('/secretary/events/' + other.id, executor.cookie)).status).toBe(404);
     const data = await (await request(board(), executor.cookie)).json();
     expect(data).toMatchObject({
-      organizer: true,
+      organizer: true, canAssignSecretaries: false,
       venues: [{ id: first.venueId, canWrite: false }, { id: second.venueId, canWrite: true }],
+    });
+    expect(await (await request(board(), manager.cookie)).json()).toMatchObject({
+      organizer: true, canAssignSecretaries: true,
+    });
+    expect(await (await request(board(), owner)).json()).toMatchObject({
+      organizer: true, canAssignSecretaries: true,
     });
     expect((await apply(first, command('start', 0, { assignmentVersion: 1 }), executor.cookie)).status).toBe(409);
     expect((await apply(second, command('start', 0), executor.cookie)).status).toBe(200);
@@ -253,10 +267,11 @@ describePostgres('Закрытый пульт секретаря через HTTP
       actorId: executor.id, source: 'secretary_account',
     });
     expect(await (await request(`/public/events/${eventId}/scoreboard`, '')).text()).not.toContain(executor.id);
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    await prisma.studioExecutor.delete({ where: { id: access.id } });
     expect((await request(board(), executor.cookie)).status).toBe(404);
     expect((await request(actions(second), executor.cookie)).status).toBe(404);
     expect((await apply(second, command('undo', 1), executor.cookie)).status).toBe(404);
+    expect((await request(board(), manager.cookie)).status).toBe(200);
   });
 
   it('передаёт управление обычным табло и статусом только назначенного турнира', async () => {
@@ -264,9 +279,8 @@ describePostgres('Закрытый пульт секретаря через HTTP
     const path = '/org/scoreboard/events';
     const url = path + '/' + eventId;
     const other = await prisma.event.create({ data: { ...tournament, orgId } });
-    await prisma.event.update({
-      where: { id: eventId }, data: { executorAccountId: executor.id, startedAt: null, secretaryProfile: null },
-    });
+    const access = await grant(executor.id);
+    await prisma.event.update({ where: { id: eventId }, data: { startedAt: null, secretaryProfile: null } });
     const call = (path: string, method = 'GET', body?: object) => request(path, executor.cookie, method, body);
     expect(await (await call(path)).json()).toMatchObject({ items: [{ id: eventId }] });
     expect((await call(path + '/' + other.id)).status).toBe(404);
@@ -280,7 +294,7 @@ describePostgres('Закрытый пульт секретаря через HTTP
     expect(await prisma.boutScoreAction.findFirst({ where: { boutId: first.id } })).toMatchObject({
       actorId: executor.id, source: 'studio',
     });
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    await prisma.studioExecutor.delete({ where: { id: access.id } });
     expect(await (await call(path)).json()).toMatchObject({ items: [] });
     expect((await call(url)).status).toBe(404);
     expect((await call(commandUrl, 'POST', { kind: 'undo', revision: 2 })).status).toBe(404);
@@ -291,11 +305,10 @@ describePostgres('Закрытый пульт секретаря через HTTP
     const executor = await delegate('Исполнитель');
     const studio = app.get(StudioScoreboardService);
     const access = { orgId, delegated: true, executorAccountId: executor.id };
-    await prisma.event.update({
-      where: { id: eventId }, data: { executorAccountId: executor.id, secretaryProfile: null },
-    });
+    const assigned = await grant(executor.id);
+    await prisma.event.update({ where: { id: eventId }, data: { secretaryProfile: null } });
     expect((await studio.getEvent(access, eventId)).id).toBe(eventId);
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    await prisma.studioExecutor.delete({ where: { id: assigned.id } });
     await expect(studio.changeEventStatus(access, eventId, 'finish')).rejects.toMatchObject({ status: 404 });
     await expect(studio.applyAction(access, eventId, first.id, { kind: 'start', revision: 0 }))
       .rejects.toMatchObject({ status: 404 });
