@@ -792,6 +792,8 @@
   .af .dock-tab.active { flex: 0 0 auto; padding-inline: clamp(9px,3vw,16px); }
   .af .dock-tab .tab-icon svg { width: clamp(17px,5vw,22px); }
   .af .dock-tab .tab-label { font-size: clamp(12.5px,3.46vw,15px); }
+  /* Safari иначе определяет зону доступности по тексту за пределами иконки. */
+  .af .dock-tab:not(.active) .tab-label { visibility: hidden; }
   .af .tab-label>span:before { width: 6px; }
   .af .dock-tab.active[href="/athletes"] { padding-inline: 10px; }
 }
@@ -1113,6 +1115,20 @@ html:has(.af-info[open]) { overflow: hidden; }
   border-radius: clamp(18px,1.6vw,29px);
 }
 .liga-catalog .catalog-people .catalog-athlete { border-radius: 20px; }
+.viewer-page:has(> .af-header) :is(.profile-heading h1, .watch-idle h2, .viewer-org h1) {
+  font-family: -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  letter-spacing: -.05em; text-transform: none; font-weight: 750;
+}
+.viewer-page:has(> .af-header) .profile-account { border-radius: 22px; background: #f3f4f5; }
+.viewer-page:has(> .af-header) .profile-account :is(.viewer-secondary,.viewer-primary) { border-radius: 999px; }
+.viewer-page:has(> .af-header) :is(.profile-account .viewer-primary, .watch-idle .catalog-action) {
+  border-radius: 999px; background: #101012; border-color: #101012; color: white;
+}
+.viewer-page:has(> .af-header) :is(.profile-account .viewer-primary, .watch-idle .catalog-action):not(:disabled):hover {
+  background: #333338; border-color: #333338;
+}
+.viewer-page:has(> .af-header) .watch-idle > svg { color: #ff4a26; }
+.viewer-page:has(> .af-header) .recording-links :is(a,button) { color: #101012; }
 .liga-catalog.viewer-recordings .viewer-heading > h1 { font-size: clamp(28px,4.35vw,66px); }
 .liga-catalog .catalog-people .catalog-controls { margin-bottom: 24px; }
 .liga-catalog .catalog-people:has(.waiting-persons) .catalog-controls:not(:focus-within) { display: none; }
