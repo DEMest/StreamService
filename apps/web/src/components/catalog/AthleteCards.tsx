@@ -43,6 +43,7 @@ export function AthleteCards({ filters, reset }: { filters: AthleteQuery; reset?
     getNextPageParam: page => page.nextCursor,
     retry: retryRateLimitedRead,
     staleTime: 30_000,
+    refetchInterval: query => reset && !params.size && query.state.data?.pages[0]?.items.length === 0 ? 60_000 : false,
   });
   const list = useCatalogReturn('/athletes', !result.isPending);
   const items = uniqueItems(result.data?.pages);

@@ -14,6 +14,7 @@ import { FeedbackModal } from '@/components/FeedbackModal';
 import { useMe } from '@/hooks/useMe';
 import { TournamentNavigation } from '@/app/events/TournamentNavigation';
 import { studioHref } from './studioHref';
+import { PublicHeader } from './afisha/PublicHeader';
 
 // Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
 const NAV_LINKS = [
@@ -43,9 +44,15 @@ const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
 };
 
 export function Header() {
+  const pathname = usePathname();
+  return isAdminPath(pathname) || pathname === '/dashboard' || pathname.startsWith('/dashboard/')
+    ? <WorkspaceHeader pathname={pathname} />
+    : <PublicHeader pathname={pathname} />;
+}
+
+function WorkspaceHeader({ pathname }: { pathname: string }) {
   const qc = useQueryClient();
   const router = useRouter();
-  const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreMenu = useRef<HTMLDivElement>(null);
   const moreToggle = useRef<HTMLButtonElement>(null);

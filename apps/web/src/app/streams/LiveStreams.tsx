@@ -5,6 +5,8 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { VideoCover } from '@/components/catalog/VideoCover';
 import { CatalogLoading } from '@/components/catalog/CatalogStates';
 import { watchPath } from '@/lib/watch-path';
+import { NoBroadcasts } from '@/components/afisha/NoBroadcasts';
+import { Bookmark } from '@/components/afisha/saved';
 import { api, type ApiSchemas } from '@/lib/api';
 
 type LivePage = ApiSchemas['LiveStreamPageDto'];
@@ -21,6 +23,7 @@ export function LiveCard({ stream, updatedAt }: { stream: ApiSchemas['LiveStream
         <strong>{title}</strong>
         {title !== orgName && <span>{orgName}</span>}
       </Link>
+      <div className="af af-live-save"><Bookmark id={`l-${orgSlug}.${streamSlug}`} /></div>
     </li>
   );
 }
@@ -47,13 +50,7 @@ export function LiveStreams({ initialPage, fetchedAt }: { initialPage?: LivePage
       <div className="catalog-heading viewer-heading"><h1>Эфир</h1></div>
       {live.isPending && (live.isPaused ? <p role="status" className="catalog-note">Ждём подключения к сети…</p>
         : <CatalogLoading compact label="Загружаем эфиры…" />)}
-      {live.isSuccess && !streams.length && (
-        <div role="status" className="catalog-empty">
-          <h2>Сейчас эфиров нет</h2>
-          <p>Когда начнётся трансляция, она появится здесь автоматически.</p>
-          <Link className="catalog-action" href="/events" prefetch={false}>Смотреть турниры</Link>
-        </div>
-      )}
+      {live.isSuccess && !streams.length && <NoBroadcasts />}
       {streams.length > 0 && (
         <ul aria-label="Прямые трансляции" className="catalog-grid">
           {streams.map(stream => (

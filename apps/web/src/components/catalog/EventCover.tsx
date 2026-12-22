@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { CalendarBlank, Check, Play, SquaresFour, Timer } from '@phosphor-icons/react';
 import { markerText, markerType, noun, shortDates, videoLink, type CatalogEvent } from '@/lib/catalog';
+import { artPath, colors, discipline, styleFor } from '../afisha/design';
 
 export function EventImage({ event, prominent = false }: { event: CatalogEvent; prominent?: boolean }) {
   const [failed, setFailed] = useState<string[]>([]);
@@ -16,8 +17,14 @@ export function EventImage({ event, prominent = false }: { event: CatalogEvent; 
       ref={node => { if (node?.complete && !node.naturalWidth) fail(); }}
       loading={prominent ? 'eager' : 'lazy'} onError={fail} />;
   }
+  const sport = event.catalog?.disciplines[0] || event.sport;
+  const { art, color } = styleFor(discipline([sport, event.title].join(' ')));
+  const url = artPath(art);
+  if (art !== 'arena' && !failed.includes(url)) return <span className="af-event-art" style={{ backgroundColor: colors[color][0] }}>
+    <img alt="" src={url} draggable={false} loading={prominent ? 'eager' : 'lazy'} onError={() => setFailed(list => [...list, url])} />
+  </span>;
   return <span aria-hidden className="catalog-art">
-    <span>{event.catalog?.disciplines[0] || event.sport || (event.datesPending ? 'Liga Live' : event.startsOn.slice(0, 4))}</span>
+    <span>{sport || (event.datesPending ? 'ЛИГА LIVE' : event.startsOn.slice(0, 4))}</span>
   </span>;
 }
 

@@ -1,5 +1,8 @@
+'use client';
+
 import Link from 'next/link';
-import { ArrowRight, ArrowsClockwise, CalendarBlank, UsersThree } from '@phosphor-icons/react';
+import { ArrowRight, ArrowsClockwise, CalendarBlank } from '@phosphor-icons/react';
+import { artPath } from '../afisha/design';
 import type { CatalogKind } from '@/lib/catalog';
 
 export function CatalogEmpty({ kind, filtered, reset, disabled = false, subscriptions = false }: {
@@ -16,21 +19,29 @@ export function CatalogEmpty({ kind, filtered, reset, disabled = false, subscrip
       {subscriptions && <Link prefetch={false} href="/profile" className="catalog-link">Личный аккаунт</Link>}
     </div>
   </div>;
-  const Symbol = people ? UsersThree : CalendarBlank;
+  if (people) return <div className="af">
+    <section className="waiting-persons">
+      <div className="waiting-copy">
+        <h2>Результаты и записи</h2>
+        <p>Профили спортсменов появятся здесь, когда организаторы опубликуют составы турниров.</p>
+        <Link prefetch={false} href="/events" className="pill">К турнирам<ArrowRight weight="bold" aria-hidden /></Link>
+      </div>
+      <div className="waiting-art" aria-hidden><i /><span><img src={artPath('duel')} alt="" /></span></div>
+    </section>
+  </div>;
   return <section className="catalog-welcome">
     <div>
-      <p className="catalog-kicker">Liga Live</p>
-      <h2 className="catalog-title">{people ? 'Пока нет спортсменов' : 'Ждём новые турниры'}</h2>
-      <p>{people ? 'Здесь появятся профили спортсменов, когда организаторы опубликуют составы турниров.'
-        : 'Здесь появятся даты и места соревнований, когда организаторы опубликуют турниры.'}</p>
+      <p className="catalog-kicker">ЛИГА LIVE</p>
+      <h2 className="catalog-title">Ждём новые турниры</h2>
+      <p>Здесь появятся даты и места соревнований, когда организаторы опубликуют турниры.</p>
       <div className="catalog-buttons">
-        <Link prefetch={false} className="catalog-action" href={people ? '/events' : '/streams'}>
-          {people ? 'К турнирам' : 'К трансляциям'}<ArrowRight weight="bold" aria-hidden />
+        <Link prefetch={false} className="catalog-action" href="/streams">
+          К трансляциям<ArrowRight weight="bold" aria-hidden />
         </Link>
         <Link prefetch={false} className="catalog-outline" href="/archive">Архив записей</Link>
       </div>
     </div>
-    <div aria-hidden className="catalog-art"><Symbol size="22%" weight="light" /></div>
+    <div aria-hidden className="catalog-art"><CalendarBlank size="22%" weight="light" /></div>
   </section>;
 }
 

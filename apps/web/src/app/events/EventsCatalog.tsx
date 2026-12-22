@@ -10,6 +10,8 @@ import { Coverage } from '@/components/catalog/CatalogStatus';
 import { EventCover } from '@/components/catalog/EventCover';
 import { useCatalog } from '@/components/catalog/useCatalog';
 import { TournamentSubscription } from '@/components/TournamentSubscription';
+import { Bookmark } from '@/components/afisha/saved';
+import { ArchiveTournaments } from '@/components/afisha/ArchiveTournaments';
 import { eventPath, pageCoverage, shortDates, videoLink, type CatalogEvent, type EventQuery } from '@/lib/catalog';
 import { levels } from '@/lib/tournament';
 import { eventCards, useEventPages, type EventPage } from './useEventPages';
@@ -48,6 +50,7 @@ export function Headliner({ event }: { event: CatalogEvent }) {
         <Link className="catalog-action" prefetch={false} href={href}>
           <Icon aria-hidden weight={Icon === Play ? 'fill' : 'bold'} />{label}
         </Link>
+        <div className="af"><Bookmark id={`e-${event.id}`} /></div>
         {!!info?.liveCount && info.venueCount > 1 ?
           <Link className="catalog-outline" prefetch={false} href={`${path}/multiview`}>
             <SquaresFour aria-hidden />Мультивью
@@ -71,6 +74,7 @@ export function PosterGrid({ items }: { items: CatalogEvent[] }) {
         <strong>{event.title}</strong>
         <span>{[event.city || event.catalog?.country, event.catalog?.disciplines.join(', ') || event.sport].filter(Boolean).join(' · ')}</span>
       </Link>
+      <div className="af af-live-save"><Bookmark id={`e-${event.id}`} /></div>
     </article>)}
   </div>;
 }
@@ -102,13 +106,14 @@ export function EventsCatalog({ initial, fetchedAt }: { initial?: EventPage; fet
   const archive = hero?.catalog?.marker === 'finished' && !key;
   return <main className="liga-catalog catalog-scroll">
     <div className="catalog-main" {...position}>
-      <div className="mobile-list-heading lg:hidden">
-        <p>Турниры</p>
+      <div className={hero ? 'af-catalog-head af-compact-head' : 'af-catalog-head'}>
+        {hero ? <p>Турниры</p> : <h1>Турниры</h1>}
         <Link prefetch={false} href="/events?feed=1" className="catalog-link"><SquaresFour aria-hidden />Афиши</Link>
       </div>
       <CatalogFilters controls={controls} hasBroadcast={!!hero?.catalog?.liveCount || others.some(e => !!e.catalog?.liveCount)} />
       {list.isPending ? <CatalogLoading /> : !hero && list.isError ?
         <CatalogError retry={() => void list.refetch()} reset={key ? controls.reset : undefined} /> :
+        !hero && !list.hasNextPage && !key && !coverage?.unavailable.length ? <ArchiveTournaments reset={controls.reset} /> :
         !hero && !list.hasNextPage ? <CatalogEmpty kind="events" filtered={!!key} reset={controls.reset}
           disabled={disabled} subscriptions={params.has('subscriptions')} /> : <>
           {hero && !key && <Notice event={hero} />}
