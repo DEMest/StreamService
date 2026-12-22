@@ -826,31 +826,45 @@
 }
 .af .more-layout { display: grid; grid-template-columns: 1fr .95fr; align-items: start; gap: clamp(40px,6.6vw,120px); }
 .af .identity-card, .af .waiting-persons {
-  background: #f4f4f5; isolation: isolate; overflow: hidden; position: relative; display: flex;
-  align-items: center;
+  background: #f4f4f5; isolation: isolate; overflow: hidden; position: relative; align-items: center;
 }
-.af .identity-card { padding: clamp(24px,3.15vw,56px); min-height: clamp(236px,25vw,444px); border-radius: clamp(22px,2.1vw,36px); }
-.af .identity-copy { position: relative; z-index: 1; max-width: 52%; }
+/* При увеличении текста иллюстрация уступает место названию роли.
+   Длинная подпись кнопки может перенестись между словами. */
+.af .identity-card {
+  display: grid; grid-template-columns: minmax(max-content,50%) minmax(0,1fr);
+  container-type: inline-size; padding: clamp(24px,3.15vw,56px);
+  min-height: clamp(236px,25vw,444px); border-radius: clamp(22px,2.1vw,36px);
+}
+.af .identity-copy {
+  position: relative; z-index: 1; min-width: min-content; max-width: 76cqw; overflow-wrap: normal;
+}
 .af .identity-copy>.mono, .af .workspace>.mono { font-size: clamp(11px,.92vw,16px); text-transform: uppercase; letter-spacing: .04em; }
 .af .identity-copy h2 {
-  line-height: 1.05; font-size: clamp(32px,3.95vw,68px); letter-spacing: -.063em; margin: 10px 0 0;
-  font-weight: 770;
+  line-height: 1.07; font-size: 24px; font-size: clamp(21px,7.75cqw,54px);
+  font-weight: 770; letter-spacing: -.05em; margin: 10px 0 0;
 }
-.af .identity-card.account-organizer h2, .af .identity-card.account-executor h2 { font-size: clamp(26px,3vw,60px); }
 .af .identity-copy p {
   font-size: clamp(14px,1.15vw,20px); line-height: 1.35; color: #56565c; margin-top: 8px;
   letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance;
 }
 .af .identity-copy .pill {
   width: fit-content; margin-top: clamp(22px,2.25vw,40px); padding: 0 21px; min-height: clamp(46px,4vw,62px);
-  font-size: clamp(15px,1.15vw,19px);
+  font-size: clamp(15px,1.15vw,19px); white-space: normal; text-align: center; text-wrap: balance;
 }
 .af .is-checking { color: var(--ash); font-weight: 550; }
 .af .identity-art, .af .waiting-art {
-  position: absolute; width: 52%; right: -6.5%; top: 50%; aspect-ratio: 1; transform: translateY(-46%);
+  position: absolute; top: 50%; aspect-ratio: 1; transform: translateY(-46%);
   isolation: isolate;
 }
-.af .identity-art { background: #bedaff; overflow: visible; border-radius: 100%; }
+.af .identity-art {
+  grid-column: 2; width: 104%; right: -13%; container-type: inline-size;
+}
+.af .identity-art::before {
+  content: ''; position: absolute; inset: 0; background: #bedaff; border-radius: 50%;
+}
+@container (max-width: 72px) {
+  .af .identity-art::before, .af .identity-art > * { display: none; }
+}
 .af .identity-art img { position: absolute; top: 11%; width: 135%; height: 90%; left: -17.5%; clip-path: ellipse(37% 55.5% at 50% 43.2%); }
 .af .identity-art > i, .af .waiting-art > i {
   pointer-events: none; position: absolute; inset: -3%; border: 1px dashed #4865ca; border-radius: 50%;
@@ -892,7 +906,7 @@
 .af .editor-back { color: var(--ash); margin-top: 7px; }
 .af .studio .editor-back+.page-head { margin-top: 0; }
 .af .studio .fields { gap: clamp(12px,1vw,20px); }
-.af .waiting-persons { width: 100%; min-height: clamp(410px,36.8vw,640px); padding: 4.4vw 5.2vw; border-radius: clamp(24px,2.6vw,44px); }
+.af .waiting-persons { display: flex; width: 100%; min-height: clamp(410px,36.8vw,640px); padding: 4.4vw 5.2vw; border-radius: clamp(24px,2.6vw,44px); }
 .af .waiting-copy { position: relative; z-index: 1; max-width: 49%; }
 .af .waiting-copy h2 {
   font-size: clamp(51px,5.3vw,95px); line-height: .96; letter-spacing: -.067em; font-weight: 755;
@@ -924,20 +938,18 @@
 @media (min-width:760px) and (max-width:960px) {
   .af .more-layout { gap: 25px; grid-template-columns: 1fr 1fr; }
   .af .identity-card { padding: 20px; }
-  .af .identity-art { width: 48%; right: -7%; }
-  .af .identity-card.account-organizer h2, .af .identity-card.account-executor h2 { font-size: 23px; }
   .af .identity-copy .pill { font-size: 14px; padding: 0 14px; }
   .af .waiting-copy h2 { font-size: 5.4vw; }
+}
+@media (max-width:960px) {
+  .af .identity-art { width: 96%; }
 }
 @media (max-width:759px) {
   .af .more-layout { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
   .af .identity-card { padding: clamp(18px,5.25vw,32px); min-height: clamp(175px,47vw,272px); border-radius: 23px; }
-  .af .identity-copy { max-width: 53%; }
-  .af .identity-copy h2 { font-size: clamp(28px,9vw,54px); margin-top: 7px; }
-  .af .identity-card.account-organizer h2, .af .identity-card.account-executor h2 { font-size: clamp(22px,6.6vw,43px); }
+  .af .identity-copy h2 { margin-top: 7px; }
   .af .identity-copy p { font-size: clamp(13px,3.54vw,18px); }
   .af .identity-copy .pill { font-size: clamp(14px,3.73vw,17px); padding: 0 16px; min-height: 44px; margin-top: 18px; }
-  .af .identity-art { width: 48%; right: -6.5%; }
   .af .menu-link { min-height: clamp(59px,7.4dvh,76px); gap: 17px; }
   .af .menu-link b, .af .tool-link b { font-size: clamp(19px,5.05vw,27px); font-weight: 620; }
   .af .menu-link .icon:first-child { width: 22px; }
