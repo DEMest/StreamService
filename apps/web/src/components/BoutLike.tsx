@@ -31,8 +31,7 @@ export function BoutLike({ eventId, bout, active }: {
     <>
       <button type="button" aria-label={label} aria-pressed={bout.liked} title={label}
         disabled={!active || mutation.isPending} onClick={mutation.submit}
-        className="flex size-11 shrink-0 flex-col items-center justify-center rounded-full bg-zinc-800 text-white
-          hover:enabled:bg-zinc-700 aria-pressed:text-rose-400 disabled:opacity-50">
+        className="bout-like flex size-11 shrink-0 flex-col items-center justify-center rounded-full disabled:opacity-50">
         <Heart size={20} weight={bout.liked ? 'fill' : 'regular'} aria-hidden />
         <span className="text-[11px] leading-none tabular-nums">{bout.likeCount}</span>
       </button>

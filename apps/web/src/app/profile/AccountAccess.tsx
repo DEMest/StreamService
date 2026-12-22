@@ -7,9 +7,9 @@ export type Access =
   | { action: 'login' | 'register' | 'forgot-password' }
   | { action: 'verify-email' | 'reset-password'; token: string };
 
-export const primary = 'viewer-primary w-full min-h-11 rounded-xl bg-[#f7d155] px-4 py-2 font-semibold text-zinc-950 disabled:opacity-60';
-export const secondary = 'viewer-secondary block w-full min-h-11 rounded-xl bg-white/10 px-4 py-3 text-center text-sm font-medium text-white';
-export const field = 'w-full min-h-11 rounded-xl border border-white/15 bg-surface-primary px-3 text-base text-white';
+export const primary = 'viewer-primary w-full min-h-11 px-4 py-2 disabled:opacity-60';
+export const secondary = 'viewer-secondary block w-full min-h-11 px-4 py-3 text-center';
+export const field = 'w-full min-h-11 px-3';
 
 export function LoginFields({ staffOnly = false }: { staffOnly?: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -88,7 +88,7 @@ export function AccountAccess({ access, change, submit, nickname }: {
       event.preventDefault();
       send(new FormData(event.currentTarget));
     }}>
-      <p className="profile-form-title font-semibold text-white">{title}</p>
+      <p className="profile-form-title">{title}</p>
       {action === 'register' && (
         <input required name="displayName" autoComplete="name" aria-label="Имя" placeholder="Имя" maxLength={80}
           defaultValue={nickname} pattern=".*\S.*" className={field} />

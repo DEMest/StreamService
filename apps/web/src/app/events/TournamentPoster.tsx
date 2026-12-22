@@ -21,7 +21,7 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
   const { liveBout: bout } = venue;
   const names = bout && boutLastNames(bout);
   return (
-    <li className="flex items-baseline justify-between gap-3 border-t border-[#e5e5e5] py-2 text-sm">
+    <li className="flex items-baseline justify-between gap-3 border-t border-[var(--line)] py-2 text-sm">
       <span className="max-w-[50%] break-words font-medium">{venue.name || `Ковёр ${venue.number}`}</span>
       {bout ? (
         <span className="min-w-0 break-words text-right text-[var(--low)]">
@@ -76,7 +76,7 @@ export function TournamentPoster({ event, href, onOpen, phone }: TournamentPoste
       </div>
       {event.isLive && <Link prefetch={false} onClick={onOpen} href={`/events/${encodeURIComponent(event.id)}/multiview`}
         aria-label={`Мультивью · ${event.title}`}
-        className="absolute left-3 top-14 inline-flex min-h-11 items-center gap-1 rounded-lg bg-black/75 px-3 text-sm font-semibold text-white">
+        className="absolute left-3 top-14 inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-semibold text-[var(--ink)] shadow-sm">
         Мультивью <ArrowUpRight size={16} aria-hidden />
       </Link>}
     </article>

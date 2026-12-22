@@ -804,13 +804,20 @@ it('при ошибке записи оставляет итог без авто
   expect(videos[1].src).toBe(clip.hlsUrl);
 });
 
-it('гостю предлагает вход, оставляет счётчик без изменений', async () => {
+it.each([false, true])('гостю предлагает вход в диалоге Афиши, не меняет счётчик (полный экран: %s)', async expanded => {
   const put = jest.spyOn(api, 'put').mockRejectedValue(new ApiRequestError(401, undefined, 'Войдите'));
   await mount(live);
+  if (expanded) click('На весь экран');
   click('Поставить лайк');
   await advance();
   expect(put).toHaveBeenCalledWith(url + '/bouts/one/like');
-  expect(current().findByProps({ href: '/profile' }).children).toContain('Войти');
+  const prompt = current().findByProps({ 'aria-label': 'Действие с аккаунтом' });
+  expect(prompt.props.className.split(' ')).toContain('af');
+  expect(prompt.findByProps({ href: '/profile' }).children).toContain('Войти');
+  act(() => prompt.findByType('button').props.onClick());
+  await advance();
+  expect(current().findAllByProps({ 'aria-label': 'Действие с аккаунтом' })).toHaveLength(0);
+  expect(Boolean(tree.root.findByType('main').props['data-bout-expanded'])).toBe(expanded);
   expect(current().findByProps({ 'aria-label': 'Поставить лайк' }).props['aria-pressed']).toBe(false);
 });
 

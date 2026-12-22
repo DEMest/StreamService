@@ -18,7 +18,7 @@ export function AthleteBout({ bout, catalog = false }: { bout: ApiSchemas['Athle
   return (
     <li>
       <Link href={`/events/${encodeURIComponent(bout.eventId)}?boutId=${encodeURIComponent(bout.id)}`}
-        prefetch={false} className="flex items-center gap-2 rounded-xl bg-zinc-900 p-4 hover:bg-zinc-800">
+        prefetch={false} className="flex items-center gap-2 rounded-2xl p-4">
         <div className="min-w-0 flex-1 space-y-2 break-words">
           {!catalog && <p className="text-sm text-zinc-300">{bout.eventTitle}</p>}
           <div className="flex items-center gap-2 font-semibold">
@@ -76,9 +76,9 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
     return () => node?.close();
   }, []);
 
-  const backClass = 'inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800';
+  const backClass = 'athlete-back inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-sm font-semibold';
   const content = (
-    <div className="mx-auto max-w-xl space-y-5 px-4 pb-8 pt-2">
+    <div className="mx-auto space-y-5">
       {modal ? (
         <button type="button" className={backClass} onClick={() => router.back()}>
           <CaretLeft aria-hidden /> К схватке
@@ -92,15 +92,15 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
       {missing && <p role="status">Профиль спортсмена недоступен.</p>}
       {athlete && <>
         <header className="flex items-center gap-4">
-          <AthleteAvatar athlete={athlete} className="size-20 bg-zinc-800 text-2xl sm:size-24" />
+          <AthleteAvatar athlete={athlete} className="size-20 text-2xl sm:size-24" />
           <div className="min-w-0 space-y-1 break-words">
-            <h1 className="text-2xl font-semibold tracking-tight">{athlete.firstName} {athlete.lastName}</h1>
+            <h1>{athlete.firstName} {athlete.lastName}</h1>
             <p className="text-sm text-zinc-300">{athlete.school || 'Школа не указана'}</p>
             <Link prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
               href={athletePath(athleteId)}>Полный профиль</Link>
           </div>
         </header>
-        <h2 className="text-lg font-semibold">Схватки</h2>
+        <h2>Схватки</h2>
         {bouts.length ? (
           <ul className="space-y-2">{bouts.map(bout => <AthleteBout key={bout.id} bout={bout} />)}</ul>
         ) : <p className="text-zinc-400">Пока нет схваток.</p>}
@@ -108,7 +108,7 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
       {!missing && (profile.isError || profile.hasNextPage) && (
         <div className="space-y-2 text-center">
           {profile.isError && <p role="status">Не удалось загрузить данные.</p>}
-          <button type="button" className="min-h-11 rounded-lg bg-zinc-800 px-4 text-sm disabled:opacity-50"
+          <button type="button" className="viewer-primary px-5 py-3 disabled:opacity-50"
             disabled={profile.isFetching}
             onClick={() => profile.isError && !profile.isFetchNextPageError ? void profile.refetch() : void profile.fetchNextPage()}>
             {profile.isFetching ? 'Загружаем…' : profile.isError ? 'Повторить' : 'Ещё схватки'}
@@ -120,9 +120,9 @@ export function AthleteProfile({ eventId, athleteId, modal = false }: {
 
   return modal ? (
     <dialog ref={dialog} aria-label="Спортсмен" onCancel={event => { event.preventDefault(); router.back(); }}
-      className="viewer-page viewer-competitor h-dvh max-h-none w-full max-w-none overscroll-contain bg-zinc-950 text-zinc-100
+      className="viewer-page viewer-competitor h-dvh max-h-none w-full max-w-none overscroll-contain
         pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {content}
     </dialog>
-  ) : <main aria-label="Спортсмен" className="viewer-page viewer-competitor min-h-0 flex-1 overflow-y-auto bg-zinc-950 text-zinc-100">{content}</main>;
+  ) : <main aria-label="Спортсмен" className="viewer-page viewer-competitor min-h-0 flex-1 overflow-y-auto">{content}</main>;
 }

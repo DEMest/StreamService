@@ -37,21 +37,21 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
     >
       <form
         onSubmit={handleSubmit}
-        className="viewer-form nickname-form relative rounded-xl p-6 flex flex-col gap-4 w-80 max-lg:w-full"
+        className="viewer-form nickname-form relative p-6 flex flex-col gap-4 w-96 max-lg:w-full"
       >
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
             aria-label="Закрыть"
-            className="absolute top-2 right-2 text-zinc-500 hover:text-zinc-200 bg-transparent border-none w-8 h-8 flex items-center justify-center rounded-md cursor-pointer transition-colors"
+            className="absolute top-2 right-2 size-11 flex items-center justify-center rounded-full transition-colors"
           >
-            <X size={16} />
+            <X size={20} aria-hidden />
           </button>
         )}
-        <div className="flex items-center gap-2.5 max-lg:pr-10">
-          <ChatCircle size={20} className="text-brand" weight="fill" />
-          <h2 className="text-base font-semibold text-zinc-100">Введите никнейм для чата</h2>
+        <div className="flex items-center gap-2.5 pr-8">
+          <ChatCircle size={22} className="shrink-0" weight="fill" aria-hidden />
+          <h2>Введите никнейм для чата</h2>
         </div>
         <input
           value={value}
@@ -59,7 +59,7 @@ export function NicknameModal({ onConfirm, onCancel }: Props) {
           maxLength={32}
           aria-label="Ваш никнейм"
           placeholder="Ваш никнейм"
-          className="px-3 py-2.5 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
+          className="px-4 py-3 transition-colors"
           required
         />
         <button

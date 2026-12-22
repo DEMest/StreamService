@@ -81,7 +81,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
   });
 
   return (
-    <div className="viewer-page min-h-[100dvh] bg-surface-primary text-zinc-200">
+    <div className="viewer-page min-h-[100dvh]">
       <Header />
       <main className="liga-catalog catalog-main viewer-org">
         <div className="catalog-strip org-toolbar">
@@ -93,7 +93,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
             <Link prefetch={false} href={`/watch/${orgSlug}?view=archive`} aria-current={archiveMode ? 'page' : undefined}>Архив</Link>
           </nav>
         </div>
-        <div className="flex items-center gap-3 mb-1">
+        <div className="flex items-center gap-3 mb-4">
           <OrgAvatar
             orgSlug={orgSlug}
             orgName={org?.orgName}
@@ -101,21 +101,21 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
             size={44}
             live={!archiveMode && liveStreams.length > 0}
           />
-          <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">
+          <h1 className="min-w-0">
             {org?.orgName ?? orgSlug}
           </h1>
         </div>
-        {archiveMode && <p className="text-zinc-500 text-sm mb-3">Записи прошедших трансляций</p>}
-        {org?.orgDescription && <p className="text-zinc-500 text-sm mb-6">{org.orgDescription}</p>}
+        {archiveMode && <p className="mb-3">Записи прошедших трансляций</p>}
+        {org?.orgDescription && <p className="mb-6">{org.orgDescription}</p>}
 
         {isLoading && <CatalogLoading compact label="Загружаем трансляции…" />}
         {!org && (isPaused ? <p className="catalog-note" role="status">Ждём подключения к сети…</p>
           : isError && <CatalogError retry={() => void refetch()} />)}
 
         {!isLoading && org && (org?.streams.length ?? 0) === 0 && (
-          <div className="flex flex-col items-center justify-center py-24 gap-3 opacity-50">
-            <TelevisionSimple size={48} className="text-zinc-700" weight="thin" />
-            <p className="text-zinc-500 text-sm">У организации пока нет трансляций</p>
+          <div className="viewer-media-empty" role="status">
+            <TelevisionSimple size={40} aria-hidden />
+            <p>У организации пока нет трансляций</p>
           </div>
         )}
 
@@ -124,9 +124,9 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
             <button
               onClick={() => setCanvasMode((v) => !v)}
               aria-expanded={canvasMode}
-              className="viewer-primary inline-flex items-center gap-2 px-4 py-2 bg-brand hover:bg-brand-hover text-white text-sm font-medium rounded-lg transition-all active:scale-[0.98] cursor-pointer"
+              className="viewer-primary inline-flex items-center gap-2 px-5 py-3 transition-colors active:scale-[0.98]"
             >
-              <Play size={16} weight="fill" />
+              <Play size={16} weight="fill" className="shrink-0" aria-hidden />
               {canvasMode ? 'Скрыть общий вид' : `Смотреть все вместе (${liveStreams.length} лайв)`}
             </button>
           </div>

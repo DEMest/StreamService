@@ -68,24 +68,24 @@ export function ServiceNotice({ showArchiveLink = false }: { showArchiveLink?: b
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, height: 0, marginBottom: 0 }}
           transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="mb-5 rounded-xl border border-white/15 bg-surface-elevated overflow-hidden shadow-lg shadow-black/20"
+          className="ad-frame mb-5"
         >
-          <div className="flex items-center justify-between px-3 py-1.5 bg-black/40">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Новости сервиса</span>
+          <div className="flex items-center justify-between pl-4 pr-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ash)]">Новости сервиса</span>
             <button
               onClick={close}
               aria-label="Закрыть"
-              className="w-5 h-5 -mr-1 rounded-md hover:bg-white/10 flex items-center justify-center text-zinc-500 hover:text-white border-none bg-transparent cursor-pointer"
+              className="size-11 rounded-full hover:bg-[var(--mist)] grid place-items-center"
             >
-              <X size={11} weight="bold" />
+              <X size={17} weight="bold" />
             </button>
           </div>
 
           <div className="flex items-start gap-3 px-4 py-3.5">
-            <CheckCircle size={22} weight="fill" className="shrink-0 mt-px text-emerald-400" />
+            <CheckCircle size={22} weight="fill" className="shrink-0 mt-px text-emerald-700" />
             <div className="flex flex-col gap-1 min-w-0 max-w-3xl">
-              <p className="text-sm font-semibold text-zinc-100">Архив снова работает</p>
-              <p className="text-[13px] text-zinc-400 leading-relaxed">
+              <p className="text-sm font-semibold">Архив снова работает</p>
+              <p className="text-[13px] text-[var(--ash)] leading-relaxed">
                 Спасибо всем, кто написал нам о проблеме: длинные записи не открывались, теперь это
                 исправлено. А ещё записи в архиве больше не удаляются через неделю — они хранятся,
                 пока организация сама их не удалит.
@@ -97,7 +97,7 @@ export function ServiceNotice({ showArchiveLink = false }: { showArchiveLink?: b
                     <Link
                       href="/archive"
                       onClick={rememberClosed}
-                      className="text-brand no-underline hover:text-brand-hover transition-colors whitespace-nowrap"
+                      className="text-[var(--blue)] hover:underline transition-colors whitespace-nowrap"
                     >
                       Перейти в архив →
                     </Link>
@@ -108,7 +108,7 @@ export function ServiceNotice({ showArchiveLink = false }: { showArchiveLink?: b
           </div>
 
           <div className="h-[3px] bg-white/10 overflow-hidden">
-            <div className="h-full bg-brand" style={{ animation: `ad-drain ${VISIBLE_MS / 1000}s linear forwards` }} />
+            <div className="h-full bg-[var(--blue)]" style={{ animation: `ad-drain ${VISIBLE_MS / 1000}s linear forwards` }} />
           </div>
         </motion.aside>
       )}

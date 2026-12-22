@@ -66,35 +66,35 @@ export default function HomeOverview(initial: InitialFeed) {
             Обновить
           </button>
         </div>
+        <nav className="viewer-shortcuts" aria-label="Зрителям">
+          <Link prefetch={false} href="/streams">
+            <Broadcast aria-hidden />
+            <span>
+              <strong>Прямой эфир</strong>
+              <small>{!pending && !errors.length && !streams.length ? 'Сейчас эфиров нет' : 'Все трансляции'}</small>
+            </span>
+            <ArrowUpRight aria-hidden />
+          </Link>
+          <Link prefetch={false} href="/map">
+            <MapTrifold aria-hidden />
+            <span>
+              <strong>Карта турниров</strong>
+              <small>
+                {!pending && !errors.length && !events.length ? 'Пока нет турниров' : 'Найти соревнования рядом'}
+              </small>
+            </span>
+            <ArrowUpRight aria-hidden />
+          </Link>
+          <Link prefetch={false} href="/athletes">
+            <UsersThree aria-hidden />
+            <span>
+              <strong>Спортсмены</strong>
+              <small>Профили и результаты</small>
+            </span>
+            <ArrowUpRight aria-hidden />
+          </Link>
+        </nav>
       </div>
-      <nav className="liga-catalog catalog-main catalog-grid viewer-shortcuts af-shortcuts" aria-label="Зрителям">
-        <Link prefetch={false} href="/streams">
-          <Broadcast aria-hidden />
-          <span>
-            <strong>Прямой эфир</strong>
-            <small>{!pending && !errors.length && !streams.length ? 'Сейчас эфиров нет' : 'Все трансляции'}</small>
-          </span>
-          <ArrowUpRight aria-hidden />
-        </Link>
-        <Link prefetch={false} href="/map">
-          <MapTrifold aria-hidden />
-          <span>
-            <strong>Карта турниров</strong>
-            <small>
-              {!pending && !errors.length && !events.length ? 'Пока нет турниров' : 'Найти соревнования рядом'}
-            </small>
-          </span>
-          <ArrowUpRight aria-hidden />
-        </Link>
-        <Link prefetch={false} href="/athletes">
-          <UsersThree aria-hidden />
-          <span>
-            <strong>Спортсмены</strong>
-            <small>Профили и результаты</small>
-          </span>
-          <ArrowUpRight aria-hidden />
-        </Link>
-      </nav>
     </>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { AdFrame } from './AdFrame';
 import { API_BASE, type PublicAd } from '@/lib/types';
 import { adGradient, adInitials } from '@/lib/ad-fallback';
 import { sendAdEvent } from '@/lib/ad-events';
@@ -16,8 +16,6 @@ const AD_DURATION_MS = 15_000;
 const PERIOD_MS = 5 * 60 * 1000;
 /** Не мгновенно при заходе на страницу. */
 const FIRST_DELAY_MS = 8_000;
-
-const REASONS = ['Неинтересно', 'Слишком часто', 'Не по теме'];
 
 /**
  * Плашка-баннер поверх плеера watch-страницы (десктоп). Организациям
@@ -117,53 +115,26 @@ export function AdBanner({ isFullscreen }: { isFullscreen: boolean }) {
   }
 
   return (
-    <div className="absolute right-4 z-10 w-[240px] rounded-xl border border-white/10 bg-surface-2 shadow-[0_10px_30px_rgba(0,0,0,0.45)] overflow-hidden" style={{ bottom: 76 }}>
-      <div className="flex items-center justify-between px-2.5 py-1.5 bg-black/85">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Реклама</span>
-        <button
-          onClick={close}
-          className="w-5 h-5 -mr-1 rounded-md hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white border-none bg-transparent cursor-pointer"
-        >
-          <X size={11} weight="bold" />
-        </button>
-      </div>
-
-      {!feedbackOpen ? (
-        <div
-          className="relative w-full cursor-pointer"
-          style={{ aspectRatio: AD_ASPECT }}
-          onClick={() => window.open(currentAd.targetUrl, '_blank', 'noopener,noreferrer')}
-        >
-          {currentAd.watchImageUrl ? (
-            <img src={`${API_BASE}${currentAd.watchImageUrl}`} alt={currentAd.title} className="absolute inset-0 w-full h-full object-contain bg-black" />
-          ) : (
-            <div
-              className="absolute inset-0 flex items-center justify-center text-white font-bold text-xl"
-              style={{ background: adGradient(currentAd.id) }}
-            >
-              {adInitials(currentAd.title)}
-            </div>
-          )}
-          <div className="absolute left-0 right-0 bottom-0 h-[3px] bg-white/10 overflow-hidden">
-            <div key={cycle} className="h-full bg-brand" style={{ animation: `ad-drain ${AD_DURATION_MS / 1000}s linear forwards` }} />
+    <AdFrame overlay feedbackOpen={feedbackOpen} onClose={close} onReason={pickReason}>
+      <a
+        className="relative block w-full"
+        style={{ aspectRatio: AD_ASPECT }}
+        href={currentAd.targetUrl} target="_blank" rel="noopener noreferrer" aria-label={currentAd.title}
+      >
+        {currentAd.watchImageUrl ? (
+          <img src={`${API_BASE}${currentAd.watchImageUrl}`} alt={currentAd.title} className="absolute inset-0 w-full h-full object-contain bg-[var(--mist)]" />
+        ) : (
+          <div
+            className="absolute inset-0 flex items-center justify-center text-white font-bold text-xl"
+            style={{ background: adGradient(currentAd.id) }}
+          >
+            {adInitials(currentAd.title)}
           </div>
+        )}
+        <div className="absolute left-0 right-0 bottom-0 h-[3px] bg-white/10 overflow-hidden">
+          <div key={cycle} className="h-full bg-[var(--red)]" style={{ animation: `ad-drain ${AD_DURATION_MS / 1000}s linear forwards` }} />
         </div>
-      ) : (
-        <div className="p-3 flex flex-col gap-2">
-          <div className="text-[12px] font-semibold text-zinc-100">Почему скрыли рекламу?</div>
-          <div className="flex flex-wrap gap-1.5">
-            {REASONS.map((r) => (
-              <button
-                key={r}
-                onClick={(e) => pickReason(r, e)}
-                className="text-[11px] text-zinc-200 bg-white/10 hover:bg-white/20 border border-white/15 hover:border-white/30 rounded-full px-2.5 py-1.5 cursor-pointer"
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+      </a>
+    </AdFrame>
   );
 }

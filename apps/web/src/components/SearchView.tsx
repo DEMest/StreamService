@@ -181,7 +181,7 @@ function RecordingResults({ broadcasts }: Pick<SearchResults, 'broadcasts'>) {
 function Group({ title, icon, children }: { title: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="search-group flex flex-col gap-2">
-      <h2 className="flex items-center gap-2 text-xs uppercase tracking-wider text-zinc-500 font-medium">
+      <h2 className="flex items-center gap-2">
         {icon}
         {title}
       </h2>
@@ -197,11 +197,11 @@ function Row({ href, title, subtitle, live, note }: { href: string; title: strin
     <div>
       <Link
         href={href} prefetch={false}
-        className="search-hit flex items-center justify-between gap-4 rounded-xl bg-surface-elevated border border-zinc-800/50 px-4 py-3 no-underline hover:border-zinc-700 transition-colors"
+        className="search-hit flex items-center justify-between gap-4 border transition-colors"
       >
         <span className="min-w-0">
-          <span className="search-title block text-sm text-zinc-100 truncate">{title}</span>
-          <span className="search-caption block text-xs text-zinc-500 truncate">{subtitle}</span>
+          <span className="search-title block truncate">{title}</span>
+          <span className="search-caption block truncate">{subtitle}</span>
           {note && <small>{note}</small>}
         </span>
         {live && (

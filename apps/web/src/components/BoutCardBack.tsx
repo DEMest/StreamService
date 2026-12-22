@@ -22,7 +22,7 @@ function PartnerBlock({ partner }: { partner: Partner }) {
   const internal = /^\/watch\/[a-z\d_-]+(?:\/[a-z\d_-]+)?\/?$/i.test(partner.link);
   const external = /^https?:\/\//i.test(partner.link);
   return (
-    <section className="space-y-3 border-t border-white/10 pt-3">
+    <section className="space-y-3 border-t pt-3">
       <div className="flex items-center gap-3">
         <PartnerLogo partner={partner} />
         <div className="min-w-0">
@@ -32,7 +32,7 @@ function PartnerBlock({ partner }: { partner: Partner }) {
       </div>
       {(internal || external) && <a href={partner.link} target={external ? '_blank' : undefined}
         rel={external ? 'noopener noreferrer sponsored' : undefined}
-        className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 px-3 text-sm font-medium hover:bg-white/10">
+        className="catalog-outline w-full text-sm">
         {internal ? 'Открыть канал партнёра' : <>Сайт партнёра <ArrowSquareOut size={18} aria-hidden /></>}
       </a>}
     </section>
@@ -65,14 +65,14 @@ function RecordingOptions({ eventId, bout, play }: { eventId: string; bout: Bout
         <div className="grid grid-cols-3 gap-2">
           {ranges.map(({ actionId, corner, from, to, points }) => (
             <button type="button" key={actionId} onClick={() => play(from, to)}
-              className={`min-h-12 rounded-lg text-xs ${corner === 'red' ? 'bg-rose-950 text-rose-100' : 'bg-sky-950 text-sky-100'}`}>
+              className={`min-h-12 rounded-xl text-xs ${corner === 'red' ? 'bg-rose-50 text-rose-800' : 'bg-blue-50 text-blue-800'}`}>
               <span className="block font-semibold">{corner === 'red' ? 'Красный' : 'Синий'} +{points}</span>
               <span className="tabular-nums">{Math.floor(from / 60)}:{String(Math.floor(from % 60)).padStart(2, '0')}</span>
             </button>
           ))}
         </div>
       </section>}
-      <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-sm font-semibold text-white hover:bg-brand-hover"
+      <button type="button" className="catalog-action w-full text-sm"
         onClick={() => play(0)}>
         <Play weight="fill" size={18} aria-hidden />Смотреть запись целиком
       </button>
@@ -87,7 +87,7 @@ export function BoutCardBack({ eventId, bout, partner, play }: {
   const split = partner && showRecording;
   const { red, blue } = boutLastNames(bout);
   return (
-    <div className={`bout-info mx-auto w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-zinc-900 p-4
+    <div className={`viewer-page bout-info mx-auto w-full max-w-md space-y-4 rounded-3xl border p-4
       [overflow-wrap:anywhere] ${split ? `landscape:max-lg:grid landscape:max-lg:max-w-2xl landscape:max-lg:grid-cols-2
         landscape:max-lg:items-center landscape:max-lg:gap-3 landscape:max-lg:space-y-0 landscape:max-lg:p-3` : ''}`}>
       <div className="col-span-2">

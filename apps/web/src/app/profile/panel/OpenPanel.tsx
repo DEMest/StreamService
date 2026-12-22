@@ -1,5 +1,6 @@
 'use client';
 
+import { PageStatus } from '@/components/PageStatus';
 import { useEffect, useState } from 'react';
 import { enterPanel } from '@/lib/enterPanel';
 
@@ -14,11 +15,12 @@ export function OpenPanel({ path }: { path: string }) {
   }, [path]);
 
   return (
-    <main className="viewer-page grid min-h-dvh place-content-center gap-4 p-5 text-center">
+    <PageStatus>
       {failed ? <>
-        <p role="alert">Не удалось открыть кабинет. Повторите переход из профиля.</p>
-        <a className="viewer-primary flex items-center justify-center" href="/profile">Вернуться в профиль</a>
+        <h1 role="alert">Не удалось открыть кабинет</h1>
+        <p className="ash">Повторите переход из профиля.</p>
+        <a className="pill" href="/profile">Вернуться в профиль</a>
       </> : <p role="status">Открываем кабинет…</p>}
-    </main>
+    </PageStatus>
   );
 }

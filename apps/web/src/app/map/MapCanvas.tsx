@@ -51,7 +51,7 @@ function markers(instance: LeafletMap, data: MapData, onSelect: (id?: string) =>
     let click: () => void;
     if ('count' in point) {
       icon.className = `grid size-10 place-items-center rounded-full border-2 border-white
-        bg-zinc-900 text-sm font-bold text-white shadow-lg`;
+        bg-[var(--ink)] text-sm font-bold text-white shadow-lg`;
       icon.textContent = String(point.count);
       title = groupTitle(point);
       click = () => zoomGroup(instance, point, onSelect);
@@ -236,13 +236,13 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
           </select>
         </label>
       </div>}
-      <div className="pointer-events-none absolute inset-x-2 bottom-6 mx-auto flex max-w-sm text-white
+      <div className="pointer-events-none absolute inset-x-2 bottom-6 mx-auto flex max-w-sm text-[var(--ink)]
         flex-col items-center gap-1 text-center text-xs">
-        {geo === 'unavailable' && <p role="status" className="rounded-lg bg-zinc-950/90 px-3 py-2">
+        {geo === 'unavailable' && <p role="status" className="rounded-2xl bg-white px-4 py-3 shadow-md">
           Геопозиция недоступна. Выберите регион на карте.
         </p>}
-        {tileError && <p role="status" className="rounded-lg bg-zinc-950/90 px-3 py-2">Не удалось загрузить подложку карты.</p>}
-        {note && <p role="status" className={`rounded-lg bg-zinc-950/90 px-3 py-2 ${phone ? '' : 'lg:hidden'}`}>{note}
+        {tileError && <p role="status" className="rounded-2xl bg-white px-4 py-3 shadow-md">Не удалось загрузить подложку карты.</p>}
+        {note && <p role="status" className={`rounded-2xl bg-white px-4 py-3 shadow-md ${phone ? '' : 'lg:hidden'}`}>{note}
           {query.isError && <button type="button" className="pointer-events-auto ml-2 underline"
             onClick={() => void query.refetch()}>Повторить</button>}
         </p>}
@@ -254,7 +254,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
           {world && query.data && <span className="catalog-count">{query.data.clusters.reduce((sum, item) => sum + item.count, query.data.points.length)}</span>}
         </h2>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
-          {note && <p role="status" className="px-2 py-3 text-sm text-zinc-300">{note}
+          {note && <p role="status" className="px-2 py-3 text-sm text-[var(--low)]">{note}
             {query.isError && <button type="button" className="ml-2 underline"
               onClick={() => void query.refetch()}>Повторить</button>}
           </p>}
@@ -268,7 +268,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
             if ('count' in row) {
               const group = row;
               return <button key={`group:${group.lat}:${group.lng}`} type="button"
-                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-white/5"
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-[var(--wash)]"
                 aria-label={groupTitle(group)} onClick={() => zoomGroup(current.current, group, onSelect)}>
                 {world ? <span className="catalog-group">
                   <strong>{group.city && `${group.city} · `}{noun(group.count, ['турнир', 'турнира', 'турниров'])}</strong>
@@ -278,7 +278,7 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
                     <span>Идут сейчас · {group.live}</span>}
                   <span className="catalog-link">{group.firstEventId ? 'Открыть турниры' : 'Приблизить группу'}</span>
                 </span> : <>
-                  <span className="grid min-h-9 min-w-9 place-items-center rounded-full bg-zinc-800 px-2 font-bold">{group.count}</span>
+                  <span className="grid min-h-9 min-w-9 place-items-center rounded-full bg-[var(--wash)] px-2 font-bold">{group.count}</span>
                   Приблизить группу
                 </>}
               </button>;
@@ -287,14 +287,14 @@ export default function MapCanvas({ filters, onSelect, phone, selected, world, f
             return (
               <button type="button" key={point.id} ref={selected === point.id ? activeRow : undefined}
                 aria-current={selected === point.id} onClick={() => onSelect(point.id)}
-                className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-white/5
-                  focus-visible:ring-inset aria-[current=true]:bg-white/10">
+                className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-[var(--wash)]
+                  focus-visible:ring-inset aria-[current=true]:bg-blue-50">
                 {!world && <span className={`mt-1 size-3 shrink-0 rounded-full ${levelColors[point.level] ?? levelColors.local}`} />}
                 <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{point.title}
-                  {world && <span className="mt-1 block text-xs font-normal text-zinc-400">
+                  {world && <span className="mt-1 block text-xs font-normal text-[var(--low)]">
                     {[point.city, mapPointLabel(point)].filter(Boolean).join(' · ')}
                   </span>}
-                  <span className="mt-1 block text-xs font-normal text-zinc-400">
+                  <span className="mt-1 block text-xs font-normal text-[var(--low)]">
                     {world ? <CatalogStatus type={pinType(point)} /> :
                       <span className={point.status === 'live' ? 'text-emerald-400' : ''}>{statusText[point.status]}</span>}
                     {' · '}{levels[point.level] ?? levels.local}

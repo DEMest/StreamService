@@ -18,7 +18,7 @@ function LastChanges({ timeline, bout }: { timeline?: Timeline; bout: Bout }) {
   if (!scores.length && !actions.length) return null;
   return <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs">
     <span className="text-[var(--low)]">Последние изменения</span>
-    <ol className="flex gap-3 tabular-nums">
+    <ol className="flex flex-wrap gap-3 tabular-nums">
       {scores.length ? scores.map(point => <li key={point.at}>
         {point.clock && <span className="mr-1 text-[var(--low)]">{clockText(point, point.at)}</span>}
         {point.redScore} : {point.blueScore}
@@ -35,8 +35,8 @@ function ScoreCard({ bout, timeline, watch, venueName }: {
   const point = live ? latestTiming(timeline, bout.id) : undefined;
   const number = point?.number ?? bout.sequence;
   const caption = [point?.discipline, point?.weightClass || bout.weightClass, point?.stage].filter(Boolean).join(' · ');
-  return <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3 sm:p-5">
-    <div className="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider">
+  return <article className="flex min-w-0 flex-col gap-3 rounded-3xl bg-[var(--paper)] p-4 sm:p-5">
+    <div className="flex items-center justify-between gap-2 font-mono text-xs font-bold uppercase">
       <span className={live ? 'shrink-0 text-[#0c7150]' : 'shrink-0 text-[var(--low)]'}>
         {live ? '● Сейчас' : BOUT_STATUS_LABELS[bout.status]}
       </span>
@@ -45,24 +45,24 @@ function ScoreCard({ bout, timeline, watch, venueName }: {
     {caption && <p className="text-xs text-[var(--low)]">{caption}</p>}
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-center">
       <div className="space-y-1 border-l-4 border-[var(--ruby)] pl-1 text-xs text-rose-200">
-        <h2 className="break-words text-sm font-bold uppercase sm:text-base">{red || 'Красный'}</h2>
+        <h2 className="break-words text-base font-bold tracking-tight sm:text-lg">{red || 'Красный'}</h2>
         <Country code={point?.redCountry} />
       </div>
-      <strong className="whitespace-nowrap text-2xl tabular-nums sm:text-3xl" aria-live="polite">
+      <strong className="whitespace-nowrap text-2xl tracking-tight tabular-nums sm:text-4xl" aria-live="polite">
         {bout.status === 'waiting' ? '—' : boutScoreText(bout)}
       </strong>
-      <div className="space-y-1 border-r-4 border-[#2257b8] pr-1 text-xs text-sky-200">
-        <h2 className="break-words text-sm font-bold uppercase sm:text-base">{blue || 'Синий'}</h2>
+      <div className="space-y-1 border-r-4 border-[var(--blue)] pr-1 text-xs text-sky-200">
+        <h2 className="break-words text-base font-bold tracking-tight sm:text-lg">{blue || 'Синий'}</h2>
         <Country code={point?.blueCountry} />
       </div>
     </div>
-    {point && <div className="text-center text-xl text-[var(--copper)]">
+    {point && <div className="text-center text-xl text-[var(--blue)]">
       <OfficialsClock timeline={timeline} boutId={bout.id} />
     </div>}
     <BoutResult bout={bout} />
     {live && <LastChanges timeline={timeline} bout={bout} />}
     {((live && bout.hlsUrl) || (bout.status === 'finished' && bout.recording)) &&
-      <button type="button" className="mt-auto min-h-10 w-full rounded-lg bg-[var(--wash)] text-sm font-semibold hover:text-[var(--copper)]"
+      <button type="button" className="catalog-action mt-auto w-full text-sm"
         onClick={() => watch(bout.id)}>{live ? 'Смотреть трансляцию' : 'Смотреть запись'}</button>}
   </article>;
 }
@@ -80,7 +80,7 @@ export function ScoreFeed({ bouts, timelines, watch, more, loading, venueNames }
         <ScoreCard key={bout.id} bout={bout} timeline={timelines?.get(bout.venueId)}
           venueName={venueNames.get(bout.venueId)} watch={watch} />)}
     </div>
-    {more && <button className="mx-auto my-3 block rounded-lg bg-[var(--copper)] px-4 py-3 text-white hover:bg-[var(--hover)]" type="button"
+    {more && <button className="viewer-primary mx-auto my-3 block px-5 py-3" type="button"
       disabled={loading} onClick={more}>{loading ? 'Загружаем…' : 'Ещё схватки'}</button>}
   </div>;
 }

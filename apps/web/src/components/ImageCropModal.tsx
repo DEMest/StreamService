@@ -100,12 +100,6 @@ export function ImageCropModal({
     return () => URL.revokeObjectURL(url);
   }, [file, tooLarge]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onCancel(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-
   useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -238,151 +232,149 @@ export function ImageCropModal({
   const scale = image && frame && crop ? scaleFor(image, frame, crop.zoom) : 1;
 
   return (
-    <div className="studio-crop fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="relative w-[min(92vw,720px)] bg-studio-panel border border-studio-line rounded-xl shadow-2xl shadow-black/50 flex flex-col gap-4 p-5">
+    <div className="studio-crop relative flex flex-col gap-4">
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label="Закрыть"
+        className="absolute top-3 right-3 grid place-items-center text-studio-meta hover:text-studio-body"
+      >
+        <X size={20} />
+      </button>
+
+      <div className="flex flex-col gap-1 pr-12">
+        <h2 className="flex items-center gap-2">
+          <Crop size={18} className="text-studio-primary" />
+          {title}
+        </h2>
+        <p className="text-sm text-studio-meta">{description ?? 'Выберите область 16:9 — она и станет превью.'}</p>
+      </div>
+
+      {fatalError ? (
+        <div role="alert" className="studio-crop-error flex items-start gap-2.5 px-3.5 py-3 border rounded-2xl">
+          <WarningCircle size={18} className="text-studio-danger shrink-0 mt-px" />
+          <p className="text-sm leading-relaxed">{fatalError}</p>
+        </div>
+      ) : (
+        <>
+          <div
+            ref={stageRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="studio-crop-stage relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-2xl bg-studio-inset border border-studio-line touch-none select-none cursor-grab active:cursor-grabbing"
+          >
+            {objectUrl && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                ref={imgRef}
+                src={objectUrl}
+                alt=""
+                draggable={false}
+                onLoad={(e) => setImage({
+                  width: e.currentTarget.naturalWidth,
+                  height: e.currentTarget.naturalHeight,
+                })}
+                onError={() => setFatalError('Не удалось прочитать изображение. Попробуйте другой файл.')}
+                className="absolute max-w-none pointer-events-none"
+                style={{
+                  left: origin && crop ? origin.x + crop.offset.x : 0,
+                  top: origin && crop ? origin.y + crop.offset.y : 0,
+                  width: image ? image.width * scale : undefined,
+                  height: image ? image.height * scale : undefined,
+                  opacity: ready ? 1 : 0,
+                }}
+              />
+            )}
+
+            {ready && frame && origin && (
+              <div
+                aria-hidden
+                className="absolute rounded-sm ring-1 ring-white pointer-events-none"
+                style={{
+                  left: origin.x,
+                  top: origin.y,
+                  width: frame.width,
+                  height: frame.height,
+                  boxShadow: '0 0 0 9999px rgba(12,12,14,0.72)',
+                }}
+              />
+            )}
+
+            {!ready && (
+              <p role="status" className="absolute inset-0 flex items-center justify-center text-sm text-studio-hint">
+                Загрузка изображения…
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) / ZOOM_STEP)}
+              disabled={!ready}
+              aria-label="Отдалить"
+              className="studio-crop-tool"
+            >
+              <MagnifyingGlassMinus size={18} />
+            </button>
+            <input
+              type="range"
+              min={MIN_ZOOM}
+              max={MAX_ZOOM}
+              step={0.01}
+              value={crop?.zoom ?? MIN_ZOOM}
+              disabled={!ready}
+              aria-label="Масштаб"
+              onChange={(e) => applyZoom(Number(e.target.value))}
+              className="flex-1 min-w-0 h-11 disabled:opacity-40 disabled:cursor-default"
+            />
+            <button
+              type="button"
+              onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) * ZOOM_STEP)}
+              disabled={!ready}
+              aria-label="Приблизить"
+              className="studio-crop-tool"
+            >
+              <MagnifyingGlassPlus size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => { if (image && frame) setCrop(initialState(image, frame)); }}
+              disabled={!ready}
+              aria-label="Сбросить"
+              title="Сбросить"
+              className="studio-crop-tool"
+            >
+              <ArrowCounterClockwise size={18} />
+            </button>
+          </div>
+
+          <p className="text-sm text-studio-hint">
+            Перетащите изображение, чтобы выбрать кадр. Меняйте масштаб ползунком, колесом мыши или двумя пальцами.
+          </p>
+
+          {applyError && <p role="alert" className="text-sm">{applyError}</p>}
+        </>
+      )}
+
+      <div className="flex items-center justify-end gap-2 pt-1">
         <button
           type="button"
           onClick={onCancel}
-          aria-label="Закрыть"
-          className="absolute top-2.5 right-2.5 w-8 h-8 flex items-center justify-center text-studio-meta hover:text-studio-body rounded-md cursor-pointer transition-colors"
+          className="studio-button"
         >
-          <X size={16} />
+          Отмена
         </button>
-
-        <div className="flex flex-col gap-0.5 pr-8">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-studio-title">
-            <Crop size={18} className="text-studio-primary" />
-            {title}
-          </h2>
-          <p className="text-xs text-studio-meta">{description ?? 'Выберите область 16:9 — она и станет превью.'}</p>
-        </div>
-
-        {fatalError ? (
-          <div className="flex items-start gap-2.5 px-3.5 py-3 bg-red-950/30 border border-red-900/50 studio-crop-error rounded-lg">
-            <WarningCircle size={18} className="text-studio-danger shrink-0 mt-px" />
-            <p className="text-xs text-red-300 leading-relaxed">{fatalError}</p>
-          </div>
-        ) : (
-          <>
-            <div
-              ref={stageRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              className="studio-crop-stage relative h-[clamp(220px,44vh,400px)] overflow-hidden rounded-lg bg-studio-inset border border-studio-line touch-none select-none cursor-grab active:cursor-grabbing"
-            >
-              {objectUrl && (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  ref={imgRef}
-                  src={objectUrl}
-                  alt=""
-                  draggable={false}
-                  onLoad={(e) => setImage({
-                    width: e.currentTarget.naturalWidth,
-                    height: e.currentTarget.naturalHeight,
-                  })}
-                  onError={() => setFatalError('Не удалось прочитать изображение. Попробуйте другой файл.')}
-                  className="absolute max-w-none pointer-events-none"
-                  style={{
-                    left: origin && crop ? origin.x + crop.offset.x : 0,
-                    top: origin && crop ? origin.y + crop.offset.y : 0,
-                    width: image ? image.width * scale : undefined,
-                    height: image ? image.height * scale : undefined,
-                    opacity: ready ? 1 : 0,
-                  }}
-                />
-              )}
-
-              {ready && frame && origin && (
-                <div
-                  aria-hidden
-                  className="absolute rounded-sm ring-1 ring-zinc-200/70 pointer-events-none"
-                  style={{
-                    left: origin.x,
-                    top: origin.y,
-                    width: frame.width,
-                    height: frame.height,
-                    boxShadow: '0 0 0 9999px rgba(12,12,14,0.72)',
-                  }}
-                />
-              )}
-
-              {!ready && (
-                <p className="absolute inset-0 flex items-center justify-center text-xs text-studio-hint">
-                  Загрузка изображения...
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) / ZOOM_STEP)}
-                disabled={!ready}
-                aria-label="Отдалить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              >
-                <MagnifyingGlassMinus size={14} />
-              </button>
-              <input
-                type="range"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                step={0.01}
-                value={crop?.zoom ?? MIN_ZOOM}
-                disabled={!ready}
-                aria-label="Масштаб"
-                onChange={(e) => applyZoom(Number(e.target.value))}
-                className="flex-1 h-1 accent-studio-primary cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              />
-              <button
-                type="button"
-                onClick={() => applyZoom((crop?.zoom ?? MIN_ZOOM) * ZOOM_STEP)}
-                disabled={!ready}
-                aria-label="Приблизить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              >
-                <MagnifyingGlassPlus size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => { if (image && frame) setCrop(initialState(image, frame)); }}
-                disabled={!ready}
-                aria-label="Сбросить"
-                title="Сбросить"
-                className="w-8 h-8 shrink-0 flex items-center justify-center text-studio-muted hover:text-studio-title bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              >
-                <ArrowCounterClockwise size={14} />
-              </button>
-            </div>
-
-            <p className="text-xs text-studio-hint">
-              Тяните картинку мышью или пальцем, масштаб — колесом, ползунком или щипком.
-            </p>
-
-            {applyError && <p className="text-xs text-studio-danger">{applyError}</p>}
-          </>
-        )}
-
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-3.5 py-2 text-xs text-studio-muted hover:text-studio-body bg-zinc-800/60 hover:bg-studio-soft studio-crop-tool rounded-lg transition-all active:scale-[0.98] cursor-pointer"
-          >
-            Отмена
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            disabled={!ready || busy}
-            className="px-3.5 py-2 text-xs font-medium text-white bg-studio-primary hover:bg-studio-primary-hover rounded-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-40 disabled:cursor-default"
-          >
-            {busy ? 'Обработка...' : 'Применить'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleApply}
+          disabled={!ready || busy}
+          className="studio-action disabled:opacity-40 disabled:cursor-default"
+        >
+          {busy ? 'Обработка…' : 'Применить'}
+        </button>
       </div>
     </div>
   );

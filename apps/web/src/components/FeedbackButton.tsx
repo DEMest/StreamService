@@ -12,10 +12,10 @@ import type { StreamContext } from '@/lib/feedback-context';
 type Variant = 'nav' | 'menu' | 'panel';
 
 const VARIANT_CLASSES: Record<Variant, string> = {
-  nav: 'px-2 xl:px-3 py-2 rounded-lg text-sm text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-colors',
-  menu: 'flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 text-sm rounded-lg hover:bg-zinc-800/40 transition-colors bg-transparent border-none cursor-pointer text-left w-full',
+  nav: 'px-2 xl:px-3 py-2 rounded-lg text-sm hover:bg-[var(--mist)] transition-colors',
+  menu: 'flex items-center gap-2 px-4 py-3 text-sm hover:bg-[var(--mist)] transition-colors bg-transparent border-none cursor-pointer text-left w-full',
   panel:
-    'flex items-center gap-1.5 text-zinc-500 text-xs hover:text-zinc-300 transition-colors bg-transparent border-none cursor-pointer p-0 text-left',
+    'flex items-center gap-1.5 text-[var(--ash)] text-sm hover:text-[var(--ink)] transition-colors bg-transparent border-none cursor-pointer p-0 text-left',
 };
 
 interface TriggerProps {

@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { api } from '@/lib/api';
+import { AdminStatus } from '../AdminStatus';
+import { RemoveButton } from '../RemoveButton';
+import { useMe } from '@/hooks/useMe';
 import { PublicLayout } from '@/components/PublicLayout';
-import { ImageCropModal } from '@/components/ImageCropModal';
+import { StudioCrop } from '@/components/dashboard/StudioCrop';
 import { readImageSize } from '@/lib/crop';
 import { adGradient, adInitials } from '@/lib/ad-fallback';
 import type { AdminAd, AdStats } from '@/lib/types';
 import {
-  ArrowLeft, Megaphone, Plus, Trash, PencilSimple, ChartBar, X, Image as ImageIcon,
+  ArrowLeft, Megaphone, Plus, PencilSimple, ChartBar, X, Image as ImageIcon,
   Pause, Play,
 } from '@phosphor-icons/react';
 
@@ -60,19 +63,12 @@ export default function AdminAdsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [statsId, setStatsId] = useState<string | null>(null);
 
-  const { data: ads, isLoading } = useQuery({
+  const { data: ads, isPending, error, refetch } = useQuery({
     queryKey: ['admin-ads'],
     queryFn: () => api.get<AdminAd[]>('/v1/admin/ads'),
   });
 
-  // Тот же ключ и тот же запрос, что в Header — React Query отдаст ответ из
-  // кэша, второго похода в сеть не будет.
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => api.get<{ role: string }>('/v1/auth/me'),
-    retry: false,
-  });
-
+  const me = useMe();
   const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-ads'] });
 
   const createMutation = useMutation({
@@ -94,25 +90,17 @@ export default function AdminAdsPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-[920px] mx-auto px-6 py-8">
-        {/* Рекламному менеджеру этой ссылки не показываем: раздела организаций
-            у него нет, а на его поддомене /admin даже не проксируется. */}
+      <div>
         {me?.role === 'superadmin' && (
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 mb-4 no-underline transition-colors"
-          >
-            <ArrowLeft size={12} /> К организациям
+          <Link prefetch={false} href="/admin" className="studio-back">
+            <ArrowLeft size={17} /> К организациям
           </Link>
         )}
 
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">Реклама</h1>
-          <button
-            onClick={() => setShowCreate((v) => !v)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none"
-          >
-            <Plus size={16} weight="bold" /> Новое объявление
+        <div className="studio-heading">
+          <h1>Реклама</h1>
+          <button onClick={() => setShowCreate(v => !v)} className="studio-action" aria-expanded={showCreate}>
+            <Plus size={19} weight="bold" /> Новое объявление
           </button>
         </div>
 
@@ -127,9 +115,11 @@ export default function AdminAdsPage() {
           />
         )}
 
-        {isLoading && <div className="text-sm text-zinc-500 py-12 text-center">Загрузка...</div>}
+        <AdminStatus pending={isPending} error={error} retry={refetch}>
+          {ads?.length === 0 && <><Megaphone size={28} />Объявлений пока нет</>}
+        </AdminStatus>
 
-        <div className="flex flex-col gap-3">
+        <div className="admin-list">
           {ads?.map((ad) => (
             <AdRow
               key={ad.id}
@@ -138,23 +128,17 @@ export default function AdminAdsPage() {
               statsOpen={statsId === ad.id}
               onToggleEdit={() => setEditingId(editingId === ad.id ? null : ad.id)}
               onToggleStats={() => setStatsId(statsId === ad.id ? null : ad.id)}
-              onSaveEdit={(data) => { updateMutation.mutate({ id: ad.id, data }); setEditingId(null); }}
+              onSaveEdit={data => updateMutation.mutate({ id: ad.id, data }, {
+                onSuccess: () => setEditingId(current => current === ad.id ? null : current),
+              })}
+              pending={updateMutation.variables?.id === ad.id && updateMutation.isPending}
+              error={(updateMutation.variables?.id === ad.id && updateMutation.error?.message)
+                || (deleteMutation.variables === ad.id && deleteMutation.error?.message) || undefined}
               onToggleActive={() => updateMutation.mutate({ id: ad.id, data: { isActive: !ad.isActive } })}
-              onDelete={() => {
-                if (confirm(`Удалить «${ad.title}» вместе с картинками безвозвратно?\n\nЕсли рекламодатель может вернуться позже — используйте «Приостановить» вместо удаления.`)) {
-                  deleteMutation.mutate(ad.id);
-                }
-              }}
+              onDelete={() => deleteMutation.mutate(ad.id)}
               onImagesChanged={invalidate}
             />
           ))}
-
-          {!isLoading && ads?.length === 0 && (
-            <div className="flex flex-col items-center py-16 gap-2 opacity-40">
-              <Megaphone size={32} className="text-zinc-700" weight="thin" />
-              <span className="text-sm text-zinc-500">Объявлений пока нет</span>
-            </div>
-          )}
         </div>
       </div>
     </PublicLayout>
@@ -167,6 +151,8 @@ function AdRow({
   ad,
   editing,
   statsOpen,
+  pending,
+  error,
   onToggleEdit,
   onToggleStats,
   onSaveEdit,
@@ -177,6 +163,8 @@ function AdRow({
   ad: AdminAd;
   editing: boolean;
   statsOpen: boolean;
+  pending: boolean;
+  error?: string;
   onToggleEdit: () => void;
   onToggleStats: () => void;
   onSaveEdit: (data: AdFormValues) => void;
@@ -185,40 +173,32 @@ function AdRow({
   onImagesChanged: () => void;
 }) {
   return (
-    <div className={`bg-surface-elevated border rounded-xl p-5 ${ad.isActive ? 'border-zinc-800/50' : 'border-zinc-800/30 opacity-60'}`}>
-      <div className="flex items-start justify-between gap-3 mb-4">
+    <article className="studio-panel">
+      <div className="admin-row mb-4">
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className="w-14 h-10 rounded-lg shrink-0 flex items-center justify-center text-white font-bold text-sm overflow-hidden bg-surface-primary"
+            className="w-16 h-14 rounded-2xl shrink-0 flex items-center justify-center text-white font-bold overflow-hidden bg-studio-inset"
             style={ad.imagePathWatch ? undefined : { background: adGradient(ad.id) }}
           >
             {ad.imagePathWatch ? (
               <img src={`${API_BASE}/v1/public/ads/${ad.id}/image/watch`} alt="" className="w-full h-full object-contain" />
-            ) : (
-              adInitials(ad.title)
-            )}
+            ) : adInitials(ad.title)}
           </div>
           <div className="min-w-0">
-            <div className="font-semibold text-zinc-100 truncate">{ad.title}</div>
-            <a href={ad.targetUrl} target="_blank" rel="noreferrer" className="text-xs text-zinc-500 hover:text-brand no-underline truncate block">
+            <h2 className="admin-name">{ad.title}</h2>
+            <a href={ad.targetUrl} target="_blank" rel="noreferrer" className="admin-link text-sm">
               {ad.targetUrl}
             </a>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`text-[10px] uppercase tracking-wider font-mono px-2 py-0.5 rounded-full ${
-              ad.isActive ? 'bg-emerald-600/20 text-emerald-400' : 'bg-zinc-800 text-zinc-500'
-            }`}
-          >
-            {ad.isActive ? 'Показывается' : 'На паузе'}
-          </span>
-        </div>
+        <span className={ad.isActive ? 'admin-tag active' : 'admin-tag'}>
+          {ad.isActive ? 'Показывается' : 'На паузе'}
+        </span>
       </div>
 
-      {ad.subtitle && <p className="text-sm text-zinc-400 mb-4">{ad.subtitle}</p>}
+      {ad.subtitle && <p className="text-sm text-studio-muted mb-4">{ad.subtitle}</p>}
 
-      <div className="grid grid-cols-2 gap-3 mb-4">
+      <div className="admin-creatives">
         <AdImageSlot ad={ad} placement="watch" label="Баннер для плеера" onChanged={onImagesChanged} />
         <AdImageSlot ad={ad} placement="catalog" label="Баннер для каталога" onChanged={onImagesChanged} />
       </div>
@@ -228,46 +208,38 @@ function AdRow({
           initial={{ title: ad.title, subtitle: ad.subtitle ?? '', targetUrl: ad.targetUrl }}
           onCancel={onToggleEdit}
           onSubmit={onSaveEdit}
+          pending={pending}
           submitLabel="Сохранить"
         />
       )}
 
       {statsOpen && <AdStatsPanel adId={ad.id} />}
 
-      <div className="flex gap-2 justify-end mt-2 flex-wrap">
+      {error && <p role="alert" className="my-3">{error}</p>}
+      <div className="admin-actions">
         <button
           onClick={onToggleActive}
+          disabled={pending}
           title={ad.isActive ? 'Скрыть от зрителей, не удаляя — можно будет включить снова в любой момент' : 'Показывать зрителям снова'}
-          className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none ${
-            ad.isActive
-              ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
-              : 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400'
-          }`}
+          className={ad.isActive ? 'studio-button' : 'studio-action'}
         >
-          {ad.isActive ? <Pause size={12} /> : <Play size={12} />}
+          {ad.isActive ? <Pause size={17} /> : <Play size={17} />}
           {ad.isActive ? 'Приостановить' : 'Возобновить показ'}
         </button>
-        <button
-          onClick={onToggleStats}
-          className="flex items-center gap-1 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none"
-        >
-          <ChartBar size={12} /> Статистика
+        <button onClick={onToggleStats} aria-expanded={statsOpen} className="studio-button">
+          <ChartBar size={18} /> Статистика
         </button>
-        <button
-          onClick={onToggleEdit}
-          className="flex items-center gap-1 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none"
-        >
-          <PencilSimple size={12} /> {editing ? 'Отменить' : 'Изменить'}
+        <button onClick={onToggleEdit} aria-expanded={editing} className="studio-button">
+          <PencilSimple size={18} /> {editing ? 'Отменить' : 'Изменить'}
         </button>
-        <button
-          onClick={onDelete}
+        <RemoveButton
+          onRemove={onDelete}
+          label="Удалить навсегда"
+          question={`Удалить «${ad.title}» вместе с картинками безвозвратно?\n\nЕсли рекламодатель может вернуться позже — используйте «Приостановить» вместо удаления.`}
           title="Удаляет объявление и обе картинки безвозвратно — для временной остановки используйте «Приостановить»"
-          className="flex items-center gap-1 px-3 py-1.5 bg-red-900/30 hover:bg-red-900/60 text-red-400 hover:text-red-300 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none"
-        >
-          <Trash size={12} /> Удалить навсегда
-        </button>
+        />
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -313,15 +285,16 @@ function AdImageSlot({
   });
 
   return (
-    <div className="border border-zinc-800/60 rounded-lg p-2.5">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] text-zinc-500">{label} — {spec.label}</span>
+    <div className="admin-creative">
+      <div className="flex items-center justify-between gap-2 min-h-11">
+        <div><h3 className="font-semibold text-lg">{label}</h3><span className="text-xs text-studio-muted">{spec.label}</span></div>
         {hasImage && (
           <button
             onClick={() => deleteMutation.mutate()}
-            className="text-zinc-600 hover:text-red-400 border-none bg-transparent cursor-pointer"
+            aria-label={`Удалить изображение · ${label}`}
+            className="studio-copy text-studio-danger"
           >
-            <X size={12} />
+            <X size={19} />
           </button>
         )}
       </div>
@@ -332,20 +305,21 @@ function AdImageSlot({
           alt=""
           // object-contain, не cover: это готовый баннер рекламодателя, обрезать
           // его в превью нельзя — иначе админ не увидит, что реально уйдёт зрителю.
-          className="w-full rounded-md object-contain bg-surface-primary"
+          className="admin-preview object-contain"
           style={{ aspectRatio: spec.aspect }}
         />
       ) : (
         <div
-          className="w-full rounded-md bg-surface-primary border border-dashed border-zinc-800 flex items-center justify-center"
+          className="admin-preview border border-dashed border-studio-control flex items-center justify-center"
           style={{ aspectRatio: spec.aspect }}
         >
-          <ImageIcon size={20} className="text-zinc-700" weight="thin" />
+          <ImageIcon size={26} className="text-studio-muted" />
         </div>
       )}
 
       <input
         type="file"
+        aria-label={label}
         accept="image/jpeg,image/png,image/webp,image/gif"
         onChange={async (e) => {
           const file = e.target.files?.[0];
@@ -375,18 +349,19 @@ function AdImageSlot({
             setCropFile(file);
           }
         }}
-        className="mt-2 text-[10px] text-zinc-500 file:mr-2 file:px-2 file:py-1 file:bg-zinc-800 file:hover:bg-zinc-700 file:text-zinc-200 file:text-[10px] file:font-medium file:rounded file:border-0 file:cursor-pointer cursor-pointer w-full"
+        className="w-full"
       />
-      {uploadMutation.isPending && <p className="text-[10px] text-zinc-500 mt-1">Загрузка...</p>}
-      {uploadMutation.isError && <p className="text-[10px] text-red-400 mt-1">{uploadMutation.error?.message}</p>}
-      <p className="text-[10px] text-zinc-600 mt-1">
+      {uploadMutation.isPending && <p className="text-xs text-studio-muted" role="status">Загрузка...</p>}
+      {uploadMutation.isError && <p className="text-xs" role="alert">{uploadMutation.error.message}</p>}
+      {deleteMutation.isError && <p className="text-xs" role="alert">{deleteMutation.error.message}</p>}
+      <p className="text-xs text-studio-muted">
         {hasImage ? spec.label : `Готовый баннер ${spec.label}. Без картинки — градиент с инициалами.`}
         {' '}Достаточно широкий баннер загрузится сразу, более квадратный или вертикальный — попросим выбрать область.
         GIF — всегда сразу, без кропа: подготовьте нужный размер заранее.
       </p>
 
       {cropFile && (
-        <ImageCropModal
+        <StudioCrop
           file={cropFile}
           title={label}
           aspect={spec.aspect}
@@ -423,43 +398,25 @@ function AdForm({
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); onSubmit(values); }}
-      className="bg-surface-elevated border border-zinc-800 rounded-xl p-5 mb-6 flex flex-col gap-3"
+      className="studio-panel admin-form"
     >
-      <input
-        value={values.title}
-        onChange={(e) => setValues((v) => ({ ...v, title: e.target.value }))}
-        placeholder="Заголовок"
-        required
-        className="bg-surface-primary border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-zinc-600"
-      />
-      <input
-        value={values.subtitle}
-        onChange={(e) => setValues((v) => ({ ...v, subtitle: e.target.value }))}
-        placeholder="Заметка для себя (необязательно, зрителям не показывается — весь текст уже в баннере)"
-        className="bg-surface-primary border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-zinc-600"
-      />
-      <input
-        value={values.targetUrl}
-        onChange={(e) => setValues((v) => ({ ...v, targetUrl: e.target.value }))}
-        placeholder="https://ссылка-рекламодателя.ru"
-        required
-        type="url"
-        className="bg-surface-primary border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-zinc-600"
-      />
-      {error && <p className="text-xs text-red-400">{error}</p>}
-      <div className="flex gap-2 justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium rounded-lg cursor-pointer border-none"
-        >
-          Отмена
-        </button>
-        <button
-          type="submit"
-          disabled={pending}
-          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-lg cursor-pointer border-none disabled:opacity-50"
-        >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>Заголовок
+          <input value={values.title} onChange={e => setValues(v => ({ ...v, title: e.target.value }))}
+            placeholder="Заголовок" required />
+        </label>
+        <label>Ссылка рекламодателя
+          <input type="url" value={values.targetUrl} onChange={e => setValues(v => ({ ...v, targetUrl: e.target.value }))}
+            placeholder="https://ссылка-рекламодателя.ru" required />
+        </label>
+      </div>
+      <label>Заметка для себя (необязательно, зрителям не показывается — весь текст уже в баннере)
+        <input value={values.subtitle} onChange={e => setValues(v => ({ ...v, subtitle: e.target.value }))} />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div className="admin-actions">
+        <button type="button" onClick={onCancel} className="studio-button">Отмена</button>
+        <button type="submit" disabled={pending} className="studio-action disabled:opacity-50">
           {submitLabel}
         </button>
       </div>
@@ -470,44 +427,43 @@ function AdForm({
 // ─── Статистика назойливости ────────────────────────────────────────────────
 
 function AdStatsPanel({ adId }: { adId: string }) {
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isPending, error, refetch } = useQuery({
     queryKey: ['admin-ads-stats', adId],
     queryFn: () => api.get<AdStats>(`/v1/admin/ads/${adId}/stats`),
   });
 
-  if (isLoading) return <div className="text-xs text-zinc-500 py-3">Загрузка статистики...</div>;
-  if (!stats) return null;
+  if (!stats) return <AdminStatus pending={isPending} error={error} retry={refetch} />;
 
   const reasonEntries = Object.entries(stats.reasons);
 
   return (
-    <div className="bg-surface-primary border border-zinc-800/60 rounded-lg p-4 mb-2 flex flex-col gap-3">
-      <div className="grid grid-cols-3 gap-3 text-center">
+    <div className="bg-studio-inset rounded-2xl p-4 mb-5 flex flex-col gap-3">
+      <div className="grid sm:grid-cols-3 gap-3 text-center">
         <Stat label="Показов" value={stats.impressions} />
         <Stat label="Закрыто" value={stats.dismissed} />
         <Stat label="Навязчивость" value={`${Math.round(stats.dismissRate * 100)}%`} />
       </div>
       {(reasonEntries.length > 0 || stats.dismissTimeout > 0 || stats.dismissNoReason > 0) && (
-        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-800/60">
+        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-studio-line">
           {reasonEntries.map(([reason, count]) => (
-            <span key={reason} className="text-[11px] text-zinc-300 bg-zinc-800 px-2 py-1 rounded-full">
+            <span key={reason} className="text-xs text-studio-body bg-white px-3 py-1 rounded-full">
               {reason} · {count}
             </span>
           ))}
           {stats.dismissNoReason > 0 && (
-            <span className="text-[11px] text-zinc-400 bg-zinc-800/60 px-2 py-1 rounded-full">
+            <span className="text-xs text-studio-body bg-white px-3 py-1 rounded-full">
               Без причины · {stats.dismissNoReason}
             </span>
           )}
           {stats.dismissTimeout > 0 && (
-            <span className="text-[11px] text-zinc-500 bg-zinc-800/40 px-2 py-1 rounded-full">
+            <span className="text-xs text-studio-body bg-white px-3 py-1 rounded-full">
               Досмотрели до конца · {stats.dismissTimeout}
             </span>
           )}
         </div>
       )}
       {stats.impressions === 0 && (
-        <p className="text-xs text-zinc-600">Показов ещё не было — данные появятся после первого выхода в ротацию.</p>
+        <p className="text-xs text-studio-muted">Показов ещё не было — данные появятся после первого выхода в ротацию.</p>
       )}
     </div>
   );
@@ -516,8 +472,8 @@ function AdStatsPanel({ adId }: { adId: string }) {
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <div className="text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
-      <div className="text-[10px] text-zinc-500 uppercase tracking-wider">{label}</div>
+      <div className="text-3xl tracking-tight font-semibold tabular-nums">{value}</div>
+      <div className="text-xs text-studio-muted">{label}</div>
     </div>
   );
 }

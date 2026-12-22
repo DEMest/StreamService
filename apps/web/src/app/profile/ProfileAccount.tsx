@@ -73,7 +73,7 @@ function Identity({ accountId }: { accountId: string }) {
       <div className="flex items-center gap-4">
         {avatarUrl && <img key={photoVersion} className="size-16 rounded-full object-cover" src={avatarUrl} alt="" />}
         <div className="min-w-0 break-words">
-          <p className="text-lg font-bold text-white">{displayName}</p>
+          <p className="text-lg font-bold">{displayName}</p>
           <p className="text-sm text-zinc-400">{email}</p>
         </div>
       </div>
@@ -219,15 +219,15 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
   }
 
   return (
-    <div className="profile-account viewer-form space-y-4 rounded-2xl bg-surface-elevated p-4">
+    <div className="profile-account viewer-form space-y-4">
       <dialog ref={progress} onCancel={event => event.preventDefault()} aria-label="Обновление профиля"
-        className="rounded-2xl bg-surface-elevated px-6 py-4 text-white backdrop:bg-black/60">
+        className="rounded-2xl px-6 py-4 backdrop:bg-black/40">
         Подождите…
       </dialog>
       {notice && <p ref={revealResponse} role="status" className="scroll-my-4 text-sm">{notice}</p>}
       {(executor.token || executor.error) && !('token' in access) && (
-        <section className="space-y-2 border-b border-white/10 pb-3 text-sm">
-          <h2 className="break-words font-semibold text-white">
+        <section className="space-y-2 border-b border-[var(--line)] pb-3 text-sm">
+          <h2 className="break-words font-semibold">
             Приглашение исполнителя{executor.nickname && ` · ${executor.nickname}`}
           </h2>
           {executor.token && <>
@@ -283,7 +283,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
               )}
               {studio && (
                 <div className="space-y-3">
-                  {!account && <p className="break-words font-semibold text-white">Организация {me.orgSlug && `@${me.orgSlug}`}</p>}
+                  {!account && <p className="break-words font-semibold">Организация {me.orgSlug && `@${me.orgSlug}`}</p>}
                   <Link prefetch={false} href={studio} className={`${primary} flex items-center justify-center`}>
                     Студия
                   </Link>
@@ -294,7 +294,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
               )}
               {home && isAdminPath(home) && (
                 <div className="space-y-3">
-                  <p className="font-semibold text-white">
+                  <p className="font-semibold">
                     {me.role === 'superadmin' ? 'Администратор платформы' : 'Менеджер рекламы'}
                   </p>
                   {panelPages.filter(({ path }) => sectionFor(path)?.roles.includes(me.role))
