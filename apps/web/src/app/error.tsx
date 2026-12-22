@@ -1,5 +1,6 @@
 'use client';
 
+import { PageStatus } from '@/components/PageStatus';
 import { useEffect, useState } from 'react';
 import { isPhoneBrowser } from '@/lib/phone';
 
@@ -41,16 +42,16 @@ export default function PageError({ error }: { error: Error }) {
   }, [error]);
 
   return (
-    <main className="liga-catalog flex min-h-dvh flex-col items-center justify-center gap-4 px-5 text-center">
+    <PageStatus>
       {retrying ? <p role="status">Загружаем страницу ещё раз…</p> : (
         <>
-          <h1 className="text-xl font-semibold" role="alert">Не удалось загрузить страницу</h1>
-          <button type="button" className="catalog-action min-h-11"
+          <h1 role="alert">Не удалось загрузить страницу</h1>
+          <button type="button" className="pill"
             onClick={() => window.location.reload()}>
             Обновить страницу
           </button>
         </>
       )}
-    </main>
+    </PageStatus>
   );
 }

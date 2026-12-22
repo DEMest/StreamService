@@ -46,8 +46,8 @@ export function SecretaryInvitation({ accountId, signedIn }: { accountId?: strin
   }
 
   if (!token && !error) return notice && accountId ? <p role="status" className="text-sm">{notice}</p> : null;
-  return <section className="space-y-2 border-b border-white/10 pb-3 text-sm">
-    <h2 className="font-semibold text-white">Приглашение секретаря</h2>
+  return <section className="space-y-2 border-b border-[var(--line)] pb-3 text-sm">
+    <h2 className="font-semibold">Приглашение секретаря</h2>
     {token && (accountId ? <>
       <p>Подтвердите, что готовы вести счёт на коврах из письма. Управление перейдёт к вам сразу.</p>
       <button type="button" className={primary} disabled={busy} onClick={() => void accept()}>
@@ -78,7 +78,7 @@ export function SecretaryAssignments({ accountId }: { accountId: string }) {
         ? <p className="text-sm text-zinc-400">У вас пока нет назначений.</p>
         : assignments.data.items.map(event => <div key={event.eventId} className="space-y-1 break-words text-sm">
           <div className="text-zinc-400">{event.orgName}</div>
-          <h3 className="font-medium text-white">{event.title}</h3>
+          <h3 className="font-medium">{event.title}</h3>
           {event.isPublished ? <>
             <p>{event.venues.map(v => v.name || `Ковёр № ${v.number}`).join(', ')}</p>
             <Link prefetch={false} href={secretaryUrl(event.eventId)} className="inline-flex min-h-11 items-center underline">

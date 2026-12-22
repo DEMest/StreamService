@@ -359,7 +359,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     <main aria-label="Схватки турнира" data-bout-expanded={expanded || undefined}
       className={`flex min-h-0 flex-1 flex-col overflow-hidden ${!expanded
         ? 'viewer-page viewer-fights' : 'bg-zinc-950 text-zinc-100'}`}>
-      <header className="relative z-10 shrink-0 border-b border-white/10 bg-zinc-950" hidden={expanded}
+      <header className="relative z-10 shrink-0 border-b" hidden={expanded}
         onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
@@ -374,7 +374,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                 // Возврат работает и без хранилища, но позиция не восстановится.
               }
             }}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold"
           >
             <CaretLeft size={16} aria-hidden />
             <span className="hidden sm:inline">{backLabel}</span>
@@ -385,11 +385,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
           {!missing && event.data && <>
             <TournamentSubscription eventId={eventId} subscribed={event.data.subscribed} compact />
             <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-zinc-300 hover:bg-zinc-800">
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold">
               <ListNumbers size={18} aria-hidden /><span className="hidden sm:inline">Табло</span>
             </Link>
             {event.data.isLive && <Link prefetch={false} href={`/events/${id}/multiview`}
-              aria-label="Мультивью" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-2.5 text-sm font-medium hover:bg-zinc-700">
+              aria-label="Мультивью" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold">
               <SquaresFour size={18} aria-hidden /><span className="hidden sm:inline">Мультивью</span>
             </Link>}
           </>}
@@ -397,9 +397,9 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
         <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
           {!missing && <div className="flex flex-wrap items-center gap-2 px-3 pb-2 sm:max-w-[40%] sm:self-start">
             <div className="bout-mode inline-flex gap-1 whitespace-nowrap text-sm font-semibold" role="group" aria-label="Режим просмотра">
-              <button type="button" className="min-h-10 rounded-lg px-3"
+              <button type="button" className="min-h-11 rounded-full px-3"
                 aria-pressed={video} onClick={() => watch(activeId)}>Видео</button>
-              <button type="button" className="min-h-10 rounded-lg px-3"
+              <button type="button" className="min-h-11 rounded-full px-3"
                 aria-pressed={mode === 'score'} onClick={() => select('score')}>Только счёт</button>
             </div>
             {video && suggest && <button type="button" className="text-sm text-orange-200 underline"
@@ -421,22 +421,22 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
       </header>
 
       {missing ? (
-        <p className="m-auto p-4 text-zinc-300" role="status">Турнир недоступен.</p>
+        <p className="m-auto p-4" role="status">Турнир недоступен.</p>
       ) : (
         <>
           {!hasBouts && (feed.isPending || feed.isSuccess) && (
-            <p className="m-auto p-4 text-zinc-300" role="status">
+            <p className="m-auto p-4" role="status">
               {feed.isPending ? 'Загружаем схватки…' : singleBout ? 'Схватка недоступна.'
                 : filterQuery ? 'Подходящих схваток нет.' : 'В расписании пока нет схваток.'}
             </p>
           )}
           {(feed.isError || event.isLoadingError) && (
-            <div className={`flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm text-zinc-300
+            <div className={`flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm
               ${expanded ? `fixed z-[70] w-fit max-w-[calc(100%-5rem-env(safe-area-inset-left)-env(safe-area-inset-right))]
                 bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-[max(0.5rem,env(safe-area-inset-left))]
                 rounded-xl bg-black/80 [@media(max-height:280px)]:bottom-14` : ''}`} role="status">
               {cursorExpired ? 'Расписание изменилось.' : 'Не удалось загрузить данные турнира.'}
-              <button type="button" className="rounded-md bg-zinc-800 px-3 py-2 text-white" onClick={retry}>
+              <button type="button" className={expanded ? 'min-h-11 rounded-full bg-white px-4 font-semibold text-black' : 'catalog-action'} onClick={retry}>
                 {cursorExpired ? 'Обновить ленту' : 'Повторить'}
               </button>
             </div>
@@ -490,7 +490,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             </div>}
             {hasBouts && (showResults || sidePanel) && (
               <div className={sidePanel
-                ? 'bout-results my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col rounded-2xl border border-white/10 bg-surface-elevated'
+                ? 'bout-results my-3 mr-3 flex w-[clamp(20rem,27vw,24rem)] flex-col overflow-hidden border'
                 : 'bout-results contents'}>
                 {sidePanel && (
                   <>
@@ -500,7 +500,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                           timing={timed} venueName={venueNames.get(activeBout.venueId)} />
                       </div>
                     )}
-                    <h2 className="border-b border-white/10 px-6 py-3 text-lg font-bold tracking-tight">Схватки</h2>
+                    <h2 className="border-b px-6 py-3 text-lg font-bold tracking-tight">Схватки</h2>
                   </>
                 )}
                 <BoutList

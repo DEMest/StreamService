@@ -34,7 +34,7 @@ export function BoutList({ bouts, venueNames, currentId, hideScoreFor, onOpen, o
   return (
     <section ref={list} aria-label={currentId ? 'Список схваток' : 'Результаты поиска схваток'}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 scrollbar-thin">
-      <ul className="mx-auto max-w-3xl divide-y divide-white/10">
+      <ul className="mx-auto max-w-3xl divide-y">
         {bouts.map((bout) => {
           const current = currentId === bout.id;
           const status = BOUT_STATUS_LABELS[bout.status];
@@ -46,9 +46,7 @@ export function BoutList({ bouts, venueNames, currentId, hideScoreFor, onOpen, o
                 ref={current ? selected : undefined}
                 aria-current={current ? 'true' : undefined}
                 onClick={() => onOpen(bout.id)}
-                className="w-full rounded-lg px-3 py-3 text-left hover:bg-zinc-800 focus-visible:outline-white
-                  aria-[current=true]:bg-zinc-800 aria-[current=true]:ring-1 aria-[current=true]:ring-inset
-                  aria-[current=true]:ring-white/30"
+                className="w-full rounded-xl px-3 py-3 text-left"
               >
                 <span className="flex items-center justify-between gap-2 font-medium">
                   <span className="min-w-0 break-words">
@@ -76,7 +74,7 @@ export function BoutList({ bouts, venueNames, currentId, hideScoreFor, onOpen, o
       </ul>
       {onLoadMore && (
         <button type="button" disabled={loadingMore} onClick={onLoadMore}
-          className="mx-auto my-2 block rounded-lg bg-zinc-800 px-4 py-2 text-sm disabled:opacity-50">
+          className="viewer-primary mx-auto my-2 block px-4 py-2 text-sm disabled:opacity-50">
           {loadingMore ? 'Загружаем…' : 'Ещё схватки'}
         </button>
       )}

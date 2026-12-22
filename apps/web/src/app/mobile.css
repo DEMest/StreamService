@@ -1,6 +1,5 @@
 /* Оболочка делит высоту с картой и видео. Обычным страницам достаточно
    нижнего отступа, чтобы последняя строка прокрутилась выше вкладок. */
-nav[data-phone-tabs] { display: none; }
 .catalog-filter-checks, .catalog-filter-submit { display: contents; }
 html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
 
@@ -25,78 +24,10 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
     scroll-padding-bottom: var(--mobile-bottom);
   }
   :root[data-keyboard] { --mobile-bottom: 0px; }
-  [data-keyboard] nav[data-phone-tabs] { display: none; }
-  :has(> nav[data-phone-tabs]) { padding-bottom: var(--mobile-bottom); }
-  header[data-catalog-header] {
-    background: #515d61;
-    color: white;
-    font: 500 15px/1.35 var(--font-catalog), Arial, sans-serif;
-    border: 0;
-  }
-  header:has(.mobile-actions) > div:first-child {
-    height: 52px;
-    justify-content: space-between;
-    padding-inline: var(--gutter) max(6px, var(--gutter) - 8px);
-  }
-  header:has(.mobile-actions) > div:first-child > a {
-    display: flex;
-    align-items: center;
-    color: white;
-    font: 700 20px/1.2 var(--font-geist-sans), sans-serif;
-    letter-spacing: -.025em;
-    min-height: 44px;
-  }
-  .mobile-actions { display: flex; align-items: center; }
-  .mobile-actions a {
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding-inline: 5px;
-    color: white;
-    font-size: 14px;
-    border-radius: 10px;
-  }
-  .mobile-actions a[aria-current], .mobile-actions a:active { background: #ffffff24; }
-  nav[data-phone-tabs] {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 40;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    height: var(--mobile-bottom);
-    padding: 3px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    color: #606264;
-    background: white;
-    border-top: 1px solid #e5e5e5;
-    font: 530 11px/1.25 var(--font-catalog), Arial, sans-serif;
-  }
-  nav[data-phone-tabs] > * {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    position: relative;
-    min-width: 0;
-    transition: color .14s;
-  }
-  nav[data-phone-tabs] :is([aria-current], [aria-expanded=true]) { color: #995539; font-weight: 690; }
-  nav[data-phone-tabs] [aria-current]::before {
-    content: "";
-    position: absolute;
-    top: -4px;
-    width: 30px;
-    height: 3px;
-    background: currentColor;
-    border-radius: 0 0 4px 4px;
-  }
-  .viewer-footer nav[aria-label="Разделы сайта"], .viewer-profile .profile-watch { display: none; }
-  .viewer-footer > div { gap: 1em; padding-block: 1.6em; }
-  .viewer-footer nav { gap: 0; }
-  .viewer-footer nav a, .viewer-page > footer a { display: inline-flex; align-items: center; min-height: 44px; }
+  .viewer-footer nav[aria-label="Разделы сайта"] { display: none; }
+  .viewer-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+  .viewer-footer.compact > div { row-gap: 0; }
+  .viewer-footer.compact span { flex-basis: 100%; margin-bottom: .45rem; }
   :is(.liga-catalog, .viewer-page, .viewer-footer, .viewer-dialog, .studio-workspace) {
     --pad: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right));
     font-size: 15px;
@@ -111,7 +42,7 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
     max-height: calc(100% - 1em - env(safe-area-inset-top));
     overflow: auto;
     overscroll-behavior: contain;
-    border-radius: 18px 18px 0 0;
+    border-radius: 24px 24px 0 0;
     padding: 1.1em var(--pad) max(var(--gutter), env(safe-area-inset-bottom));
   }
   .viewer-dialog > .viewer-form [aria-label="Закрыть"] { display: grid; place-items: center; }
@@ -248,7 +179,7 @@ dialog.mobile-sheet {
   color: var(--ink);
   text-align: left;
 }
-.sheet-links :is(a,button):is([aria-current], :active) { background: var(--wash); color: var(--copper); }
+.sheet-links :is(a,button):is([aria-current], :active) { background: var(--wash); color: var(--blue); }
 .sheet-links svg { width: 22px; height: 22px; }
 .mobile-sheet .catalog-filters {
   background: white;
@@ -283,14 +214,14 @@ dialog.mobile-sheet {
 }
 @media (width < 1024px) and (prefers-reduced-motion: no-preference) {
   .mobile-sheet[open], .viewer-dialog > .viewer-form { animation: liga-sheet-in .2s cubic-bezier(.2,.75,.25,1); }
-  :is(.liga-catalog, .viewer-page, .studio-workspace, nav[data-phone-tabs])
+  :is(.liga-catalog, .viewer-page, .studio-workspace)
     :where(button, .catalog-poster > a, .catalog-chips a, .catalog-action, .catalog-outline, a:has(> svg)):active {
     opacity: .78;
   }
   .catalog-tab-content, .catalog-profile-content { animation: liga-enter .18s ease-out backwards; }
 }
 @media (width < 1024px) and (prefers-reduced-motion: reduce) {
-  :is(.liga-catalog, .viewer-page, .studio-workspace, .viewer-dialog, nav[data-phone-tabs]) * {
+  :is(.liga-catalog, .viewer-page, .studio-workspace, .viewer-dialog) * {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
@@ -300,34 +231,26 @@ dialog.mobile-sheet {
 
 @media (width < 1024px) {
   .mobile-list-heading { display: flex; justify-content: space-between; align-items: center; margin: -5px 0 .75em; }
-  .mobile-list-heading p, .viewer-profile h1, .viewer-document h1 {
-    font: 680 clamp(28px, 7.6vw, 36px)/1.15 var(--display);
-    text-transform: uppercase;
+  .mobile-list-heading p, .viewer-profile h1 {
+    font: 750 clamp(32px, 9vw, 48px)/1.05 var(--font);
+    letter-spacing: -.055em;
   }
   .viewer-home .viewer-lead .catalog-kicker { display: none; }
   .viewer-home .viewer-lead .catalog-title { margin-top: 0; text-wrap: initial; }
   .viewer-home .viewer-lead .catalog-buttons > * { flex: 1 1 8em; min-height: 46px; }
   .viewer-home .viewer-lead .catalog-mats { right: 1em; }
-  .viewer-shortcuts { gap: .6em; }
-  .viewer-shortcuts a { padding: .9em; }
-  .home-section { padding-block: 1.8em; }
-  .home-section h2 { font-size: 1.5em; }
-  .home-section .home-intro h2, .home-contact h2 { font-size: 1.85em; }
-  .home-section > div > :first-child { margin-bottom: 1.15em; }
-  .home-section :is(p,label,label span) { font-size: .96em; }
-  .home-section .viewer-form, .home-feature { padding: 1.1em; min-width: 0; }
-  .home-features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8em; }
-  .home-intro a:last-child { min-height: 44px; }
-  .viewer-cameras { gap: 2px; flex-wrap: wrap; }
-  .viewer-cameras button { padding: .45em .7em; font-size: 13px; }
-  .viewer-page .viewer-profile, .viewer-document > div { padding-block: 1.35em; }
+  .viewer-footer:not(.compact) > div { grid-template-columns: minmax(0, 1fr) minmax(16rem, 38%); }
+  .home-demo > div, .home-contact { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .home-intro p, .home-contact h2 + p { margin-top: .85rem; max-width: 58ch; }
+  .home-intro > div { margin-top: 1.2rem; }
+  .viewer-shortcuts a { gap: .7rem; }
+  .viewer-shortcuts svg:last-child { display: none; }
+  .viewer-page .viewer-profile { padding-block: 1.35em; }
   .viewer-profile { gap: 1.15em; }
+  .viewer-profile .profile-watch { display: none; }
   .viewer-profile > * + * { margin-top: 0; }
   .profile-account { padding: 1.1em; }
   .viewer-login .login-content { align-items: flex-start; padding-block: 1.4em; }
-  .viewer-document > div > header { margin-bottom: 1.3em; }
-  .viewer-faq summary { padding-inline: 1em; }
-  .viewer-faq section p :is(button,a) { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; }
   .viewer-page .viewer-form button[aria-label] { display: inline-grid; place-items: center; }
   .viewer-page .viewer-form button[aria-label] svg { flex: none; }
   .viewer-profile .profile-help > div > * { min-height: 44px; }
@@ -336,18 +259,19 @@ dialog.mobile-sheet {
   .viewer-org .viewer-primary { text-align: left; }
 }
 @media (width < 720px) {
-  .home-demo > div, .home-section .home-contact, .viewer-profile { grid-template-columns: minmax(0, 1fr); gap: 1em; }
-  .home-demo > div > :first-child, .home-section .home-contact > :first-child { margin-bottom: 0; }
-  .home-intro > div { gap: 4px 14px; margin-top: 1em; }
-  .home-steps > div { grid-template-columns: 2em minmax(0,1fr); padding-block: .9em; }
-  .home-steps > div > p { grid-column: 2; }
+  .viewer-profile { grid-template-columns: minmax(0, 1fr); gap: 1em; }
+  .viewer-shortcuts, .home-features { grid-template-columns: minmax(0, 1fr); }
+  .viewer-shortcuts a { gap: 1rem; border-radius: 18px; }
+  .viewer-shortcuts svg:last-child { display: block; }
+  .home-steps li { grid-template-columns: 2rem minmax(0, 1fr); gap: .6rem; }
+  .home-steps p { grid-column: 2; }
+  .home-features li { display: grid; grid-template-columns: auto 1fr; gap: .7rem .9rem; align-items: center; }
+  .home-features h3 { margin: 0; }
+  .home-features p { grid-column: 1/-1; }
   .viewer-profile .profile-account { grid-row: auto; }
 }
 @media (width < 560px) {
-  .home-features { grid-template-columns: minmax(0, 1fr); }
-  .home-feature { display: grid; grid-template-columns: auto 1fr; gap: .5em .8em; align-items: center; }
-  .home-feature :is(div, h3) { margin: 0; }
-  .home-feature p { grid-column: 1/-1; }
+  .viewer-footer:not(.compact) > div { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .viewer-home .viewer-lead .catalog-buttons > * { font-size: .93em; padding-inline: .5em; }
   .viewer-home .viewer-lead .catalog-buttons > .catalog-action { flex-basis: 9em; }
 }
@@ -407,17 +331,14 @@ dialog.mobile-sheet {
   .catalog-tabs :is(a,button) { flex: none; }
   .catalog-main .catalog-heading.catalog-person > .catalog-avatar { flex: none; }
   .catalog-people .catalog-search { width: auto; flex: 1; }
-  .catalog-people h1 { margin: .8em 0; font: 680 1.8em/1.1 var(--display); text-transform: uppercase; }
   .catalog-controls .catalog-search input::placeholder { font-size: .86em; }
-  .viewer-document > div > .grid, .viewer-faq > div { grid-template-columns: minmax(0, 1fr); gap: 1.25em; }
-  .viewer-document > div > header { margin: 0; }
-  .viewer-document nav { position: static; order: 0; padding: 1em; }
-  .viewer-document nav li { margin-top: 0; }
-  .viewer-document nav a { min-height: 44px; display: flex; align-items: center; }
-  .viewer-document .grid article { order: 1; }
-  .viewer-document:not(.viewer-faq) > div > header { margin-bottom: 1.25em; }
+  .document-body { grid-template-columns: minmax(0, 1fr); }
+  .document-body nav { grid-column: auto; position: static; max-height: none; }
+  .document-body article { grid-area: auto; }
+  .document-body nav a, .viewer-faq section a { min-height: 44px; }
+  .viewer-document h1 { font-size: clamp(1.6rem, 9.1vw, 3.9rem); }
+  .viewer-faq h1 { font-size: clamp(2rem, 10.6vw, 3.9rem); }
   .poster-feed .poster-slide .catalog-art > span { margin-left: 46%; max-width: 46%; }
-  .catalog-media:has(.catalog-play) > .catalog-art > span { display: none; }
   .catalog-select { width: 100%; }
   .catalog-table :is(td,th) { padding: .6em; }
   .catalog-player > button { display: grid; place-items: center; right: 9px; bottom: 9px; }
@@ -453,11 +374,11 @@ dialog.mobile-sheet {
   .events-screen:has(.viewer-fights):has(~ [data-mini-view]) { padding-top: env(safe-area-inset-top); }
 }
 .events-screen:has([data-bout-expanded]) ~ [data-mini-view], [data-keyboard] [data-mini-view] { visibility: hidden; }
-.events-screen:has([data-bout-expanded]) > :is(header,nav[data-phone-tabs]) { display: none; }
+.events-screen:has([data-bout-expanded]) > header { display: none; }
 .events-screen:has([data-bout-expanded]) { padding-bottom: 0; }
 @media (width < 1024px) and (height < 540px) and (orientation: landscape) {
   /* Возврат есть в самой ленте. В коротком окне оставляем место видео и действиям. */
-  .events-screen:has(> .viewer-fights, > .poster-feed) > :is(header,nav[data-phone-tabs]) { display: none; }
+  .events-screen:has(> .viewer-fights, > .poster-feed) > header { display: none; }
   .events-screen:has(> .viewer-fights, > .poster-feed) {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
@@ -478,7 +399,7 @@ dialog.mobile-sheet {
   .poster-slide .catalog-bell { right: calc(59% + .5em); }
 }
 @media (orientation: landscape) {
-  .events-screen:has([data-multiview]) > :is(header,nav[data-phone-tabs]) { display: none; }
+  .events-screen:has([data-multiview]) > header { display: none; }
   .events-screen:has([data-multiview]) { padding-bottom: 0; }
 }
 @media (width < 720px) {
@@ -515,7 +436,6 @@ dialog.mobile-sheet {
   .catalog-tv { gap: .7em; }
   .catalog-grid .catalog-current-bout + .catalog-current-bout { margin-top: 0; }
   .viewer-competitor h1 { font-size: 26px; }
-  .viewer-document article :is(ul,ol) { padding-left: 1.3em; }
 }
 
 @media (width < 1024px) {
@@ -523,7 +443,6 @@ dialog.mobile-sheet {
   .viewer-fights > header .bout-filter-sheet > div { grid-template-columns: minmax(0, 1fr); gap: .9em; }
   .viewer-fights > header .bout-filter-sheet select { background-color: var(--paper); border-color: #d3d5d5; }
   .viewer-fights > header .bout-filter-sheet label { font-size: 15px; }
-  .viewer-fights > header .bout-filter-sheet .catalog-action { color: white; background: var(--copper); }
   .viewer-fights .bout-actions { gap: .6em; }
   .viewer-fights .bout-summary .grid > a { min-height: 44px; }
 }
@@ -579,17 +498,14 @@ dialog.mobile-sheet {
 
 /* На планшете с широкой областью просмотра сохраняется сетка десктопа. */
 @media (min-width: 1024px) and (any-pointer: coarse) {
-  header[data-catalog-header] > div:first-child :is(button,a),
   .viewer-page .viewer-profile a, .viewer-page .watch-bar a, .viewer-page .recording-links a,
   .viewer-competitor > div a, .viewer-page.viewer-login .login-content a,
-  .catalog-history h3 a, .viewer-footer a, .viewer-page > footer a,
-  .viewer-document nav a, .viewer-faq section p a {
+  .catalog-history h3 a, .viewer-footer a, .viewer-document nav a, .viewer-faq section a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     min-width: 44px;
   }
-  .viewer-footer nav { gap: 0; }
   .catalog-map-body .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
   .player-controls input[type=range] { height: 44px; touch-action: none; }
   .viewer-page .player-controls button { min-width: 44px; min-height: 44px; }

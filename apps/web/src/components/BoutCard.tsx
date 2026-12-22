@@ -26,7 +26,7 @@ function Action({ label, children, onClick, pressed }: {
   return (
     <button
       type="button"
-      className="grid size-11 shrink-0 place-items-center rounded-full bg-zinc-800 text-zinc-100 hover:enabled:bg-zinc-700 disabled:opacity-40"
+      className="bout-action grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40"
       aria-label={label}
       title={label}
       aria-pressed={pressed}
@@ -61,7 +61,7 @@ export function BoutVideoScore({ eventId, bout, active, timing, venueName }: {
   eventId: string; bout: Bout; active: boolean; timing?: Timing; venueName?: string | null;
 }) {
   return (
-    <div className="bout-summary rounded-2xl border border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:px-5 sm:py-4
+    <div className="bout-summary border px-3 py-2.5 sm:px-5 sm:py-4
       landscape:max-lg:p-2 lg:col-start-2 lg:row-start-1">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
         <span className="min-w-0 truncate text-zinc-300">
@@ -261,7 +261,7 @@ export function BoutCard({
         </div>
       )}
       <div className={expanded
-        ? `absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))]
+        ? `bout-overlay-actions absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(0.5rem,env(safe-area-inset-right))]
           flex flex-col gap-2 [@media(max-height:280px)]:flex-row`
         : 'bout-actions flex justify-center gap-2.5'} aria-label="Действия со схваткой">
         <BoutLike eventId={eventId} bout={bout} active={active} />
@@ -304,12 +304,12 @@ export function BoutCard({
         ref={chatDialog}
         className={`viewer-page bout-chat max-h-none max-w-none backdrop:bg-black/70 ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
-          : 'w-[min(calc(100%-2rem),30rem)] rounded-2xl'}`}
+          : 'w-[min(calc(100%-2rem),30rem)] rounded-3xl'}`}
         aria-label="Чат ковра"
         onClose={() => setChatOpen(false)}
       >
         <div className={`flex flex-col ${expanded ? 'h-full' : 'h-[min(65dvh,28rem)]'}`}>
-          <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5">
+          <div className="flex items-center justify-between border-b px-3 py-1.5">
             <span className="font-semibold">Чат · ковёр {bout.venueNumber}</span>
             <Action label="Закрыть чат" onClick={() => chatDialog.current?.close()}><X size={19} /></Action>
           </div>

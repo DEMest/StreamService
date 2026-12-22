@@ -198,7 +198,7 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
         <button
           type="button"
           onClick={() => void fetchNextPage()}
-          className="shrink-0 border-b border-[var(--line)] px-4 py-2 text-sm text-[var(--copper)] underline"
+          className="shrink-0 border-b border-[var(--line)] px-4 py-2 text-sm text-[var(--blue)] underline"
         >
           Не удалось загрузить ещё турниры. Повторить
         </button>
@@ -245,7 +245,7 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
                 </>
               ) : (
                 <>
-                  <Trophy aria-hidden="true" size={36} className="mb-1 text-[var(--copper)]" />
+                  <Trophy aria-hidden="true" size={36} className="mb-1 text-[var(--blue)]" />
                   <p role="status" className="text-xl font-semibold tracking-tight text-[var(--ink)] sm:text-3xl">{emptyMessage}</p>
                   {showUpcoming && !hasCriteria && <p className="text-sm text-[var(--low)]">Предстоящих турниров нет</p>}
                   <button

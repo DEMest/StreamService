@@ -1,10 +1,11 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import { RemoveButton } from './RemoveButton';
+import { FormLoading } from '@/components/FormLoading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { PublicLayout } from '@/components/PublicLayout';
-import { Plus, Trash, Prohibit, Warning, Tray, ChatText, Gauge, Megaphone } from '@phosphor-icons/react';
+import { Plus, Prohibit, Warning } from '@phosphor-icons/react';
 
 interface Org {
   id: string;
@@ -39,15 +40,15 @@ function SecretarySubscription({ org }: { org: Org }) {
   });
 
   if (draft === undefined) return (
-    <button type="button" className="text-left text-xs text-zinc-300 hover:text-white"
+    <button type="button" className="min-h-11 text-left text-sm text-studio-body"
       aria-label={`Подписка на «Секретарь» для @${org.slug}`} onClick={() => setDraft(day)}>
       Секретарь · {until !== null && (until > Date.now() ? `по ${date} (UTC) · ` : `действовал по ${date} (UTC) · `)}
-      <span className="text-amber-200 underline underline-offset-2">{day ? 'Изменить срок' : 'Подключить'}</span>
+      <span className="admin-link font-semibold">{day ? 'Изменить срок' : 'Подключить'}</span>
     </button>
   );
 
   return (
-    <form className="space-y-2 text-xs text-zinc-300" aria-label={`Подписка для @${org.slug}`}
+    <form className="space-y-2 text-sm text-studio-muted" aria-label={`Подписка для @${org.slug}`}
       onSubmit={event => {
         event.preventDefault();
         if (draft && !save.isPending) save.mutate(draft);
@@ -57,23 +58,22 @@ function SecretarySubscription({ org }: { org: Org }) {
           «Секретарь» действует до конца выбранного дня по UTC. «Навсегда» — по {formatDay(FOREVER_DAY)}.
         </legend>
         <input type="date" required aria-label="Последний день подписки" value={draft}
-          className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-base [color-scheme:dark]"
           onChange={event => { setDraft(event.target.value); save.reset(); }} />
         <button type="submit" disabled={!draft || draft === day}
-          className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">
+          className="studio-action disabled:opacity-50">
           {save.isPending ? 'Сохраняем…' : 'Сохранить'}
         </button>
         <button type="button" disabled={day >= FOREVER_DAY} onClick={() => save.mutate(FOREVER_DAY)}
-          className="rounded-lg bg-amber-400/10 px-3 py-2 font-semibold text-amber-200 enabled:hover:bg-amber-400/20 disabled:opacity-50">
+          className="studio-button disabled:opacity-50">
           Навсегда
         </button>
-        {day && <button type="button" className="px-2 py-2 text-rose-300 hover:text-rose-200"
+        {day && <button type="button" className="studio-button studio-remove"
           onClick={() => save.mutate(null)}>Отключить подписку</button>}
-        <button type="button" className="px-2 py-2 hover:text-white"
+        <button type="button" className="studio-button"
           onClick={() => { save.reset(); setDraft(undefined); }}>Отмена</button>
       </fieldset>
       {day && <p>Если отключить подписку, начатые с «Секретарём» турниры можно будет завершить.</p>}
-      {save.isError && <p role="alert" className="text-rose-300">{save.error.message}</p>}
+      {save.isError && <p role="alert">{save.error.message}</p>}
     </form>
   );
 }
@@ -92,20 +92,20 @@ function StudioAssistantSwitch({ org }: { org: Org }) {
   });
 
   return (
-    <div className="text-xs text-zinc-300">
+    <div className="text-sm text-studio-body">
       <button type="button" role="switch" aria-checked={enabled}
         aria-label={`ИИ-помощник Студии для @${org.slug}`} aria-describedby="studio-assistant-info"
         disabled={save.isPending || (!enabled && !org.studioAssistantConfigured)}
         onClick={() => save.mutate()}
-        className="flex items-center gap-2 rounded py-1 text-left enabled:hover:text-white disabled:opacity-60">
+        className="flex min-h-11 items-center gap-2 rounded py-1 text-left disabled:opacity-60">
         <span aria-hidden className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5
-          ${enabled ? 'bg-emerald-600' : 'bg-zinc-600'}`}>
+          ${enabled ? 'bg-studio-primary' : 'bg-studio-control'}`}>
           <span className={`h-4 w-4 rounded-full bg-white transition-transform ${enabled ? 'translate-x-4' : ''}`} />
         </span>
         ИИ-помощник Студии
       </button>
       {save.isPending && <p role="status">Сохраняем…</p>}
-      {save.isError && <p role="alert" className="text-rose-300">{save.error.message}</p>}
+      {save.isError && <p role="alert">{save.error.message}</p>}
     </div>
   );
 }
@@ -138,83 +138,50 @@ export default function AdminPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-[920px] mx-auto px-4 py-6 sm:px-6 sm:py-8 max-sm:[&_button]:min-h-11">
-        <div className="flex items-center justify-between mb-5 sm:mb-8 flex-wrap gap-3">
-          <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">Управление организациями</h1>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:flex-wrap
-            max-sm:[&>*]:justify-center max-sm:[&>*]:min-h-11 max-sm:[&>*]:px-2 max-sm:[&>*]:text-sm max-sm:[&_svg]:shrink-0">
-            <Link
-              href="/admin/capacity"
-              className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer no-underline"
-            >
-              <Gauge size={16} weight="bold" />
-              Ёмкость
-            </Link>
-            <Link
-              href="/admin/requests"
-              className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer no-underline"
-            >
-              <Tray size={16} weight="bold" />
-              Заявки
-            </Link>
-            <Link
-              href="/admin/feedback"
-              className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer no-underline"
-            >
-              <ChatText size={16} weight="bold" />
-              Обратная связь
-            </Link>
-            <Link
-              href="/admin/ads"
-              className="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer no-underline"
-            >
-              <Megaphone size={16} weight="bold" />
-              Реклама
-            </Link>
-            <button
-              onClick={() => setShowCreate((v) => !v)}
-              className="col-span-2 flex items-center gap-2 px-4 py-2.5 bg-[#f7d155] text-zinc-950 sm:bg-emerald-600 sm:hover:bg-emerald-700 sm:text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer"
-            >
-              <Plus size={16} weight="bold" />
-              Новая организация
-            </button>
-          </div>
+      <div>
+        <div className="studio-heading">
+          <h1 className="admin-title">Управление организациями</h1>
+          <button onClick={() => setShowCreate(v => !v)} className="studio-action" aria-expanded={showCreate}>
+            <Plus size={19} weight="bold" />
+            Новая организация
+          </button>
         </div>
 
         {showCreate && (
           <form
             onSubmit={(e) => { e.preventDefault(); createMutation.mutate(form); }}
-            className="bg-surface-elevated border border-zinc-800 rounded-xl p-5 mb-6 flex flex-col gap-4"
+            className="studio-panel admin-form"
           >
             <div>
-              <h2 className="text-base font-medium text-zinc-200">Новая организация</h2>
-              <p className="text-xs text-zinc-500 mt-1">Название по умолчанию совпадает с логином — организация сможет поменять его в своём дашборде.</p>
+              <h2>Новая организация</h2>
+              <p className="text-sm text-studio-muted mt-1">Название по умолчанию совпадает с логином — организация сможет поменять его в своём дашборде.</p>
             </div>
-            {[
-              { key: 'slug' as const, placeholder: 'Логин для входа', label: 'Логин' },
-              { key: 'password' as const, placeholder: 'Пароль для входа', label: 'Пароль' },
-            ].map(({ key, placeholder, label }) => (
-              <div key={key} className="flex flex-col gap-1.5">
-                <label className="text-xs text-zinc-500">{label}</label>
-                <input
-                  value={form[key]}
-                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-                  placeholder={placeholder}
-                  type={key === 'password' ? 'password' : 'text'}
-                  className="px-3 py-2.5 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
-                  required
-                />
-              </div>
-            ))}
-            <button
-              type="submit"
-              disabled={createMutation.isPending}
-              className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {createMutation.isPending ? 'Создание...' : 'Создать'}
-            </button>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                { key: 'slug' as const, placeholder: 'Логин для входа', label: 'Логин' },
+                { key: 'password' as const, placeholder: 'Пароль для входа', label: 'Пароль' },
+              ].map(({ key, placeholder, label }) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    value={form[key]}
+                    onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                    placeholder={placeholder}
+                    type={key === 'password' ? 'password' : 'text'}
+                    autoComplete={key === 'password' ? 'new-password' : 'off'}
+                    required
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="admin-actions">
+              <button type="button" className="studio-button" onClick={() => setShowCreate(false)}>Отмена</button>
+              <button type="submit" disabled={createMutation.isPending} className="studio-action disabled:opacity-50">
+                {createMutation.isPending ? 'Создание...' : 'Создать'}
+              </button>
+            </div>
             {createMutation.isError && (
-              <div className="flex items-center gap-2 text-sm text-red-400">
+              <div role="alert" className="flex items-center gap-2 text-sm">
                 <Warning size={16} weight="fill" className="shrink-0" />
                 {(createMutation.error as Error).message}
               </div>
@@ -222,66 +189,52 @@ export default function AdminPage() {
           </form>
         )}
 
-        {isPending && <p role="status" className="text-sm text-zinc-400">Загружаем организации…</p>}
-        {error && <p role="alert" className="mb-3 text-sm text-rose-300">
+        {isPending && <FormLoading>Загружаем организации…</FormLoading>}
+        {error && <p role="alert" className="admin-status">
           Не удалось загрузить организации.{' '}
           <button type="button" className="underline" onClick={() => refetch()}>Повторить</button>
         </p>}
         {orgs?.length ? (
-          <p id="studio-assistant-info" className="mb-3 text-sm text-zinc-300">
+          <p id="studio-assistant-info" className="admin-info mb-6">
             Плагин «ИИ-помощник Студии» можно подключить отдельно для каждой организации.
             Запросы к внешнему сервису оплачивает владелец ключа. Лимита запросов для организации нет.
             {!orgs[0].studioAssistantConfigured && (
-              <span className="block text-amber-200">
+              <span className="block text-studio-warning mt-1">
                 На сервере не задан ключ внешнего сервиса. Помощник недоступен. Выданный доступ можно отозвать.
               </span>
             )}
           </p>
         ) : null}
-        <div className="bg-surface-elevated border border-zinc-800/50 rounded-xl divide-y divide-zinc-800/60">
+        <div className="admin-list">
           {orgs?.map((org) => (
-            <div key={org.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-col gap-1 [overflow-wrap:anywhere] sm:flex-row sm:items-center sm:gap-2">
-                  <span className="font-semibold text-zinc-100 sm:truncate">{org.name}</span>
-                  <span className="text-zinc-400 sm:text-zinc-600 text-xs font-mono shrink-0">@{org.slug}</span>
-                  {!org.isActive && (
-                    <span className="flex items-center gap-1 text-zinc-600 text-xs shrink-0">
-                      <Prohibit size={12} />
-                      Отключена
-                    </span>
-                  )}
+            <article key={org.id} className="admin-org">
+              <div>
+                <h2 className="admin-name">{org.name}</h2>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <span className="text-studio-muted text-sm font-mono">@{org.slug}</span>
+                  {!org.isActive && <span className="admin-tag warning"><Prohibit size={15} />Отключена</span>}
                 </div>
+              </div>
+              <div>
                 <SecretarySubscription org={org} />
                 <StudioAssistantSwitch org={org} />
               </div>
-              <div className="flex gap-2 shrink-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center">
+              <div className="admin-actions">
                 <button
                   onClick={() => toggleMutation.mutate({ slug: org.slug, isActive: !org.isActive })}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer ${
-                    org.isActive
-                      ? 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
-                      : 'bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30'
-                  }`}
+                  className={org.isActive ? 'studio-button' : 'studio-action'}
                 >
                   {org.isActive ? 'Отключить' : 'Включить'}
                 </button>
-                <button
-                  onClick={() => { if (confirm(`Удалить организацию ${org.name}?`)) deleteMutation.mutate(org.slug); }}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-red-900/30 hover:bg-red-900/60 text-red-400 hover:text-red-300 text-xs font-medium rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer"
-                >
-                  <Trash size={12} />
-                  Удалить
-                </button>
+                <RemoveButton question={`Удалить организацию ${org.name}?`} onRemove={() => deleteMutation.mutate(org.slug)} />
               </div>
-            </div>
+              {toggleMutation.variables?.slug === org.slug && toggleMutation.error &&
+                <p role="alert">{toggleMutation.error.message}</p>}
+              {deleteMutation.variables === org.slug && deleteMutation.error &&
+                <p role="alert">{deleteMutation.error.message}</p>}
+            </article>
           ))}
-
-          {orgs?.length === 0 && (
-            <div className="flex flex-col items-center py-12 gap-2 opacity-40">
-              <span className="text-sm text-zinc-500">Организаций пока нет</span>
-            </div>
-          )}
+          {orgs?.length === 0 && <p className="admin-status">Организаций пока нет</p>}
         </div>
       </div>
     </PublicLayout>

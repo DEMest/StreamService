@@ -1,75 +1,91 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import {
-  Archive, Broadcast, Buildings, CalendarBlank, DotsThree, House, MapTrifold, Monitor,
-  Question, SignIn, SignOut, UsersThree,
-} from '@phosphor-icons/react';
-import { FeedbackTrigger } from '@/components/FeedbackButton';
-import { MobileSheet } from '@/components/MobileSheet';
-import { isAdminPath } from '@/lib/sections';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { Icon } from '@/components/afisha/Icon';
+import { FeedbackModal } from '@/components/FeedbackModal';
 
-const tabs = [
-  { href: '/', label: 'Главная', Icon: House },
-  { href: '/events', label: 'Турниры', Icon: CalendarBlank },
-  { href: '/streams', label: 'Эфир', Icon: Broadcast },
-  { href: '/archive', label: 'Архив', Icon: Archive },
+const siteLinks = [
+  ['/', 'Главная'],
+  ['/events', 'Турниры'],
+  ['/streams', 'Трансляции'],
+  ['/archive', 'Архив'],
+  ['/map', 'Карта турниров'],
+  ['/athletes', 'Спортсмены'],
+  ['/organizations', 'Организации'],
+  ['/faq', 'Вопросы и ответы'],
+  ['/search', 'Поиск'],
 ];
 
-const more = [
-  { href: '/map', label: 'Карта турниров', Icon: MapTrifold },
-  { href: '/athletes', label: 'Спортсмены', Icon: UsersThree },
-  { href: '/organizations', label: 'Организации', Icon: Buildings },
-  { href: '/faq', label: 'Вопросы и ответы', Icon: Question },
-];
-
-export function TournamentNavigation({ pathname, current, orgSlug, signedIn, logout, feedback }: {
-  pathname: string; current: string; orgSlug?: string; signedIn: boolean; logout: () => void; feedback: () => void;
-}) {
+export function TournamentNavigation({ profile }: { profile?: string }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const menu = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
-  const admin = isAdminPath(pathname);
-  const active = current.endsWith('/multiview') ? '/streams' : '/' + current.split('/')[1];
-  const inMore = more.some(item => item.href === active) || active === '/legal' || active === '/login';
-  useEffect(() => { setOpen(false); }, [pathname]);
+  const [feedback, setFeedback] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
-    const wide = window.matchMedia('(min-width: 1024px)');
-    const hide = () => { if (wide.matches) setOpen(false); };
-    wide.addEventListener('change', hide);
-    return () => wide.removeEventListener('change', hide);
+    const node = menu.current;
+    if (!node || !open) return;
+    function outside(event: Event) {
+      if (event.target instanceof Node && !node?.contains(event.target)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        node?.querySelector('summary')?.focus();
+      }
+    }
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+    };
   }, [open]);
 
-  // На служебных доменах нужен обычный переход через nginx и своя сессия.
-  function link({ href, label, Icon }: typeof tabs[number]) {
-    const selected = href === active;
-    const content = <><Icon size={22} weight={selected ? 'fill' : 'regular'} aria-hidden />{label}</>;
-    if (admin) return <a key={href} href={href}>{content}</a>;
-    return <Link key={href} href={href} prefetch={false} aria-current={selected ? 'page' : undefined}
-      onClick={event => {
-        if (pathname === href && !window.location.search) event.preventDefault();
-        setOpen(false);
-      }}>{content}</Link>;
+  async function logout() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api.post('/v1/auth/logout', {});
+      client.clear();
+      router.push('/login');
+    } catch {
+      setBusy(false);
+      setFailed(true);
+    }
   }
 
   return <>
-    <nav aria-label="Мобильная навигация" data-phone-tabs>
-      {tabs.map(link)}
-      <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-current={inMore ? 'page' : undefined}
-        onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpen(true); }}>
-        <DotsThree size={24} weight="bold" aria-hidden />Ещё
-      </button>
-    </nav>
-    {open && <MobileSheet title="Ещё" onClose={() => setOpen(false)}>
-      <nav className="sheet-links" aria-label="Другие разделы">
-        {orgSlug && <Link prefetch={false} href={`/watch/${orgSlug}`} onClick={() => setOpen(false)}>
-          <Monitor aria-hidden />Моя страница
-        </Link>}
-        {more.map(link)}
-        {!admin && <FeedbackTrigger variant="menu" onClick={() => { setOpen(false); feedback(); }} />}
-        {signedIn ? <button type="button" onClick={() => { setOpen(false); logout(); }}><SignOut aria-hidden />Выйти</button>
-          : <Link prefetch={false} href="/login" onClick={() => setOpen(false)}><SignIn aria-hidden />Войти</Link>}
+    <details className="studio-account admin-menu" ref={menu} open={open}
+      onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Ещё <Icon name="down" size={16} /></summary>
+      <nav className="studio-popup" aria-label="Меню кабинета">
+        {profile ? <Link prefetch={false} href={profile} aria-label="Профиль"><Icon name="user" />Профиль</Link>
+          : <Link prefetch={false} href="/login">Войти</Link>}
+        <button type="button" onClick={() => { setOpen(false); setFeedback(true); }}>
+          <Icon name="edit" />Обратная связь
+        </button>
+        {profile && <button type="button" className="studio-logout" disabled={busy} onClick={logout}>
+          <Icon name="left" />Выйти
+        </button>}
+        {failed && <p role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
+        {/* Публичные разделы открываются через редирект на основной домен. */}
+        <strong>На сайте</strong>
+        {siteLinks.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
       </nav>
-    </MobileSheet>}
+    </details>
+    {feedback && <FeedbackModal onClose={() => {
+      setFeedback(false);
+      menu.current?.querySelector('summary')?.focus({ preventScroll: true });
+    }} />}
   </>;
 }

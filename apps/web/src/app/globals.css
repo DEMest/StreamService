@@ -16,11 +16,13 @@
   }
 
   body {
-    @apply bg-surface-primary text-zinc-200;
+    background: white;
+    color: var(--ink);
   }
 
   ::selection {
-    @apply bg-brand/20 text-zinc-50;
+    background: #bedaff;
+    color: var(--ink);
   }
 }
 
@@ -50,29 +52,35 @@
     background: #3f3f46;
   }
 
-  /* Range input styling */
+  /* В плеере остаются светлые ручки на тёмной шкале. */
   input[type='range'] {
     @apply appearance-none bg-transparent cursor-pointer;
+    --range-track: var(--studio-control, theme('colors.zinc.700'));
+    --range-thumb: var(--studio-primary, theme('colors.zinc.200'));
   }
   input[type='range']::-webkit-slider-runnable-track {
-    @apply h-1 rounded-full bg-zinc-700;
+    @apply h-1 rounded-full;
+    background: var(--range-track);
   }
   input[type='range']::-webkit-slider-thumb {
-    @apply appearance-none w-3 h-3 rounded-full bg-zinc-200 -mt-1 shadow-sm;
+    @apply appearance-none w-3 h-3 rounded-full -mt-1 shadow-sm;
+    background: var(--range-thumb);
     transition: transform 0.15s ease;
   }
   input[type='range']::-webkit-slider-thumb:hover {
     transform: scale(1.2);
   }
   input[type='range']::-webkit-slider-thumb:active {
-    @apply bg-brand;
+    background: var(--studio-blue, theme('colors.brand.DEFAULT'));
     transform: scale(1.1);
   }
   input[type='range']::-moz-range-track {
-    @apply h-1 rounded-full bg-zinc-700 border-none;
+    @apply h-1 rounded-full border-none;
+    background: var(--range-track);
   }
   input[type='range']::-moz-range-thumb {
-    @apply w-3 h-3 rounded-full bg-zinc-200 border-none shadow-sm;
+    @apply w-3 h-3 rounded-full border-none shadow-sm;
+    background: var(--range-thumb);
     transition: transform 0.15s ease;
   }
   input[type='range']::-moz-range-thumb:hover {

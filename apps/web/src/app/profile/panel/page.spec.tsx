@@ -43,5 +43,6 @@ it('при отказе обмена возвращает к профилю бе
   let tree!: ReactTestRenderer;
   await act(async () => { tree = create(<OpenPanel path="/admin/ads" />); });
   expect(replace).not.toHaveBeenCalled();
-  expect(tree.root.findByType('a').props.href).toBe('/profile');
+  expect(tree.root.findByProps({ href: '/profile' }).children).toContain('Вернуться в профиль');
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
 });

@@ -13,16 +13,16 @@ export function EngagementError({ error, close }: { error: Error; close: () => v
   const consent = error instanceof ApiRequestError && error.code === 'CONSENT_REQUIRED';
   return (
     <dialog ref={dialog} onClose={close} aria-label="Действие с аккаунтом"
-      className="viewer-engagement w-[min(22rem,90vw)] space-y-4 rounded-2xl bg-surface-elevated p-5 text-center text-base text-white backdrop:bg-black/70">
+      className="af viewer-engagement open:grid gap-2 rounded-3xl p-6 text-center backdrop:bg-black/50">
       <p role="alert">{accountRequired
         ? consent ? 'Подтвердите согласие в профиле.' : 'Чтобы ставить лайки и подписываться на турниры, войдите в личный аккаунт.'
         : 'Не удалось сохранить. Попробуйте ещё раз.'}</p>
       {accountRequired && (
-        <a href="/profile" className="block rounded-xl bg-[#f7d155] px-4 py-3 font-semibold text-zinc-950">
+        <a href="/profile" className="pill">
           {consent ? 'Открыть профиль' : 'Войти'}
         </a>
       )}
-      <button type="button" className="min-h-11 w-full rounded-xl bg-white/10" onClick={close}>Закрыть</button>
+      <button type="button" className="pill secondary" onClick={close}>Закрыть</button>
     </dialog>
   );
 }
@@ -65,8 +65,8 @@ export function TournamentSubscription({ eventId, subscribed, compact = false }:
     <>
       <button type="button" aria-pressed={subscribed} aria-label={label} title={label}
         disabled={mutation.isPending} onClick={mutation.submit}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-sm font-semibold
-          disabled:opacity-60 ${compact ? '' : 'px-3'} ${subscribed ? 'bg-zinc-800 text-white' : 'bg-[#f7d155] text-zinc-950'}`}>
+        className={`tournament-subscription inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold
+          disabled:opacity-60 ${compact ? '' : 'px-4'}`}>
         {compact ? <Bell aria-hidden size={21} weight={subscribed ? 'fill' : 'regular'} /> : label}
       </button>
       {mutation.error && <EngagementError error={mutation.error} close={mutation.reset} />}

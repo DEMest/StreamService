@@ -1,5 +1,5 @@
 /* Базовые элементы, фирменный знак и навигация */
-.af, .studio-workspace {
+:root, .af, .studio-workspace {
   --ink: #101012; --ash: #67686d; --hair: #dedfe2; --mist: #f2f3f4; --red: #ff3b1a; --blue: #2045eb;
   --curve: cubic-bezier(.16,.88,.2,1); --spring: cubic-bezier(.22,1.34,.4,1); --rate: 1;
   --quick: calc(180ms * var(--rate)); --move: calc(400ms * var(--rate)); --long: calc(650ms * var(--rate));
@@ -1140,40 +1140,13 @@ html:has(.af-info[open]) { overflow: hidden; }
   .af .menu-link:hover .icon:last-child { transform: translateX(3px); }
 }
 /* Каталоги используют те же поля, фильтры, плеер и состояния загрузки. */
-:where(:has(> .af-header)) .liga-catalog {
-  --ink: #101012; --low: #67686d; --line: #dedfe2; --wash: #f3f4f5; --copper: #af361c; --hover: #842916;
-}
 .af-catalog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 @media (min-width: 1024px) { .af-compact-head { display: none; } }
 .liga-catalog .af-catalog-head > p, .liga-catalog :is(.af-catalog-head, .catalog-people, .viewer-heading) > h1 {
-  font: 760 clamp(44px,6.6vw,108px)/1.04 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  font: 760 clamp(44px,6.6vw,108px)/1.04 var(--font);
   color: #101012; letter-spacing: -.07em; text-transform: none; margin: 0;
 }
 .liga-catalog .catalog-people h1 { margin-bottom: 24px; }
-.liga-catalog .catalog-lead:has(.af) .catalog-title {
-  font-family: -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
-  font-weight: 750; line-height: 1.02; letter-spacing: -.055em; text-transform: none;
-}
-.liga-catalog .catalog-lead:has(.af) .catalog-action { border-radius: 999px; background: #101012; border-color: #101012; }
-.liga-catalog .catalog-lead:has(.af) .catalog-action:hover { background: #333338; border-color: #333338; }
-.liga-catalog .catalog-lead:has(.af) .catalog-media, .catalog-poster:has(.af-live-save) .catalog-media {
-  border-radius: clamp(18px,1.6vw,29px);
-}
-.liga-catalog .catalog-people .catalog-athlete { border-radius: 20px; }
-.viewer-page:has(> .af-header) :is(.profile-heading h1, .watch-idle h2, .viewer-org h1) {
-  font-family: -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
-  letter-spacing: -.05em; text-transform: none; font-weight: 750;
-}
-.viewer-page:has(> .af-header) .profile-account { border-radius: 22px; background: #f3f4f5; }
-.viewer-page:has(> .af-header) .profile-account :is(.viewer-secondary,.viewer-primary) { border-radius: 999px; }
-.viewer-page:has(> .af-header) :is(.profile-account .viewer-primary, .watch-idle .catalog-action) {
-  border-radius: 999px; background: #101012; border-color: #101012; color: white;
-}
-.viewer-page:has(> .af-header) :is(.profile-account .viewer-primary, .watch-idle .catalog-action):not(:disabled):hover {
-  background: #333338; border-color: #333338;
-}
-.viewer-page:has(> .af-header) .watch-idle > svg { color: #ff4a26; }
-.viewer-page:has(> .af-header) .recording-links :is(a,button) { color: #101012; }
 .liga-catalog.viewer-recordings .viewer-heading > h1 { font-size: clamp(28px,4.35vw,66px); }
 .liga-catalog .catalog-people .catalog-controls { margin-bottom: 24px; }
 .liga-catalog .catalog-people:has(.waiting-persons) .catalog-controls:not(:focus-within) { display: none; }
@@ -1187,10 +1160,10 @@ html:has(.af-info[open]) { overflow: hidden; }
 .af-days { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .af .af-days .pill { padding-inline: 16px; }
 .af-event-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; isolation: isolate; }
-.af-event-art:before, .af-event-art:after {
+:is(.af-event-art,.catalog-art):before, :is(.af-event-art,.catalog-art):after {
   content: ''; position: absolute; inset: -14% 12%; opacity: .4; border: 1px solid currentColor; border-radius: 50%; z-index: -1;
 }
-.af-event-art:after { inset: -10% 14%; }
+:is(.af-event-art,.catalog-art):after { inset: -10% 14%; }
 .af-event-art img { width: 100%; height: 100%; position: absolute; object-fit: contain; }
 .catalog-poster:has(.af-live-save) { position: relative; }
 .af.af-live-save { position: absolute; right: 12px; top: 12px; border-radius: 50%; z-index: 1; }
@@ -1201,7 +1174,6 @@ html:has(.af-info[open]) { overflow: hidden; }
 .af .quick-save { align-items: center; justify-content: center; }
 .af .pill.send-file { width: 51px; }
 .af .pill.download { width: auto; }
-.af-shortcuts { padding-top: 24px; }
 @media (max-width: 759px) {
   .liga-catalog .af-catalog-head > p, .liga-catalog :is(.af-catalog-head, .catalog-people, .viewer-heading) > h1 { font-size: clamp(34px,9vw,54px); }
   .liga-catalog .af .waiting-copy h2 { font-size: clamp(32px,9.3vw,52px); }
@@ -1238,3 +1210,28 @@ html:has(.af-info[open]) { overflow: hidden; }
   .af-no-live { --page: var(--gutter); }
   .af-no-live .section { margin-block: 12px 4px; }
 }
+
+/* Состояния, в которых основная навигация ещё недоступна. */
+.af.page-status {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2rem var(--page);
+  gap: 1rem;
+}
+.af.page-status > a:first-child { margin-bottom: 1.5rem; }
+.af.page-status .mono { color: var(--blue); }
+.af.page-status h1 {
+  font-size: clamp(36px, 5vw, 72px);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  font-weight: 750;
+  text-wrap: balance;
+  max-width: 16em;
+}
+.af.page-status p { line-height: 1.45; text-wrap: balance; }
+.af.page-status .pill { margin-top: .75rem; white-space: normal; }
+.af.page-status .pill:hover { background: #333338; }

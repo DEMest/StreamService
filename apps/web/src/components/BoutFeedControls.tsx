@@ -139,7 +139,7 @@ export function BoutFeedControls({
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setEditing(false); }}
           onKeyDown={(event) => { if (event.key === 'Escape') setEditing(false); }}
         >
-          <div className="flex items-center rounded-lg border border-white/15 bg-zinc-900 focus-within:ring-1 focus-within:ring-zinc-500">
+          <div className="bout-search flex items-center rounded-full">
             <input
               ref={searchInput}
               type="search"
@@ -148,7 +148,7 @@ export function BoutFeedControls({
               value={draft}
               maxLength={100}
               autoComplete="off"
-              className="h-10 min-w-0 flex-1 rounded-l-lg bg-transparent px-2.5 text-sm outline-none"
+              className="h-11 min-w-0 flex-1 rounded-full bg-transparent pl-4 text-base"
               onFocus={() => setEditing(true)}
               onChange={(event) => {
                 setDraft(event.currentTarget.value);
@@ -158,12 +158,12 @@ export function BoutFeedControls({
                 }
               }}
             />
-            <button type="submit" className="grid size-10 shrink-0 place-items-center" aria-label="Найти схватки">
+            <button type="submit" className="grid size-11 shrink-0 place-items-center rounded-full" aria-label="Найти схватки">
               <MagnifyingGlass size={18} />
             </button>
           </div>
           {showSuggestions && (
-            <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-[35dvh] overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 shadow-lg">
+            <div className="bout-suggestions absolute inset-x-0 top-full z-20 mt-1 max-h-[35dvh] overflow-y-auto rounded-2xl border shadow-lg">
               {suggestions.isPending && <p className="p-3 text-xs text-zinc-400" role="status">Ищем спортсменов…</p>}
               {suggestions.isError && <p className="p-3 text-xs text-zinc-400" role="status">Подсказки недоступны.</p>}
               {suggestions.data?.length === 0 && <p className="p-3 text-xs text-zinc-400">Спортсмены не найдены.</p>}
@@ -175,7 +175,7 @@ export function BoutFeedControls({
                       // В Safari потеря фокуса поля скрывает подсказку до click.
                       onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
                       onClick={() => applySearch(athlete)}
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-zinc-800 focus-visible:bg-zinc-800"
+                      className="w-full px-3 py-2 text-left text-sm"
                     >
                       <span className="block font-medium">{athlete.lastName} {athlete.firstName}</span>
                       <span className="block text-xs text-zinc-400">
@@ -190,7 +190,7 @@ export function BoutFeedControls({
         </form>
         <button
           type="button"
-          className="h-[42px] shrink-0 rounded-lg bg-zinc-800 px-3 text-sm"
+          className="catalog-outline shrink-0 text-sm"
           aria-expanded={expanded}
           aria-controls="bout-filter-options"
           onClick={() => setExpanded(!expanded)}

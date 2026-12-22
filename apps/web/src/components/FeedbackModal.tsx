@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle, ChatText, PaperPlaneTilt, Warning, X } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
-import { isAdminPath } from '@/lib/sections';
 import { LEGAL } from '@/lib/legal';
 import { deriveStreamContext, type StreamContext } from '@/lib/feedback-context';
 
@@ -13,8 +12,7 @@ const TOPIC_MAX = 120;
 const MESSAGE_MAX = 4000;
 const CONTACT_MAX = 200;
 
-const inputClasses =
-  'w-full px-3 py-2.5 bg-surface-primary border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none transition-colors';
+const inputClasses = 'w-full px-3 py-2.5 transition-colors';
 
 interface Props {
   onClose: () => void;
@@ -75,9 +73,7 @@ export function FeedbackModal({ onClose, context }: Props) {
 
   return createPortal(
     <div
-      className={`fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 ${
-        isAdminPath(pathname) ? '' : 'viewer-dialog'
-      }`}
+      className="viewer-dialog fixed inset-0 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -85,13 +81,13 @@ export function FeedbackModal({ onClose, context }: Props) {
         aria-modal="true"
         aria-label="Обратная связь"
         onClick={(e) => e.stopPropagation()}
-        className="viewer-form relative bg-surface-elevated border border-zinc-800 rounded-xl w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-2xl shadow-black/50"
+        className="viewer-form relative w-full max-h-[90dvh] overflow-y-auto"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Закрыть"
-          className="absolute top-2 right-2 text-zinc-500 hover:text-zinc-200 bg-transparent border-none w-8 h-8 flex items-center justify-center rounded-md cursor-pointer transition-colors z-10"
+          className="absolute top-2 right-2 size-11 grid place-items-center rounded-full transition-colors z-10"
         >
           <X size={16} />
         </button>
@@ -102,15 +98,15 @@ export function FeedbackModal({ onClose, context }: Props) {
               <CheckCircle size={32} className="text-emerald-500" weight="fill" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-zinc-100 mb-1">Спасибо, получили</h2>
-              <p className="text-sm text-zinc-500 max-w-xs">
+              <h2 className="text-lg font-semibold mb-1">Спасибо, получили</h2>
+              <p className="text-sm max-w-xs">
                 Разберёмся с этим. Если оставили контакт — напишем, когда починим.
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="viewer-primary mt-2 px-6 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-medium rounded-lg transition-colors cursor-pointer border-none"
+              className="viewer-primary mt-2 px-6 py-2.5 transition-colors"
             >
               Закрыть
             </button>
@@ -119,14 +115,14 @@ export function FeedbackModal({ onClose, context }: Props) {
           <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-6">
             <div className="flex items-center gap-2.5 pr-8">
               <ChatText size={20} className="text-brand" weight="fill" />
-              <h2 className="text-base font-semibold text-zinc-100">Обратная связь</h2>
+              <h2 className="text-base font-semibold">Обратная связь</h2>
             </div>
-            <p className="text-xs text-zinc-500 -mt-2">
+            <p className="text-xs -mt-2">
               Что-то тормозит, не грузится или мешает — напишите. Читаем всё.
             </p>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="feedback-topic" className="text-xs font-medium text-zinc-400">
+              <label htmlFor="feedback-topic" className="text-xs font-medium">
                 Тема
               </label>
               <input
@@ -143,7 +139,7 @@ export function FeedbackModal({ onClose, context }: Props) {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="feedback-message" className="text-xs font-medium text-zinc-400">
+              <label htmlFor="feedback-message" className="text-xs font-medium">
                 Комментарий
               </label>
               <textarea
@@ -160,8 +156,8 @@ export function FeedbackModal({ onClose, context }: Props) {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="feedback-contact" className="text-xs font-medium text-zinc-400">
-                Контакт для ответа <span className="text-zinc-600">— необязательно</span>
+              <label htmlFor="feedback-contact" className="text-xs font-medium">
+                Контакт для ответа <span>— необязательно</span>
               </label>
               <input
                 id="feedback-contact"
@@ -212,9 +208,9 @@ export function FeedbackModal({ onClose, context }: Props) {
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
                 required
-                className="mt-0.5 w-4 h-4 shrink-0 accent-brand cursor-pointer"
+                className="mt-0.5 w-4 h-4 shrink-0 cursor-pointer"
               />
-              <span className="text-xs leading-relaxed text-zinc-500">
+              <span className="text-xs leading-relaxed">
                 Согласен на обработку персональных данных согласно{' '}
                 {/* В новой вкладке: модалку открывают в том числе поверх эфира,
                     и уход на другую страницу оборвал бы просмотр. */}
@@ -222,7 +218,7 @@ export function FeedbackModal({ onClose, context }: Props) {
                   href="/legal/privacy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-zinc-400 hover:text-zinc-200 underline underline-offset-2 transition-colors"
+                  className="underline underline-offset-2 transition-colors"
                 >
                   политике конфиденциальности
                 </Link>
@@ -233,7 +229,7 @@ export function FeedbackModal({ onClose, context }: Props) {
             <button
               type="submit"
               disabled={sending || !consent}
-              className="viewer-primary flex items-center justify-center gap-2 w-full px-6 py-2.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded-lg transition-all duration-200 active:scale-[0.98] cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed"
+              className="viewer-primary flex items-center justify-center gap-2 w-full px-6 py-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PaperPlaneTilt size={16} weight="fill" />
               {sending ? 'Отправляем…' : 'Отправить'}

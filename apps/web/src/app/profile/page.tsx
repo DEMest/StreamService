@@ -33,7 +33,7 @@ export default function ProfilePage() {
             <Link prefetch={false} href="/athletes" className="block px-3 py-3.5 text-center font-medium">Спортсмены</Link>
             {catalogue.map(({ href, label }) => (
               <Link key={href} href={href} prefetch={false}
-                className="rounded-xl bg-surface-elevated px-3 py-3.5 text-center text-sm font-medium hover:bg-zinc-800">
+                className="block px-3 py-3.5 text-center font-medium">
                 {label}
               </Link>
             ))}
@@ -41,11 +41,11 @@ export default function ProfilePage() {
         </section>
         <section className="profile-help">
           <h2 className="mb-3 font-semibold">Помощь</h2>
-          <div className="divide-y divide-white/10 rounded-2xl bg-surface-elevated">
+          <div className="divide-y">
             <FeedbackButton variant="menu" />
             <a href="/#contact" className="block px-4 py-3 text-sm">Подключить организацию</a>
             {LEGAL_LINKS.map(({ href, label }) => (
-              <Link key={href} href={href} prefetch={false} className="block px-4 py-3 text-sm text-zinc-300">
+              <Link key={href} href={href} prefetch={false} className="block px-4 py-3 text-sm">
                 {label}
               </Link>
             ))}

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import type { TournamentMultiview } from '@/components/TournamentMultiview';
 
-const message = 'viewer-stage-message fixed inset-x-4 top-1/2 -translate-y-1/2 text-center text-zinc-200';
+const message = 'viewer-page viewer-stage-message fixed inset-x-4 top-1/2 -translate-y-1/2 mx-auto max-w-md text-center';
 
 function LoadingPlayer() {
   const path = usePathname();
@@ -16,7 +16,7 @@ function LoadingPlayer() {
 const UnavailablePlayer: typeof TournamentMultiview = ({ eventId, mini }) => mini ? null : (
   <div className={message}>
     <p role="alert">Не удалось загрузить ковры</p>
-    <button className="mt-4 min-h-11 rounded-xl bg-[#f7d155] px-4 font-semibold text-black"
+    <button className="catalog-action mt-4"
       onClick={() => window.location.reload()}>Обновить страницу</button>
     <a className="mx-auto block w-fit py-3 underline" href={`/events/${encodeURIComponent(eventId)}?feed=1`}>К схваткам</a>
   </div>

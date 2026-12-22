@@ -32,6 +32,7 @@ it.each([
   ['Как сменить ссылку на приватную трансляцию?', 'privacy'],
   ['Как отключить чат?', 'chat'],
   ['Почему нет звука?', 'troubleshooting'],
+  ['Где оставить обратную связь?', 'troubleshooting'],
 ])('выбирает инструкцию для вопроса «%s»', (question, expected) => {
   expect(searchArticles(articles, question)[0]?.id).toBe(expected);
 });

@@ -74,7 +74,7 @@ function Editor({ eventId, boutId, timeZone }: Props) {
         const index = selected.indexOf(actionId);
         const disabled = index < 0 && selected.length >= limit;
         return <label key={actionId} className={`flex min-h-12 items-center gap-3 rounded-lg border p-2
-          ${index >= 0 ? 'border-studio-primary bg-brand/5' : 'border-studio-control'} ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+          ${index >= 0 ? 'border-studio-primary bg-studio-inset' : 'border-studio-control'} ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
           <input type="checkbox" className="size-5 shrink-0 accent-studio-primary" checked={index >= 0} disabled={disabled}
             onChange={() => change(index >= 0 ? selected.filter(id => id !== actionId) : [...selected, actionId])} />
           <span>

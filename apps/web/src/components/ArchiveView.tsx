@@ -164,17 +164,17 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
       {/* Breadcrumb / back link — отдельная плашка между Header'ом и плеером,
           даёт быстрый возврат на watch-страницу соответствующего Stream'а. */}
       {!isFullscreen && (
-        <div className="recording-links max-w-[920px] mx-auto px-6 pt-4 flex items-center justify-between gap-4">
+        <div className="recording-links flex flex-wrap items-center justify-between gap-x-4">
           <Link
             href={watchLink}
             prefetch={false}
-            className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 transition-colors text-xs no-underline"
+            className="inline-flex items-center gap-1.5"
           >
             <CaretLeft size={14} weight="bold" />
             К трансляции
           </Link>
           {!!publicId && offset > 0 && (
-            <button type="button" className="text-xs font-semibold whitespace-nowrap" onClick={() => {
+            <button type="button" className="whitespace-nowrap" onClick={() => {
               playback.player.current?.seekTo(0);
               setOffset(0);
             }}>С начала</button>
@@ -258,9 +258,9 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
         {!broadcasts && (waitingForNetwork ? <p className="catalog-note" role="status">Ждём подключения к сети…</p>
           : isError ? <CatalogError retry={() => void refetch()} /> : <CatalogLoading compact label="Загружаем записи…" />)}
         {!isLoading && broadcasts && visibleBroadcasts.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-24 gap-3 opacity-50">
-            <VideoCamera size={48} className="text-zinc-600" weight="thin" />
-            <p className="text-zinc-500 text-sm">Записей пока нет</p>
+          <div className="viewer-media-empty" role="status">
+            <VideoCamera size={40} aria-hidden />
+            <p>Записей пока нет</p>
           </div>
         )}
 

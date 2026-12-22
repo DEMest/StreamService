@@ -162,28 +162,28 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
   }
 
   return (
-    <div className="chat-pane flex flex-col h-full bg-surface-elevated">
+    <div className="chat-pane flex flex-col h-full">
       {nicknameModalOpen && <NicknameModal onConfirm={handleNicknameConfirm} onCancel={handleNicknameCancel} />}
 
-      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto motion-safe:scroll-smooth p-3 space-y-1 scrollbar-thin">
+      <div ref={messagesRef} className="chat-messages flex-1 overflow-y-auto motion-safe:scroll-smooth p-4 space-y-2 scrollbar-thin">
         {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full gap-2 opacity-40">
-            <ChatCircle size={28} className="text-zinc-600" />
-            <span className="text-xs text-zinc-600">
+          <div className="chat-empty flex flex-col items-center justify-center h-full gap-2" role="status">
+            <ChatCircle size={30} aria-hidden />
+            <span>
               {unavailable ? 'Чат недоступен' : joinedSocket ? 'Чат пуст' : 'Подключение к чату…'}
             </span>
           </div>
         )}
         {messages.map((m) => (
           <div key={m.id} className="leading-snug">
-            <span className="text-brand font-semibold text-xs">{m.nickname}: </span>
-            <span className="text-zinc-300 text-sm">{m.content}</span>
+            <strong>{m.nickname}: </strong>
+            <span>{m.content}</span>
           </div>
         ))}
       </div>
 
       {chatEnabled ? (
-        <form onSubmit={handleSend} className="border-t border-zinc-800/60 p-2 flex gap-1.5">
+        <form onSubmit={handleSend} className="border-t p-2 flex gap-2">
           <input
             disabled={!joinedSocket}
             value={input}
@@ -191,21 +191,21 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
             aria-label="Сообщение в чат"
             placeholder="Сообщение..."
             maxLength={500}
-            className="flex-1 max-lg:w-0 px-3 py-2 bg-surface-primary border-none rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:ring-1 focus:ring-brand/30 outline-none transition-colors"
+            className="min-w-0 flex-1 px-4 py-2 rounded-full text-base"
           />
           <button
             type="submit"
             aria-label="Отправить сообщение"
             disabled={!joinedSocket}
-            className="p-2 grid place-items-center disabled:opacity-40 bg-brand hover:bg-brand-hover text-white rounded-lg transition-all duration-200 active:scale-95"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-white disabled:opacity-40 transition-colors active:scale-95"
           >
-            <PaperPlaneRight size={16} weight="fill" />
+            <PaperPlaneRight size={20} weight="fill" aria-hidden />
           </button>
         </form>
       ) : (
-        <div className="border-t border-zinc-800/60 p-3 flex items-center justify-center gap-2 bg-surface-primary/40">
-          <Lock size={14} className="text-zinc-500" />
-          <span className="text-xs text-zinc-400">Чат временно отключён организатором</span>
+        <div className="border-t p-3 flex items-center justify-center gap-2 text-sm">
+          <Lock size={16} aria-hidden className="shrink-0" />
+          <span>Чат временно отключён организатором</span>
         </div>
       )}
     </div>
