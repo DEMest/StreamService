@@ -14,7 +14,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CreateStreamInput, StreamService, UpdateStreamConfigInput } from './stream.service';
+import { CreateStreamInput, RecordingPatch, StreamService, UpdateStreamConfigInput } from './stream.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -164,8 +164,7 @@ export class StreamController {
 
   /**
    * PATCH /v1/org/streams/:id/recording — управление записью Stream'а.
-   * Body: { enabled?: boolean, mode?: 'auto' | 'manual' } — оба поля
-   * опциональны и независимы.
+   * - expected — сессия и пауза из GET /:id. При смене состояния возвращаем 409.
    * - enabled — переключает запись прямо сейчас (patches MediaMTX `record`)
    * - mode — политика автостарта: 'auto' включит запись при publish-webhook'е
    *   если она была выключена; 'manual' оставит как есть, пусть пользователь
@@ -176,9 +175,9 @@ export class StreamController {
   setRecording(
     @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
-    @Body() body: { enabled?: boolean; mode?: 'auto' | 'manual' },
+    @Body() body: RecordingPatch,
   ) {
-    return this.streams.setRecording(user.orgId!, id, body ?? {});
+    return this.streams.setRecording(user.orgId!, id, body ?? {}, user.executorAccountId);
   }
 
   /**

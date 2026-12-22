@@ -226,6 +226,13 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(download.status).toBe(302);
     expect(download.headers.get('location')).toBe('https://media.example/download.mp4');
 
+    await prisma.boutRecording.update({
+      where: { id: job.id }, data: { manifestPath: `clip/partial-${endMs - 1}.m3u8` },
+    });
+    expect(await studioBout()).toMatchObject({ clipStatus: 'partial' });
+    expect((await card()).recording).toMatchObject({ partial: true, quad: 4 });
+    expect((await get('vod.m3u8')).status).toBe(200);
+
     await prisma.stream.update({
       where: { id: stream.id }, data: { isPublic: false, previewKey: 'current-key' },
     });

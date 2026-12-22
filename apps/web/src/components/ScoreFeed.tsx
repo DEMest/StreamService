@@ -63,7 +63,9 @@ function ScoreCard({ bout, timeline, watch, venueName }: {
     {live && <LastChanges timeline={timeline} bout={bout} />}
     {((live && bout.hlsUrl) || (bout.status === 'finished' && bout.recording)) &&
       <button type="button" className="catalog-action mt-auto w-full text-sm"
-        onClick={() => watch(bout.id)}>{live ? 'Смотреть трансляцию' : 'Смотреть запись'}</button>}
+        onClick={() => watch(bout.id)}>
+        {live ? 'Смотреть трансляцию' : bout.recording?.partial ? 'Запись до обрыва' : 'Смотреть запись'}
+      </button>}
   </article>;
 }
 

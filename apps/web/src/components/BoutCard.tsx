@@ -225,6 +225,11 @@ export function BoutCard({
         <div data-bout-media={expanded ? 'full' : 'inline'}
           className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
+          {showVideo && bout.recording?.partial && (
+            <span className="pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-[max(0.5rem,env(safe-area-inset-left))] rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">
+              Запись до обрыва
+            </span>
+          )}
           {showVideo && active && timed && timeline && <TimingOverlay
             timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
             venueName={venueName} onPosition={onPosition} />}

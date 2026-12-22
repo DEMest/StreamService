@@ -18,9 +18,9 @@ export function recordingStartMs(name: string): number | undefined {
 const MAX_CLOCK_GAP_MS = 1_000;
 
 export function recordingWindow(
-  timeline: readonly RecordingSourceTime[], startMs: number, endMs: number, endToleranceMs = 0,
-): { offsetSeconds: number; durationSeconds: number } | undefined {
-  if (endMs <= startMs) return undefined;
+  timeline: readonly RecordingSourceTime[], startMs: number, endMs: number, kind: 'live' | 'archive' = 'live',
+): { offsetSeconds: number; durationSeconds: number; interruptedAtMs?: number } | undefined {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return undefined;
   const first = timeline.findIndex((source) => source.startMs <= startMs
     && startMs < source.startMs + source.durationSeconds * 1000);
   if (first === -1) return undefined;
@@ -30,12 +30,19 @@ export function recordingWindow(
     const source = timeline[i];
     const sourceEndMs = source.startMs + source.durationSeconds * 1000;
     const next = timeline[i + 1];
-    if (sourceEndMs >= endMs || (!next && sourceEndMs + endToleranceMs >= endMs)) {
-      return {
-        offsetSeconds,
-        durationSeconds: source.offsetSeconds + (Math.min(endMs, sourceEndMs) - source.startMs) / 1000 - offsetSeconds,
-      };
+    if (sourceEndMs < endMs) {
+      // Перекрытие часов не даёт надёжной границы. В живом файле конец
+      // может ещё дописаться, поэтому обрезаем только готовый архив.
+      if (next && next.startMs < sourceEndMs - MAX_CLOCK_GAP_MS) return undefined;
+      if (next && next.startMs <= sourceEndMs + MAX_CLOCK_GAP_MS && next.startMs < endMs) continue;
+      if (kind !== 'archive') return undefined;
     }
-    if (!next || Math.abs(next.startMs - sourceEndMs) > MAX_CLOCK_GAP_MS) return undefined;
+    const durationSeconds = source.offsetSeconds + (Math.min(endMs, sourceEndMs) - source.startMs) / 1000 - offsetSeconds;
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return undefined;
+    const interrupted = sourceEndMs < endMs && (next?.startMs ?? endMs) > sourceEndMs + MAX_CLOCK_GAP_MS;
+    return {
+      offsetSeconds, durationSeconds,
+      ...(interrupted && { interruptedAtMs: Math.floor(sourceEndMs) }),
+    };
   }
 }

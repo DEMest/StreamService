@@ -10,6 +10,7 @@ import { eventStatus } from '../event/event-status';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
 import { toScoreboardBout } from '../event/scoreboard.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { boutInterruption } from '../recording/bout-recording-path';
 import {
   StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
@@ -89,7 +90,7 @@ function clipStatus(bout: StudioResult, orgId: string, source?: ClipSource): Stu
     && item.endedAt?.getTime() === bout.endedAt?.getTime() && item.broadcast.stream.orgId === orgId);
   if (!job) return skippedAtStart(bout) ?? 'unavailable';
   if (!bout.endedAt) return 'linked';
-  if (job.manifestPath) return 'ready';
+  if (job.manifestPath) return boutInterruption(job.manifestPath) ? 'partial' : 'ready';
   return job.nextAttemptAt ? 'processing' : 'unavailable';
 }
 

@@ -11,6 +11,7 @@ export interface RecordingControlProps {
   enabled: boolean;
   isLive: boolean;
   paused?: boolean;
+  pauseId?: string;
   mode: RecordingMode;
   /** Режим автостарта и текущее состояние меняются раздельно. */
   onPatch: (patch: { enabled?: boolean; mode?: RecordingMode }) => void | Promise<void>;
@@ -19,12 +20,12 @@ export interface RecordingControlProps {
 }
 
 export function RecordingControl({
-  enabled, isLive, paused = false, mode, onPatch, pending, available = true,
+  enabled, isLive, paused = false, pauseId, mode, onPatch, pending, available = true,
 }: RecordingControlProps) {
   const [open, setOpen] = useState(false);
   const settings = useRef<HTMLButtonElement>(null);
   const changing = useRef(false);
-  const confirm = useStudioConfirm([available, isLive, paused, enabled, mode].join('|'));
+  const confirm = useStudioConfirm([available, isLive, paused, pauseId, enabled, mode].join('|'));
   const recording = isLive && enabled;
   const disabled = pending || !available;
   const action = paused ? 'Завершить запись' : recording ? 'Остановить запись' :

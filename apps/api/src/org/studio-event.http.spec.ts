@@ -1393,6 +1393,20 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect((await send(studio, 'PUT', { actionIds: null })).status).toBe(200);
     expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: initial.highlights });
 
+    await prisma.boutRecording.updateMany({
+      where: { boutId }, data: { manifestPath: `bout-recordings/fixture/partial-${time(14).getTime()}.m3u8` },
+    });
+    expect(await publicHighlights()).toEqual({ recordingAvailable: true, highlights: [
+      { ...initial.highlights[0], endsAt: time(14).toISOString() }, initial.highlights[2],
+    ] });
+    const cards = await fetch(`${base}${publicUrl}/${id}/bouts`).then(response => response.json());
+    const interrupted = cards.items.find((item: { id: string }) => item.id === boutId);
+    expect(interrupted.endedAt).toBe(endedAt.toISOString());
+    expect(interrupted.recording).toMatchObject({
+      partial: true, hlsUrl: `/api/v1/public/events/${id}/bouts/${boutId}/recording/${endedAt.getTime()}/vod.m3u8`,
+    });
+    expect(JSON.stringify(interrupted.recording)).not.toContain('fixture');
+
     await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: false } });
     expect(await publicHighlights()).toEqual({ recordingAvailable: false, highlights: [] });
     await prisma.stream.update({ where: { id: fullStreamId }, data: { isPublic: true } });

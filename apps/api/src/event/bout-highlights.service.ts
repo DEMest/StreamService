@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { type EventAccess, executorFilter } from '../org/studio-event-access';
 import { PrismaService } from '../prisma/prisma.service';
+import { boutInterruption } from '../recording/bout-recording-path';
 import { BoutHighlightDto, MAX_BOUT_HIGHLIGHTS, PublicBoutHighlightsDto, StudioBoutHighlightsDto } from './bout-highlights.dto';
 import { publicEventWhere } from './event-visibility';
 
@@ -76,16 +77,17 @@ async function getBout(db: Prisma.TransactionClient, eventId: string, boutId: st
   return bout;
 }
 
-async function hasPublicRecording(db: Prisma.TransactionClient, bout: Bout): Promise<boolean> {
-  if (!bout.startedAt || !bout.endedAt || bout.endedAt <= bout.startedAt) return false;
+async function publicRecordingEnd(db: Prisma.TransactionClient, bout: Bout): Promise<Date | undefined> {
+  if (!bout.startedAt || !bout.endedAt || bout.endedAt <= bout.startedAt) return;
   const recording = await db.boutRecording.findFirst({
     where: {
       boutId: bout.id, startedAt: bout.startedAt, endedAt: bout.endedAt, manifestPath: { not: null },
       broadcast: { stream: { orgId: bout.event.orgId, isPublic: true } },
     },
-    select: { id: true },
+    select: { manifestPath: true },
   });
-  return recording !== null;
+  if (!recording?.manifestPath) return;
+  return boutInterruption(recording.manifestPath) ?? bout.endedAt;
 }
 
 @Injectable()
@@ -95,9 +97,11 @@ export class BoutHighlightsService {
   publicHighlights(eventId: string, boutId: string): Promise<PublicBoutHighlightsDto> {
     return this.prisma.$transaction(async (db) => {
       const bout = await getBout(db, eventId, boutId);
-      const recordingAvailable = await hasPublicRecording(db, bout);
-      const highlights = recordingAvailable ? selected(await candidates(db, bout), selection(bout)) : [];
-      return { recordingAvailable, highlights };
+      const endedAt = await publicRecordingEnd(db, bout);
+      if (!endedAt) return { recordingAvailable: false, highlights: [] };
+      // Ограничиваем и сами действия, и пять секунд видео после начисления баллов.
+      const highlights = selected(await candidates(db, { ...bout, endedAt }), selection(bout));
+      return { recordingAvailable: true, highlights };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 

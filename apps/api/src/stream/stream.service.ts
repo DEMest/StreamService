@@ -5,6 +5,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
@@ -102,6 +103,13 @@ export interface CreateStreamInput {
   description?: string;
 }
 
+export interface RecordingPatch {
+  enabled?: boolean;
+  mode?: 'auto' | 'manual';
+  /** Состояние в момент выбора действия. При повторном обрыве id эфира тот же. */
+  expected?: { broadcastId: string | null; pausedAt: string | null };
+}
+
 export interface UpdateStreamConfigInput {
   name?: string;
   description?: string;
@@ -159,7 +167,7 @@ export class StreamService {
   private readonly logger = new Logger(StreamService.name);
 
   // Возобновление эфира и финализация его паузы исключают друг друга.
-  private readonly streamLocks = new Map<string, Promise<void>>();
+  private readonly streamLocks = new Map<string, Promise<unknown>>();
 
   /**
    * Stream'ы, которых не нашлось в MediaMTX на прошлом проходе сверки.
@@ -262,7 +270,7 @@ export class StreamService {
       );
       this.missedOnce.delete(stream.id);
       try {
-        await this.endBroadcast(stream.id);
+        await this.withStreamLock(stream.id, () => this.endBroadcast(stream.id));
       } catch (e: any) {
         this.logger.error(`reconcileLiveState: не удалось закрыть ${path}: ${e?.message ?? e}`);
       }
@@ -421,45 +429,27 @@ export class StreamService {
       select: { id: true, streamId: true },
     });
     for (const { id, streamId } of stale) {
-      await this.finalizeGluedBroadcast(streamId, { id, cutoff });
+      await this.finalizeStaleBroadcast(streamId, id, cutoff);
     }
   }
 
-  private async finalizeGluedBroadcast(streamId: string, timeout?: { id: string; cutoff: Date }): Promise<void> {
+  private async finalizeStaleBroadcast(streamId: string, id: string, cutoff: Date): Promise<void> {
     await this.withStreamLock(streamId, async () => {
       // За время ожидания publish мог продолжить эфир, а unpublish — начать новую паузу.
       const stream = await this.prisma.stream.findUnique({
         where: { id: streamId },
         select: {
-          slug: true, isLive: true, currentBroadcastId: true,
+          id: true, orgId: true, slug: true, isLive: true, currentBroadcastId: true,
           org: { select: { slug: true } },
         },
       });
-      if (!stream?.currentBroadcastId || stream.isLive) return;
-      if (timeout && stream.currentBroadcastId !== timeout.id) return;
+      if (!stream || stream.isLive || stream.currentBroadcastId !== id) return;
       const broadcast = await this.prisma.broadcast.findFirst({
-        where: {
-          id: stream.currentBroadcastId, streamId, endedAt: null,
-          ...(timeout && { pausedAt: { lt: timeout.cutoff } }),
-        },
+        where: { id, streamId, endedAt: null, pausedAt: { lt: cutoff } },
         select: { id: true, pausedAt: true },
       });
-      if (!broadcast) return;
-
-      await this.prisma.broadcast.update({
-        where: { id: broadcast.id },
-        data: { endedAt: broadcast.pausedAt ?? new Date(), pausedAt: null },
-      });
-      await this.prisma.stream.update({
-        where: { id: streamId },
-        data: { currentBroadcastId: null },
-      });
-
-      // onStreamEnded переносит исходники до возврата, сама конвертация идёт в фоне.
-      const basePath = mediamtxPathForStream(stream.org.slug, stream.slug);
-      await this.recording.onStreamEnded(broadcast.id, basePath).catch((err) =>
-        this.logger.error(`glue finalize onStreamEnded failed for ${broadcast.id}: ${err?.message ?? err}`),
-      );
+      if (!broadcast?.pausedAt) return;
+      await this.saveRecording(stream, {}, broadcast);
     });
   }
 
@@ -513,12 +503,12 @@ export class StreamService {
       .catch((e) => this.logger.error(`webhook handler ${streamId} (${action}): ${e?.message ?? e}`));
   }
 
-  private async withStreamLock(streamId: string, run: () => Promise<void>): Promise<void> {
+  private async withStreamLock<T>(streamId: string, run: () => Promise<T>): Promise<T> {
     const previous = this.streamLocks.get(streamId) ?? Promise.resolve();
     const next = previous.catch(() => undefined).then(run);
     this.streamLocks.set(streamId, next);
     try {
-      await next;
+      return await next;
     } finally {
       if (this.streamLocks.get(streamId) === next) this.streamLocks.delete(streamId);
     }
@@ -609,10 +599,31 @@ export class StreamService {
   async getByIdForOrg(orgId: string, streamId: string, reveal = false, executorAccountId?: string) {
     const stream = await this.prisma.stream.findFirst({
       where: { id: streamId, ...managedStreamFilter(orgId, executorAccountId) },
-      select: { ...STREAM_DTO_FIELDS, ingestKey: true },
+      select: {
+        ...STREAM_DTO_FIELDS, ingestKey: true,
+        // Короткий эфир может целиком пройти между опросами. Отмечаем
+        // появление именно записи, которую уже можно увидеть в архиве.
+        broadcasts: {
+          where: { endedAt: { not: null }, recordings: { some: { slotIndex: 1 } } },
+          orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+          select: { id: true }, take: 1,
+        },
+      },
     });
     if (!stream) throw new NotFoundException('Stream not found');
-    return this.toDto(stream, reveal);
+    const pause = await this.currentPause(orgId, stream);
+    return {
+      ...this.toDto(stream, reveal), pausedAt: pause?.pausedAt ?? null,
+      latestRecordedBroadcastId: stream.broadcasts[0]?.id ?? null,
+    };
+  }
+
+  private async currentPause(orgId: string, stream: { id: string; isLive: boolean; currentBroadcastId: string | null }) {
+    if (stream.isLive || !stream.currentBroadcastId) return null;
+    return this.prisma.broadcast.findFirst({
+      where: { id: stream.currentBroadcastId, streamId: stream.id, stream: { orgId }, endedAt: null },
+      select: { id: true, pausedAt: true },
+    });
   }
 
   /**
@@ -672,7 +683,7 @@ export class StreamService {
    */
   async forceStop(orgId: string, streamId: string) {
     await this.loadForOrg(orgId, streamId);
-    return this.endBroadcast(streamId);
+    return this.withStreamLock(streamId, () => this.endBroadcast(streamId));
   }
 
   /**
@@ -686,34 +697,83 @@ export class StreamService {
   async setRecording(
     orgId: string,
     streamId: string,
-    body: { enabled?: boolean; mode?: 'auto' | 'manual' },
+    body: RecordingPatch,
+    executorAccountId?: string,
   ) {
-    const stream = await this.loadForOrg(orgId, streamId);
-    if (body.mode && body.mode !== 'auto' && body.mode !== 'manual') {
-      throw new BadRequestException(`Invalid recordingMode: ${body.mode}`);
-    }
-    if (typeof body.enabled === 'boolean') {
-      const org = await this.prisma.organization.findUniqueOrThrow({
-        where: { id: stream.orgId },
-        select: { slug: true },
+    return this.withStreamLock(streamId, async () => {
+      const stream = await this.loadForOrg(orgId, streamId, executorAccountId);
+      const { enabled, mode, expected } = body;
+      if ((enabled !== undefined && typeof enabled !== 'boolean') ||
+          (mode !== undefined && mode !== 'auto' && mode !== 'manual')) {
+        throw new BadRequestException('Неверные параметры записи');
+      }
+      if (expected !== undefined && (!expected ||
+          (expected.broadcastId !== null && typeof expected.broadcastId !== 'string') ||
+          (expected.pausedAt !== null && typeof expected.pausedAt !== 'string'))) {
+        throw new BadRequestException('Неверное состояние эфира');
+      }
+      if (enabled === undefined && mode === undefined) return this.toDto(stream);
+      const pause = await this.currentPause(orgId, stream);
+      if (expected && (expected.broadcastId !== stream.currentBroadcastId ||
+          expected.pausedAt !== (pause?.pausedAt?.toISOString() ?? null) ||
+          (!stream.isLive && stream.currentBroadcastId && !pause?.pausedAt))) {
+        throw new ConflictException('Состояние эфира изменилось');
+      }
+      const finish = enabled === false || mode === 'auto' ? pause : null;
+      if (finish?.pausedAt) {
+        // Сигнал мог уже вернуться, пока publish-webhook ещё в пути.
+        const ready = await this.mediamtx.listReadyPaths().catch(() => {
+          throw new ServiceUnavailableException('Не удалось проверить сигнал');
+        });
+        if (ready.has(mediamtxPathForStream(stream.org.slug, stream.slug))) {
+          throw new ConflictException('Сигнал уже восстановился');
+        }
+      }
+      return this.toDto(await this.saveRecording(stream, body, finish, executorAccountId));
+    });
+  }
+
+  /** Вызывается под блокировкой канала. */
+  private async saveRecording(
+    stream: { id: string; orgId: string; slug: string; org: { slug: string } },
+    { enabled, mode }: RecordingPatch,
+    finish: { id: string; pausedAt: Date | null } | null,
+    executorAccountId?: string,
+  ) {
+    // Проверяем назначение в UPDATE до команды MediaMTX. При ошибке команды
+    // откатываются и флаги, и закрытие паузы. У PATCH таймаут 5 с.
+    const updated = await this.prisma.$transaction(async tx => {
+      const row = await tx.stream.update({
+        where: { id: stream.id, ...managedStreamFilter(stream.orgId, executorAccountId) },
+        data: {
+          recordingEnabled: enabled, recordingMode: mode,
+          ...(finish?.pausedAt && { currentBroadcastId: null }),
+        },
       });
-      await this.mediamtx.setStreamRecording(org.slug, stream.slug, body.enabled);
+      if (finish?.pausedAt) {
+        await tx.broadcast.update({
+          where: { id: finish.id, streamId: stream.id, endedAt: null, pausedAt: finish.pausedAt },
+          data: { endedAt: finish.pausedAt, pausedAt: null },
+        });
+      }
+      if (enabled !== undefined) {
+        try {
+          await this.mediamtx.setStreamRecording(stream.org.slug, stream.slug, enabled);
+        } catch {
+          throw new ServiceUnavailableException('Не удалось изменить запись. Проверьте сигнал и повторите команду.');
+        }
+      }
+      return row;
+    }, { timeout: 10_000 }).catch(handleMissingStream);
+
+    // Переносим исходники до следующего publish. Конвертация идёт в фоне.
+    if (finish?.pausedAt) {
+      const path = mediamtxPathForStream(stream.org.slug, stream.slug);
+      await this.recording.onStreamEnded(finish.id, path).catch((err) =>
+        this.logger.error(`glue finalize onStreamEnded failed for ${finish.id}: ${err?.message ?? err}`),
+      );
     }
-    const patch: Record<string, unknown> = {};
-    if (typeof body.enabled === 'boolean') patch.recordingEnabled = body.enabled;
-    if (body.mode) patch.recordingMode = body.mode;
-    const updated = Object.keys(patch).length
-      ? await this.prisma.stream.update({ where: { id: streamId }, data: patch })
-      : stream;
-
-    // Финализация склеиваемой паузы: REC выключили ИЛИ режим сменили на auto,
-    // при этом стрим НЕ в эфире, а Broadcast открыт (= пауза). Пауза бывает
-    // только в manual, так что доп. проверка режима не нужна. Если стрим В
-    // ЭФИРЕ — только флаги: финализация случится при закрытии Broadcast'а.
-    const wantsFinalize = body.enabled === false || body.mode === 'auto';
-    if (wantsFinalize) await this.finalizeGluedBroadcast(streamId);
-
-    return this.toDto(updated);
+    return updated;
   }
 
   /**

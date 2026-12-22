@@ -942,6 +942,20 @@ it('показывает партнёра на обеих сторонах и н
   expect(current().findByProps({ 'aria-label': 'О схватке' })).toBeDefined();
 });
 
+it('помечает запись до обрыва и не обещает на обороте полную схватку', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mount({ ...finished, recording: { ...clip, partial: true } });
+  expect(current().findByProps({ children: 'Запись до обрыва' })).toBeDefined();
+  click('О схватке');
+  await advance();
+  const buttons = current().findAllByType('button');
+  expect(buttons.some(button => button.children.includes('Смотреть запись целиком'))).toBe(false);
+  const replay = buttons.find(button => button.children.includes('Смотреть запись до обрыва'));
+  act(() => replay!.props.onClick());
+  expect(videos).toHaveLength(1);
+  expect(videos[0].src).toBe(clip.hlsUrl);
+});
+
 it('проигрывает границы момента из API и возвращает к подборке', async () => {
   loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [{
     actionId: 'act', points: 2, corner: 'red', startsAt: '2026-12-14T04:00:15Z', endsAt: '2026-12-14T04:00:30Z',

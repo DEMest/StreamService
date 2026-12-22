@@ -1829,10 +1829,10 @@ export interface components {
             endedAt: string | null;
             canUndo: boolean;
             /**
-             * @description До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. Неизвестное значение показывается как неизвестное состояние без блокировки табло.
+             * @description До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. partial — запись до обрыва. Неизвестное значение показывается как неизвестное состояние без блокировки табло.
              * @enum {string}
              */
-            clipStatus: "no_stream" | "offline" | "recording_off" | "ready_to_start" | "linked" | "processing" | "ready" | "no_start" | "unavailable";
+            clipStatus: "no_stream" | "offline" | "recording_off" | "ready_to_start" | "linked" | "processing" | "ready" | "partial" | "no_start" | "unavailable";
         };
         StudioVenueDto: {
             /** @enum {string} */
@@ -2457,6 +2457,8 @@ export interface components {
         BoutRecordingDto: {
             /** @description HLS-плейлист записи схватки. */
             hlsUrl: string;
+            /** @description В клипе сохранилось только начало схватки до обрыва записи. */
+            partial?: boolean;
             quad: number | null;
         };
         BoutCardDto: {

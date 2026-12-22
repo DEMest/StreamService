@@ -8,6 +8,7 @@ import { CursorQueryDto, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
+import { boutInterruption } from '../recording/bout-recording-path';
 import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
 import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
@@ -93,9 +94,9 @@ function availableRecording(bout: RecordedBout, orgId: string, key?: string) {
 
 function recordingMedia(bout: RecordedBout & { id: string }, event: EventIdentity): BoutRecordingDto | null {
   const recording = availableRecording(bout, event.orgId);
-  if (!recording?.endedAt) return null;
+  if (!recording?.endedAt || !recording.manifestPath) return null;
   const hlsUrl = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}/${VOD_PLAYLIST}`;
-  return { hlsUrl, quad: recording.quad };
+  return { hlsUrl, quad: recording.quad, ...(boutInterruption(recording.manifestPath) && { partial: true }) };
 }
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {

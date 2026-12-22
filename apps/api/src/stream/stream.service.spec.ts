@@ -10,9 +10,10 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { SeoPingService } from '../seo/seo-ping.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 
 const mockPrisma = {
+  $transaction: jest.fn(),
   stream: {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
@@ -27,9 +28,6 @@ const mockPrisma = {
     findFirst: jest.fn(),
   },
   event: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-  organization: {
-    findUniqueOrThrow: jest.fn(),
-  },
 };
 const mockMediamtx = {
   patchPath: jest.fn(),
@@ -38,6 +36,7 @@ const mockMediamtx = {
   addStreamPaths: jest.fn(),
   deleteStreamPaths: jest.fn(),
   setStreamRecording: jest.fn(),
+  listReadyPaths: jest.fn(),
 };
 // onStreamEnded должен возвращать Promise — StreamService.endBroadcast вешает на него .catch.
 const mockRecording = {
@@ -56,6 +55,7 @@ describe('StreamService', () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    mockPrisma.$transaction.mockImplementation(async run => run(mockPrisma));
     mockRecording.onStreamEnded.mockResolvedValue(undefined);
     mockPrisma.event.updateMany.mockResolvedValue({ count: 0 });
     mockRecording.deleteRecordingsForStreams.mockResolvedValue(undefined);
@@ -329,11 +329,11 @@ describe('StreamService', () => {
         where: { id: 'b1', streamId: 's1', endedAt: null, pausedAt: { lt: where.pausedAt.lt } },
       }));
       expect(mockPrisma.broadcast.update).toHaveBeenCalledWith({
-        where: { id: 'b1' },
+        where: { id: 'b1', streamId: 's1', endedAt: null, pausedAt },
         data: { endedAt: pausedAt, pausedAt: null },
       });
       expect(mockPrisma.stream.update).toHaveBeenCalledWith({
-        where: { id: 's1' },
+        where: { id: 's1', orgId: 'o1' },
         data: { currentBroadcastId: null },
       });
       expect(mockRecording.onStreamEnded).toHaveBeenCalledWith('b1', 'club/court-a');
@@ -374,61 +374,112 @@ describe('StreamService', () => {
   });
 
   describe('setRecording — финализация склейки', () => {
-    it('REC off при открытой паузе (не в эфире) → Broadcast закрывается endedAt=pausedAt и финализируется', async () => {
-      // loadForOrg → findFirst; далее setRecording делает findUniqueOrThrow(org), update, findUnique(fresh)
-      mockPrisma.stream.findFirst.mockResolvedValue({
-        id: 's1', orgId: 'o1', slug: 'court-a', org: { slug: 'club' },
-      });
-      mockPrisma.organization.findUniqueOrThrow = jest.fn().mockResolvedValue({ slug: 'club' });
-      mockPrisma.stream.update.mockResolvedValue({ id: 's1', slug: 'court-a' });
-      const pausedAt = new Date('2026-07-03T10:00:00Z');
-      mockPrisma.stream.findUnique.mockResolvedValue({
-        id: 's1', slug: 'court-a', isLive: false, currentBroadcastId: 'b1',
-        org: { slug: 'club' },
-      });
+    const pausedAt = new Date('2026-07-03T10:00:00Z');
+    const paused = {
+      id: 's1', orgId: 'o1', slug: 'court-a', org: { slug: 'club' },
+      isLive: false, currentBroadcastId: 'b1', recordingEnabled: true, recordingMode: 'manual',
+    };
+    const finish = { enabled: false, expected: { broadcastId: 'b1', pausedAt: pausedAt.toISOString() } };
+
+    beforeEach(() => {
+      mockMediamtx.listReadyPaths.mockResolvedValue(new Set());
+      mockPrisma.stream.findFirst.mockResolvedValue(paused);
+      mockPrisma.stream.update.mockImplementation(async ({ data }) => ({ ...paused, ...data }));
       mockPrisma.broadcast.findFirst.mockResolvedValue({ id: 'b1', pausedAt });
-      mockPrisma.broadcast.update.mockResolvedValue({});
+    });
 
-      await service.setRecording('o1', 's1', { enabled: false });
+    it('отклоняет старое подтверждение до отключения записи возобновившегося эфира', async () => {
+      mockPrisma.stream.findFirst.mockResolvedValue({ ...paused, isLive: true });
 
+      await expect(service.setRecording('o1', 's1', finish)).rejects.toBeInstanceOf(ConflictException);
+      expect(mockMediamtx.setStreamRecording).not.toHaveBeenCalled();
+      expect(mockPrisma.stream.update).not.toHaveBeenCalled();
+      expect(mockRecording.onStreamEnded).not.toHaveBeenCalled();
+    });
+
+    it('возвращает время паузы только своего эфира и не принимает его после повторного обрыва', async () => {
+      mockPrisma.stream.findFirst.mockResolvedValueOnce({ ...paused, broadcasts: [] });
+      const detail = await service.getByIdForOrg('o1', 's1');
+      expect(detail.pausedAt).toEqual(pausedAt);
+      expect(mockPrisma.broadcast.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'b1', streamId: 's1', stream: { orgId: 'o1' }, endedAt: null },
+      }));
+      mockPrisma.broadcast.findFirst.mockResolvedValue({ id: 'b1', pausedAt: new Date(+pausedAt + 5000) });
+      await expect(service.setRecording('o1', 's1', { mode: 'auto', expected: finish.expected }))
+        .rejects.toBeInstanceOf(ConflictException);
+      expect(mockPrisma.stream.update).not.toHaveBeenCalled();
+      expect(mockPrisma.broadcast.update).not.toHaveBeenCalled();
+    });
+
+    it('не применяет подтверждение к другому эфиру или уже завершённой паузе', async () => {
+      for (const currentBroadcastId of ['b2', null]) {
+        mockPrisma.stream.findFirst.mockResolvedValue({ ...paused, currentBroadcastId });
+        await expect(service.setRecording('o1', 's1', finish)).rejects.toBeInstanceOf(ConflictException);
+      }
+      expect(mockMediamtx.setStreamRecording).not.toHaveBeenCalled();
+      expect(mockPrisma.stream.update).not.toHaveBeenCalled();
+    });
+
+    it('не завершает запись, пока publish в пути или сигнал нельзя проверить', async () => {
+      mockMediamtx.listReadyPaths.mockResolvedValueOnce(new Set(['club/court-a'])).mockRejectedValueOnce(new Error());
+      await expect(service.setRecording('o1', 's1', finish)).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.setRecording('o1', 's1', finish)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(mockMediamtx.setStreamRecording).not.toHaveBeenCalled();
+      expect(mockPrisma.stream.update).not.toHaveBeenCalled();
+    });
+
+    it('ждёт незавершённый publish перед проверкой паузы', async () => {
+      mockPrisma.stream.findUnique.mockResolvedValue(paused);
+      let resume!: () => void;
+      mockPrisma.broadcast.update.mockImplementationOnce(() => new Promise<void>(resolve => { resume = resolve; }));
+      mockPrisma.stream.update.mockImplementationOnce(async () => {
+        mockPrisma.stream.findFirst.mockResolvedValue({ ...paused, isLive: true });
+      });
+
+      const publish = service.handleWebhook('live/club/court-a', 'publish');
+      await new Promise(resolve => setImmediate(resolve));
+      const stop = expect(service.setRecording('o1', 's1', finish)).rejects.toBeInstanceOf(ConflictException);
+      await new Promise(resolve => setImmediate(resolve));
+      resume();
+      await Promise.all([publish, stop]);
+      await new Promise(resolve => setImmediate(resolve));
+      expect(mockMediamtx.setStreamRecording).not.toHaveBeenCalled();
+      expect(mockRecording.onStreamEnded).not.toHaveBeenCalled();
+    });
+
+    it('проверяет формат условия и назначение исполнителя до управления записью', async () => {
+      await expect(service.setRecording('o1', 's1', { enabled: false, expected: {} as never }))
+        .rejects.toBeInstanceOf(BadRequestException);
+      mockPrisma.stream.findFirst.mockResolvedValue(null);
+      await expect(service.setRecording('o1', 's1', finish, 'user')).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.stream.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ orgId: 'o1', executors: expect.any(Object) }),
+      }));
+      expect(mockMediamtx.setStreamRecording).not.toHaveBeenCalled();
+    });
+
+    it('REC off при открытой паузе (не в эфире) → Broadcast закрывается endedAt=pausedAt и финализируется', async () => {
+      const result = await service.setRecording('o1', 's1', finish);
+
+      expect(result.currentBroadcastId).toBeNull();
+      expect(mockMediamtx.setStreamRecording).toHaveBeenCalledWith('club', 'court-a', false);
       expect(mockPrisma.broadcast.update).toHaveBeenCalledWith({
-        where: { id: 'b1' },
+        where: { id: 'b1', streamId: 's1', endedAt: null, pausedAt },
         data: { endedAt: pausedAt, pausedAt: null },
       });
       expect(mockRecording.onStreamEnded).toHaveBeenCalledWith('b1', 'club/court-a');
     });
 
     it('REC off когда стрим В ЭФИРЕ → только флаги, финализации нет', async () => {
-      mockPrisma.stream.findFirst.mockResolvedValue({
-        id: 's1', orgId: 'o1', slug: 'court-a', org: { slug: 'club' },
-      });
-      mockPrisma.organization.findUniqueOrThrow = jest.fn().mockResolvedValue({ slug: 'club' });
-      mockPrisma.stream.update.mockResolvedValue({ id: 's1', slug: 'court-a' });
-      mockPrisma.stream.findUnique.mockResolvedValue({
-        id: 's1', slug: 'court-a', isLive: true, currentBroadcastId: 'b1',
-        org: { slug: 'club' },
-      });
-
-      await service.setRecording('o1', 's1', { enabled: false });
+      mockPrisma.stream.findFirst.mockResolvedValue({ ...paused, isLive: true });
+      await service.setRecording('o1', 's1', { enabled: false, expected: { broadcastId: 'b1', pausedAt: null } });
 
       expect(mockRecording.onStreamEnded).not.toHaveBeenCalled();
       expect(mockMediamtx.setStreamRecording).toHaveBeenCalledWith('club', 'court-a', false);
     });
 
     it('смена режима на auto при открытой паузе → финализация', async () => {
-      mockPrisma.stream.findFirst.mockResolvedValue({
-        id: 's1', orgId: 'o1', slug: 'court-a', org: { slug: 'club' },
-      });
-      mockPrisma.stream.update.mockResolvedValue({ id: 's1', slug: 'court-a' });
-      mockPrisma.stream.findUnique.mockResolvedValue({
-        id: 's1', slug: 'court-a', isLive: false, currentBroadcastId: 'b1',
-        org: { slug: 'club' },
-      });
-      mockPrisma.broadcast.findFirst.mockResolvedValue({ id: 'b1', pausedAt: new Date() });
-      mockPrisma.broadcast.update.mockResolvedValue({});
-
       await service.setRecording('o1', 's1', { mode: 'auto' });
-
       expect(mockRecording.onStreamEnded).toHaveBeenCalledWith('b1', 'club/court-a');
     });
   });
@@ -770,6 +821,7 @@ describe('StreamService', () => {
         ingestKeyCreatedAt: new Date(), currentBroadcastId: null,
         createdAt: new Date(),
         ingestKey: 'secret',
+        broadcasts: [],
         recordingEnabled: true,
         recordingMode: 'auto',
       });

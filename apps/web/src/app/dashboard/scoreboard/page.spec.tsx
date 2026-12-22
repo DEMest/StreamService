@@ -89,6 +89,21 @@ it('показывает очередь только выбранного ков
   expect(rows()).toHaveLength(1);
 });
 
+it('в завершённой схватке объясняет, почему запись обрывается', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'finished' };
+  const bout = { id: 'one', status: 'finished', clipStatus: 'partial', redScore: 5, blueScore: 2, revision: 3 };
+  get.mockImplementation(async path => path.endsWith('/cup') ? {
+    ...event, venues: [{ id: 'mat', number: 1, bouts: [bout] }],
+  } : { items: [event], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(JSON.stringify(tree.toJSON())).toContain('В клипе только начало схватки до обрыва записи');
+});
+
 it.each([
   ['no_stream', 'привяжите трансляцию', 'no_stream', 'не была привязана'],
   ['offline', 'запустите эфир', 'offline', 'эфир ковра не шёл'],

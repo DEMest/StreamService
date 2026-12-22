@@ -314,6 +314,9 @@ export class BoutRecordingDto {
   @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
   hlsUrl: string;
 
+  @ApiPropertyOptional({ description: 'В клипе сохранилось только начало схватки до обрыва записи.' })
+  partial?: boolean;
+
   @ApiProperty({ type: 'integer', minimum: 1, maximum: 4, nullable: true })
   quad: number | null;
 }

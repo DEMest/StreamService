@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Pulse, Warning, Users, Timer, FilmStrip, Broadcast } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
+import { formatBytes } from './channel';
 
 /** Точка графика (см. StatsSample в apps/api/src/stats/stats.types.ts). */
 interface StatsSample {
@@ -52,20 +53,6 @@ function formatUptime(seconds: number | null): string {
   const s = seconds % 60;
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 Б';
-  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
-  let i = Math.min(units.length - 1, Math.floor(Math.log10(bytes) / 3));
-  let value = bytes / 1000 ** i;
-  let digits = i >= 3 && value < 100 ? 1 : 0;
-  if (Number(value.toFixed(digits)) >= 1000 && i < units.length - 1) {
-    i += 1;
-    value = bytes / 1000 ** i;
-    digits = value < 100 ? 1 : 0;
-  }
-  return `${value.toFixed(digits).replace('.', ',')} ${units[i]}`;
 }
 
 /**
