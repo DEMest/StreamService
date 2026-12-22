@@ -105,23 +105,23 @@
   transition: transform var(--move) var(--curve),opacity var(--quick);
 }
 .af .af-dock nav {
+  position: relative; isolation: isolate;
   background: var(--ink); color: white; height: var(--dock); display: flex; margin: auto; max-width: 520px;
   align-items: stretch; justify-content: space-between; padding: 8px; border-radius: 55px;
   box-shadow: 0 12px 34px rgba(0,0,0,.19); pointer-events: auto;
 }
 .af .dock-tab {
   position: relative; flex: 1 1 0; min-width: 0; border-radius: 44px; overflow: hidden;
-  transition: flex-grow var(--move) var(--curve),background-color var(--quick),color var(--quick),scale var(--quick);
+  touch-action: manipulation;
 }
 .af .dock-tab.active { flex-grow: 2.08; background: white; color: var(--ink); }
 .af .tab-label {
   font-size: 14px; letter-spacing: -.025em; font-weight: 650; display: grid; grid-template-columns: 0fr;
-  transition: grid-template-columns var(--move) var(--curve),opacity var(--quick); opacity: 0;
+  opacity: 0;
 }
 .af .tab-label>span { display: block; overflow: hidden; }
 .af .tab-label>span:before { content: ""; display: inline-block; width: 8px; }
 .af .active .tab-label { grid-template-columns: 1fr; opacity: 1; }
-.af .active .tab-icon { animation: af-pop var(--move) var(--spring); }
 .af .tab-icon { position: relative; display: flex; align-items: center; }
 .af .tab-icon i { position: absolute; right: -2px; top: -2px; width: 6px; height: 6px; background: var(--red); border-radius: 50%; }
 .af-intro {
@@ -336,7 +336,6 @@
   }
   .af .dock-tab {
     display: flex; padding-inline: clamp(12px,1.25vw,25px); border-radius: 55px; flex: none;
-    transition: background var(--quick),color var(--quick),scale var(--quick);
   }
   .af .dock-tab.active { flex: none; color: white; background: var(--ink); }
   .af .dock-tab[href="/more"] { order: 2; }
@@ -481,7 +480,7 @@
 @media (min-width:760px) and (hover:hover) {
   .af .turn:hover, .af .main-cta:hover, .af .circle:not(.saved):hover { background: var(--ink); color: white; border-color: var(--ink); }
   .af .main-cta:hover { background: #e73214; }
-  .af .dock-tab:not(.active):hover:hover, .af .head-search:hover, .af .head-saved:hover { background: var(--mist); }
+  .af nav:not([data-glide]) .dock-tab:not(.active):hover, .af .head-search:hover, .af .head-saved:hover { background: var(--mist); }
   .af .text-link:hover .icon, .af .about-cta:hover .icon { translate: 3px -3px; }
   .af .steps button:hover i { background: var(--red); }
 }
@@ -792,10 +791,10 @@
   .af .dock-tab { height: 100%; padding: 0; flex: 1 1 0; }
   .af .dock-tab.active { flex: 0 0 auto; padding-inline: clamp(9px,3vw,16px); }
   .af .dock-tab .tab-icon svg { width: clamp(17px,5vw,22px); }
-  .af .dock-tab .tab-label { font-size: clamp(12.5px,3.46vw,15px); }
+  .af .dock-tab .tab-label, .af .dock-outgoing { font-size: clamp(12.5px,3.46vw,15px); }
   /* Safari иначе определяет зону доступности по тексту за пределами иконки. */
   .af .dock-tab:not(.active) .tab-label { visibility: hidden; }
-  .af .tab-label>span:before { width: 6px; }
+  .af .tab-label>span:before, .af .dock-outgoing[data-icon]::before { content: ""; display: inline-block; width: 6px; }
   .af .dock-tab.active[href="/athletes"] { padding-inline: 10px; }
 }
 @media (max-width:380px) {
@@ -971,6 +970,36 @@
   .af .tool-link { gap: 11px; padding: 13px; }
   .af .tool-sign { width: 40px; }
   .af .tool-link .col small { font-size: 12px; }
+}
+/* Текст и значки меняют цвет в месте пересечения с плашкой.
+   Движутся только декоративные элементы, а не зоны нажатия. */
+.af .dock-marker, .af .dock-outgoing { display: none; }
+.af nav[data-glide] :is(.dock-marker, .dock-outgoing) {
+  display: block; position: absolute; left: 0; pointer-events: none;
+}
+.af .dock-marker { background: white; border-radius: 999px; }
+.af .dock-outgoing {
+  align-self: center; white-space: nowrap; letter-spacing: -.025em; font-weight: 650;
+  opacity: 0; color: white; mix-blend-mode: difference;
+}
+.af .dock-outgoing::after { content: attr(data-label); }
+.af .af-dock nav[data-glide] .dock-tab {
+  color: white; background: transparent; overflow: visible; mix-blend-mode: difference;
+}
+.af .dock-tab :is(.tab-icon, .tab-label) { pointer-events: none; }
+@media (min-width: 760px) {
+  .af .af-dock nav[data-glide] { background: white; }
+  .af .dock-marker { background: var(--ink); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .af .dock-tab:active :is(.tab-icon, .tab-label) { scale: .94; }
+  .af-header[data-section-enter] ~ main {
+    --liga-distance: 0px;
+    animation: af-section-in 380ms cubic-bezier(.16,.88,.2,1) backwards;
+  }
+  @keyframes af-section-in {
+    from { opacity: .14; transform: translate3d(0,16px,0); }
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   .af .af-dock, .af .af-dock * { animation: none !important; transition: none !important; }
