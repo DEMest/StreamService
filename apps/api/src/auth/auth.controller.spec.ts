@@ -83,7 +83,7 @@ describe('AuthController', () => {
       { refreshToken: 'old-refresh' },
       res as any,
     );
-    expect(auth.refresh).toHaveBeenCalledWith('old-refresh');
+    expect(auth.refresh).toHaveBeenCalledWith('old-refresh', true);
     expect(body).toMatchObject({ accessToken: 'a2', refreshToken: 'r2' });
     expect(res.cookie).not.toHaveBeenCalled();
     expect(res.clearCookie).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe('AuthController', () => {
       { refreshToken: 'from-body' },
       res as any,
     );
-    expect(auth.refresh).toHaveBeenCalledWith('from-body');
+    expect(auth.refresh).toHaveBeenCalledWith('from-body', true);
     expect(body).toMatchObject({ accessToken: 'a3', refreshToken: 'r3' });
     expect(res.cookie).not.toHaveBeenCalled();
     expect(res.clearCookie).not.toHaveBeenCalled();

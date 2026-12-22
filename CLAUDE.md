@@ -292,27 +292,19 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   Ссылки открывают экран `/profile` с токеном во фрагменте. Публичный контракт
   описан в [документации API](docs/api-contract.md#аккаунты-зрителей).
 - On HTTP test stands set `COOKIE_SECURE=false`, otherwise the browser drops the cookie and `/v1/org/me` returns 401.
-- **Админка суперадмина отвечает только на `admin.liga-live.ru`**: на основном
-  домене `/admin` уезжает 301-м на поддомен, а `/api/v1/admin` отдаёт 404. Это
-  не украшение, а единственный способ держать в одном браузере две сессии
-  сразу: cookie ставятся без атрибута `domain`, то есть host-only, и на разных
-  именах живут независимо. На одном домене второй вход просто перезаписывал бы
-  первый. Обратная сторона того же свойства: перенести уже выданную сессию на
-  соседнее имя нельзя. Суперадмин, вошедший на основном домене, доедет по
-  редиректу до админки, но войти ему придётся там ещё раз — это цена
-  разделения, а не недоработка. Клиентский код про хосты ничего не знает
-  намеренно: топология описана только в конфиге nginx.
-- **Исключение из правила «мерж = релиз»**: разделение живёт в
-  `infra/deploy/nginx-streamservice.conf`, а его `deploy.sh` не копирует и не
-  перезагружает. Пока конфиг не применён на сервере руками (порядок — в
-  `infra/deploy/DEPLOY.md`), мерж в этой части не меняет ничего. В
-  `docker-compose.yml` для поддомена нет ничего намеренно: любая правка compose
-  тянет за собой перезапуск MediaMTX с разрывом ингеста.
-- `apps/web/src/middleware.ts` проверяет **роль**, а не только валидность
-  токена: `/admin` — суперадмин, `/dashboard` — организация, чужой раздел даёт
-  редирект. Иначе страница чужого раздела отрисовывалась бы каркасом, сыплющим
-  403 из API. Он же знает про топологию хостов: суперадмина с `/dashboard`
-  уводит на `/`, а не в `/admin`, которого на этом имени нет.
+- На основном домене `/admin` перенаправляет на `admin.`, а `/api/v1/admin`
+  возвращает 404. Публичные ссылки на кабинеты проходят через `/profile/panel`.
+  Сайт получает от API одноразовый код на минуту и адрес кабинета из `SITE_URL`
+  и роли. Поддомен обменивает код через `/api/v1/auth/panel-enter`, проверив
+  источник запроса. Для суперадмина это `admin.`, для менеджера рекламы — `ads.`.
+  Правила маршрутизации описаны в `k8s/overlays/prod/ingress-prod.yaml`.
+- Cookie ограничены своим хостом. У сайта и открытого из него кабинета одна
+  запись `StaffSession`. Выход отзывает её для обоих доменов. Самостоятельные
+  входы в других браузерах или на других доменах остаются независимыми.
+  На локальном HTTP-стенде сайт и кабинеты используют один хост.
+- `apps/web/src/middleware.ts` проверяет доступ к разделам по `SECTIONS`.
+  Переход служебной роли из Студии ведёт в профиль. API проверяет действующую
+  сессию и роль при обращении к закрытым данным.
 
 ### Chat (`chat/`) — one room per Stream
 - `/chat` Socket.io namespace. Client emits `join { orgSlug, streamSlug?, key? }`; `ChatService.resolveStreamId` maps that to a Stream (a private one only with its `previewKey`) and the socket joins `stream:<streamId>` (`chatRoomKey`). There is no cross-Stream room.
@@ -337,9 +329,9 @@ The org-overview canvas is a **separate** component (`OrgCanvasPlayer.tsx`), whi
 | Route | Page |
 |-------|------|
 | `/` | Landing / public catalog of live orgs |
-| `/login` | Login (superadmin + org_admin + ad_manager). Куда вести после входа, решает общая таблица разделов `apps/web/src/lib/sections.ts` — та же, что питает middleware и шапку |
+| `/login` | Вход в аккаунт. Организатор и сотрудники переходят в профиль с доступными разделами |
 | `/admin`, `/admin/requests`, `/admin/feedback`, `/admin/capacity` | Superadmin: orgs/users, contact requests, feedback, ёмкость сервера. **Отвечают только на `admin.<домен>`** — на основном домене nginx уводит 301-м (см. раздел про cookie выше) |
-| `/admin/ads` | Управление рекламой. Единственная страница, отвечающая на **двух** именах: `admin.<домен>` (суперадмину — его объявления) и `ads.<домен>` (рекламному менеджеру — вся реклама платформы) |
+| `/admin/ads` | Управление рекламой. Доступно на двух именах `admin.<домен>` (суперадмину — его объявления) и `ads.<домен>` (рекламному менеджеру — вся реклама платформы) |
 | `/dashboard` | Org dashboard (streams, broadcasts, storage) |
 | `/dashboard/streams/[id]` | One Stream: ingest instructions, recordings, preview upload |
 | `/streams`, `/organizations`, `/archive`, `/search` | Public listings and search |

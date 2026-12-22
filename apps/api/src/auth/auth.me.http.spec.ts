@@ -31,7 +31,10 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
         AuthService,
         {
           provide: PrismaService,
-          useValue: { user: { findUnique: findUser }, organization: { findUnique: findOrg } },
+          useValue: {
+            user: { findUnique: findUser }, organization: { findUnique: findOrg },
+            staffSession: { deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }) },
+          },
         },
       ],
     }).compile();
@@ -66,6 +69,13 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
     const expired = await fetch(`${baseUrl}/v1/auth/me`, { headers: { cookie: 'refresh_token=fixture' } });
     expect(expired.status).toBe(401);
     expect(expired.headers.has('x-session-refresh')).toBe(false);
+  });
+
+  it('не выдаёт код служебного кабинета гостю и организации', async () => {
+    const url = baseUrl + '/v1/auth/panel-ticket';
+    expect((await fetch(url, { method: 'POST' })).status).toBe(401);
+    const headers = { cookie: `access_token=${await signAccess()}` };
+    expect((await fetch(url, { method: 'POST', headers })).status).toBe(403);
   });
 
   it('отвечает 200 с cookie access_token', async () => {

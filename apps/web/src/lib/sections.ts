@@ -71,7 +71,7 @@ export function isAdminPath(pathname: string): boolean {
 }
 
 /**
- * Раздел роли после входа. Прокси направляет запрос на нужный домен.
+ * Основной раздел роли внутри кабинета. С сайта в него переходят через профиль.
  * При отказе в доступе middleware отдельно проверяет, можно ли покидать
  * панель, поскольку на основном домене может быть другая сессия.
  *
@@ -80,3 +80,25 @@ export function isAdminPath(pathname: string): boolean {
 export function homeForRole(role: string): string {
   return SECTIONS.find((s) => s.home === role)?.path ?? '/';
 }
+
+// Только эти страницы можно открыть по ссылке из публичного профиля.
+// Доступ к каждой из них определяет та же таблица, что и в middleware.
+export const panelPages = [
+  { path: '/admin', label: 'Управление организациями' },
+  { path: '/admin/requests', label: 'Заявки' },
+  { path: '/admin/feedback', label: 'Обратная связь' },
+  { path: '/admin/capacity', label: 'Ёмкость сервера' },
+  { path: '/admin/ads', label: 'Управление рекламой' },
+];
+
+export function panelHref(path: string) {
+  return '/profile/panel?to=' + path;
+}
+
+export const studioEvents = { id: 'events', href: '/dashboard/events', title: 'Турниры' };
+export const organizerSections = [
+  { id: 'streams', href: '/dashboard', title: 'Каналы' },
+  studioEvents,
+  { id: 'access', href: '/dashboard/access', title: 'Доступы' },
+  { id: 'help', href: '/dashboard/help', title: 'Справка' },
+];

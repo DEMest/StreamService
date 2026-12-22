@@ -10,7 +10,7 @@ import { studioHref } from '@/components/studioHref';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { LEGAL } from '@/lib/legal';
-import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
+import { homeForRole, isAdminPath, organizerSections, panelHref, panelPages, sectionFor } from '@/lib/sections';
 import { EventSubscriptions } from './EventSubscriptions';
 import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
@@ -114,7 +114,7 @@ function revealResponse(message: HTMLParagraphElement | null) {
   message?.scrollIntoView({ block: 'nearest' });
 }
 
-export function ProfileAccount() {
+export function ProfileAccount({ panel = false }: { panel?: boolean }) {
   const session = useMeQuery();
   const client = useQueryClient();
   const router = useRouter();
@@ -132,6 +132,7 @@ export function ProfileAccount() {
 
   useEffect(() => {
     function readLink() {
+      if (panel) return;
       const params = new URLSearchParams(window.location.hash?.slice(1));
       if (!params.has('verifyEmail') && !params.has('resetPassword')) return;
       // Токен нужен только этой форме. Не оставляем его в истории или в ссылке при копировании.
@@ -148,7 +149,7 @@ export function ProfileAccount() {
     readLink();
     window.addEventListener('hashchange', readLink);
     return () => window.removeEventListener('hashchange', readLink);
-  }, []);
+  }, [panel]);
 
   const guest = session.error instanceof ApiRequestError && session.error.status === 401;
   const me = session.isError ? undefined : session.data;
@@ -194,6 +195,10 @@ export function ProfileAccount() {
         return;
       }
       if (action === 'reset-password') setNotice('Пароль изменён. Войдите с новым паролем.');
+      if (panel && action === 'logout') {
+        window.location.replace('/login');
+        return;
+      }
       if (sectionFor(window.location.pathname)) {
         window.location.reload();
         return;
@@ -246,7 +251,8 @@ export function ProfileAccount() {
       <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
       {session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
-        <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
+        panel ? <a href="/login" className={secondary}>Войти</a>
+          : <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
         <>
           {account?.needsConsent ? (
@@ -281,6 +287,9 @@ export function ProfileAccount() {
                   <Link prefetch={false} href={studio} className={`${primary} flex items-center justify-center`}>
                     Студия
                   </Link>
+                  {me.role === 'org_admin' && organizerSections.filter(link => link.href !== studio).map(link => (
+                    <Link key={link.href} prefetch={false} href={link.href} className={secondary}>{link.title}</Link>
+                  ))}
                 </div>
               )}
               {home && isAdminPath(home) && (
@@ -288,13 +297,13 @@ export function ProfileAccount() {
                   <p className="font-semibold text-white">
                     {me.role === 'superadmin' ? 'Администратор платформы' : 'Менеджер рекламы'}
                   </p>
-                  {/* Прокси меняет домен кабинета, поэтому переходом управляет браузер. */}
-                  <a href={home} className={secondary}>
-                    {me.role === 'superadmin' ? 'Управление организациями' : 'Управление рекламой'}
-                  </a>
-                  <a href="/login" className="flex min-h-11 items-center justify-center text-sm text-zinc-300 underline">
-                    Войти как организация
-                  </a>
+                  {panelPages.filter(({ path }) => sectionFor(path)?.roles.includes(me.role))
+                    .map(({ path, label }) => (
+                      <a key={path} href={panel ? path : panelHref(path)}
+                        className={path === home ? primary + ' flex items-center justify-center' : secondary}>
+                        {label}
+                      </a>
+                    ))}
                 </div>
               )}
               {account && <SecretaryAssignments key={`assignments-${account.id}`} accountId={account.id} />}

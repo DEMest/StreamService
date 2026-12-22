@@ -126,6 +126,115 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
     ], { env: dbEnv, encoding: 'utf8' });
   }
 
+  describe('Переход из профиля в служебный кабинет', () => {
+    beforeEach(() => {
+      jest.replaceProperty(process, 'env', { ...process.env, SITE_URL: 'https://site.test/' });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+      ['superadmin', 'admin'],
+      ['ad_manager', 'ads'],
+    ])('обменивает код %s ровно один раз и отдаёт JWT только в cookie', async (role, panel) => {
+      const user = await prisma.user.create({ data: { login: panel, role, passwordHash: await bcrypt.hash(password, 4) } });
+      const cookie = cookies(await post('login', { login: user.login, password }));
+      const issue = await post('panel-ticket', {}, { cookie, 'X-Forwarded-Host': 'other.test' });
+      expect(issue.status).toBe(200);
+      expect(issue.headers.get('cache-control')).toContain('no-store');
+      const result = await issue.json();
+      expect(result).toEqual({ origin: `https://${panel}.site.test`, ticket: expect.stringMatching(/^[\w-]{43}$/) });
+      const body = { ticket: result.ticket, role };
+      expect((await post('panel-session', body, { Origin: 'https://site.test' })).status).toBe(403);
+      const other = role === 'superadmin' ? 'ad_manager' : 'superadmin';
+      expect((await post('panel-session', { ...body, role: other })).status).toBe(401);
+
+      const exchange = () => post('panel-session', body, { 'X-Client': 'app' });
+      const attempts = await Promise.all([exchange(), exchange()]);
+      expect(attempts.map(res => res.status).sort()).toEqual([200, 401]);
+      expect(attempts.find(res => !res.ok)!.headers.has('set-cookie')).toBe(false);
+      const session = attempts.find(res => res.ok)!;
+      await expect(session.json()).resolves.toEqual({ role, login: user.login, orgId: null });
+      expect(session.headers.getSetCookie()).toEqual([
+        expect.stringMatching(/^access_token=.+HttpOnly/),
+        expect.stringMatching(/^refresh_token=.+HttpOnly/),
+      ]);
+      expect(session.headers.get('set-cookie')).not.toMatch(/domain=/i);
+      const me = await fetch(base + '/v1/auth/me', { headers: { cookie: cookies(session) } });
+      await expect(me.json()).resolves.toMatchObject({ role, sub: user.id });
+    });
+
+    it.each(['сайта', 'кабинета'])('выход со стороны %s закрывает связанный вход на обоих доменах', async side => {
+      const login = 'linked-' + side;
+      const role = 'superadmin';
+      await prisma.user.create({ data: { login, role, passwordHash: await bcrypt.hash(password, 4) } });
+      const signIn = async () => cookies(await post('login', { login, password }));
+      const site = await signIn();
+      const independent = await signIn();
+      const issue = async () => (await post('panel-ticket', {}, { cookie: site })).json();
+      const { ticket } = await issue();
+      const panel = cookies(await post('panel-session', { ticket, role }));
+      const pending = await issue();
+      const me = (cookie: string) => fetch(base + '/v1/auth/me', { headers: { cookie } });
+      const renew = (cookie: string) => post('refresh', {}, { cookie });
+      const renewed = cookies(await renew(panel));
+      const identity = await me(renewed);
+      expect(identity.status).toBe(200);
+      expect(await identity.json()).not.toHaveProperty('staffSessionId');
+      expect((await post('logout', {}, { cookie: side === 'сайта' ? site : renewed })).status).toBe(200);
+      for (const cookie of [site, panel, renewed]) {
+        expect((await me(cookie)).status).toBe(401);
+        expect((await renew(cookie)).status).toBe(401);
+      }
+      expect((await post('panel-session', { ticket: pending.ticket, role })).status).toBe(401);
+      expect((await renew(independent)).status).toBe(200);
+      expect((await me(independent)).status).toBe(200);
+    });
+
+    it('обновляет старые cookie без идентификатора сессии перед переходом', async () => {
+      const name = 'legacy-manager';
+      await prisma.user.create({ data: { login: name, role: 'ad_manager', passwordHash: await bcrypt.hash(password, 4) } });
+      // Токены приложения сохраняют прежний формат служебных JWT.
+      const { accessToken, refreshToken } = await (await login(name)).json();
+      const cookie = `access_token=${accessToken}; refresh_token=${refreshToken}`;
+      expect((await fetch(base + '/v1/auth/me', { headers: { cookie } })).status).toBe(200);
+      expect((await post('panel-ticket', {}, { cookie })).status).toBe(401);
+      const refreshed = await post('refresh', {}, { cookie });
+      expect(refreshed.status).toBe(200);
+      expect((await post('panel-ticket', {}, { cookie: cookies(refreshed) })).status).toBe(200);
+    });
+
+    it('отклоняет истёкший код и проверяет роль заново при обмене', async () => {
+      const login = 'former-manager';
+      const role = 'ad_manager';
+      const user = await prisma.user.create({ data: { login, role, passwordHash: await bcrypt.hash(password, 4) } });
+      const cookie = cookies(await post('login', { login, password }));
+      const issue = async () => (await post('panel-ticket', {}, { cookie })).json();
+      const expired = await issue();
+      const where = { session: { userId: user.id } };
+      const record = await prisma.panelTicket.findFirstOrThrow({ where });
+      expect(record.tokenHash).not.toBe(expired.ticket);
+      await prisma.panelTicket.update({ where: { tokenHash: record.tokenHash }, data: { expiresAt: new Date(0) } });
+      expect((await post('panel-session', { ticket: expired.ticket, role })).status).toBe(401);
+
+      const { ticket } = await issue();
+      expect(await prisma.panelTicket.count({ where })).toBe(1);
+      await prisma.user.update({ where: { id: user.id }, data: { role: 'superadmin' } });
+      expect((await post('panel-session', { ticket, role })).status).toBe(401);
+      expect((await post('panel-ticket', {}, { cookie })).status).toBe(401);
+    });
+
+    it('требует полную сессию сайта и настроенный HTTPS-адрес', async () => {
+      const login = 'staff';
+      await prisma.user.create({ data: { login, passwordHash: await bcrypt.hash(password, 4) } });
+      const session = await post('login', { login, password });
+      const access = cookies(session).split(';')[0];
+      expect((await post('panel-ticket', {}, { cookie: access })).status).toBe(401);
+      process.env.SITE_URL = 'http://site.test';
+      expect((await post('panel-ticket', {}, { cookie: cookies(session) })).status).toBe(503);
+      expect((await post('panel-session', { ticket: 'invalid', role: 'org_admin' })).status).toBe(400);
+    });
+  });
+
   it('требует согласие и пароль регистрации, подтверждает адрес один раз и удерживает cookie-сессию', async () => {
     const email = 'viewer@example.com';
     const register = (values: object = {}) => post('register', { ...registration, email: ' Viewer@Example.COM ', ...values });

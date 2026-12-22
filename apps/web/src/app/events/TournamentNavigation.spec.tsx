@@ -63,7 +63,7 @@ it.each([
 });
 
 it.each([
-  ['superadmin', '/admin'], ['ad_manager', '/admin/ads'], ['org_admin', '/dashboard'], ['account', undefined],
+  ['superadmin', '/profile/panel?to=/admin'], ['ad_manager', '/profile/panel?to=/admin/ads'], ['org_admin', '/dashboard'], ['account', undefined],
 ] as const)('показывает в шапке только доступные разделы для %s', async (role, home) => {
   get.mockResolvedValue({ role });
   await render('/profile');
@@ -133,4 +133,13 @@ it.each(['/admin', '/admin/ads'])('оставляет отдельную шап�
   await render(path, true);
   expect(tree.root.findByType('header').props['data-catalog-header']).toBeUndefined();
   expect(tree.root.findByProps({ href: '/organizations' })).toBeDefined();
+});
+
+it.each([
+  ['superadmin', '/admin', '/admin/profile'],
+  ['ad_manager', '/admin/ads', '/admin/ads/profile'],
+])('обе кнопки профиля %s остаются в служебном кабинете', async (role, current, profile) => {
+  get.mockResolvedValue({ role });
+  await render(current, true);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Профиль' }).map(a => a.props.href)).toEqual([profile, profile]);
 });

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { LEGAL } from '@/lib/legal';
 import type { ApiSchemas } from '@/lib/api';
 
@@ -8,6 +10,30 @@ export type Access =
 export const primary = 'viewer-primary w-full min-h-11 rounded-xl bg-[#f7d155] px-4 py-2 font-semibold text-zinc-950 disabled:opacity-60';
 export const secondary = 'viewer-secondary block w-full min-h-11 rounded-xl bg-white/10 px-4 py-3 text-center text-sm font-medium text-white';
 export const field = 'w-full min-h-11 rounded-xl border border-white/15 bg-surface-primary px-3 text-base text-white';
+
+export function LoginFields({ staffOnly = false }: { staffOnly?: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <>
+      <label className="block space-y-1.5 text-sm font-medium">
+        <span>{staffOnly ? 'Служебный логин' : 'Почта или логин'}</span>
+        <input required name="login" autoComplete="username" autoCapitalize="none" className={field} />
+      </label>
+      <div className="space-y-1.5">
+        <label htmlFor="password" className="text-sm font-medium">Пароль</label>
+        <div className="relative">
+          <input required id="password" name="password" type={visible ? 'text' : 'password'}
+            autoComplete="current-password" className={field + ' pr-12'} />
+          <button type="button" aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'}
+            onClick={() => setVisible(value => !value)}
+            className="absolute inset-y-0 right-0 grid w-12 place-items-center text-zinc-600 hover:text-black">
+            {visible ? <EyeSlash size={19} /> : <Eye size={19} />}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
 
 export function Consent() {
   return (
@@ -68,17 +94,16 @@ export function AccountAccess({ access, change, submit, nickname }: {
           defaultValue={nickname} pattern=".*\S.*" className={field} />
       )}
       {action === 'login' ? (
-        <input required name="login" autoComplete="username" autoCapitalize="none" aria-label="Почта или логин"
-          placeholder="Почта или логин" className={field} />
+        <LoginFields />
       ) : (action === 'register' || action === 'forgot-password') && (
         <input required name="email" type="email" autoComplete="email" autoCapitalize="none" maxLength={254}
           aria-label="Электронная почта" placeholder="Электронная почта" className={field} />
       )}
       {action === 'verify-email' && <p className="text-sm">Введите пароль, который вы указали при регистрации.</p>}
-      {action !== 'forgot-password' && (
-        <input required type="password" name="password" autoComplete={newPassword ? 'new-password' : 'current-password'}
-          aria-label={newPassword ? 'Новый пароль' : 'Пароль'} placeholder={newPassword ? 'Не менее 8 символов' : 'Пароль'}
-          minLength={action === 'login' ? undefined : 8} maxLength={action === 'login' ? undefined : 72}
+      {newPassword && (
+        <input required type="password" name="password" autoComplete="new-password"
+          aria-label="Новый пароль" placeholder="Не менее 8 символов"
+          minLength={8} maxLength={72}
           className={field} />
       )}
       {action === 'register' && <Consent />}
