@@ -3,13 +3,15 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, type ApiSchemas } from '@/lib/api';
 import { organizerSections, secretarySection, studioEvents } from '@/lib/sections';
 import { Brand } from './afisha/Brand';
 import { Dock, type DockTab } from './afisha/Dock';
 import { Icon } from './afisha/Icon';
+import { StudioPopup } from './dashboard/StudioPopup';
+import { FeedbackModal } from './FeedbackModal';
 import { Footer } from './Footer';
 import { studioHref } from './studioHref';
 
@@ -35,23 +37,14 @@ function sections(me: User | undefined, path: string): DockTab[] {
 }
 
 function AccountMenu({ me }: { me?: User }) {
-  const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const client = useQueryClient();
   const router = useRouter();
   const studio = studioHref(me);
-
-  useEffect(() => {
-    if (!open || !panel.current) return;
-    function outside(event: PointerEvent) {
-      if (!panel.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener('pointerdown', outside, true);
-    return () => document.removeEventListener('pointerdown', outside, true);
-  }, [open]);
 
   async function logout() {
     if (busy) return;
@@ -67,22 +60,13 @@ function AccountMenu({ me }: { me?: User }) {
     }
   }
 
-  return <div ref={panel} className="studio-account"
-    onBlur={event => {
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-    }}
-    onKeyDown={event => {
-      if (event.key === 'Escape' && open) {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    }}>
+  return <div className="studio-account">
     <button ref={trigger} type="button" aria-label="Меню профиля" aria-expanded={open}
       aria-controls={open ? 'studio-account-menu' : undefined}
       onClick={() => { trigger.current?.focus({ preventScroll: true }); setOpen(!open); }}>
       <Icon name="user" size={25} />
     </button>
-    {open && <div className="studio-popup" id="studio-account-menu">
+    {open && <StudioPopup trigger={trigger} close={() => setOpen(false)} id="studio-account-menu">
       {me && <strong>{me.role === 'org_admin' ? 'Организатор' : studio ? 'Исполнитель' : 'Профиль'}</strong>}
       <Link prefetch={false} href="/profile"><Icon name="user" />Мой профиль</Link>
       {me?.orgSlug && <Link prefetch={false} href={'/watch/' + encodeURIComponent(me.orgSlug)}>
@@ -90,9 +74,16 @@ function AccountMenu({ me }: { me?: User }) {
       </Link>}
       {studio && <Link prefetch={false} href="/more?tab=covers"><Icon name="art" />Обложки</Link>}
       <Link prefetch={false} href="/more"><Icon name="grid" />Ещё на сайте</Link>
-      {me && <button type="button" disabled={busy} onClick={logout}><Icon name="left" />Выйти</button>}
+      <button type="button" onClick={() => { setOpen(false); setFeedback(true); }}>
+        <Icon name="edit" />Обратная связь
+      </button>
+      {me && <button type="button" className="studio-logout" disabled={busy} onClick={logout}><Icon name="left" />Выйти</button>}
       {failed && <p role="alert">Не удалось выйти. Попробуйте ещё раз.</p>}
-    </div>}
+    </StudioPopup>}
+    {feedback && <FeedbackModal onClose={() => {
+      setFeedback(false);
+      trigger.current?.focus({ preventScroll: true });
+    }} />}
   </div>;
 }
 

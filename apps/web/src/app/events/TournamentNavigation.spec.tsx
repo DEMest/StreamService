@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
 import { Header } from '@/components/Header';
+import StudioLayout from '@/app/dashboard/layout';
 import EventsLayout from './layout';
 
 let mockPath: string;
@@ -16,13 +17,14 @@ jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 let tree: ReactTestRenderer;
 let client: QueryClient;
 const get = jest.spyOn(api, 'get');
-const actions = () => tree.root.findByProps({ className: 'mobile-actions lg:hidden' });
+const studioNav = () => tree.root.findByProps({ 'aria-label': 'Разделы Студии' });
+const openAccount = () => act(() => tree.root.findByProps({ 'aria-label': 'Меню профиля' }).props.onClick());
 const navigation = () => tree.root.findByProps({ 'aria-label': 'Основные разделы' });
 
 beforeEach(() => {
   jest.useFakeTimers();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  Object.assign(globalThis, { window: { location: { search: '' }, matchMedia: () => new EventTarget() } });
+  Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: { search: '' }, matchMedia: () => new EventTarget() }) });
   get.mockReset().mockResolvedValue(null);
 });
 
@@ -39,7 +41,8 @@ async function render(path: string, headerOnly = false) {
   await act(async () => {
     tree = create(
       <QueryClientProvider client={client}>
-        {headerOnly ? <Header /> : <EventsLayout><main /></EventsLayout>}
+        {path.startsWith('/dashboard') ? <StudioLayout><div /></StudioLayout> :
+          headerOnly ? <Header /> : <EventsLayout><main /></EventsLayout>}
       </QueryClientProvider>,
     );
   });
@@ -91,40 +94,44 @@ it.each([true, false])('даже из турнира (isLive=%s) вкладка 
 
 it.each([false, true])('доступ исполнителя к турнирам с учётом выбора контекста (%s)', async needsContextSelection => {
   get.mockResolvedValue({ role: 'account', account: { hasDelegatedEvents: true, needsContextSelection } });
-  await render('/dashboard/events/cup', true);
-  expect(actions().findAllByProps({ href: '/dashboard/events' })).toHaveLength(needsContextSelection ? 0 : 1);
-  if (!needsContextSelection) expect(actions().findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard/events');
-  expect(actions().findByProps({ href: '/profile' })).toBeDefined();
+  await render('/dashboard/events/cup');
+  expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(needsContextSelection ? 0 : 1);
+  if (!needsContextSelection) expect(studioNav().findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard/events');
+  openAccount();
+  expect(tree.root.findByProps({ id: 'studio-account-menu' }).findByProps({ href: '/profile' })).toBeDefined();
   expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
 });
 
-it('в Safari потеря фокуса без relatedTarget сохраняет пункт «Ещё» до клика', async () => {
-  await render('/dashboard', true);
-  const menu = tree.root.findByProps({ className: 'catalog-nav-more' });
-  act(() => menu.findByType('button').props.onClick());
-  act(() => menu.props.onBlur({ currentTarget: { contains: () => false }, relatedTarget: null }));
-  act(() => menu.findByProps({ href: '/faq' }).props.onClick());
-  expect(menu.findByType('button').props['aria-expanded']).toBe(false);
+it('закрывает меню профиля после выбора обратной связи', async () => {
+  await render('/dashboard');
+  const menu = tree.root.findByProps({ className: 'studio-account' });
+  openAccount();
+  const feedback = menu.findAllByType('button').find(button => button.children.includes('Обратная связь'))!;
+  act(() => feedback.props.onClick());
+  expect(menu.findByProps({ 'aria-label': 'Меню профиля' }).props['aria-expanded']).toBe(false);
 });
 
-it.each(['/dashboard', '/dashboard/streams/one', '/dashboard/events/cup', '/dashboard/scoreboard'])(
-  'в общей навигации на %s выделяет Студию и оставляет доступ к странице организации',
-  async path => {
-    get.mockResolvedValue({ role: 'org_admin', orgSlug: 'club' });
-    await render(path, true);
-    const links = navigation();
-    expect(actions().findByProps({ 'aria-current': 'page' }).props.href).toBe('/dashboard');
-    expect(tree.root.findByProps({ href: '/watch/club' })).toBeDefined();
-    expect(links.findByProps({ href: '/athletes' })).toBeDefined();
-    act(() => links.findByType('button').props.onClick());
-    expect(links.findByProps({ href: '/organizations' })).toBeDefined();
-  },
-);
+it.each([
+  ['/dashboard', '/dashboard'],
+  ['/dashboard/streams/one', '/dashboard'],
+  ['/dashboard/events/cup', '/dashboard/events'],
+  ['/dashboard/scoreboard', '/dashboard/events'],
+])('в Студии на %s одно меню, активный раздел и доступ к странице организации', async (path, active) => {
+  get.mockResolvedValue({ role: 'org_admin', orgSlug: 'club' });
+  await render(path);
+  expect(tree.root.findAllByType('header')).toHaveLength(1);
+  expect(tree.root.findAllByType('nav')).toHaveLength(1);
+  expect(tree.root.findAllByProps({ 'data-phone-tabs': true })).toHaveLength(0);
+  expect(studioNav().findByProps({ 'aria-current': 'page' }).props.href).toBe(active);
+  openAccount();
+  expect(tree.root.findByProps({ href: '/watch/club' })).toBeDefined();
+  expect(tree.root.findByProps({ href: '/more' })).toBeDefined();
+});
 
 it('оставляет на пульте личного аккаунта переход в профиль без доступа в Студию', async () => {
   get.mockResolvedValue({ role: 'account' });
-  await render('/dashboard/events/cup/secretary', true);
-  expect(actions().findByProps({ href: '/profile' })).toBeDefined();
+  await render('/dashboard/events/cup/secretary');
+  expect(studioNav().findByProps({ href: '/profile' })).toBeDefined();
   expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
   expect(tree.root.findAllByProps({ href: '/dashboard/events' })).toHaveLength(0);
 });

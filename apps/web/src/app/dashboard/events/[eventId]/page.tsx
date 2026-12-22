@@ -31,10 +31,10 @@ function Steps({ step, available, select, disabled }: { step: number; available:
   }, [step]);
 
   return <nav ref={tabs} className="studio-steps" aria-label="Шаги мастера">
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <ol className="studio-segment" data-step={step + 1}>
       {steps.map((label, index) => <li key={label}>
-        <button type="button" onClick={() => { select(index); }} disabled={disabled || (index === 3 ? !available : index > available)} aria-current={index === step ? 'step' : undefined}
-          className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary aria-[current=step]:bg-studio-soft aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
+        <button type="button" onClick={() => select(index)} aria-current={index === step ? 'step' : undefined}
+          disabled={disabled || (index === 3 ? !available : index > available)}>
           {index + 1}. {label}
         </button>
       </li>)}
@@ -70,7 +70,9 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   const path = `${studioEventsUrl}/${event.id}`;
 
   async function changeStep(next: number, saved = false) {
-    if ((partnerDirty || (dirty && !saved)) && !await confirm('Перейти на другой шаг? Несохранённые правки будут потеряны.', 'Перейти')) return false;
+    if ((partnerDirty || (dirty && !saved)) && !await confirm(
+      'Перейти на другой шаг? Несохранённые правки будут потеряны.', 'Перейти',
+    )) return false;
     setDirty(false);
     setPartnerDirty(false);
     setActiveStep(next);
@@ -110,7 +112,7 @@ function TournamentWizard({ event, refresh, requestedStep }: {
   return <>
     <header className="studio-heading studio-event-heading">
       <div className="min-w-0">
-        <h1 className="break-words text-2xl font-semibold text-studio-title">{title}</h1>
+        <h1 data-long={title.length > 24}>{title}</h1>
         {event.delegated && <p className="mt-1 text-sm text-studio-accent">Передан в исполнение</p>}
         <p data-published={!!event.publishedAt} className={`studio-publication mt-1 text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>
           {event.publishedAt ? 'Опубликован' : 'Черновик · скрыт от зрителей'}
@@ -119,7 +121,8 @@ function TournamentWizard({ event, refresh, requestedStep }: {
       <div className="flex flex-wrap gap-2">
         <Link href={basicDeskUrl(event.id)} className={buttonClass}>Табло</Link>
         <Link href={secretaryUrl(event.id)} className={buttonClass}>Секретарь</Link>
-        {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass} aria-label="Открыть для зрителей">Зрителям <Icon name="arrow" size={16} /></Link>}
+        {event.publishedAt && <Link href={`/events/${encodeURIComponent(event.id)}`} className={buttonClass}
+          aria-label="Открыть для зрителей">Зрителям <Icon name="arrow" size={16} /></Link>}
       </div>
     </header>
     <Steps step={step} available={available} disabled={busy} select={setStep} />

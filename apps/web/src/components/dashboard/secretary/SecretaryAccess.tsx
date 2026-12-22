@@ -194,7 +194,7 @@ export function SecretaryAccess({ data, change }: Props) {
               : <p className="text-studio-muted">Ожидает · до {date(invite.expiresAt)}</p>}
           </div>
           <button type="button" className={buttonClass} onClick={() => {
-            void confirm(`Отменить приглашение для ${invite.email}?`, 'Отменить приглашение').then(accepted => {
+            void confirm(`Отменить приглашение для ${invite.email}?`, 'Отменить приглашение', 'Оставить').then(accepted => {
               if (accepted) void change(() => api.delete(`${url}/secretary-invitations/${invite.id}`));
             });
           }}>Отменить приглашение</button>

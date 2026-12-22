@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -40,7 +40,7 @@ export function ExecutorDialog({ event, draft, executorId, onClose }: DialogProp
   const missing = data && ((selected && !person) || (event && !data.events.some(item => item.id === event.id)));
   const title = event ? event.title || 'Турнир без названия' : draft ? 'Новый турнир' : 'Студия';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const panel = dialog.current;
     panel?.showModal();
     return () => panel?.close();
@@ -48,7 +48,8 @@ export function ExecutorDialog({ event, draft, executorId, onClose }: DialogProp
 
   return <dialog ref={dialog} aria-labelledby="executor-title"
     onCancel={e => { e.preventDefault(); if (!saving.current) onClose(); }}
-    className="studio-modal studio-executor m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-studio-line bg-studio-panel text-sm text-studio-body shadow-2xl [overflow-wrap:anywhere] backdrop:bg-black/60 max-lg:[&_button]:min-h-11">
+    className="studio-modal studio-executor m-auto w-[calc(100%-1.5rem)] max-w-2xl
+      overflow-y-auto overscroll-contain bg-studio-panel text-sm">
     <div className="space-y-4 p-4 sm:p-6">
       <header className="sticky top-0 z-10 -mx-4 -mt-4 flex items-start justify-between gap-3 border-b border-studio-line bg-studio-panel px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6">
         <div>
@@ -116,7 +117,7 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
       const message = person.accountId
         ? `Отозвать все права исполнителя «${person.nickname}» ${shortId(person)} на турниры и трансляции? Назначения на ковры сохранятся.${person.streamIds.length ? ' ' + keyNotice : ''}`
         : `Отменить приглашение «${person.nickname}» ${shortId(person)}?`;
-      if (!await confirm(message, person.accountId ? 'Отозвать права' : 'Отменить приглашение')) return;
+      if (!await confirm(message, person.accountId ? 'Отозвать права' : 'Отменить приглашение', 'Оставить')) return;
     }
     saving.current = true;
     change.mutate(action);

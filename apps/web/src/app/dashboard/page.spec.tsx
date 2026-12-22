@@ -9,7 +9,7 @@ jest.mock('@/components/ImageCropModal', () => ({ ImageCropModal: 'section' }));
 jest.mock('next/link', () => 'a');
 jest.mock('@phosphor-icons/react', () => ({
   Gear: 'svg', HardDrives: 'svg', MagnifyingGlass: 'svg', Stack: 'svg', Plus: 'svg', ArrowRight: 'svg', DotsThreeVertical: 'svg',
-  LockSimple: 'svg', VideoCamera: 'svg', Trash: 'svg', X: 'svg',
+  LockSimple: 'svg', VideoCamera: 'svg', Trash: 'svg', X: 'svg', PencilSimple: 'svg', Warning: 'svg',
 }));
 
 it('приостановленная загрузка каналов сообщает об ожидании сети', () => {
@@ -71,6 +71,68 @@ it('даёт старому каналу без названия и slug пон�
     expect(tree.root.findByProps({ 'aria-label': 'Смотреть эфир · Основной поток' }).props.href).toBe('/watch/arena');
     act(() => tree.root.findByProps({ type: 'search' }).props.onChange({ target: { value: 'основной' } }));
     expect(tree.root.findByProps({ href: '/dashboard/streams/old' })).toBeDefined();
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
+
+it('различает запись, паузу и отсутствие сигнала, блокирует удаление при возобновлении эфира', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['org-profile'], { id: 'org', slug: 'arena', name: 'Зал' });
+  const channels = [
+    { id: '1', name: 'Ковёр 1', slug: 'one', isLive: true, recordingEnabled: true },
+    { id: '2', name: 'Ковёр 2', slug: 'two', isLive: false, recordingEnabled: true,
+      recordingMode: 'manual', currentBroadcastId: 'session' },
+    { id: '3', name: 'Ковёр 3', slug: 'three', isLive: false, recordingEnabled: true, recordingMode: 'manual' },
+  ];
+  client.setQueryData(['org-streams-list'], channels);
+  let tree!: ReactTestRenderer;
+  const open = (number: number) => act(() => {
+    tree.root.findByProps({ 'aria-label': 'Меню канала · Ковёр ' + number }).props.onClick({
+      currentTarget: { focus: jest.fn() },
+    });
+  });
+  const remove = () => tree.root.findAllByType('button').find(button =>
+    button.children.some(label => typeof label === 'string' && label.trim() === 'Удалить'))!;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><DashboardPage /></QueryClientProvider>); });
+    expect(tree.root.findByProps({ 'data-recording': 'active' }).children).toContain('Идёт запись');
+    expect(tree.root.findByProps({ 'data-recording': 'paused' }).children).toContain('Запись на паузе');
+    expect(JSON.stringify(tree.toJSON())).toContain('Запись включена');
+    open(1);
+    expect(remove().props.disabled).toBe(true);
+    open(2);
+    expect(remove().props.disabled).toBe(true);
+    open(3);
+    expect(remove().props.disabled).toBe(false);
+    act(() => remove().props.onClick());
+    expect(tree.root.findByType('dialog').props['aria-label']).toBe('Удалить канал?');
+    await act(async () => {
+      client.setQueryData(['org-streams-list'], channels.map(item => ({ ...item, isLive: true })));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(remove().props.disabled).toBe(true);
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+  }
+});
+
+it('не отправляет пустой, числовой, слишком длинный и занятый адрес', () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['org-profile'], { id: 'org', slug: 'arena', name: 'Зал' });
+  client.setQueryData(['org-streams-list'], [{ id: '1', name: 'Зал А', slug: 'mat-1' }]);
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><DashboardPage /></QueryClientProvider>); });
+    act(() => tree.root.findAllByType('button').find(button => button.children.includes('Новый канал'))!.props.onClick());
+    const change = (value: string) => {
+      act(() => tree.root.findByProps({ id: 'stream-slug' }).props.onChange({ target: { value } }));
+      return tree.root.findByProps({ type: 'submit' }).props.disabled;
+    };
+    for (const address of ['', '001', '1-2', 'mat--2', 'a'.repeat(33), ' MAT-1 ']) expect(change(address)).toBe(true);
+    expect(change('mat-2')).toBe(false);
   } finally {
     act(() => tree.unmount());
     client.clear();

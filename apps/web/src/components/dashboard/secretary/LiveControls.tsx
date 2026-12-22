@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DeskPicker } from '../DeskPicker';
 import { useStudioConfirm } from '../StudioConfirm';
 import { buttonClass, Field, inputClass, primaryClass } from '../tournament/StudioFields';
 import { resultQuestion } from './BoutResultForm';
@@ -8,9 +9,17 @@ type Props = {
   venue: Venue; bout: Bout; points: number[]; blocked: boolean; onAction: (decision: Decision) => void;
 };
 
-const reasons = {
-  action: 'Приём', passivity: 'Пассивность соперника', sanction: 'Санкция', challenge: 'Проигранный спор',
-};
+const reasons = [
+  { id: 'action', text: 'Приём' },
+  { id: 'passivity', text: 'Пассивность соперника' },
+  { id: 'sanction', text: 'Санкция' },
+  { id: 'challenge', text: 'Проигранный спор' },
+];
+const warnings = [
+  { id: '0', text: 'Без баллов' },
+  { id: '1', text: '+1 сопернику' },
+  { id: '2', text: '+2 сопернику' },
+];
 
 export function LiveControls({ venue, bout, points, blocked, onAction }: Props) {
   const confirm = useStudioConfirm(blocked ? 'blocked' : bout.revision);
@@ -39,21 +48,12 @@ export function LiveControls({ venue, bout, points, blocked, onAction }: Props) 
 
   return <>
     <div className="studio-desk-options">
-      <Field label="За что баллы">
-        <select className={inputClass} value={basis} onChange={event => setBasis(event.target.value)}>
-          {Object.entries(reasons).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </Field>
-      <Field label="Предупреждение">
-        <select className={inputClass} value={warningPoints} onChange={event => setWarningPoints(Number(event.target.value))}>
-          <option value="0">Без баллов</option>
-          <option value="1">+1 сопернику</option>
-          <option value="2">+2 сопернику</option>
-        </select>
-      </Field>
+      <DeskPicker label="За что баллы" options={reasons} value={basis} onChange={setBasis} fixedHeight />
+      <DeskPicker label="Предупреждение" options={warnings} value={String(warningPoints)}
+        onChange={value => setWarningPoints(Number(value))} fixedHeight />
     </div>
     <div className="studio-desk-buttons">
-      {corners.map(corner => <div key={corner} role="group" aria-label={`${cornerLabel[corner]} угол`} className="min-w-0 space-y-2">
+      {corners.map(corner => <div key={corner} role="group" aria-label={`${cornerLabel[corner]} угол`} className="min-w-0">
         <div className="studio-desk-points">
           {points.map(value => <button key={value} type="button" aria-label={`${cornerLabel[corner]} +${value}`}
             data-corner={corner}
@@ -63,7 +63,7 @@ export function LiveControls({ venue, bout, points, blocked, onAction }: Props) 
         </div>
         <button type="button" className={`${buttonClass} min-h-11 w-full`} disabled={!bout[`${corner}Score`]}
           aria-label={`${cornerLabel[corner]} −1`} onClick={() => setDeduct(corner)}>−1</button>
-        <button type="button" className={`${buttonClass} min-h-11 w-full px-1 text-xs sm:text-sm`}
+        <button type="button" className={`${buttonClass} studio-desk-warn min-h-11 w-full`}
           aria-label={`Предупреждение · ${cornerLabel[corner]}`} onClick={() => void warn(corner)}>
           {bout[`${corner}Warnings`] === 2 ? '3-е предупреждение' : 'Предупреждение'}
         </button>
@@ -83,7 +83,9 @@ export function LiveControls({ venue, bout, points, blocked, onAction }: Props) 
       </div>
     </form>}
     <button type="button" className={`${buttonClass} min-h-11 w-full`} disabled={!bout.canUndo} onClick={() => {
-      void confirm(`Отменить последнее действие?\n${bout.undoLabel ?? ''}`, 'Отменить действие').then(accepted => {
+      void confirm(
+        `Отменить последнее действие?\n${bout.undoLabel ?? ''}`, 'Отменить действие', 'Оставить',
+      ).then(accepted => {
         if (accepted) onAction({ kind: 'undo' });
       });
     }}>Отменить последнее{bout.canUndo && bout.undoLabel ? ` · ${bout.undoLabel}` : ''}</button>

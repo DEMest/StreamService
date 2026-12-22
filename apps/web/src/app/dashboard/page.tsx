@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './channels.css';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { StudioPopup } from '@/components/dashboard/StudioPopup';
 import { ChannelRow } from '@/components/dashboard/ChannelRow';
 import { Art } from '@/components/afisha/Art';
 import { Icon } from '@/components/afisha/Icon';
@@ -28,6 +29,10 @@ interface OrgStreamSummary {
 }
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function hasBroadcast(stream: OrgStreamSummary) {
+  return stream.isLive || !!stream.currentBroadcastId;
+}
 
 interface OrgProfile {
   overviewLayout?: ApiSchemas['OverviewLayoutDto'] | null;
@@ -56,9 +61,10 @@ export default function DashboardPage() {
   const qc = useQueryClient();
   const confirm = useStudioConfirm();
   const [createOpen, setCreateOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<OrgStreamSummary | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<OrgStreamSummary | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
 
@@ -88,6 +94,8 @@ export default function DashboardPage() {
   const sortedStreams = [...(streamsList ?? [])].sort((a, b) =>
     channelName(a).localeCompare(channelName(b), 'ru', { numeric: true }),
   );
+  // Во время подтверждения удаления сигнал может вернуться.
+  const deleteTarget = sortedStreams.find(stream => stream.id === deleteId);
   const live = sortedStreams.filter(stream => stream.isLive);
   const term = search.trim().toLowerCase();
   const visibleStreams = sortedStreams.filter(stream => (!liveOnly || stream.isLive)
@@ -108,7 +116,7 @@ export default function DashboardPage() {
     mutationFn: (id: string) => api.delete(`/v1/org/streams/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org-streams-list'] });
-      setDeleteTarget(null);
+      setDeleteId(null);
     },
   });
 
@@ -151,25 +159,19 @@ export default function DashboardPage() {
   const nameConflict = updateSettingsMutation.error?.message?.toLowerCase().includes('already taken');
   const nameErrorMessage = nameConflict ? 'Это название уже занято другой организацией' : updateSettingsMutation.error?.message;
 
-  useEffect(() => {
-    if (!menuFor) return;
-    const onDocClick = () => setMenuFor(null);
-    document.addEventListener('click', onDocClick);
-    return () => document.removeEventListener('click', onDocClick);
-  }, [menuFor]);
-
   return (
     <>
       <div className="studio-overview">
         <header className="studio-heading">
           <h1>Каналы{streamsList && <span className="studio-count">{pad(sortedStreams.length)}</span>}</h1>
           <button type="button" className="studio-action" aria-haspopup="dialog"
-            onClick={() => { createStreamMutation.reset(); setCreateOpen(true); }}>
+            disabled={createStreamMutation.isPending}
+                    onClick={() => { createStreamMutation.reset(); setCreateOpen(true); }}>
             <Plus size={19} weight="bold" aria-hidden />Новый канал
           </button>
         </header>
         <div className="studio-channel-board">
-          <section aria-label="Рабочая организация" className="studio-identity">
+          <section aria-label="Рабочая организация" className="studio-identity" data-long={(profile?.name?.length ?? 0) > 22 || !!profileError}>
             <div>
               <p className="studio-meta">Организация</p>
               {loadingProfile ? <div aria-hidden className="catalog-skeleton h-12" /> : <h2>{profile?.name || 'Студия'}</h2>}
@@ -206,7 +208,8 @@ export default function DashboardPage() {
                 <div className="studio-channel-empty">
                   <h2>Первый эфир</h2>
                   <p>Создайте канал, чтобы получить параметры для OBS или vMix.</p>
-                  <button type="button" className="studio-action" onClick={() => { createStreamMutation.reset(); setCreateOpen(true); }}>
+                  <button type="button" className="studio-action" disabled={createStreamMutation.isPending}
+                    onClick={() => { createStreamMutation.reset(); setCreateOpen(true); }}>
                     Создать канал <Icon name="arrow" size={18} />
                   </button>
                   <Art art="throw" prominent />
@@ -217,30 +220,35 @@ export default function DashboardPage() {
                 <ul className="studio-channel-list">
                   {visibleStreams.map(s => (
                     <ChannelRow key={s.id} stream={s} orgSlug={profile?.slug}>
-                      <div className="studio-channel-menu"
-                        onKeyDown={event => {
-                          if (event.key !== 'Escape' || menuFor !== s.id) return;
-                          setMenuFor(null);
-                          event.currentTarget.querySelector('button')?.focus();
-                        }}
-                        onBlur={event => {
-                          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuFor(null);
-                        }}>
-                        <button type="button"
-                          onClick={event => { event.stopPropagation(); setMenuFor(menuFor === s.id ? null : s.id); }}
+                      <div className="studio-channel-menu">
+                        <button type="button" ref={menuFor === s.id ? menuButton : undefined}
+                          onClick={event => {
+                            event.currentTarget.focus({ preventScroll: true });
+                            setMenuFor(menuFor === s.id ? null : s.id);
+                          }}
                           aria-label={'Меню канала · ' + channelName(s)} aria-expanded={menuFor === s.id}>
                           <DotsThreeVertical size={21} weight="bold" />
                         </button>
-                        {menuFor === s.id && <div className="studio-popup">
-                          <button type="button" onClick={() => { renameStreamMutation.reset(); setRenameTarget(s); setMenuFor(null); }}>
+                        {menuFor === s.id && <StudioPopup trigger={menuButton} close={() => setMenuFor(null)}>
+                          <button type="button" aria-haspopup="dialog" disabled={renameStreamMutation.isPending} onClick={() => {
+                            menuButton.current?.focus({ preventScroll: true });
+                            renameStreamMutation.reset();
+                            setRenameTarget(s);
+                            setMenuFor(null);
+                          }}>
                             <PencilSimple size={19} /> Переименовать
                           </button>
-                          <button type="button" className="text-studio-danger" disabled={s.isLive || !!s.currentBroadcastId}
-                            onClick={() => { deleteStreamMutation.reset(); setDeleteTarget(s); setMenuFor(null); }}>
+                          <button type="button" aria-haspopup="dialog" className="text-studio-danger"
+                            disabled={hasBroadcast(s) || deleteStreamMutation.isPending} onClick={() => {
+                              menuButton.current?.focus({ preventScroll: true });
+                              deleteStreamMutation.reset();
+                              setDeleteId(s.id);
+                              setMenuFor(null);
+                            }}>
                             <Trash size={19} /> Удалить
                           </button>
-                          {(s.isLive || s.currentBroadcastId) && <p>Сначала завершите эфир и запись.</p>}
-                        </div>}
+                          {hasBroadcast(s) && <p>Сначала завершите эфир и запись.</p>}
+                        </StudioPopup>}
                       </div>
                     </ChannelRow>
                   ))}
@@ -286,10 +294,12 @@ export default function DashboardPage() {
                   Сохранить
                 </button>
               </div>
-              {updateSettingsMutation.isError && nameErrorMessage && (
-                <p className="text-xs text-studio-danger">{nameErrorMessage}</p>
+              {updateSettingsMutation.isError && updateSettingsMutation.variables.name && nameErrorMessage && (
+                <p role="alert" className="text-xs text-studio-danger">{nameErrorMessage}</p>
               )}
-              <p className="text-xs text-studio-muted sm:text-studio-hint">Отображается зрителям; должно быть уникальным. Логин для входа не меняется.</p>
+              <p className="text-xs text-studio-muted sm:text-studio-hint">
+                Зрители видят это название. Оно должно быть уникальным. Логин для входа останется прежним.
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -302,8 +312,12 @@ export default function DashboardPage() {
                     className="w-44 max-sm:w-3/5 aspect-video object-cover rounded-lg border border-studio-line"
                   />
                   <button
-                    onClick={async () => { if (await confirm('Удалить картинку организации?', 'Удалить')) deleteImageMutation.mutate(); }}
-                    disabled={deleteImageMutation.isPending}
+                    onClick={async () => {
+                      if (!await confirm('Удалить картинку организации?', 'Удалить')) return;
+                      uploadImageMutation.reset();
+                      deleteImageMutation.mutate();
+                    }}
+                    disabled={deleteImageMutation.isPending || uploadImageMutation.isPending}
                     className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                   >
                     Удалить
@@ -313,7 +327,7 @@ export default function DashboardPage() {
                 <p className="text-xs text-studio-muted sm:text-studio-hint">Не загружена — карточка организации в каталоге показывается с заглушкой.</p>
               )}
               <input
-                type="file" id="org-cover"
+                type="file" id="org-cover" disabled={uploadImageMutation.isPending || deleteImageMutation.isPending}
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -323,9 +337,8 @@ export default function DashboardPage() {
                 className="max-w-full text-xs text-studio-meta file:mr-3 file:px-3 file:py-1.5 max-sm:file:min-h-11 file:bg-studio-soft file:hover:bg-studio-hover file:text-studio-body file:text-xs file:font-medium file:rounded-lg file:border-0 file:cursor-pointer cursor-pointer"
               />
               {uploadImageMutation.isPending && <p className="text-xs text-studio-meta">Загрузка...</p>}
-              {uploadImageMutation.isError && (
-                <p className="text-xs text-studio-danger">{uploadImageMutation.error?.message}</p>
-              )}
+              {uploadImageMutation.isError && <p role="alert">Не удалось загрузить картинку. Выберите файл ещё раз.</p>}
+              {deleteImageMutation.isError && <p role="alert">Не удалось удалить картинку. Повторите попытку.</p>}
               <p className="text-xs text-studio-muted sm:text-studio-hint">Показывается на карточке организации в каталоге и архиве. JPEG/PNG/WebP — перед загрузкой выбираете область 16:9.</p>
             </div>
 
@@ -374,6 +387,8 @@ export default function DashboardPage() {
                   );
                 })}
               </div>
+              {updateSettingsMutation.isError && !updateSettingsMutation.variables.name &&
+                <p role="alert">Не удалось изменить настройки чата. Повторите попытку.</p>}
               <p className="text-xs text-studio-muted sm:text-studio-hint">Применяется ко всем каналам организации.</p>
             </div>
           </div>
@@ -393,7 +408,7 @@ export default function DashboardPage() {
       {deleteTarget && (
         <DeleteStreamModal
           stream={deleteTarget}
-          onClose={() => setDeleteTarget(null)}
+          onClose={() => setDeleteId(null)}
           onConfirm={() => deleteStreamMutation.mutate(deleteTarget.id)}
           isSubmitting={deleteStreamMutation.isPending}
           errorMessage={deleteStreamMutation.error?.message ?? null}
@@ -414,7 +429,11 @@ export default function DashboardPage() {
           file={cropFile}
           title="Картинка организации"
           onCancel={() => setCropFile(null)}
-          onApply={(cropped) => { setCropFile(null); uploadImageMutation.mutate(cropped); }}
+          onApply={(cropped) => {
+            setCropFile(null);
+            deleteImageMutation.reset();
+            uploadImageMutation.mutate(cropped);
+          }}
         />
       )}
     </>
@@ -431,10 +450,11 @@ interface ModalShellProps {
 
 function ModalShell({ title, onClose, children }: ModalShellProps) {
   const panel = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = panel.current;
     if (!node) return;
     node.showModal();
+    node.querySelector('input')?.focus();
     return () => node.close();
   }, []);
 
@@ -476,21 +496,22 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
   const [name, setName] = useState('');
 
   const trimmedSlug = slug.trim().toLowerCase();
-  const slugFormatValid = SLUG_REGEX.test(trimmedSlug);
-  const slugDuplicate = existingSlugs.includes(trimmedSlug);
-  const slugError = !trimmedSlug
-    ? null
-    : !slugFormatValid
-      ? 'Только латинские буквы, цифры и дефисы (например: court-b)'
-      : slugDuplicate
-        ? 'Такой slug уже занят'
-        : null;
+  function addressError() {
+    if (!trimmedSlug) return null;
+    if (trimmedSlug.length > 32) return 'Используйте до 32 символов.';
+    if (!SLUG_REGEX.test(trimmedSlug)) return 'Только латинские буквы, цифры и одиночные дефисы. Например, court-b.';
+    if (!/[a-z]/.test(trimmedSlug)) return 'Добавьте хотя бы одну латинскую букву.';
+    if (existingSlugs.includes(trimmedSlug)) return 'Этот адрес уже занят.';
+    return null;
+  }
+  const slugError = addressError();
 
   const canSubmit = trimmedSlug.length > 0 && !slugError && !isSubmitting;
 
   // Серверная ошибка по сообщению — распознаём 409 от других.
   const conflict = errorMessage?.toLowerCase().includes('already taken');
-  const visibleError = conflict ? 'Slug уже занят в этой организации' : errorMessage;
+  const visibleError = conflict ? 'Этот адрес уже занят в вашей организации.'
+    : errorMessage?.includes('is reserved') ? 'Это служебный адрес. Выберите другой.' : errorMessage;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -507,7 +528,8 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
         <div className="flex flex-col gap-1.5">
           <label htmlFor="stream-slug" className="text-xs text-studio-meta">Slug (часть URL)</label>
           <input
-            autoFocus id="stream-slug"
+            id="stream-slug" aria-invalid={!!slugError} aria-describedby="stream-address"
+            autoCapitalize="none" spellCheck={false} autoCorrect="off" autoComplete="off"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="court-b"
@@ -515,9 +537,9 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
             disabled={isSubmitting}
           />
           {slugError ? (
-            <p className="text-xs text-studio-danger">{slugError}</p>
+            <p id="stream-address" role="alert" className="text-xs text-studio-danger">{slugError}</p>
           ) : (
-            <p className="text-xs text-studio-muted sm:text-studio-hint">
+            <p id="stream-address" className="text-xs text-studio-muted sm:text-studio-hint">
               Адрес канала <span className="font-mono text-studio-meta">/{trimmedSlug || 'slug'}</span>
             </p>
           )}
@@ -535,7 +557,7 @@ function CreateStreamModal({ onClose, existingSlugs, onSubmit, isSubmitting, err
         </div>
 
         {visibleError && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
+          <div role="alert" className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
             <Warning size={14} className="shrink-0 mt-0.5" weight="fill" />
             <span>{visibleError}</span>
           </div>
@@ -584,8 +606,9 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
           </div>
         </div>
 
+        {hasBroadcast(stream) && <p role="alert">Сначала завершите эфир и запись.</p>}
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
+          <div role="alert" className="px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-studio-danger text-xs">
             {errorMessage}
           </div>
         )}
@@ -602,7 +625,7 @@ function DeleteStreamModal({ stream, onClose, onConfirm, isSubmitting, errorMess
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isSubmitting}
+            disabled={isSubmitting || hasBroadcast(stream)}
             className="px-4 py-2 bg-studio-danger hover:bg-red-800 text-white text-sm font-medium rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? 'Удаление…' : 'Удалить'}
@@ -638,7 +661,6 @@ function RenameStreamModal({ stream, onClose, onSubmit, isSubmitting, errorMessa
         <div className="flex flex-col gap-1.5">
           <label htmlFor="stream-name" className="text-xs text-studio-meta">Название</label>
           <input
-            autoFocus
             id="stream-name" value={name}
             onChange={(e) => setName(e.target.value)}
             className={inputClasses}

@@ -14,6 +14,7 @@ type Position = {
   left: number;
   top: number;
   height: number;
+  scaleY: number;
   icons: (number | null)[];
   bar: number;
   caption?: { text: string; left: number };
@@ -33,16 +34,19 @@ export function DockMotionProvider({ children }: { children: ReactNode }) {
 function measure(nav: HTMLElement): Position {
   const bar = nav.getBoundingClientRect();
   const moving = nav.hasAttribute('data-glide');
-  const target = nav.querySelector(moving ? '.dock-marker' : '.dock-tab.active')!;
-  const rect = target.getBoundingClientRect();
+  const target = nav.querySelector('.dock-tab.active')!;
+  // Плашка сжимается по вертикали. При развороте сравниваем высоты вкладок,
+  // а видимый масштаб и координаты берём у движущейся плашки.
+  const tab = target.getBoundingClientRect();
+  const rect = moving ? nav.querySelector('.dock-marker')!.getBoundingClientRect() : tab;
   const icons = Array.from(nav.querySelectorAll('.tab-icon'), (icon) => {
     const box = icon.getBoundingClientRect();
     return box.width ? box.left - bar.left + box.width / 2 : null;
   });
   const label = !moving && icons.some((x) => x !== null) && target.querySelector('.tab-label');
   return {
-    bar: bar.width, left: rect.left - bar.left, top: rect.top - bar.top,
-    width: rect.width, height: rect.height, icons,
+    bar: bar.width, left: rect.left - bar.left, top: tab.top - bar.top,
+    width: rect.width, height: tab.height, scaleY: tab.height ? rect.height / tab.height : 1, icons,
     caption: label ? { text: label.textContent ?? '', left: label.getBoundingClientRect().left - bar.left } : undefined,
   };
 }
@@ -60,7 +64,7 @@ function glide(nav: HTMLElement, from: Position, to: Position, elapsed: number) 
   marker.style.top = `${to.top}px`;
   marker.style.height = `${to.height}px`;
   const slide = marker.animate([
-    markerFrame(from.left, from.width),
+    markerFrame(from.left, from.width, from.scaleY),
     markerFrame((from.left + to.left - stretch) / 2, middle + stretch, .91),
     markerFrame(to.left, to.width),
   ], { ...timing, fill: 'both' });
@@ -135,14 +139,14 @@ export function useDockMotion(path: string, active: string, group = '') {
 
   useEffect(() => {
     if (!pending) return;
-    if (pending.path !== path) {
+    if (pending.path !== path || pending.group !== group) {
       setPending(undefined);
       return;
     }
     // Link сам отвечает за переход. Если его отменили, возвращаем выделение к URL.
     const timer = setTimeout(() => setPending(undefined), 2500);
     return () => clearTimeout(timer);
-  }, [path, pending]);
+  }, [path, group, pending]);
 
   useLayoutEffect(() => {
     const node = nav.current;

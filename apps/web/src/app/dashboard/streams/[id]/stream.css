@@ -51,7 +51,7 @@
 .studio-on-air > [role=alert] { color: #ffb8ad; }
 .studio-recording { position: relative; border-top: 1px solid #ffffff36; padding-top: .7rem; }
 .studio-recording > p { font-size: .95rem; line-height: 1.34; color: #dedee2; margin-top: .45rem; }
-.studio-rec-summary { display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap; }
+.studio-rec-summary { position: relative; display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap; }
 .studio-rec-summary > span {
   display: inline-flex;
   align-items: center;
@@ -101,7 +101,7 @@
 .studio-record-toggle:hover { background: #f0f0f2; }
 .studio-record-toggle i { width: .78em; height: .78em; border-radius: 50%; background: var(--red); flex: none; }
 .studio-record-toggle[aria-pressed=true] i { border-radius: 3px; background: currentColor; }
-.studio-recording .studio-mode { color: var(--ink); width: min(100%, 20rem); top: 3.8rem; }
+.studio-recording .studio-mode { color: var(--ink); width: min(100%, 20rem); }
 .studio-recording .studio-mode p { padding: .65rem .85rem; color: var(--low); }
 .studio-recording .studio-mode button { justify-content: space-between; }
 .studio-mode small { display: block; font-size: .88rem; font-weight: 430; color: var(--low); line-height: 1.35; margin-top: .25em; }
@@ -267,7 +267,6 @@
   .studio-channel-options [role=group] { grid-template-columns: minmax(0, 1fr); }
   .studio-privacy > div:first-child > svg { display: none; }
   .studio-rec-summary > button { padding-inline: .72rem; font-size: .95rem; }
-  .studio-recording .studio-mode { top: 100%; width: 100%; }
   .studio-key-actions > button:first-child { padding-left: .95rem; }
 }
 @container studio (max-width: 22rem) {

@@ -4,7 +4,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import StudioScoreboardPage from './page';
 
 jest.mock('next/link', () => 'a');
-jest.mock('@phosphor-icons/react', () => ({ ArrowLeft: 'svg', ArrowSquareOut: 'svg' }));
+jest.mock('@phosphor-icons/react', () => ({ ArrowLeft: 'svg', ArrowSquareOut: 'svg', CaretDown: 'svg' }));
 
 const get = jest.spyOn(api, 'get');
 const post = jest.spyOn(api, 'post');
@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => tree.unmount());
   client.clear();
+  Reflect.deleteProperty(globalThis, 'window');
   jest.useRealTimers();
   get.mockReset();
   post.mockReset();
@@ -32,7 +33,9 @@ it('при включённом профиле оставляет управле
     ? { ...event, venues: [{ id: 'mat', number: 1, bouts: [{ id: 'one', status: 'waiting' }] }] }
     : { items: [{ ...event, id: 'other' }], nextCursor: null });
   await act(async () => {
-    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
     await jest.advanceTimersByTimeAsync(10);
   });
   expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
@@ -55,7 +58,9 @@ it('показывает очередь только выбранного ков
   } : { items: [event], nextCursor: null });
   post.mockResolvedValue({ ...bout, status: 'live' });
   await act(async () => {
-    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
     await jest.advanceTimersByTimeAsync(10);
   });
   expect(tree.root.findByProps({ href: '/dashboard/events/cup' })).toBeDefined();
@@ -146,7 +151,9 @@ it('не заменяет поле при новой версии, сохран�
     venues: [{ id: 'mat', number: 1, bouts: [bout] }] };
   get.mockImplementation(async url => url.endsWith('/cup') ? event : { items: [event], nextCursor: null });
   await act(async () => {
-    tree = create(<QueryClientProvider client={client}><StudioScoreboardPage searchParams={{ eventId: 'cup' }} /></QueryClientProvider>);
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
     await jest.advanceTimersByTimeAsync(10);
   });
   const red = () => tree.root.findByProps({ 'aria-label': 'Счёт красного' });
@@ -175,4 +182,45 @@ it('не заменяет поле при новой версии, сохран�
     { kind: 'score', redScore: 5, blueScore: 2, revision: 3 });
   expect(red()).toBe(input);
   expect(red().props.value).toBe('6');
+});
+
+it('не отправляет отложенный счёт после обрыва и ждёт свежую версию перед вводом', async () => {
+  const bout = { id: 'one', status: 'live', clipStatus: 'linked', redScore: 4, blueScore: 2, revision: 3 };
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live',
+    venues: [{ id: 'mat', number: 1, bouts: [bout] }] };
+  const events = new EventTarget();
+  Object.assign(globalThis, { window: events });
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let reconnect = false;
+  get.mockImplementation(async url => {
+    if (!url.endsWith('/cup')) return { items: [event], nextCursor: null };
+    if (reconnect) await waiting;
+    return event;
+  });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  const red = () => tree.root.findByProps({ 'aria-label': 'Счёт красного' });
+  act(() => tree.root.findByProps({ 'aria-label': 'Красный · плюс один' }).props.onClick());
+  act(() => { events.dispatchEvent(new Event('offline')); });
+  expect(red().props.readOnly).toBe(true);
+  act(() => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }));
+  reconnect = true;
+  await act(async () => {
+    events.dispatchEvent(new Event('online'));
+    await jest.advanceTimersByTimeAsync(20);
+  });
+  expect(post).not.toHaveBeenCalled();
+  expect(red().props.readOnly).toBe(true);
+  await act(async () => {
+    release();
+    await jest.advanceTimersByTimeAsync(20);
+  });
+  expect(red().props.readOnly).toBe(false);
+  expect(red().props.value).toBe('5');
+  expect(post).not.toHaveBeenCalled();
 });

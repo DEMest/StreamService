@@ -4,14 +4,13 @@ import { api } from '@/lib/api';
 import StreamDetailPage from '../streams/[id]/page';
 import ChannelsPage from './page';
 
-jest.mock('@/components/dashboard/RecordingControl', () => ({ RecordingControl: 'section' }));
 jest.mock('@/components/dashboard/StreamStats', () => ({ StreamStats: 'section' }));
 jest.mock('@/components/dashboard/StreamAccessControl', () => ({ StreamAccessControl: 'section' }));
 jest.mock('@/components/ImageCropModal', () => ({ ImageCropModal: 'section' }));
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useParams: () => ({ id: 'alpha' }) }));
 jest.mock('@phosphor-icons/react', () => ({
-  Broadcast: 'svg', Gear: 'svg', Archive: 'svg', Copy: 'svg', Eye: 'svg', EyeSlash: 'svg',
+  CaretDown: 'svg', Check: 'svg', Broadcast: 'svg', Gear: 'svg', Archive: 'svg', Copy: 'svg', Eye: 'svg', EyeSlash: 'svg',
   ArrowsClockwise: 'svg', DownloadSimple: 'svg', Trash: 'svg', VideoCamera: 'svg', CaretLeft: 'svg',
   ArrowRight: 'svg', ImageSquare: 'svg', Upload: 'svg', LockSimple: 'svg',
 }));
@@ -36,7 +35,9 @@ function render(Page: typeof ChannelsPage) {
 
 beforeEach(() => {
   Object.defineProperty(global, 'window', {
-    configurable: true, value: { location: { hostname: 'example.test', origin: 'https://example.test' } },
+    configurable: true, value: Object.assign(new EventTarget(), {
+      location: { hostname: 'example.test', origin: 'https://example.test' },
+    }),
   });
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(['me'], account);
@@ -111,4 +112,24 @@ it('при смене профиля закрывает ключ и не зап�
   expect(JSON.stringify(tree.toJSON())).not.toMatch(/previous-key|Запись матча/);
   expect(api.get).toHaveBeenCalledTimes(1);
   expect(api.get).toHaveBeenCalledWith('/v1/org/streams/alpha', expect.anything());
+});
+
+it('сразу блокирует управление записью при потере связи и сверяет эфир до разблокировки', async () => {
+  const patch = jest.spyOn(api, 'patch');
+  client.setQueryData(['org-stream-detail', 'alpha', 'person', true, false], detail);
+  client.setQueryData(['org-stream-broadcasts', 'alpha', 'person', true], broadcasts);
+  jest.mocked(api.get).mockResolvedValue({ ...detail, isLive: false, currentBroadcastId: 'session' });
+  render(StreamDetailPage);
+  const toggle = () => tree.root.findByProps({ className: 'studio-record-toggle' });
+  expect(toggle().children).toContain('Остановить запись');
+  act(() => { window.dispatchEvent(new Event('offline')); });
+  expect(toggle().props['aria-disabled']).toBe(true);
+  await act(async () => {
+    await toggle().props.onClick();
+    window.dispatchEvent(new Event('online'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(toggle().props['aria-disabled']).toBe(false);
+  expect(toggle().children).toContain('Завершить запись');
+  expect(patch).not.toHaveBeenCalled();
 });

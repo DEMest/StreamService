@@ -30,7 +30,7 @@ export function ChannelRow({ stream, orgSlug, children }: { stream: Channel; org
       aria-label={'Открыть · ' + name} aria-describedby={stateId} className="studio-channel-open">
       <span className="studio-channel-icon" aria-hidden><VideoCamera size={24} weight={stream.isLive ? 'fill' : 'regular'} /></span>
       <span className="studio-channel-heading">
-        <b>{name}</b>
+        <b data-long={name.length > 24}>{name}</b>
         <small>{[!children && stream.orgName, stream.slug && '/' + stream.slug].filter(Boolean).join(' · ')}</small>
       </span>
       <span id={stateId} className="studio-channel-state">

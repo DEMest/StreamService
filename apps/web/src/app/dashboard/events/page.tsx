@@ -53,10 +53,9 @@ export default function StudioEventsPage() {
   const organizer = !!events.data && !delegated;
   const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
-  if (events.isPending) return <>
-    {events.isPaused ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
-      : <FormLoading>Загружаем турниры…</FormLoading>}
-  </>;
+  if (events.isPending) return events.isPaused
+    ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
+    : <FormLoading>Загружаем турниры…</FormLoading>;
 
   return <>
     <div className="studio-events">
@@ -97,7 +96,7 @@ export default function StudioEventsPage() {
                   </span>
                   <span className="studio-meta">{tournamentDates(event)}</span>
                 </div>
-                <h2>{event.title || 'Турнир без названия'}</h2>
+                <h2 data-long={(event.title?.length ?? 0) > 34}>{event.title || 'Турнир без названия'}</h2>
                 {(event.discipline || event.sport) && <p className="studio-sport">{event.discipline || event.sport}</p>}
                 <ExecutionStatus event={event} delegated={delegated} />
               </div>
@@ -110,11 +109,13 @@ export default function StudioEventsPage() {
                 {event.executions?.length ? 'Доступы' : 'Передать'}
               </button>}
               <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
-              <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={primaryClass}>Секретарь</Link>
+              <Link href={secretaryUrl(event.id)} prefetch={false}
+                aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={primaryClass}>Секретарь</Link>
             </div>
           </li>)}
         </ul>
-        {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
+        {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage}
+          onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
       </section>
     </div>
     {organizer && assignment && <ExecutorDialog event={assignment.event} draft={!assignment.event} onClose={() => setAssignment(undefined)} />}

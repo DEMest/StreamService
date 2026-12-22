@@ -32,7 +32,7 @@ function Parameter({ label, value, masked }: { label: string; value?: string; ma
 
 export function IngestSettings({ config, path, secret, visible, onReveal, onRotate, rotating, failed }: Props) {
   const [protocol, setProtocol] = useState<'srt' | 'rtmp'>('srt');
-  const confirm = useStudioConfirm();
+  const confirm = useStudioConfirm(rotating ? 'blocked' : 'ready');
   // При размещении энкодера и сайта на одном хосте API возвращает host: null.
   const [browserHost, setBrowserHost] = useState('');
   useEffect(() => setBrowserHost(window.location.hostname), []);
@@ -68,7 +68,7 @@ export function IngestSettings({ config, path, secret, visible, onReveal, onRota
         {visible ? <><EyeSlash size={18} /> Скрыть</> : <><Eye size={18} /> Показать</>}
       </button>
       <button type="button" disabled={rotating} onClick={async () => {
-        if (await confirm('Сгенерировать новый ключ? Текущий стрим будет прерван.', 'Сменить ключ')) onRotate();
+        if (await confirm('Сгенерировать новый ключ? Текущий эфир прервётся.', 'Сменить ключ')) onRotate();
       }}>
         <ArrowsClockwise size={18} /> Сменить ключ
       </button>

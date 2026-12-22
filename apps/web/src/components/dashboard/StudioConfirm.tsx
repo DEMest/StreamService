@@ -2,11 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-type Confirm = (message: string, action?: string, signal?: AbortSignal) => Promise<boolean>;
-const Confirmation = createContext<Confirm>(async message => window.confirm(message));
+type Question = { message: string; action: string; cancel: string };
+type Confirm = (question: Question, signal?: AbortSignal) => Promise<boolean>;
+const Confirmation = createContext<Confirm>(async ({ message }) => window.confirm(message));
 
 export function StudioConfirmProvider({ children }: { children: ReactNode }) {
-  const [question, setQuestion] = useState<{ message: string; action: string }>();
+  const [question, setQuestion] = useState<Question>();
   const dialog = useRef<HTMLDialogElement>(null);
   const resolve = useRef<(accepted: boolean) => void>();
 
@@ -17,9 +18,9 @@ export function StudioConfirmProvider({ children }: { children: ReactNode }) {
     resolve.current = undefined;
   }, []);
 
-  const ask = useCallback<Confirm>((message, action = 'Подтвердить', signal) => {
+  const ask = useCallback<Confirm>((next, signal) => {
     if (resolve.current || signal?.aborted) return Promise.resolve(false);
-    if (typeof HTMLDialogElement === 'undefined') return Promise.resolve(window.confirm(message));
+    if (typeof HTMLDialogElement === 'undefined') return Promise.resolve(window.confirm(next.message));
     return new Promise<boolean>(done => {
       const cancel = () => finish(false);
       signal?.addEventListener('abort', cancel, { once: true });
@@ -27,7 +28,7 @@ export function StudioConfirmProvider({ children }: { children: ReactNode }) {
         signal?.removeEventListener('abort', cancel);
         done(ok);
       };
-      setQuestion({ message, action });
+      setQuestion(next);
     });
   }, [finish]);
 
@@ -43,7 +44,7 @@ export function StudioConfirmProvider({ children }: { children: ReactNode }) {
       <div>
         <p id="studio-question">{question.message}</p>
         <div>
-          <button type="button" onClick={() => finish(false)}>Отмена</button>
+          <button type="button" onClick={() => finish(false)}>{question.cancel}</button>
           <button type="button" onClick={() => finish(true)}>{question.action}</button>
         </div>
       </div>
@@ -59,6 +60,6 @@ export function useStudioConfirm(revision?: number | string) {
     owner.current = new AbortController();
     return () => owner.current?.abort();
   }, [revision]);
-  return useCallback((message: string, action?: string) =>
-    ask(message, action, owner.current?.signal), [ask]);
+  return useCallback((message: string, action = 'Подтвердить', cancel = 'Отмена') =>
+    ask({ message, action, cancel }, owner.current?.signal), [ask]);
 }

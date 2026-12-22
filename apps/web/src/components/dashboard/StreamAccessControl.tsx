@@ -18,9 +18,9 @@ export interface StreamAccessControlProps {
 export function StreamAccessControl({
   isPublic, isLive, privateLink, onChange, onRotate, pending, rotatePending,
 }: StreamAccessControlProps) {
-  const confirm = useStudioConfirm();
   const [shown, setShown] = useState(false);
   const busy = pending || rotatePending;
+  const confirm = useStudioConfirm([busy, isPublic, isLive].join('|'));
 
   async function toggle() {
     if (busy) return;

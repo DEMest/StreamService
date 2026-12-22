@@ -68,6 +68,7 @@
 .studio-event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.15rem; }
 .studio-event-meta .studio-meta { color: var(--low); }
 .studio-page main .studio-event-row h2 { margin-block: .34em .19em; font-size: clamp(1.6rem, 2.85cqi, 3.15rem); }
+.studio-page main .studio-event-row h2[data-long=true] { font-size: clamp(1.1rem, 2.1cqi, 2.2rem); line-height: 1.14; }
 .studio-event-row > a:hover h2 { color: #ce3116; }
 .studio-sport { color: var(--low); font-size: clamp(1rem, 1.4cqi, 1.35rem); letter-spacing: -.025em; }
 .studio-publication, .studio-venue-state {
@@ -118,6 +119,9 @@
 @container studio (max-width: 25rem) {
   .studio-page main .studio-event-open { grid-template-columns: 26cqi minmax(0, 1fr); }
   .studio-event-open .ic-next { display: none; }
+  .studio-event-open:has(h2[data-long=true]) > div:not(.studio-artwork) { display: contents; }
+  .studio-event-open:has(h2[data-long=true]) { row-gap: .4rem; }
+  .studio-event-open:has(h2[data-long=true]) > div:not(.studio-artwork) > :not(.studio-event-meta) { grid-column: 1 / -1; }
   .studio-event-links, .studio-event-actions { width: 100%; gap: .35rem; }
   .studio-page main .studio-event-actions button { padding-inline: .72rem; flex: 1 1 auto; }
   .studio-page main .studio-event-links > :is(a,button) { padding-inline: .7rem; flex: 1 1 auto; }
@@ -137,27 +141,26 @@
 .studio-page main .studio-tournament h1 { font-size: clamp(2.15rem, 5.2cqi, 5.35rem); }
 .studio-tournament .studio-publication { margin-top: .85em; }
 .studio-steps { margin-block: clamp(1.35rem, 2.4cqi, 2.65rem); scroll-margin-top: 1rem; }
-.studio-steps ol {
-  margin: 0;
-  gap: .32rem;
+.studio-page .studio-steps .studio-segment {
+  --segment-gap: .32rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   padding: .32rem;
   border-radius: 999px;
-  background: var(--wash);
 }
+.studio-steps ol[data-step="2"] { --column: 1; }
+.studio-steps ol[data-step="3"] { --column: 2; }
+.studio-steps ol[data-step="4"] { --column: 3; }
+.studio-steps li { min-width: 0; }
 .studio-page main .studio-steps button {
+  width: 100%;
+  height: 100%;
   min-height: clamp(44px, 4.25cqi, 65px);
-  border-radius: 999px;
-  border: none;
-  background: transparent;
   font-size: clamp(1rem, 1.45cqi, 1.4rem);
   font-weight: 590;
   letter-spacing: -.028em;
   padding: .7em;
-  color: var(--low);
-  transition: background var(--quick), color var(--quick);
 }
-.studio-page main .studio-steps button:enabled:hover { background: white; color: var(--ink); }
-.studio-page main .studio-steps button[aria-current=step] { background: var(--ink); color: white; }
 .studio-tournament > div:has(+ fieldset) { margin-bottom: 1.3rem; }
 .studio-tournament > fieldset + div { margin-top: 2rem; }
 .studio-page main .studio-event-details {
@@ -214,7 +217,13 @@
 }
 @container studio (max-width: 40rem) {
   .studio-event-heading { margin-top: .3rem; }
-  .studio-steps ol { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 25px; gap: .2rem; }
+  .studio-page .studio-steps .studio-segment {
+    --segment-gap: .2rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 25px;
+  }
+  .studio-steps ol[data-step="3"] { --column: 0; --row: 1; }
+  .studio-steps ol[data-step="4"] { --column: 1; --row: 1; }
   .studio-page main .studio-steps button { font-size: .96rem; padding: .65rem .28rem; }
   .studio-art-options { grid-template-columns: minmax(0, 1fr); }
   .studio-event-partner { border-top: 1px solid var(--hair); padding-top: 1.45rem; }

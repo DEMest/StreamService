@@ -42,7 +42,7 @@ function Secretary({ eventId }: { eventId: string }) {
         <p>Секретарь</p>
         <p role="status" data-warning={warning} className="studio-desk-connection">{accessTab && !noConnection ? 'Доступ' : status}</p>
       </div>
-      <h1 className="text-xl font-semibold text-studio-title sm:text-2xl">{data.title || 'Турнир без названия'}</h1>
+      <h1 data-long={(data.title?.length ?? 0) > 24}>{data.title || 'Турнир без названия'}</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-studio-label">
         <p>{!data.isPublished ? 'Черновик' : data.status === 'live' ? 'Турнир идёт'
           : data.status === 'finished' ? 'Турнир завершён' : 'Турнир ещё не начался'}</p>

@@ -19,16 +19,14 @@ export default function ChannelsPage() {
   });
 
   if (me.isSuccess && me.data.role === 'org_admin') {
-    return <>
-      <Link href="/dashboard" className="inline-flex min-h-11 items-center p-4 text-studio-primary">Каналы организации</Link>
-    </>;
+    return <Link href="/dashboard" className="studio-back">Каналы организации</Link>;
   }
 
-  return <>
-    <div className="studio-overview studio-delegated">
-      <header className="studio-heading mb-5">
+  return (
+    <div className="studio-delegated">
+      <header className="studio-heading">
         <p className="catalog-kicker text-studio-muted">Студия</p>
-        <h1 className="text-2xl font-semibold text-studio-title">Трансляции</h1>
+        <h1>Трансляции</h1>
       </header>
       {me.isSuccess && !me.data.account?.id ? <p className="text-sm text-studio-muted">
         Для доступа к трансляциям нужен личный профиль.
@@ -42,5 +40,5 @@ export default function ChannelsPage() {
         {channels.data.map(stream => <ChannelRow key={stream.id} stream={stream} />)}
       </ul>}
     </div>
-  </>;
+  );
 }

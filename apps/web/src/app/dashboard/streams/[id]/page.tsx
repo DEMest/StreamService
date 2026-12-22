@@ -15,6 +15,7 @@ import { StreamStats } from '@/components/dashboard/StreamStats';
 import { StreamAccessControl } from '@/components/dashboard/StreamAccessControl';
 import { StudioCrop } from '@/components/dashboard/StudioCrop';
 import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
+import { useStudioOffline } from '@/components/dashboard/useStudioOffline';
 import {
   Broadcast,
   Archive,
@@ -86,17 +87,16 @@ function formatTime(seconds: number): string {
 export default function StreamDetailPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMeQuery();
-  if (!me.isSuccess) {
-    return <>
-      <p role="status" className="p-6 text-sm text-studio-muted">
-        {me.isError ? 'Не удалось проверить доступ.' : 'Проверяем доступ…'}
-      </p>
-    </>;
-  }
+  if (me.isError) return <p role="alert">
+    Не удалось проверить доступ. <button className="underline" onClick={() => void me.refetch()}>Повторить</button>
+  </p>;
+  if (!me.isSuccess) return <p role="status" className="text-sm text-studio-muted">
+    {me.isPaused ? 'Ждём подключения к сети…' : 'Проверяем доступ…'}
+  </p>;
   const delegated = me.data.role === 'account';
   const scope = delegated ? me.data.account?.id : me.data.role === 'org_admin' ? me.data.orgId : undefined;
   if (!scope) {
-    return <><p className="p-6 text-sm text-studio-muted">Трансляция недоступна.</p></>;
+    return <p role="alert">Трансляция недоступна.</p>;
   }
   // При смене профиля закрываем открытый ключ и сбрасываем локальные формы.
   return <StreamDetailView key={`${me.data.role}:${scope}:${id}`} id={id} scope={scope} delegated={delegated} />;
@@ -106,7 +106,6 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   const studioHref = delegated ? '/dashboard/channels' : '/dashboard';
   const qc = useQueryClient();
   const [keyVisible, setKeyVisible] = useState(false);
-  const confirm = useStudioConfirm();
 
   // ── Queries ──
 
@@ -121,6 +120,8 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
     retry: false,
   });
 
+  const offline = useStudioOffline(refetch) || streamPaused;
+  const confirm = useStudioConfirm(offline ? 'offline' : 'online');
   const {
     data: broadcasts, isPending: loadingArchive, isPaused: archivePaused, isError: archiveError, refetch: reloadArchive,
   } = useQuery({
@@ -139,6 +140,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   // ── Mutations ──
 
   const rotateKey = useMutation({
+    networkMode: 'always',
     mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-key`); },
     onSuccess: () => {
       setKeyVisible(true);
@@ -155,14 +157,18 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   // между нажатием и отпусканием мыши.
   const updateStream = useMutation(streamPatch);
   const updateFormat = useMutation(streamPatch);
-  const updateAccess = useMutation(streamPatch);
+  const updateAccess = useMutation({ ...streamPatch, networkMode: 'always' });
 
   const rotatePreviewKey = useMutation({
+    networkMode: 'always',
     mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-preview-key`); },
     onSuccess: refreshChannel,
   });
 
+  // При потере сети между кликом и отправкой запрос должен завершиться
+  // ошибкой. Повторять его после подключения уже к другому эфиру нельзя.
   const patchRecording = useMutation({
+    networkMode: 'always',
     mutationFn: (patch: { enabled?: boolean; mode?: RecordingMode }) =>
       api.patch(`/v1/org/streams/${id}/recording`, patch),
     onSuccess: () => {
@@ -246,7 +252,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
     mutationFn: () => api.post(`/v1/org/streams/${id}/chat/clear`),
   });
 
-  const deleting = deleteBroadcast.isPending || bulkDeleteBroadcasts.isPending;
+  const archiveBlocked = offline || deleteBroadcast.isPending || bulkDeleteBroadcasts.isPending;
   const selectedIds = visibleBroadcasts.filter(b => selectedBroadcasts.has(b.id)).map(b => b.id);
 
   const orgSlug = stream?.orgSlug ?? '';
@@ -267,38 +273,25 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
     </Link>
   );
 
-  // ── Loading / 404 ──
+  if (streamLoading) return <div className="studio-stream">
+    {studioLink}
+    {streamPaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
+      : <FormLoading>Загружаем канал…</FormLoading>}
+  </div>;
 
-  if (streamLoading) {
-    return (
-      <>
-        <div className="studio-stream">
-          {studioLink}
-          {streamPaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
-            : <FormLoading>Загружаем канал…</FormLoading>}
-        </div>
-      </>
-    );
-  }
+  if (!stream || streamError || stream.delegated !== delegated) return <div className="space-y-3">
+    {studioLink}
+    <p role="alert">Трансляция недоступна.</p>
+    <button type="button" className="studio-button" onClick={() => void refetch()}>Повторить</button>
+  </div>;
 
-  if (!stream || streamError || stream.delegated !== delegated) {
-    return (
-      <>
-        <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
-          {studioLink}
-          <p role="alert" className="text-studio-muted">Трансляция недоступна.</p>
-          <button type="button" className="studio-button" onClick={() => refetch()}>Повторить</button>
-        </div>
-      </>
-    );
-  }
-
+  const name = channelName(stream);
   return (
     <>
       <div className="studio-stream">
         <header className="studio-heading">
           {studioLink}
-          <h1>{channelName(stream)}</h1>
+          <h1 data-long={name.length > 24}>{name}</h1>
           <div className="studio-shortcuts">
             <a href="#connection">Подключение</a>
             <a href="#access">Доступ</a>
@@ -323,15 +316,15 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                   // Ошибку выводим по состоянию mutation под кнопкой.
                   await patchRecording.mutateAsync(patch).catch(() => undefined);
                 }}
-                pending={patchRecording.isPending} available={!streamPaused} />
-              {streamPaused && <p role="status">Нет связи. Ждём подключения к сети…</p>}
+                pending={patchRecording.isPending} available={!offline} />
+              {offline && <p role="status">Нет связи. Ждём подключения к сети…</p>}
               {patchRecording.isError && <p role="alert">Не удалось изменить запись. Проверьте подключение и повторите.</p>}
             </section>
             <StreamStats streamId={id} scope={scope} />
           </div>
           <IngestSettings config={stream.ingest} path={[orgSlug, streamSlug].filter(Boolean).join('/')}
             secret={stream.ingestKey} visible={keyVisible} onReveal={setKeyVisible}
-            rotating={rotateKey.isPending} failed={rotateKey.isError} onRotate={() => rotateKey.mutate()} />
+            rotating={rotateKey.isPending || offline} failed={rotateKey.isError} onRotate={() => rotateKey.mutate()} />
         </div>
 
         <div className="studio-channel-options">
@@ -382,7 +375,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                   }
                   onChange={(isPublic) => updateAccess.mutate({ isPublic })}
                   onRotate={() => rotatePreviewKey.mutate()}
-                  pending={updateAccess.isPending}
+                  pending={updateAccess.isPending || offline}
                   rotatePending={rotatePreviewKey.isPending}
                 />
                 {(updateAccess.isError || rotatePreviewKey.isError) && <p role="alert">Не удалось изменить доступ.</p>}
@@ -392,6 +385,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 <label htmlFor="stream-camera" className="text-xs text-studio-meta">Превью во время эфира</label>
                 <select
                   id="stream-camera"
+                  disabled={offline}
                   value={stream.previewMode ?? 'multicam'}
                   onChange={(e) => updateStream.mutate({ previewMode: e.target.value })}
                   className={`${inputClasses} cursor-pointer`}
@@ -410,7 +404,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                   <button
                     type="button"
                     aria-pressed={stream.feedMode === 'composite'}
-                    disabled={updateFormat.isPending}
+                    disabled={updateFormat.isPending || offline}
                     onClick={() => updateFormat.mutate({ feedMode: 'composite' })}
                     className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
                       stream.feedMode === 'composite' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
@@ -422,7 +416,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                   <button
                     type="button"
                     aria-pressed={stream.feedMode === 'single'}
-                    disabled={updateFormat.isPending}
+                    disabled={updateFormat.isPending || offline}
                     onClick={() => updateFormat.mutate({ feedMode: 'single' })}
                     className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
                       stream.feedMode === 'single' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
@@ -435,13 +429,15 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
               </div>
 
               {!delegated && <div className="studio-clear-chat">
-                <span className="text-xs text-studio-meta">Удалить все сообщения чата этого стрима</span>
+                <span className="text-xs text-studio-meta">Удалить все сообщения чата канала</span>
                 <button
                   onClick={async () => {
-                    if (clearChat.isPending) return;
-                    if (await confirm('Удалить все сообщения чата этого стрима? Действие необратимо.', 'Очистить чат')) clearChat.mutate();
+                    if (clearChat.isPending || offline) return;
+                    if (await confirm('Удалить все сообщения чата канала? Действие необратимо.', 'Очистить чат')) {
+                      clearChat.mutate();
+                    }
                   }}
-                  disabled={clearChat.isPending}
+                  disabled={clearChat.isPending || offline}
                   className="studio-button studio-remove"
                 >
                   <Trash size={12} />
@@ -465,7 +461,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                     className="w-40 aspect-video object-cover rounded-lg border border-studio-control"
                   />
                   {!delegated && <button
-                    disabled={uploadPreview.isPending || deletePreview.isPending}
+                    disabled={uploadPreview.isPending || deletePreview.isPending || offline}
                     onClick={async () => { if (await confirm('Удалить превью?', 'Удалить')) deletePreview.mutate(); }}
                     className="flex items-center gap-1 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
                   >
@@ -479,7 +475,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 <Upload size={14} />
                 Загрузить изображение
                 <input
-                  type="file" disabled={uploadPreview.isPending || deletePreview.isPending}
+                  type="file" disabled={uploadPreview.isPending || deletePreview.isPending || offline}
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -523,7 +519,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 <input
                   type="checkbox"
                   className="accent-studio-primary"
-                  disabled={deleting} checked={selectedIds.length === visibleBroadcasts.length}
+                  disabled={archiveBlocked} checked={selectedIds.length === visibleBroadcasts.length}
                   onChange={(e) =>
                     setSelectedBroadcasts(
                       e.target.checked ? new Set(visibleBroadcasts.map((b) => b.id)) : new Set(),
@@ -538,7 +534,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                     if (await confirm(`Удалить выбранные записи (${selectedIds.length})?`, 'Удалить'))
                       bulkDeleteBroadcasts.mutate(selectedIds);
                   }}
-                  disabled={deleting}
+                  disabled={archiveBlocked}
                   className="flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <Trash size={12} />
@@ -559,7 +555,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       type="checkbox"
                       className="accent-studio-primary shrink-0"
                       aria-label={`Выбрать запись «${b.title}»`}
-                      disabled={deleting} checked={selectedBroadcasts.has(b.id)}
+                      disabled={archiveBlocked} checked={selectedBroadcasts.has(b.id)}
                       onChange={(e) =>
                         setSelectedBroadcasts((prev) => {
                           const next = new Set(prev);
@@ -620,7 +616,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       <ImageSquare size={12} />
                       {uploadBroadcastPreview.isPending ? 'Загрузка...' : 'Заменить превью'}
                       <input
-                        type="file" disabled={uploadBroadcastPreview.isPending || deleting}
+                        type="file" disabled={uploadBroadcastPreview.isPending || archiveBlocked}
                         accept="image/jpeg,image/png,image/webp"
                         className="sr-only"
                         onChange={(e) => {
@@ -631,7 +627,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       />
                     </label>
                     {!delegated && <button
-                      disabled={deleting}
+                      disabled={archiveBlocked}
                       onClick={async () => {
                         if (await confirm(`Удалить запись "${b.title}"?`, 'Удалить'))
                           deleteBroadcast.mutate(b.id);
@@ -651,7 +647,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
       {cropTarget && (
         <StudioCrop
           file={cropTarget.file}
-          title={cropTarget.kind === 'stream' ? 'Статичное превью стрима' : 'Превью записи'}
+          title={cropTarget.kind === 'stream' ? 'Статичное превью канала' : 'Превью записи'}
           onCancel={() => setCropTarget(null)}
           onApply={(cropped) => {
             if (cropTarget.kind === 'stream') uploadPreview.mutate(cropped);
