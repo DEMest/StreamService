@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { searchArticles } from './search';
+import { searchArticles } from '../../../../../api/src/common/studio-search';
 
 const directory = join(__dirname, '../../../../../../docs/knowledge-base');
 const articles = readdirSync(directory).filter(name => name.endsWith('.md')).map(name => {
@@ -15,7 +15,17 @@ it.each([
   ['Как подключить OBS по SRT?', 'obs'],
   ['Как подключить вмикс?', 'vmix'],
   ['Как опубликовать турнир без расписания?', 'premiere'],
+  ['Как передать турнир исполнителю?', 'executor'],
+  ['Как передать турнир другому человеку?', 'executor'],
+  ['Как поменять исполнителя турнира?', 'executor'],
+  ['Как вернуть турнир себе?', 'executor'],
+  ['Как принять турнир по ссылке?', 'executor'],
+  ['Как дать исполнителю доступ к трансляции?', 'executor'],
+  ['Как назначить секретаря на ковёр?', 'secretary'],
+  ['Как подключить UWW Arena и UWWTiming?', 'scoreboard'],
   ['Где скачать запись?', 'recordings'],
+  ['Как сделать обложку турнира?', 'tournaments'],
+  ['Как зрителю добавить запись в избранное?', 'recordings'],
   ['Как сменить ссылку на приватную трансляцию?', 'privacy'],
   ['Как отключить чат?', 'chat'],
   ['Почему нет звука?', 'troubleshooting'],

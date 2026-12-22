@@ -58,7 +58,12 @@ it.each([
   ['/dashboard/events/new', 'account', '/'],
   ['/dashboard/scoreboard', 'account', null],
   ['/dashboard/scoreboard/admin', 'account', '/'],
-  ['/dashboard/streams/cup-12', 'account', '/'],
+  ['/dashboard/streams/cup-12', 'account', null],
+  ['/dashboard/channels', 'account', null],
+  ['/dashboard/streams/cup-12/edit', 'account', '/'],
+  ['/dashboard/access', 'account', '/'],
+  ['/dashboard/access', 'org_admin', null],
+  ['/dashboard/channels', 'org_admin', '/dashboard'],
   ['/dashboard', 'account', '/'],
 ])('сохраняет переход из %s для %s', async (path, role, target) => {
   const origin = 'https://example.test';

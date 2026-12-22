@@ -13,11 +13,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   StudioBoutDto, StudioEventDto, StudioEventsDto, StudioScoreActionDto, StudioScoreboardDto,
 } from './studio-scoreboard.dto';
-import { managesDesk, SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
+import { deskExecutorSelect, deskPermissions, SecretaryActor, secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
   SecretaryActionDto, SecretaryBoutDto, SecretaryBoutParamsDto, SecretaryParticipantsDto, SecretaryQuickStartDto,
 } from './secretary.dto';
-import type { EventAccess, StudioScope } from './studio-event-access';
+import { type EventAccess, executorFilter, type StudioScope } from './studio-event-access';
 import {
   RecordedScore, ScoreState, StudioBout, recordScore, recordWrestlingScore, restoreScore, restoreWrestlingScore,
   studioBoutSelect, toSecretaryBout, undoCandidate, wrestlingUndo,
@@ -163,7 +163,10 @@ async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: 
     JOIN "Organization" o ON o.id = e."orgId"
     WHERE e.id = ${eventId} AND o."isActive"
       ${'actor' in command ? Prisma.sql`AND v.id = ${command.venueId}` : Prisma.empty}
-      AND (o.id = ${orgId ?? null} OR e."executorAccountId" = ${orgId ? null : accountId ?? null} OR
+      AND (o.id = ${orgId ?? null} OR EXISTS (
+        SELECT 1 FROM "ExecutorEvent" grant_event JOIN "StudioExecutor" x ON x.id = grant_event."executorId"
+        WHERE grant_event."eventId" = e.id AND x."orgId" = o.id AND x."accountId" = ${orgId ? null : accountId ?? null}
+      ) OR
         (v."secretaryAccountId" = ${accountId ?? null} AND e."endedAt" IS NULL AND e."publishedAt" IS NOT NULL))
   `;
   if (quick) {
@@ -187,10 +190,11 @@ async function lockVenue(tx: Prisma.TransactionClient, eventId: string, boutId: 
 function checkSecretary(
   { actor, action }: SecretaryCommand, venue: LockedVenue,
   event: Parameters<typeof secretaryEnabled>[0] & {
-    publishedAt: Date | null; startedAt: Date | null; endedAt: Date | null; executorAccountId: string | null;
+    publishedAt: Date | null; startedAt: Date | null; endedAt: Date | null;
+    executors?: { canAssignSecretaries: boolean }[];
   },
 ) {
-  const organizer = managesDesk(actor, venue.orgId, event.executorAccountId);
+  const { organizer } = deskPermissions(actor, venue.orgId, event.executors);
   const assigned = actor.accountId && actor.accountId === venue.secretaryAccountId;
   if (!organizer && (!assigned || !event.publishedAt || event.endedAt || !secretaryEnabled(event))) boutNotFound();
   if (!secretaryEnabled(event)) {
@@ -317,7 +321,10 @@ export class StudioScoreboardService {
   async listEvents(scope: StudioScope, query: CursorQueryDto): Promise<StudioEventsDto> {
     const cursor = query.cursor === undefined ? undefined : decodeCursor(query.cursor, readEventId);
     const rows = await this.prisma.event.findMany({
-      where: { ...scope, org: { isActive: true }, id: cursor && { lt: cursor.id } },
+      where: {
+        ...('orgId' in scope ? scope : executorFilter(scope.executorAccountId)),
+        org: { isActive: true }, id: cursor && { lt: cursor.id },
+      },
       select: eventStateSelect,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
@@ -327,7 +334,7 @@ export class StudioScoreboardService {
 
   async getEvent({ orgId, executorAccountId }: EventAccess, eventId: string): Promise<StudioScoreboardDto> {
     const event = await this.prisma.event.findFirst({
-      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
+      where: { id: eventId, orgId, ...executorFilter(executorAccountId), org: { isActive: true } },
       select: {
         ...eventStateSelect, secretaryProfile: true,
         venues: {
@@ -402,9 +409,15 @@ export class StudioScoreboardService {
       const venue = await lockVenue(tx, eventId, boutId, command);
       const { orgId } = venue;
       const executorAccountId = 'actor' in command ? undefined : command.executorAccountId;
-      const where = { id: boutId, eventId, venueId: venue.id, event: { orgId, executorAccountId, org: { isActive: true } } };
+      const where = {
+        id: boutId, eventId, venueId: venue.id, event: { orgId, ...executorFilter(executorAccountId), org: { isActive: true } },
+      };
       const event = await tx.event.findFirst({
-        where: { id: eventId, ...where.event }, select: { ...eventStateSelect, ...secretarySelect, executorAccountId: true },
+        where: { id: eventId, ...where.event },
+        select: {
+          ...eventStateSelect, ...secretarySelect,
+          executors: 'actor' in command ? deskExecutorSelect(command.actor) : false,
+        },
       });
       if (!event) boutNotFound();
       if (venue.scoreSource === 'uww' || (venue.scoreSource === 'manual' && 'actor' in command)) {

@@ -1,10 +1,10 @@
 'use client';
 import { ViewerCollection } from '@/components/catalog/ViewerCollection';
-import {
-  recordingDetails, RecordingPoster, useRecordings,
-} from '@/components/catalog/RecordingPoster';
+import { RecordingPoster, useRecordings } from '@/components/catalog/RecordingPoster';
+import { fullName, recordingCards } from '@/components/afisha/cards';
+import { CaptionedTicket } from '@/components/afisha/Ticket';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ArchiveFeedItem } from '@/lib/types';
 /**
  * Архив — плоский список всех записей всех публичных Stream'ов, от новых к
@@ -18,15 +18,23 @@ export function ArchiveFeed({ initialItems }: { initialItems?: ArchiveFeedItem[]
   useEffect(() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const query = useRecordings({ initialItems, refresh: true });
   const { data: items } = query;
+  const cards = useMemo(() => new Map(recordingCards(items ?? []).map(card => [card.id, card])), [items]);
 
   return (
-    <ViewerCollection title="Архив трансляций" placeholder="Запись или организация" notice="archive"
-      query={query} items={items} terms={item => [item.title, item.orgName, item.streamName].join(' ')}
+    <ViewerCollection title="Архив" placeholder="Запись или организация" notice="archive"
+      query={query} items={items} terms={item => {
+        const card = cards.get(item.id);
+        return [item.title, item.orgName, item.streamName, card && fullName(card), card?.sport, card?.date].join(' ');
+      }}
       empty={<div role="status" className="catalog-empty">
         <h2>Записей пока нет</h2>
         <Link prefetch={false} href="/streams" className="catalog-action">К трансляциям</Link>
       </div>}>
-      {item => <RecordingPoster key={item.id} item={item} timeZone={timeZone} />}
+      {item => {
+        const card = cards.get(item.id);
+        return card ? <CaptionedTicket key={item.id} card={card} />
+          : <RecordingPoster key={item.id} item={item} timeZone={timeZone} />;
+      }}
     </ViewerCollection>
   );
 }

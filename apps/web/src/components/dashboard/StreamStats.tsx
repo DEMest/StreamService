@@ -234,9 +234,10 @@ function Row({ label, value }: { label: string; value: string }) {
  * ~10 минут. Обновляется раз в 2 секунды — с тем же шагом, с каким бэкенд
  * опрашивает MediaMTX, чаще смысла нет.
  */
-export function StreamStats({ streamId }: { streamId: string }) {
+export function StreamStats({ streamId, scope }: { streamId: string; scope?: string }) {
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['stream-stats', streamId],
+    queryKey: ['stream-stats', streamId, scope],
+    gcTime: 0,
     queryFn: () => api.get<StreamStats>(`/v1/org/streams/${streamId}/stats`),
     refetchInterval: 2000,
   });

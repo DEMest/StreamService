@@ -879,7 +879,7 @@ describe('StreamService', () => {
       const r = await service.uploadPreviewForOrg('org-1', 'st-1', Buffer.from('img'));
       expect(mockImages.upload).toHaveBeenCalledWith('images/stream/st-1.jpg', Buffer.from('img'));
       expect(mockPrisma.stream.update).toHaveBeenCalledWith({
-        where: { id: 'st-1' },
+        where: { id: 'st-1', orgId: 'org-1' },
         data: { previewImagePath: 'images/stream/st-1.jpg' },
       });
       expect(r).toEqual({ ok: true, previewImagePath: 'images/stream/st-1.jpg' });

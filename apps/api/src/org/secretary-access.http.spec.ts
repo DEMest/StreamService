@@ -101,12 +101,13 @@ describePostgres('Назначения секретарей через HTTP и P
     return (await response.json()).accessToken;
   }
 
-  async function createAccount(displayName: string) {
+  async function createAccount(displayName: string, pass = accountPassword) {
     const email = `${randomUUID()}@example.com`;
+    const passwordHash = pass === accountPassword ? accountHash : await bcrypt.hash(pass, 4);
     const { id } = await prisma.account.create({
-      data: { displayName, email, passwordHash: accountHash, emailVerifiedAt: date, consentAt: date, consentVersion },
+      data: { displayName, email, passwordHash, emailVerifiedAt: date, consentAt: date, consentVersion },
     });
-    return { id, email, token: await login(email) };
+    return { id, email, token: await login(email, pass) };
   }
 
   beforeEach(async () => {
@@ -204,10 +205,20 @@ describePostgres('Назначения секретарей через HTTP и P
   });
 
   it('исполнитель управляет секретарями одного турнира по собственному паролю до отзыва доступа', async () => {
+    const colleaguePassword = randomUUID();
+    const colleague = await createAccount('Второй исполнитель', colleaguePassword);
     const executor = await createAccount('Исполнитель');
     const invited = await createAccount('Секретарь');
     const other = await prisma.event.create({ data: { ...event, orgId, secretaryProfile: profile } });
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: executor.id } });
+    await prisma.studioExecutor.create({
+      data: { orgId, accountId: colleague.id, nickname: 'Второй', events: { create: { eventId, canAssignSecretaries: true } } },
+    });
+    const access = await prisma.studioExecutor.create({
+      data: {
+        orgId, accountId: executor.id, nickname: 'Исполнитель',
+        events: { create: [{ eventId, canAssignSecretaries: true }, { eventId: other.id }] },
+      },
+    });
     const rosterUrl = url + '/secretaries';
     const profileUrl = url + '/secretary-profile';
     expect((await request(rosterUrl, executor.token)).status).toBe(200);
@@ -215,16 +226,52 @@ describePostgres('Назначения секретарей через HTTP и P
     expect((await request(profileUrl, executor.token, 'PUT', { profile: null })).status).toBe(204);
     expect((await request(profileUrl, executor.token, 'PUT', { profile })).status).toBe(204);
     expect((await send(invited.email, [first], executor.token, password)).status).toBe(403);
+    expect((await send(invited.email, [first], executor.token, colleaguePassword)).status).toBe(403);
     expect((await send(invited.email, [first], executor.token, accountPassword)).status).toBe(204);
     expect(await prisma.secretaryAudit.findFirst({ where: { eventId, kind: 'invite' } })).toMatchObject({
       actorId: executor.id, details: { actorType: 'account' },
     });
-    await prisma.event.update({ where: { id: eventId }, data: { executorAccountId: null } });
+    await prisma.executorEvent.update({
+      where: { executorId_eventId: { executorId: access.id, eventId } }, data: { canAssignSecretaries: false },
+    });
     expect((await request(rosterUrl, executor.token)).status).toBe(404);
     expect((await request(profileUrl, executor.token, 'PUT', { profile: null })).status).toBe(404);
     expect((await send(invited.email, [second], executor.token, accountPassword)).status).toBe(404);
     expect((await roster()).invitations).toHaveLength(1);
     expect(mail.sendTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('проверяет право каждого исполнителя на просмотр и изменение назначений, даже при возврате ковра без пароля', async () => {
+    const assistant = await createAccount('Помощник');
+    const manager = await createAccount('Старший');
+    const secretary = await createAccount('Секретарь');
+    const invitee = await createAccount('Кандидат');
+    await prisma.studioExecutor.create({
+      data: { orgId, accountId: assistant.id, nickname: 'Помощник', events: { create: { eventId } } },
+    });
+    await prisma.studioExecutor.create({
+      data: { orgId, accountId: manager.id, nickname: 'Старший', events: { create: { eventId, canAssignSecretaries: true } } },
+    });
+    expect((await accept(secretary.token, await invite(secretary.email, [first]))).status).toBe(200);
+    await invite(invitee.email, [second]);
+    const original = await roster();
+    const invitation = original.invitations[0];
+    const limited = (path: string, method = 'GET', body?: object) => request(url + path, assistant.token, method, body);
+    expect((await limited('/secretaries')).status).toBe(404);
+    expect((await limited('/secretary-profile', 'PUT', { profile: null })).status).toBe(404);
+    expect((await send(invitee.email, [second], assistant.token, accountPassword)).status).toBe(404);
+    expect((await limited('/secretary-invitations/' + invitation.id, 'DELETE')).status).toBe(404);
+    expect((await limited('/venues/' + first + '/secretary', 'PUT', { accountId: null, assignmentVersion: 1 })).status).toBe(404);
+    expect((await limited('/venues/' + second + '/secretary', 'PUT', {
+      accountId: secretary.id, assignmentVersion: 0, password: accountPassword,
+    })).status).toBe(404);
+    expect((await limited('/secretaries/' + secretary.id, 'DELETE')).status).toBe(404);
+    expect(await roster()).toEqual(original);
+    expect(await (await request(url + '/secretaries', manager.token)).json()).toEqual(original);
+    expect((await request(url + '/secretary-invitations/' + invitation.id, manager.token, 'DELETE')).status).toBe(204);
+    expect((await request(url + '/secretaries/' + secretary.id, manager.token, 'DELETE')).status).toBe(204);
+    expect((await roster()).invitations).toHaveLength(0);
+    expect((await roster()).venues[0].secretaryAccountId).toBeNull();
   });
 
   it('проверяет пароль текущего контекста и разрешает личное назначение владельцу другой организации', async () => {

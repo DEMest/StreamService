@@ -489,6 +489,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["executorStreamList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/scoreboard/current": {
         parameters: {
             query?: never;
@@ -904,6 +920,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/org/executors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["studioExecutorList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/org/events/executor-invitations": {
         parameters: {
             query?: never;
@@ -918,6 +950,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/org/executors/{executorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["studioExecutorRemove"];
+        options?: never;
+        head?: never;
+        patch: operations["studioExecutorUpdate"];
         trace?: never;
     };
     "/v1/org/events/{eventId}/executor": {
@@ -1564,6 +1612,7 @@ export interface components {
         };
         AccountStateDto: {
             hasDelegatedEvents?: boolean;
+            hasDelegatedStreams?: boolean;
             id: string;
             needsConsent: boolean;
             /** @description Текущая редакция политики и соглашения. */
@@ -1905,6 +1954,8 @@ export interface components {
             isPublished: boolean;
             status: components["schemas"]["EventStatus"];
             organizer: boolean;
+            /** @description Разрешено менять профиль пульта, приглашать и переназначать секретарей. */
+            canAssignSecretaries: boolean;
             enabled: boolean;
             points: number[];
             technicalDifference: number;
@@ -1970,6 +2021,15 @@ export interface components {
             confirmThird?: boolean;
             redScore?: number;
             blueScore?: number;
+        };
+        StudioChannelDto: {
+            id: string;
+            name: string;
+            slug: string;
+            orgName: string;
+            isPublic: boolean;
+            isLive: boolean;
+            recordingEnabled: boolean;
         };
         BoutRecentActionDto: {
             revision: number;
@@ -2630,9 +2690,49 @@ export interface components {
             streams: components["schemas"]["SearchStreamHitDto"][];
             broadcasts: components["schemas"]["SearchBroadcastHitDto"][];
         };
+        StudioExecutorEventDto: {
+            eventId: string;
+            canAssignSecretaries: boolean;
+        };
+        StudioExecutorDto: {
+            id: string;
+            nickname: string;
+            version: number;
+            displayName: string | null;
+            accountId: string | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            events: components["schemas"]["StudioExecutorEventDto"][];
+            streamIds: string[];
+        };
+        StudioAccessEventDto: {
+            id: string;
+            title: string;
+            /** Format: date */
+            startsOn: string;
+            datesPending: boolean;
+        };
+        StudioAccessStreamDto: {
+            id: string;
+            name: string;
+            slug: string;
+            isPublic: boolean;
+        };
+        StudioAccessDto: {
+            executors: components["schemas"]["StudioExecutorDto"][];
+            events: components["schemas"]["StudioAccessEventDto"][];
+            streams: components["schemas"]["StudioAccessStreamDto"][];
+        };
         StudioExecutorInputDto: {
             nickname: string;
-            /** @description Без ID создаётся новый черновик. */
+            events?: components["schemas"]["StudioExecutorEventDto"][];
+            streamIds?: string[];
+            createDraft?: boolean;
+            draftCanAssignSecretaries?: boolean;
+            /**
+             * @deprecated
+             * @description Совместимость с приглашениями на один турнир.
+             */
             eventId?: string;
         };
         StudioExecutorLinkDto: {
@@ -2642,13 +2742,34 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        StudioExecutorPatchDto: {
+            nickname: string;
+            events?: components["schemas"]["StudioExecutorEventDto"][];
+            streamIds?: string[];
+            createDraft?: boolean;
+            draftCanAssignSecretaries?: boolean;
+            /**
+             * @deprecated
+             * @description Совместимость с приглашениями на один турнир.
+             */
+            eventId?: string;
+            version: number;
+        };
+        StudioExecutorUpdatedDto: {
+            /** @description При изменении ожидающего приглашения старая ссылка аннулируется. */
+            invitation?: components["schemas"]["StudioExecutorLinkDto"];
+        };
         StudioExecutorAcceptDto: {
             token: string;
         };
-        StudioSavedDto: {
+        StudioExecutorAcceptedDto: {
             id: string;
+            /** @enum {string} */
+            section?: "events" | "channels";
         };
         StudioExecutionDto: {
+            id: string;
+            canAssignSecretaries: boolean;
             nickname: string;
             pending: boolean;
             /** Format: date-time */
@@ -2669,6 +2790,8 @@ export interface components {
             /** Format: date-time */
             publishedAt: string | null;
             orgName: string;
+            executions: components["schemas"]["StudioExecutionDto"][];
+            /** @deprecated */
             execution: components["schemas"]["StudioExecutionDto"] | null;
         };
         StudioEventPageDto: {
@@ -2676,6 +2799,7 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
             delegated: boolean;
+            hasDelegatedStreams?: boolean;
         };
         StudioEventInputDto: {
             /** @description Подтверждённый выбор организатора. null снимает привязку, пропуск сохраняет её. */
@@ -2700,6 +2824,9 @@ export interface components {
             lng?: number | null;
             regionCode?: string | null;
         };
+        StudioSavedDto: {
+            id: string;
+        };
         StudioAssistantStatusDto: {
             enabled: boolean;
         };
@@ -2721,6 +2848,7 @@ export interface components {
         };
         StudioTournamentVenueDto: {
             id: string;
+            streamLocked?: boolean;
             number: number;
             name: string | null;
             streamId: string | null;
@@ -4944,6 +5072,28 @@ export interface operations {
             };
         };
     };
+    executorStreamList: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioChannelDto"][];
+                };
+            };
+        };
+    };
     scoreboardCurrent: {
         parameters: {
             query?: {
@@ -6171,6 +6321,52 @@ export interface operations {
             };
         };
     };
+    studioExecutorList: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioAccessDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     studioExecutorInvite: {
         parameters: {
             query?: never;
@@ -6204,6 +6400,114 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioExecutorRemove: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                executorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    studioExecutorUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                executorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioExecutorPatchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioExecutorUpdatedDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6249,6 +6553,14 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
         };
     };
     studioExecutorAccept: {
@@ -6272,7 +6584,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudioSavedDto"];
+                    "application/json": components["schemas"]["StudioExecutorAcceptedDto"];
                 };
             };
             400: {
@@ -6284,6 +6596,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

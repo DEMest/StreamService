@@ -114,7 +114,9 @@ function website() {
     filter: path => !/^(?:\.next|node_modules|public|\.env.*|.*\.tsbuildinfo)$/.test(basename(path)),
   });
   for (const dir of ['node_modules', 'public']) symlinkSync(join(webDir, dir), join(cwd, dir), 'junction');
-  cpSync(join(apiDir, 'src/common/legal-version.json'), join(temp, 'api/src/common/legal-version.json'));
+  for (const file of ['legal-version.json', 'studio-search.ts']) {
+    cpSync(join(apiDir, 'src/common', file), join(temp, 'api/src/common', file));
+  }
   const next = createRequire(join(webDir, 'package.json')).resolve('next/dist/bin/next');
   child('Next.js', process.execPath, [next, 'dev', '-H', '127.0.0.1', '-p', '3811'], {
     NEXT_TELEMETRY_DISABLED: '1', API_UPSTREAM: api, NEXT_PUBLIC_SOCKET_URL: api, JWT_SECRET: jwt, SITE_URL: web,

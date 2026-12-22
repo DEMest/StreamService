@@ -1,7 +1,7 @@
 import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
-import type { EventAccess } from '../org/studio-event-access';
+import { type EventAccess, executorFilter } from '../org/studio-event-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { BoutHighlightDto, MAX_BOUT_HIGHLIGHTS, PublicBoutHighlightsDto, StudioBoutHighlightsDto } from './bout-highlights.dto';
 import { publicEventWhere } from './event-visibility';
@@ -66,7 +66,9 @@ async function getBout(db: Prisma.TransactionClient, eventId: string, boutId: st
   const bout = await db.bout.findFirst({
     where: {
       id: boutId, eventId, venue: { eventId },
-      event: access === undefined ? publicEventWhere : { orgId: access.orgId, executorAccountId: access.executorAccountId, org: { isActive: true } },
+      event: access === undefined ? publicEventWhere : {
+        orgId: access.orgId, ...executorFilter(access.executorAccountId), org: { isActive: true },
+      },
     },
     select: boutSelect,
   });
@@ -129,7 +131,7 @@ export class BoutHighlightsService {
         throw new BadRequestException('Выберите действия из списка моментов этой схватки');
       }
       const saved = await db.bout.updateMany({
-        where: { id: boutId, eventId, event: { orgId, executorAccountId, org: { isActive: true } } },
+        where: { id: boutId, eventId, event: { orgId, ...executorFilter(executorAccountId), org: { isActive: true } } },
         data: { highlightActionIds: actionIds ?? Prisma.DbNull },
       });
       if (!saved.count) throw new ApiException(HttpStatus.NOT_FOUND, 'BOUT_NOT_FOUND', 'Схватка не найдена');

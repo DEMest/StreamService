@@ -213,13 +213,18 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect((await readImage(settings.logoUrl)).status).toBe(404);
   });
 
-  it('повторное назначение исполнителя не активирует отозванный ключ', async () => {
-    const account = await db.account.create({ data: {
+  async function assign(accountId?: string) {
+    const account = accountId ? { connect: { id: accountId } } : { create: {
       email: randomUUID() + '@example.org', displayName: 'Оператор', passwordHash: 'fixture',
+    } };
+    return db.studioExecutor.create({ data: {
+      org: { connect: { id: orgId } }, account, nickname: 'Оператор', events: { create: { eventId } },
     } });
-    const assign = () => db.event.update({ where: { id: eventId }, data: { executorAccountId: account.id } });
-    await assign();
-    const executor = { orgId, delegated: true, executorAccountId: account.id };
+  }
+
+  it('повторное назначение исполнителя не активирует отозванный ключ', async () => {
+    const { accountId } = await assign();
+    const executor = { orgId, delegated: true, executorAccountId: accountId };
     const { code } = await app.get(BridgeService).code(executor, eventId);
     const setDesign = (assignmentVersion: number) => app.get(BridgeService).venue(executor, eventId, {
       venueId, assignmentVersion, source: 'manual', matId: null, delayMs: 8000, overlay: true,
@@ -231,9 +236,40 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect((await post('/bridge/session', {}, token)).status).toBe(200);
     await app.get(StudioExecutorService).revoke(orgId, eventId);
     await expect(setDesign(1)).rejects.toMatchObject({ status: 404 });
-    await assign();
+    await assign(accountId);
     expect((await post('/bridge/session', {}, token)).status).toBe(401);
     expect((await post(studio() + '/code')).status).toBe(200);
+  });
+
+  it('сохраняет Bridge при отзыве другого исполнителя и отключает его при снятии турнира у автора кода', async () => {
+    const first = await assign();
+    const other = await assign();
+    const access = app.get(StudioExecutorService);
+    const bridge = app.get(BridgeService);
+    const executor = { orgId, delegated: true, executorAccountId: first.accountId };
+    const { code } = await bridge.code(executor, eventId);
+    const { token } = await (await post('/bridge/pair', { code })).json();
+    await access.remove(orgId, other.id, other.version);
+    await access.update(orgId, first.id, {
+      version: first.version, nickname: first.nickname, events: [{ eventId, canAssignSecretaries: true }],
+    });
+    expect((await get(studio())).paired).toBe(true);
+    expect((await post('/bridge/session', {}, token)).status).toBe(200);
+    await access.update(orgId, first.id, {
+      version: first.version + 1, nickname: first.nickname, events: [], createDraft: true,
+    });
+    expect((await get(studio())).paired).toBe(false);
+    expect((await post('/bridge/session', {}, token)).status).toBe(401);
+    await expect(bridge.status(executor, eventId)).rejects.toMatchObject({ status: 404 });
+    expect((await post(studio() + '/code')).status).toBe(200);
+  });
+
+  it('отменяет неиспользованный код при полном отзыве доступа автора', async () => {
+    const person = await assign();
+    const { code } = await app.get(BridgeService).code({ orgId, delegated: true, executorAccountId: person.accountId }, eventId);
+    await app.get(StudioExecutorService).remove(orgId, person.id, person.version);
+    await assign(person.accountId);
+    expect((await post('/bridge/pair', { code })).status).toBe(401);
   });
 
   it('блокирует спорные углы до сверки и принимает подтверждённый итог только для той же пары', async () => {

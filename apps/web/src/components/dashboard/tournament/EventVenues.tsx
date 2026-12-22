@@ -33,7 +33,9 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
     setError(null);
     const input: ApiSchemas['StudioVenueInputDto'] = {
       number: Number(fields.get('number')), name: optionalText(String(fields.get('name'))),
-      streamId: source === 'none' ? null : streamId, quad: source === 'quad' ? Number(fields.get('quad')) : null,
+      ...(!venue?.streamLocked && {
+        streamId: source === 'none' ? null : streamId, quad: source === 'quad' ? Number(fields.get('quad')) : null,
+      }),
     };
     try {
       if (venue) await api.patch(`${path}/${venue.id}`, input);
@@ -51,6 +53,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Номер ковра"><input name="number" type="number" min={1} max={2147483647} defaultValue={venue?.number ?? nextNumber} required className={inputClass} /></Field>
       <Field label="Название ковра"><input name="name" maxLength={100} defaultValue={venue?.name ?? ''} className={inputClass} /></Field>
+      {venue?.streamLocked ? <p className="text-sm text-studio-muted">Трансляция подключена. Менять источник может только организатор или исполнитель с доступом к ней.</p> :
       <Field label="Источник видео"><select value={source} className={inputClass} onChange={(e) => {
         const value = e.target.value as Source;
         setSource(value);
@@ -59,7 +62,7 @@ function VenueForm({ eventId, venue, nextNumber, streams, saved, cancel }: {
         <option value="none">Без видео — только табло</option>
         <option value="full">Свой поток</option>
         <option value="quad">Четверть общего кадра</option>
-      </select></Field>
+      </select></Field>}
       {source !== 'none' && <Field label="Поток"><select value={streamId} onChange={(e) => setStreamId(e.target.value)} required className={inputClass}>
         <option value="">Выберите поток</option>
         {choices.map((stream) => <option key={stream.id} value={stream.id}>{channelName(stream)}{stream.isPublic ? '' : ' (закрытый)'}</option>)}
@@ -130,13 +133,13 @@ export function EventVenues({ event, refresh, next }: {
         return <li key={venue.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
           <div className="min-w-0 break-words">
             <h3 className="font-medium text-studio-title">Ковёр {venue.number}{venue.name ? ` · ${venue.name}` : ''}</h3>
-            <p className="text-sm text-studio-muted">{venue.streamId
+            <p className="text-sm text-studio-muted">{venue.streamLocked ? 'Трансляция подключена · нет доступа' : venue.streamId
               ? [stream?.name || stream?.slug || 'Поток', venue.quad && `четверть ${venue.quad}`].filter(Boolean).join(' · ')
               : 'Без видео — только табло'}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonClass} aria-label={`Изменить ковёр ${venue.number}`} onClick={() => setEditing(venue.id)} disabled={editing !== undefined || !!deleting || streams.isPending}>Изменить</button>
-            <button type="button" className={`${buttonClass} studio-remove`} aria-label={`Удалить ковёр ${venue.number}`} onClick={() => void remove(venue)} disabled={editing !== undefined || !!deleting}>Удалить</button>
+            {!venue.streamLocked && <button type="button" className={`${buttonClass} studio-remove`} aria-label={`Удалить ковёр ${venue.number}`} onClick={() => void remove(venue)} disabled={editing !== undefined || !!deleting}>Удалить</button>}
           </div>
         </li>;
       })}

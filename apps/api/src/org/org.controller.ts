@@ -7,6 +7,7 @@ import { ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiNoContentRespon
 import { ApiErrorDto } from '../common/api/api-error';
 import { OverviewLayoutDto } from '../common/viewer-layout.dto';
 import { OrgService } from './org.service';
+import { ManageStream, StreamOperator } from '../stream/stream-management';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -95,12 +96,13 @@ export class OrgController {
    * (не привязано к конкретному Stream'у в URL — broadcastId уже уникален).
    */
   @Patch('broadcasts/:id')
+  @ManageStream('broadcast')
   updateBroadcast(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @Body() body: { title?: string; description?: string },
   ) {
-    return this.org.updateBroadcast(user.orgId!, id, body);
+    return this.org.updateBroadcast(user.orgId!, id, body, user.executorAccountId);
   }
 
   /**
@@ -116,9 +118,10 @@ export class OrgController {
    * (авто-кадр или предыдущую ручную картинку). Отдельного DELETE нет.
    */
   @Post('broadcasts/:id/preview')
+  @ManageStream('broadcast')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
   uploadBroadcastPreview(
-    @CurrentUser() user: JwtPayload,
+    @StreamOperator() user: StreamOperator,
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
@@ -126,7 +129,7 @@ export class OrgController {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       throw new BadRequestException('Only JPEG, PNG and WebP images are allowed');
     }
-    return this.org.uploadBroadcastPreview(user.orgId!, id, file.buffer);
+    return this.org.uploadBroadcastPreview(user.orgId!, id, file.buffer, user.executorAccountId);
   }
 
   /**

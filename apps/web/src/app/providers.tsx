@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { markSessionChanged, SESSION_CHANGE_KEY, SESSION_REFRESH_EVENT } from '@/lib/api';
 import { useMobileViewport } from '@/hooks/useMobileViewport';
 import { sectionFor } from '@/lib/sections';
+import { DockMotionProvider } from '@/components/afisha/useDockMotion';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   useMobileViewport();
@@ -38,5 +39,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       window.removeEventListener(SESSION_REFRESH_EVENT, refreshPersonalized);
     };
   }, [client]);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <DockMotionProvider>{children}</DockMotionProvider>
+    </QueryClientProvider>
+  );
 }

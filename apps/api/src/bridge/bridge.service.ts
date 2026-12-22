@@ -8,7 +8,7 @@ import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
-import type { EventAccess } from '../org/studio-event-access';
+import { executorFilter, type EventAccess } from '../org/studio-event-access';
 import { inStudioOrg } from '../org/studio-transaction';
 import { PrismaService } from '../prisma/prisma.service';
 import { arenaPrefix, ArenaSync } from './arena-sync';
@@ -57,7 +57,7 @@ export class BridgeService {
 
   private async tournament(tx: Prisma.TransactionClient, { orgId, executorAccountId }: EventAccess, id: string) {
     const event = await tx.event.findFirst({
-      where: { id, orgId, executorAccountId, org: { isActive: true } }, include,
+      where: { id, orgId, ...executorFilter(executorAccountId), org: { isActive: true } }, include,
     });
     if (!event) throw new NotFoundException('Турнир не найден');
     return event;
@@ -76,9 +76,16 @@ export class BridgeService {
     });
   }
 
+  private async issuerHasAccess(orgId: string, { eventId, issuedBy }: BridgeConnection) {
+    if (!issuedBy) return true;
+    return !!await this.prisma.event.findUnique({
+      where: { id: eventId, orgId, ...executorFilter(issuedBy) }, select: { id: true },
+    });
+  }
+
   async status(access: EventAccess, id: string): Promise<BridgeStatusDto> {
-    const { bridge, venues, executorAccountId } = await this.tournament(this.prisma, access, id);
-    const paired = !!bridge?.tokenHash && (!bridge.issuedBy || executorAccountId === bridge.issuedBy);
+    const { bridge, venues } = await this.tournament(this.prisma, access, id);
+    const paired = !!bridge?.tokenHash && await this.issuerHasAccess(access.orgId, bridge);
     const active = this.sessions.get(id);
     const session = paired && active?.tokenHash === bridge.tokenHash ? active : undefined;
     const arenaEventId = bridge?.arenaEventId ?? null;
@@ -164,7 +171,7 @@ export class BridgeService {
     const venue = await this.prisma.venue.findFirst({
       where: {
         id: venueId, eventId, ...(access
-          ? { event: { orgId: access.orgId, executorAccountId: access.executorAccountId, org: { isActive: true } } }
+          ? { event: { orgId: access.orgId, ...executorFilter(access.executorAccountId), org: { isActive: true } } }
           : { event: publicEventWhere, scoreSource: 'uww', overlayEnabled: true, overlayStyle: { not: Prisma.DbNull } }),
       },
       select: { overlayLogoPath: true, overlayBackgroundPath: true },
@@ -274,9 +281,9 @@ export class BridgeService {
     if (!token) denied();
     const bridge = await this.prisma.bridgeConnection.findUnique({
       where: { tokenHash: hash(token), event: { org: { isActive: true } } },
-      include: { event: { select: { orgId: true, executorAccountId: true } } },
+      include: { event: { select: { orgId: true } } },
     });
-    if (!bridge || (bridge.issuedBy && bridge.issuedBy !== bridge.event.executorAccountId)) denied();
+    if (!bridge || !await this.issuerHasAccess(bridge.event.orgId, bridge)) denied();
     return bridge;
   }
 

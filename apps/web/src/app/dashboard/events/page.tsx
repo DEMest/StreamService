@@ -43,7 +43,7 @@ export default function StudioEventsPage() {
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: query => query.state.data?.pages.some(page =>
-      page.delegated || page.items.some(item => item.execution?.pending)) ? 30_000 : false,
+      page.delegated || page.items.some(item => item.executions?.some(grant => grant.pending))) ? 30_000 : false,
     retry: false,
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
@@ -57,6 +57,7 @@ export default function StudioEventsPage() {
   </DashboardLayout>;
 
   return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
+    hasDelegatedStreams={events.data?.pages[0]?.hasDelegatedStreams}
     containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
     <div className="studio-events space-y-5 py-4 sm:py-8">
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
@@ -73,7 +74,7 @@ export default function StudioEventsPage() {
           </button>
         </div>}
       </header>
-      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку и проведение турнира исполнителю. Зрители увидят турнир после публикации премьеры.</p>}
+      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку исполнителям. Зрители увидят только организатора.</p>}
       <ErrorMessage error={draft.error} />
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
         {events.isError && <p role="alert" className="text-sm text-studio-red">
@@ -95,9 +96,9 @@ export default function StudioEventsPage() {
             </Link>
             <div className="studio-event-links flex flex-wrap gap-2">
               {organizer && <button type="button" className={buttonClass} aria-haspopup="dialog"
-                aria-label={`${event.execution ? 'Исполнитель' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
+                aria-label={`${event.executions?.length ? 'Доступы' : 'Передать в исполнение'} · ${event.title || 'Турнир без названия'}`}
                 disabled={busy} onClick={() => setAssignment({ event })}>
-                {event.execution ? 'Исполнитель' : 'Передать'}
+                {event.executions?.length ? 'Доступы' : 'Передать'}
               </button>}
               <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
               <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Секретарь</Link>
@@ -107,6 +108,6 @@ export default function StudioEventsPage() {
         {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
       </section>
     </div>
-    {organizer && assignment && <ExecutorDialog event={assignment.event} onClose={() => setAssignment(undefined)} />}
+    {organizer && assignment && <ExecutorDialog event={assignment.event} draft={!assignment.event} onClose={() => setAssignment(undefined)} />}
   </DashboardLayout>;
 }

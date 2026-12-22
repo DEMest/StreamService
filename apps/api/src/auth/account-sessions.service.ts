@@ -22,7 +22,10 @@ const accountSelect = {
   consentVersion: true,
   preferredOrgId: true,
   contextSelected: true,
-  delegatedEvents: { where: { org: { isActive: true } }, select: { id: true }, take: 1 },
+  studioAccess: {
+    where: { org: { isActive: true } },
+    select: { _count: { select: { events: true, streams: true } } },
+  },
   organizations: {
     where: { isActive: true },
     select: { id: true, slug: true, name: true },
@@ -40,7 +43,8 @@ export function accountState(account: SessionAccount): AccountStateDto {
   const preferred = account.preferredOrgId;
   return {
     id: account.id,
-    ...(account.delegatedEvents.length && { hasDelegatedEvents: true }),
+    ...(account.studioAccess.some(row => row._count.events) && { hasDelegatedEvents: true }),
+    ...(account.studioAccess.some(row => row._count.streams) && { hasDelegatedStreams: true }),
     needsConsent: needsConsent(account),
     consentVersion: version,
     needsContextSelection: account.organizations.length > 0 &&

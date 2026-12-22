@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, Optional,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, Optional,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { Athlete, Bout, Event, Prisma } from '@prisma/client';
@@ -28,7 +28,8 @@ import { assistantStatus, requireAssistant } from './studio-assistant.config';
 import { runStudioAssistant } from './studio-assistant.mcp';
 import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
 import { athleteData, boutSequence, saveStudioAthlete } from './studio-schedule';
-import type { EventAccess, ParticipantAccess, StudioScope } from './studio-event-access';
+import { managedStreamFilter } from '../stream/stream-management';
+import { executorFilter, type EventAccess, type ParticipantAccess, type StudioScope } from './studio-event-access';
 import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
@@ -38,9 +39,9 @@ function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
 }
 
-// Закрытый канал можно использовать только после привязки организатором.
-function venueStreamScope({ orgId, delegated }: EventAccess, eventId: string) {
-  return { orgId, ...(delegated && { OR: [{ isPublic: true }, { venues: { some: { eventId } } }] }) };
+// Доступ к турниру не открывает каналы организации, даже если на них уже идут схватки.
+function venueStreamScope({ orgId, executorAccountId }: EventAccess) {
+  return managedStreamFilter(orgId, executorAccountId);
 }
 
 function partnerLink(input: string): string {
@@ -69,7 +70,7 @@ function toAthlete(athlete: (Athlete & { catalogLink: StoredLink | null }) | nul
 // закрытого черновика. Проверяем всю заявку до создания первой схватки.
 export async function checkRoster(tx: Prisma.TransactionClient, access: EventAccess, athleteIds: string[]) {
   if (!access.delegated) return;
-  const visible = { event: { orgId: access.orgId, OR: [publicEventWhere, { executorAccountId: access.executorAccountId }] } };
+  const visible = { event: { orgId: access.orgId, OR: [publicEventWhere, executorFilter(access.executorAccountId)] } };
   const hidden = await tx.athlete.findFirst({
     where: {
       orgId: access.orgId, id: { in: [...new Set(athleteIds)] },
@@ -80,6 +81,7 @@ export async function checkRoster(tx: Prisma.TransactionClient, access: EventAcc
   });
   if (hidden) throw new ConflictException('Попросите организатора подтвердить состав участников');
 }
+
 @Injectable()
 export class StudioEventService {
   constructor(
@@ -93,33 +95,53 @@ export class StudioEventService {
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is { id: string } =>
       !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' && EVENT_ID_PATTERN.test(value.id),
     );
+    const delegated = 'executorAccountId' in scope;
     const rows = await this.prisma.event.findMany({
-      where: { ...scope, org: { isActive: true }, id: after && { lt: after.id } },
+      where: {
+        ...(delegated ? executorFilter(scope.executorAccountId) : scope),
+        org: { isActive: true }, id: after && { lt: after.id },
+      },
       select: {
         ...eventSummarySelect, org: { select: { name: true } },
-        executorAccountId: true, executorNickname: true, executorExpiresAt: true,
+        executors: {
+          where: { executor: delegated ? { accountId: scope.executorAccountId } : {
+            orgId: scope.orgId, OR: [{ accountId: { not: null } }, { expiresAt: { gt: new Date() } }],
+          } },
+          select: { canAssignSecretaries: true, executor: { select: {
+            id: true, nickname: true, accountId: true, expiresAt: true,
+          } } }, orderBy: { executorId: 'asc' },
+        },
       },
       orderBy: { id: 'desc' }, take: query.limit + 1,
     });
-    const now = new Date();
-    const items = rows.map(row => ({
-      ...toSummary(row), orgName: row.org.name,
-      execution: row.executorAccountId || row.executorExpiresAt > now ? {
-        nickname: row.executorNickname, pending: !row.executorAccountId,
-        expiresAt: row.executorExpiresAt?.toISOString() ?? null,
-      } : null,
-    }));
-    return { delegated: 'executorAccountId' in scope, ...toCursorPage(items, query.limit, ({ id }) => ({ id })) };
+    const items = rows.map(row => {
+      const executions = row.executors.map(({ canAssignSecretaries, executor }) => ({
+        id: executor.id, nickname: executor.nickname, pending: !executor.accountId,
+        expiresAt: executor.expiresAt?.toISOString() ?? null, canAssignSecretaries,
+      }));
+      return {
+        ...toSummary(row), orgName: row.org.name, executions,
+        execution: executions.length === 1 ? executions[0] : null,
+      };
+    });
+    return { delegated, ...toCursorPage(items, query.limit, ({ id }) => ({ id })) };
   }
 
   async get({ orgId, executorAccountId, delegated }: EventAccess, eventId: string): Promise<StudioTournamentDto> {
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } },
+      where: { id: eventId, orgId, ...executorFilter(executorAccountId), org: { isActive: true } },
       include: {
         org: secretarySelect.org,
         catalogLink: true,
         draftChat: !delegated && { select: { messages: true } },
-        venues: { orderBy: { number: 'asc' }, include: { stream: { select: { orgId: true } } } },
+        venues: {
+          orderBy: { number: 'asc' },
+          include: { stream: { select: {
+            orgId: true, executors: delegated && {
+              where: { executor: { orgId, accountId: executorAccountId } }, select: { executorId: true }, take: 1,
+            },
+          } } },
+        },
         bouts: {
           where: { venue: { eventId } },
           include: {
@@ -143,6 +165,9 @@ export class StudioEventService {
       ...(secretaryEnabled(event) && { secretaryEnabled: true }),
       ...(!delegated && !event.publishedAt && event.draftChat && { assistantMessages: assistantMessages(event.draftChat.messages) }),
       venues: event.venues.map(({ id, number, name, streamId, quad, stream }) => {
+        if (delegated && streamId && !stream?.executors?.length) {
+          return { id, number, name, streamId: null, quad: null, streamLocked: true };
+        }
         const ownedStream = stream?.orgId === orgId;
         return { id, number, name, streamId: ownedStream ? streamId : null, quad: ownedStream ? quad : null };
       }),
@@ -186,7 +211,7 @@ export class StudioEventService {
   private async checkEventOwner(access: EventAccess, eventId: string) {
     const { orgId, executorAccountId } = access;
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: { id: true },
+      where: { id: eventId, orgId, ...executorFilter(executorAccountId), org: { isActive: true } }, select: { id: true },
     });
     if (!event) throw eventNotFound();
   }
@@ -278,7 +303,7 @@ export class StudioEventService {
   async venueStreams(access: EventAccess, eventId: string) {
     await this.checkEventOwner(access, eventId);
     const streams = await this.prisma.stream.findMany({
-      where: venueStreamScope(access, eventId),
+      where: venueStreamScope(access),
       select: { id: true, slug: true, name: true, feedMode: true, isPublic: true, isLive: true, previewImagePath: true },
       orderBy: { slug: 'asc' },
     });
@@ -287,13 +312,16 @@ export class StudioEventService {
 
   saveVenue(access: EventAccess, eventId: string, input: StudioVenueInputDto, venueId?: string) {
     return this.inEvent(access, eventId, async (tx) => {
-      if (venueId) await this.venue(tx, eventId, venueId);
+      const locked = venueId && await this.lockedVenue(tx, access, eventId, venueId);
+      if (locked && (input.streamId !== undefined || input.quad !== undefined)) {
+        throw new ForbiddenException('Только организатор или исполнитель с доступом к трансляции может сменить источник');
+      }
       const streamId = input.streamId ?? null;
       const quad = input.quad ?? null;
       if (quad !== null && !streamId) throw new BadRequestException('Для четверти кадра выберите поток');
       if (streamId) {
         const stream = await tx.stream.findUnique({
-          where: { id: streamId, ...venueStreamScope(access, eventId) },
+          where: { id: streamId, ...venueStreamScope(access) },
           select: { feedMode: true },
         });
         if (!stream) throw new NotFoundException('Поток не найден');
@@ -303,7 +331,7 @@ export class StudioEventService {
       }
       const existing = await tx.venue.findUnique({ where: { eventId_number: { eventId, number: input.number } }, select: { id: true } });
       if (existing && existing.id !== venueId) throw new ConflictException('Ковёр с таким номером уже есть');
-      const data = { number: input.number, name: input.name?.trim() || null, streamId, quad };
+      const data = { number: input.number, name: input.name?.trim() || null, ...(!locked && { streamId, quad }) };
       return venueId
         ? tx.venue.update({ where: { id: venueId, eventId }, data, select: { id: true } })
         : tx.venue.create({ data: { ...data, eventId }, select: { id: true } });
@@ -312,7 +340,9 @@ export class StudioEventService {
 
   async deleteVenue(access: EventAccess, eventId: string, venueId: string) {
     const retired = await this.inEvent(access, eventId, async (tx) => {
-      await this.venue(tx, eventId, venueId);
+      if (await this.lockedVenue(tx, access, eventId, venueId, true)) {
+        throw new ForbiddenException('Нет доступа к трансляции этого ковра');
+      }
       if (await tx.bout.findFirst({ where: { venueId }, select: { id: true } })) {
         throw new ConflictException('Перенесите или удалите схватки этого ковра');
       }
@@ -427,7 +457,7 @@ export class StudioEventService {
 
   async getPoster(access: EventAccess, eventId: string) {
     const { orgId, executorAccountId } = access;
-    const event = await this.prisma.event.findUnique({ where: { id: eventId, orgId, executorAccountId, org: { isActive: true } } });
+    const event = await this.prisma.event.findUnique({ where: { id: eventId, orgId, ...executorFilter(executorAccountId), org: { isActive: true } } });
     if (!event) throw eventNotFound();
     return this.readImage(event.posterPath);
   }
@@ -443,7 +473,7 @@ export class StudioEventService {
   async getPartnerLogo(access: EventAccess, eventId: string) {
     const { orgId, executorAccountId } = access;
     const event = await this.prisma.event.findUnique({
-      where: { id: eventId, orgId, executorAccountId, org: { isActive: true } }, select: { partnerLogoPath: true },
+      where: { id: eventId, orgId, ...executorFilter(executorAccountId), org: { isActive: true } }, select: { partnerLogoPath: true },
     });
     if (!event) throw eventNotFound();
     return this.readImage(event.partnerLogoPath);
@@ -542,9 +572,38 @@ export class StudioEventService {
   private inEvent<T>(access: EventAccess, eventId: string, run: (tx: Prisma.TransactionClient, event: Event) => Promise<T>) {
     const { orgId, executorAccountId } = access;
     return this.inOrg(orgId, async (tx) => {
-      const event = await tx.event.findUnique({ where: { id: eventId, orgId, executorAccountId } });
+      const event = await tx.event.findUnique({ where: { id: eventId, orgId, ...executorFilter(executorAccountId) } });
       if (!event) throw eventNotFound();
       return run(tx, event);
+    });
+  }
+
+  private async lockedVenue(tx: Prisma.TransactionClient, access: EventAccess, eventId: string, id: string, deleting = false) {
+    // Блокировка защищает от удаления ковра одновременно с назначением секретаря.
+    if (deleting && access.delegated) {
+      await tx.$queryRaw`SELECT id FROM "Venue" WHERE id = ${id} AND "eventId" = ${eventId} FOR UPDATE`;
+    }
+    const venue = await tx.venue.findUnique({
+      where: { id, eventId, event: { orgId: access.orgId } }, select: { streamId: true, secretaryAccountId: true, assignmentVersion: true },
+    });
+    if (!venue) throw new NotFoundException('Ковёр не найден');
+    if (!access.delegated) return false;
+    if (deleting && !await tx.event.findUnique({
+      where: { id: eventId, orgId: access.orgId, ...executorFilter(access.executorAccountId, true) }, select: { id: true },
+    })) {
+      const pending = await tx.secretaryInvitation.findFirst({
+        where: {
+          eventId, event: { orgId: access.orgId }, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() },
+          venues: { array_contains: [{ id, version: venue.assignmentVersion }] },
+        },
+        select: { id: true },
+      });
+      if (venue.secretaryAccountId || pending) {
+        throw new ForbiddenException('Нельзя удалить ковёр с назначением или приглашением секретаря');
+      }
+    }
+    return !!venue.streamId && !await tx.stream.findUnique({
+      where: { id: venue.streamId, ...venueStreamScope(access) }, select: { id: true },
     });
   }
 
@@ -559,7 +618,7 @@ export class StudioEventService {
     if (access.delegated) {
       const bout = await tx.bout.findFirst({
         where: {
-          eventId, event: { orgId, executorAccountId, org: { isActive: true } },
+          eventId, event: { orgId, ...executorFilter(executorAccountId), org: { isActive: true } },
           OR: [{ redAthleteId: athleteId }, { blueAthleteId: athleteId }],
         },
         select: { id: true },

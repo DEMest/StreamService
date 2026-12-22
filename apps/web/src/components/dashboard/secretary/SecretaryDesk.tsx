@@ -115,7 +115,7 @@ function SelectedVenue({ venue, board, blocked, warning, status, send }: Props &
       {sourceLabel(venue) ? <>
         На ковре выбран другой источник счёта · {sourceLabel(venue)}.{' '}
         {board.organizer && <Link className="underline" href={`${organizerUrl(board.id)}?step=4`}>Настроить источник</Link>}
-      </> : <>Ковёр ведёт другой секретарь.{board.organizer && ' Для смены ответственного откройте «Доступ».'}</>}
+      </> : <>Ковёр ведёт другой секретарь.{board.canAssignSecretaries && ' Для смены ответственного откройте «Доступ».'}</>}
     </p>}
     {waiting.length > 0 && <section className={panelClass}>
       <h2 className="font-semibold">Очередь</h2>

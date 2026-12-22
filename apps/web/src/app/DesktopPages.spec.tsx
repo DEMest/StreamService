@@ -22,7 +22,7 @@ it.each([
 });
 
 it('вложенная загрузка обзора не добавляет вторую шапку или область main', () => {
-  const view = create(<HomeOverview fetchedAt={0} events={{}} />);
+  const view = create(<HomeOverview fetchedAt={0} />);
   expect(view.root.findAllByType('header')).toHaveLength(0);
   expect(view.root.findAllByType('main')).toHaveLength(0);
   expect(view.root.findAllByProps({ role: 'status' })).toHaveLength(1);
