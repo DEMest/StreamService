@@ -1,5 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { OrgOverview } from './OrgOverview';
 import { ArchiveView } from './ArchiveView';
 import { WatchView } from './WatchView';
@@ -16,6 +17,9 @@ jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('./MatPlayer', () => 'video');
 jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
 jest.mock('@/hooks/useQoeBeacon', () => ({ useQoeBeacon: () => ({}) }));
+jest.mock('socket.io-client', () => ({ io: () => ({
+  on() { return this; }, connect() {}, removeAllListeners() { return this; }, disconnect() {},
+}) }));
 
 let client: QueryClient;
 let tree: ReactTestRenderer;
@@ -144,6 +148,59 @@ it('при ограниченном доступе не раскрывает а�
   expect(root.findAllByProps({ href: '/watch/club/mat/archive' })).toHaveLength(0);
   expect(root.findAllByType('aside')).toHaveLength(0);
   expect(root.findAllByType('video')).toHaveLength(0);
+});
+
+it('в открытом эфире показывает, переносит и убирает табло без замены плеера', async () => {
+  jest.useFakeTimers();
+  environmentManager.setIsServer(() => false);
+  const url = '/v1/public/orgs/club/streams/mat';
+  let venueId: string | null = null;
+  jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
+    if (path === url + '/stream') return {
+      hlsUrl: '/live.m3u8', feedMode: 'single',
+      ...(venueId && { scoreboard: [{ eventId: 'cup', venueId, quad: null }] }),
+    };
+    if (path.startsWith('/v1/public/events/cup/scoreboard/current')) return {
+      items: [], serverTime: Date.now(), timingVenueIds: ['a', 'b'],
+      timing: ['a', 'b'].map((id, i) => ({
+        venueId: id, boutId: id, at: Date.now() - 10_000, overlay: true, delayMs: 8000, redScore: i + 1, blueScore: 0,
+      })),
+    };
+    throw new Error(path);
+  });
+  const advance = async (ms: number) => {
+    await act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(300); });
+  };
+  const scores = () => tree.root.findAll(node => node.props['aria-label']?.startsWith('Счёт на видео'))
+    .map(node => node.props['aria-label']);
+  try {
+    act(() => {
+      tree = create(<QueryClientProvider client={client}><WatchView orgSlug="club" streamSlug="mat" /></QueryClientProvider>, {
+        createNodeMock: ({ type }) => type === 'video' ? {
+          getQualityLevels: () => [], getVideoElement: () => null, getFrameTime: () => ({ mediaMs: Date.now() }),
+        } : null,
+      });
+    });
+    await advance(100);
+    const video = tree.root.findByType('video');
+    expect(scores()).toEqual([]);
+    venueId = 'a';
+    await advance(60_000);
+    expect(scores()).toEqual(['Счёт на видео 1 : 0']);
+    venueId = 'b';
+    await advance(60_000);
+    expect(scores()).toEqual(['Счёт на видео 2 : 0']);
+    venueId = null;
+    await advance(60_000);
+    expect(scores()).toEqual([]);
+    expect(tree.root.findByType('video')).toBe(video);
+  } finally {
+    environmentManager.setIsServer(() => true);
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
 });
 
 it('после завершения эфира скрывает закэшированный плеер и даёт ссылку на архив', async () => {
