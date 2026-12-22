@@ -45,13 +45,14 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
   const [points, setPoints] = useState<{ eventId: string; history: Timing[] }>();
   const [overlays, setOverlays] = useState(new Map<string, OverlaySettings & { eventId: string }>());
   const connected = enabled && connectedEvent === eventId;
-  // Полный список нужен только на отдельной странице табло. Обрыв сокета
-  // не должен заставлять телефон снова скачать все листы расписания.
+  // Студия может изменить очередь без события сокета. Сверяем все страницы
+  // только на самом табло, независимо от переподключений.
   const schedule = useQuery({
     queryKey: ['scoreboard-schedule', eventId],
     enabled: enabled && fullSchedule,
     queryFn: ({ signal }) => loadSchedule(eventId, signal),
     staleTime: Infinity,
+    refetchInterval: 60_000,
     refetchOnMount: 'always',
     retry: retryRateLimitedRead,
   });
@@ -170,6 +171,14 @@ export function usePublicScoreboard(eventId: string, enabled = true, fullSchedul
     updates.forEach((update, id) => {
       if (update.eventId === eventId && update.revision > (latest.get(id)?.revision ?? -1)) latest.set(id, update);
     });
+    if (fullSchedule && schedule.data) {
+      // В накопленных снимках могут остаться удалённые пары. Быстрый старт
+      // и результат показываем сразу, даже если их ещё нет в расписании.
+      const scheduled = new Set(schedule.data.map(bout => bout.id));
+      latest.forEach((bout, id) => {
+        if (bout.status === 'waiting' && !scheduled.has(id)) latest.delete(id);
+      });
+    }
     return latest;
   }, [eventId, fullSchedule, schedule.data, snapshot.data, updates, unavailable]);
 

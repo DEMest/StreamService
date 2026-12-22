@@ -84,27 +84,16 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     refetchInterval: 15_000,
   });
 
-  // Конфиг стрима + адрес HLS. Своего таймера здесь нет намеренно: адрес
-  // плейлиста зависит только от слагов и режима доступа, а feedMode меняется
-  // только правкой стрима в кабинете. Пока эфир идёт, перезапрашивать нечего,
-  // а зритель смотрит часами.
-  //
-  // Ответ становится другим в двух случаях, и оба ловит 15-секундный опрос
-  // `watch` выше — второй таймер на те же данные не нужен:
-  //  - эфир погас и зажёгся снова (пока эфира нет, ручка отдаёт 404 «No live
-  //    stream»). Ловит `enabled`: на время офлайна запрос выключен, а обратный
-  //    переход false→true react-query отрабатывает новым запросом;
-  //  - стрим открыли или закрыли: у приватного адрес с ключом в пути, у
-  //    публичного — обычный, и прежний в момент переключения гаснет. Ловит
-  //    `streamIsPublic` в ключе запроса. Обычно быстрее успевает
-  //    `access_changed` из чата (handleAccessChanged), опрос — страховка на
-  //    случай, если сокет это событие пропустил.
+  // Статус эфира и доступ обновляет watch. Привязка табло приходит только
+  // из /stream и может измениться при том же URL видео, даже если в начале
+  // эфира ни один ковёр не был подключён.
   const accessDenied = org?.accessDenied === true;
   const canWatch = org?.isLive === true && !accessDenied;
   const { data: streamData, isError: streamFailed, refetch: reloadStream } = useQuery({
     queryKey: ['stream', orgSlug, streamSlug, previewKey, org?.streamIsPublic],
     queryFn: () => api.get<StreamInfo>(`${apiBasePath}/stream${previewKey ? `?key=${previewKey}` : ''}`),
     enabled: canWatch,
+    refetchInterval: 60_000,
     retry: false,
   });
 

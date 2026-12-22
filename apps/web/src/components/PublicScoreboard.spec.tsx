@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
@@ -71,6 +71,42 @@ const live: ApiSchemas['PublicScoreboardBoutDto'] = {
   startedAt: '2026-12-15T10:00:00Z', endedAt: null, redLastName: 'Иванов', blueLastName: 'Петров', recentActions: [],
 };
 const url = '/v1/public/events/cup';
+
+it('в открытом табло заменяет удалённую пару новой в конце очереди после правок в Студии', async () => {
+  jest.useFakeTimers();
+  environmentManager.setIsServer(() => false);
+  const client = new QueryClient();
+  let tree!: ReactTestRenderer;
+  const waiting = (name: string) => ({
+    ...live, id: name, redLastName: name, status: 'waiting' as const, startedAt: null, redScore: 0, blueScore: 0,
+  });
+  let rows = ['Иванов', 'Смирнов', 'Орлов', 'Соколов'].map(waiting);
+  jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { title: 'Кубок' };
+    if (path.startsWith(url + '/scoreboard/current')) return { items: rows.slice(0, 2), serverTime: Date.now(), timing: [] };
+    if (path === url + '/scoreboard?limit=100') return { items: rows.slice(0, 2), nextCursor: 'next' };
+    if (path === url + '/scoreboard?limit=100&cursor=next') return { items: rows.slice(2), nextCursor: null };
+    throw new Error(path);
+  });
+  const visible = (name: string) => tree.root.findAll(node => node.children.includes(name)).length > 0;
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><PublicScoreboard eventId="cup" /></QueryClientProvider>); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(30); });
+    expect(visible('Иванов')).toBe(true);
+    expect(visible('Соколов')).toBe(true);
+    rows = [...rows.slice(1), waiting('Фролов')];
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_100); });
+    expect(visible('Иванов')).toBe(false);
+    expect(visible('Соколов')).toBe(true);
+    expect(visible('Фролов')).toBe(true);
+  } finally {
+    act(() => tree?.unmount());
+    client.clear();
+    environmentManager.setIsServer(() => true);
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
 
 it('после переподключения повторяет join и не откатывает итог от запоздалого события или снимка', async () => {
   jest.useFakeTimers();
