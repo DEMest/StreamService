@@ -370,7 +370,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
         const sent = JSON.stringify(model.mock.calls[0][1]);
         expect(sent).toContain(article.title);
         expect(sent).toContain('Принять приглашение');
-        expect(sent).not.toContain('Настройки записи');
+        expect(sent).not.toContain(articles.find(item => item.id === 'recordings').title);
       });
 
       describe('схватки из чата', () => {

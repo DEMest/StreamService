@@ -10,7 +10,7 @@ const ARTICLE_LIMIT = 3200;
 
 export const sectionNames: Record<StudioSection, string> = {
   studio: 'Студия', events: 'Турниры', event: 'Карточка турнира',
-  stream: 'Настройки стрима', scoreboard: 'Табло турниров', secretary: 'Секретарь',
+  stream: 'Настройки канала', scoreboard: 'Табло турниров', secretary: 'Секретарь',
 };
 
 // Тема определяет переход в интерфейсе. Поиск работает и для новых статей без перехода.
