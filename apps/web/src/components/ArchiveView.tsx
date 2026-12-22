@@ -15,6 +15,8 @@ import { VideoCover } from './catalog/VideoCover';
 import { formatTime, formatRecordingDate, recordingStatus } from '@/lib/playback';
 import { Header } from '@/components/Header';
 import { FeedbackButton } from '@/components/FeedbackButton';
+import { recordingCamera, recordingTitle } from './afisha/cards';
+import { position, useArchivePosition } from './afisha/progress';
 import { X, CaretLeft, CaretRight, VideoCamera } from '@phosphor-icons/react';
 
 interface BroadcastItem {
@@ -76,6 +78,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const initialBroadcastId = searchParams.get('broadcast');
   const appliedInitialBroadcast = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('multicam');
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
   const desktop = useCatalogDesktop(false);
@@ -97,8 +100,14 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     if (!initialBroadcastId || appliedInitialBroadcast.current || !broadcasts) return;
     appliedInitialBroadcast.current = true;
     const match = broadcasts.find((b) => b.id === initialBroadcastId && b.recording?.status === 'ready');
-    if (match) setSelectedId(match.id);
-  }, [initialBroadcastId, broadcasts]);
+    if (!match) return;
+    setSelectedId(match.id);
+    if (!previewKey && !match.hlsUrl?.includes('/private/')) {
+      setOffset(position(searchParams.get('t'), match.recording?.duration ?? 0));
+      const camera = recordingCamera(match.id, searchParams.get('cam'));
+      if (camera) setViewMode((['multicam', 'cam1', 'cam2', 'cam3', 'cam4'] as const)[camera]);
+    }
+  }, [initialBroadcastId, broadcasts, previewKey, searchParams]);
 
   const selected = broadcasts?.find(b => b.id === selectedId);
   const recordingUrl = selected?.hlsUrl ?? null;
@@ -106,6 +115,9 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const isFullscreen = screen.full && !!recordingUrl;
   const playerContainerRef = screen.frame;
   const playback = usePlayback(recordingUrl, isFullscreen, !desktop);
+  const publicId = previewKey || recordingUrl?.includes('/private/') ? undefined : selected?.id;
+  useArchivePosition(playback.player, recordingUrl, publicId ? offset : 0, publicId);
+  const selectedTitle = selected && recordingTitle(selected);
 
   useEffect(() => {
     if (selectedId && recordingUrl) {
@@ -120,6 +132,8 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   function closePlayer() {
     if (screen.full) screen.close();
     setSelectedId(null);
+    setOffset(0);
+    setViewMode('multicam');
     setViewPanelOpen(false);
     selectedCard.current?.focus();
   }
@@ -159,6 +173,12 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             <CaretLeft size={14} weight="bold" />
             К трансляции
           </Link>
+          {!!publicId && offset > 0 && (
+            <button type="button" className="text-xs font-semibold whitespace-nowrap" onClick={() => {
+              playback.player.current?.seekTo(0);
+              setOffset(0);
+            }}>С начала</button>
+          )}
           <FeedbackButton variant="panel" context={{ orgSlug, streamSlug: streamSlug || undefined }} />
         </div>
       )}
@@ -172,7 +192,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             onMouseMove={playback.onMouseMove}
             tabIndex={-1}
             role="region"
-            aria-label={selected?.title || 'Плеер записи'}
+            aria-label={selectedTitle || 'Плеер записи'}
             className={`recording-player relative bg-black mx-auto w-full ${isFullscreen ? 'h-dvh' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
@@ -223,7 +243,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             {/* Title overlay */}
             {selected && !isFullscreen && (
               <div className="recording-title pointer-events-none absolute top-0 inset-x-0 px-4 py-3 z-[15]" style={{ background: 'linear-gradient(rgba(0,0,0,0.7), transparent)' }}>
-                <div className="font-semibold text-sm text-zinc-100">{selected.title}</div>
+                <div className="font-semibold text-sm text-zinc-100">{selectedTitle}</div>
                 <div className="text-zinc-500 text-xs mt-0.5">{formatRecordingDate(selected.startedAt)}</div>
               </div>
             )}
@@ -251,15 +271,21 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             const preview = b.hasPreview
               ? `${API_BASE}${apiBasePath}/broadcasts/${b.id}/preview${previewKey ? `?key=${previewKey}` : ''}`
               : null;
-            const choose = () => isReady && setSelectedId(selectedId === b.id ? null : b.id);
+            const title = recordingTitle(b);
+            const choose = () => {
+              if (!isReady) return;
+              setOffset(0);
+              setViewMode('multicam');
+              setSelectedId(b.id);
+            };
             return <article className="catalog-poster" key={b.id}>
               <button type="button" disabled={!isReady} aria-pressed={selectedId === b.id}
                 ref={selectedId === b.id ? selectedCard : undefined} onClick={selectedId === b.id ? closePlayer : choose}>
                 <VideoCover status={status} src={preview}
                   duration={isReady && b.recording?.duration ? formatTime(b.recording.duration) : undefined} />
-                <strong>{b.title || formatRecordingDate(b.startedAt)}</strong>
-                {b.title && <span>{formatRecordingDate(b.startedAt)}</span>}
-                {b.description && <small className="line-clamp-2">{b.description}</small>}
+                <strong>{title || formatRecordingDate(b.startedAt)}</strong>
+                {title && <span>{formatRecordingDate(b.startedAt)}</span>}
+                {b.description && b.description !== title && <small className="line-clamp-2">{b.description}</small>}
               </button>
             </article>;
           })}

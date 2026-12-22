@@ -80,13 +80,14 @@ it('сразу открывает каждый стрим по своей ссы
   get.mockResolvedValueOnce({ items: [mat], nextCursor: null });
   await act(async () => {
     await jest.advanceTimersByTimeAsync(15_000);
-    await client.invalidateQueries();
+    await client.invalidateQueries({ queryKey: ['public-live-streams'] });
     await jest.advanceTimersByTimeAsync(5);
   });
   expect(first.findByType('img').props.src).toBe(mat.thumbnailUrl);
 });
 
 it('при смене эфиров обновляет пустой экран и список без диалога', async () => {
+  client.setQueryData(['global-archive'], []);
   const root = await render(empty);
   expect(root.findAllByType('dialog')).toHaveLength(0);
   expect(root.findAllByType('button')).toHaveLength(0);
@@ -94,7 +95,7 @@ it('при смене эфиров обновляет пустой экран и
   get.mockResolvedValueOnce({ items: [mat], nextCursor: null }).mockResolvedValueOnce(empty);
   for (const count of [1, 0]) {
     await act(async () => {
-      await client.invalidateQueries();
+      await client.invalidateQueries({ queryKey: ['public-live-streams'] });
       await jest.advanceTimersByTimeAsync(5);
     });
     expect(root.findAllByType('li')).toHaveLength(count);
@@ -108,13 +109,13 @@ it('запрашивает продолжение по курсору, у ста
     items: [{ ...mat, streamName: '', streamSlug: '', thumbnailUrl: null }], nextCursor: null,
   });
   await act(async () => {
-    root.findByType('button').props.onClick();
+    root.findByProps({ children: 'Ещё трансляции' }).props.onClick();
     await jest.advanceTimersByTimeAsync(5);
   });
   expect(get).toHaveBeenCalledWith('/v1/public/streams/live?cursor=next%2F%2B',
     expect.objectContaining({ signal: expect.anything() }));
   expect(root.findAllByType('a').map(link => link.props.href)).toEqual(['/watch/club/one', '/watch/club']);
-  expect(root.findAllByType('button')).toHaveLength(0);
+  expect(root.findAllByType('button').some(b => b.children.includes('Ещё трансляции'))).toBe(false);
 });
 
 it('при сбое сервера показывает загрузку, ошибку и повтор вместо пустого списка', async () => {

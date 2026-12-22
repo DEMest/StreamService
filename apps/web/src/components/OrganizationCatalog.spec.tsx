@@ -29,7 +29,7 @@ it.each([<StreamsCatalog />, <OrganizationsPage />, <ArchiveFeed />])(
 );
 
 it.each([
-  [StreamsCatalog, 'Сейчас нет активных трансляций', ['/watch/cup']],
+  [StreamsCatalog, 'Сейчас эфиров нет', ['/watch/cup']],
   [OrganizationsPage, 'Организаций пока нет', ['/watch/cup', '/watch/club']],
 ] as const)('в каталоге %p показывает сбой, позволяет повторить и сохраняет карточки при сбое обновления',
   async (Catalog, empty, links) => {
@@ -99,7 +99,8 @@ it('находит запись по организации, открывает 
 it('при отсутствии эфиров на десктопе даёт готовую запись из архива без признака прямого эфира', () => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(['catalog'], [{ orgSlug: 'cup', orgName: 'Кубок', liveCount: 0, hasImage: false }]);
-  const item = { orgSlug: 'cup', orgName: 'Кубок', streamSlug: 'mat', title: 'Финал', hasPreview: true };
+  const item = { orgSlug: 'cup', orgName: 'Кубок', streamSlug: 'mat', title: 'Финал', hasPreview: true,
+    startedAt: '2026-03-04T10:00:00Z', endedAt: '2026-03-04T12:00:00Z' };
   client.setQueryData(['global-archive'], [
     { ...item, id: 'later', recording: { status: 'processing' } },
     { ...item, id: 'final', recording: { status: 'ready' } },
@@ -107,7 +108,7 @@ it('при отсутствии эфиров на десктопе даёт го
   let tree!: ReactTestRenderer;
   try {
     act(() => { tree = create(<QueryClientProvider client={client}><StreamsCatalog /></QueryClientProvider>); });
-    expect(tree.root.findByProps({ children: 'Сейчас нет активных трансляций' })).toBeDefined();
+    expect(tree.root.findByProps({ children: 'Сейчас эфиров нет' })).toBeDefined();
     expect(tree.root.findByProps({ href: '/watch/cup/mat/archive?broadcast=final' })).toBeDefined();
     expect(tree.root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
     expect(tree.root.findAllByProps({ href: '/watch/cup' })).toHaveLength(0);

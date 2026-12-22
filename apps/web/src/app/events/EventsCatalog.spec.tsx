@@ -96,6 +96,8 @@ it('при ошибке афиши использует четверть сос�
   expect(img().props.src).toEqual('/preview');
   expect(img().props.style.transformOrigin).toBe('right bottom');
   act(() => img().props.onError());
+  expect(img().props.src).toEqual(expect.stringMatching(/throw\.webp$/));
+  act(() => img().props.onError());
   expect(tree.root.findAllByType('img')).toHaveLength(0);
   expect(text()).toContain('Смотреть эфир');
 });
@@ -127,10 +129,12 @@ it('показывает ожидание ответа и сброс для пу
 });
 
 it('разрешает повторить запрос при ошибке, не печатает текст исключения', async () => {
-  get.mockRejectedValueOnce(new Error('private upstream details')).mockResolvedValueOnce({ items: [], nextCursor: null });
+  get.mockRejectedValueOnce(new Error('private upstream details')).mockResolvedValueOnce({ items: [], nextCursor: null })
+    .mockResolvedValueOnce([]);
   await render(<EventsCatalog fetchedAt={Date.now()} />);
   expect(text()).not.toContain('private upstream details');
   act(() => button('Повторить').props.onClick());
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
   await act(async () => { await jest.advanceTimersByTimeAsync(10); });
   expect(text()).toContain('Ждём новые турниры');
 });

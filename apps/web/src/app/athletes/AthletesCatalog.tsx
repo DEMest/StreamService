@@ -9,8 +9,8 @@ export function AthletesCatalog() {
   const controls = useCatalog('athletes');
   const filters: AthleteQuery = Object.fromEntries(controls.params);
   return <div className="catalog-people">
-    <CatalogFilters controls={controls} />
     <h1>Спортсмены</h1>
+    <CatalogFilters controls={controls} />
     <AthleteCards filters={filters} reset={controls.reset} />
   </div>;
 }
