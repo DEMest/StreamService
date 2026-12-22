@@ -370,7 +370,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
         const sent = JSON.stringify(model.mock.calls[0][1]);
         expect(sent).toContain(article.title);
         expect(sent).toContain('Принять приглашение');
-        expect(sent).not.toContain('Настройки записи');
+        expect(sent).not.toContain(articles.find(item => item.id === 'recordings').title);
       });
 
       describe('схватки из чата', () => {
@@ -1210,7 +1210,13 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
   });
 
   it('держит афишу в черновике, проверяет загрузку и удаляет файлы перед удалением записей', async () => {
-    const id = await create(studioUrl, input);
+    const discipline = 'Вольная борьба';
+    const id = await create(studioUrl, { ...input, discipline });
+    const card = async (token = organizer) => {
+      const page = await (await send(studioUrl, 'GET', undefined, token)).json();
+      return page.items.find(item => item.id === id);
+    };
+    expect(await card()).toMatchObject({ sport: input.sport, discipline, posterUrl: null });
     const studio = `${studioUrl}/${id}`;
     const path = `${studio}/poster`;
     const venueId = await create(studio + '/venues', { number: 1 });
@@ -1229,6 +1235,11 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect((await upload(path, new Uint8Array([0, 0]))).status).toBe(415);
     expect((await upload(path, decoded.subarray(0, 8))).status).toBe(400);
     expect((await upload(path, decoded)).status).toBe(200);
+    const item = await card();
+    expect(item).toMatchObject({ sport: input.sport, discipline, posterUrl: '/api' + path });
+    expect(item).not.toHaveProperty('posterPath');
+    expect(item).not.toHaveProperty('bouts');
+    expect(await card(outsider)).toBeUndefined();
     expect((await upload(athletePath + '/photo', decoded)).status).toBe(200);
     expect((await send(path, 'GET')).headers.get('Content-Type')).toContain('image/jpeg');
     expect((await send(athletePath + '/photo', 'GET', undefined, outsider)).status).toBe(404);
@@ -1657,6 +1668,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       expect((await send(path, 'PATCH', input, session)).status).toBe(200);
       const event = await (await read(path)).json();
       expect(event).toMatchObject({ title: input.title, delegated: true });
+      expect((await list(session)).items).toMatchObject([{ id, sport: input.sport, posterUrl: null }]);
       expect(event.assistantMessages).toBeUndefined();
 
       const hidden = await prisma.stream.create({

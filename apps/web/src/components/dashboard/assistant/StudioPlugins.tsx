@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMe } from '@/hooks/useMe';
 import { api, type ApiSchemas } from '@/lib/api';
+import { StudioConfirmProvider } from '../StudioConfirm';
 import { StudioAssistantProvider } from './StudioAssistantContext';
 import { StudioAssistant } from './StudioAssistant';
 import { assistantUrl, statusKey } from './useStudioSessions';
@@ -35,8 +36,10 @@ export function StudioPlugins({ children }: { children: ReactNode }) {
 
   return <StudioAssistantProvider>
     <div className="studio-workspace" data-assistant-open={open || undefined}>
-      {children}
-      {enabled && <StudioAssistant key={orgId} orgId={orgId} open={open} onOpenChange={changeOpen} />}
+      <StudioConfirmProvider>
+        {children}
+        {enabled && <StudioAssistant key={orgId} orgId={orgId} open={open} onOpenChange={changeOpen} />}
+      </StudioConfirmProvider>
     </div>
   </StudioAssistantProvider>;
 }

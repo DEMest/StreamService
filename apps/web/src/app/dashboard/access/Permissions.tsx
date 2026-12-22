@@ -57,7 +57,7 @@ export function PermissionsFields({ data, value, onChange, previous }: {
 
   return <>
     {data.events.length + data.streams.length > 6 && <input type="search" className={inputClass}
-      placeholder="Поиск по турнирам и трансляциям" aria-label="Поиск по турнирам и трансляциям"
+      placeholder="Турнир или канал" aria-label="Поиск по турнирам и трансляциям"
       value={query} onChange={e => setQuery(e.target.value)} />}
     <fieldset className="min-w-0 space-y-2">
       <legend className="font-semibold text-studio-title">Турниры · {choices.size + Number(!!value.createDraft)}</legend>

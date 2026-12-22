@@ -1,180 +1,326 @@
-.studio-page main .studio-events > .studio-panel {
-  border: 0;
-  padding: 0;
-  border-radius: 0;
+/* Одна и та же афиша в списке и рядом с полями мастера. */
+.studio-artwork {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 14px;
+  isolation: isolate;
 }
-.studio-event-row { padding-block: .9rem; }
-.studio-event-row:first-child { border-top: 1px solid var(--line); }
-.studio-event-row:last-child { border-bottom: 1px solid var(--line); }
-.studio-event-row h2 { margin-bottom: .28em; }
-.studio-event-row > a:hover h2 { color: var(--copper); text-decoration: none; }
-.studio-publication {
+.studio-artwork .af-event-art { transition: background-color var(--move) var(--curve); }
+.studio-artwork .af-event-art::before, .studio-artwork .af-event-art::after { transform: rotate(38deg); }
+.studio-artwork .af-event-art img:not(.custom-photo) {
+  height: 67%;
+  width: 109%;
+  max-width: none;
+  bottom: 0;
+  object-position: center;
+  transition: transform var(--long) var(--curve);
+}
+.studio-artwork .af-event-art .custom-photo { object-fit: cover; background: var(--wash); }
+.studio-artwork .arena-art { top: 28%; }
+.studio-artwork .arena-art i { border-width: clamp(3px, .7cqi, 8px); }
+.studio-art-title {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 6.5% 7% 66%;
+  transform: skewX(-5deg);
+  gap: 4%;
+}
+.studio-art-title .type { min-height: 0; max-height: 72%; }
+.studio-art-title:has(~ .custom-photo) { display: none; }
+.studio-page main .studio-events > .studio-panel { border: 0; padding: 0; border-radius: 0; }
+.studio-events-empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  justify-content: space-around;
+  align-items: center;
+  padding: clamp(1.3rem, 3.8cqi, 4rem);
+  background: #bedaff;
+  border-radius: 26px;
+}
+.studio-events-empty > div { flex: 1 1 16rem; max-width: 35rem; }
+.studio-events-empty h2 { margin-bottom: .6em; }
+.studio-events-empty img { width: min(100%, 28rem); max-height: 27rem; object-fit: contain; }
+.studio-event-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.2rem clamp(1.25rem, 3.75cqi, 4rem);
+  padding-block: clamp(1.25rem, 1.8cqi, 2rem);
+}
+.studio-event-row:first-child { border-top: 1px solid var(--hair); }
+.studio-event-row:last-child { border-bottom: 1px solid var(--hair); }
+.studio-page main .studio-event-open {
+  display: grid;
+  align-items: center;
+  grid-template-columns: clamp(6.7rem, 9.5cqi, 10.6rem) minmax(0, 1fr) auto;
+  gap: clamp(1rem, 2.45cqi, 2.75rem);
+  flex: 1;
+  min-width: 0;
+}
+.studio-event-open:hover img:not(.custom-photo) { transform: scale(1.06) translateY(-2%); }
+.studio-event-open .ic-next { transition: transform var(--move) var(--curve); }
+.studio-event-open:hover .ic-next { transform: translateX(4px); }
+.studio-event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.15rem; }
+.studio-event-meta .studio-meta { color: var(--low); }
+.studio-page main .studio-event-row h2 { margin-block: .34em .19em; font-size: clamp(1.6rem, 2.85cqi, 3.15rem); }
+.studio-page main .studio-event-row h2[data-long=true] { font-size: clamp(1.1rem, 2.1cqi, 2.2rem); line-height: 1.14; }
+.studio-event-row > a:hover h2 { color: #ce3116; }
+.studio-sport { color: var(--low); font-size: clamp(1rem, 1.4cqi, 1.35rem); letter-spacing: -.025em; }
+.studio-publication, .studio-venue-state {
   display: inline-flex;
   width: fit-content;
   align-items: center;
-  gap: .55em;
-  border-radius: 8px;
-  padding: .38em .7em;
-  font-weight: 550;
+  gap: .53em;
+  border-radius: 999px;
+  padding: .43em .8em;
+  font-size: .9rem;
+  font-weight: 580;
+  line-height: 1.24;
+  letter-spacing: -.015em;
   background: var(--wash);
-  flex-shrink: 0;
+  color: var(--low);
 }
-.studio-publication[data-published=true] { background: #e6f4eb; }
-.studio-publication::before {
+.studio-publication[data-published=true] { background: #e6f4eb; color: var(--studio-success); }
+.studio-venue-state[data-live=true] { color: var(--ink); }
+.studio-venue-state[data-live=true]::before { background: var(--red); }
+.studio-publication::before, .studio-venue-state::before {
   content: "";
-  width: .44em;
-  height: .44em;
+  flex: none;
+  width: .47em;
+  height: .47em;
   background: currentColor;
   border-radius: 50%;
 }
-.studio-tournament { container: tournament / inline-size; }
-.studio-tournament .studio-heading { align-items: center; }
-.studio-tournament .studio-publication { margin-top: .9em; }
-.studio-steps ol { gap: 0; border-bottom: 1px solid var(--line); }
-.studio-page main .studio-steps button {
-  border-radius: 0;
-  border: none;
-  border-bottom: 3px solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  font-size: clamp(16px, 1.24vw, 21px);
-  font-weight: 600;
-  padding: 1em;
-  color: var(--low);
+.studio-page main .studio-event-links > button { border-color: transparent; color: var(--low); }
+@container studio (max-width: 65rem) {
+  .studio-event-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .95rem; }
+  .studio-event-links { padding-left: calc(6.7rem + 2.45cqi); }
+  .studio-page main .studio-event-links > button { order: 3; }
 }
-.studio-page main .studio-steps button:enabled:hover { background: var(--wash); color: var(--ink); }
-.studio-page main .studio-steps [aria-current=step] { border-color: var(--copper); color: var(--ink); }
-.studio-page main .studio-event-details { padding: 0; border: 0; }
-.studio-event-details .studio-event-form { min-width: 0; }
+@container studio (max-width: 42rem) {
+  .studio-events .studio-heading { gap: 1.1rem; }
+  .studio-page main .studio-event-open { grid-template-columns: clamp(5.4rem, 26cqi, 7.6rem) minmax(0, 1fr) auto; gap: .9rem; }
+  .studio-event-open .studio-artwork { border-radius: 12px; }
+  .studio-event-meta .studio-meta { font-size: .74rem; }
+  .studio-event-meta .studio-publication { font-size: .82rem; }
+  .studio-page main .studio-event-row h2 { font-size: clamp(1.35rem, 6.45cqi, 1.7rem); }
+  .studio-event-row .studio-sport { font-size: .94rem; }
+  .studio-event-links { padding-left: 0; }
+  .studio-page main .studio-event-actions :is(a,button), .studio-page main .studio-event-links :is(a,button) {
+    font-size: .91rem;
+    padding-inline: .87rem;
+  }
+}
+@container studio (max-width: 25rem) {
+  .studio-page main .studio-event-open { grid-template-columns: 26cqi minmax(0, 1fr); }
+  .studio-event-open .ic-next { display: none; }
+  .studio-event-open:has(h2[data-long=true]) > div:not(.studio-artwork) { display: contents; }
+  .studio-event-open:has(h2[data-long=true]) { row-gap: .4rem; }
+  .studio-event-open:has(h2[data-long=true]) > div:not(.studio-artwork) > :not(.studio-event-meta) { grid-column: 1 / -1; }
+  .studio-event-links, .studio-event-actions { width: 100%; gap: .35rem; }
+  .studio-page main .studio-event-actions button { padding-inline: .72rem; flex: 1 1 auto; }
+  .studio-page main .studio-event-links > :is(a,button) { padding-inline: .7rem; flex: 1 1 auto; }
+}
+
+/* Мастер */
+.studio-event-jumps { display: none; }
+.studio-event-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin-top: .55rem;
+}
+.studio-event-heading > div:first-child { min-width: 0; flex: 1 1 26rem; }
+.studio-page main .studio-tournament h1 { font-size: clamp(2.15rem, 5.2cqi, 5.35rem); }
+.studio-tournament .studio-publication { margin-top: .85em; }
+.studio-steps { margin-block: clamp(1.35rem, 2.4cqi, 2.65rem); scroll-margin-top: 1rem; }
+.studio-page .studio-steps .studio-segment {
+  --segment-gap: .32rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  padding: .32rem;
+  border-radius: 999px;
+}
+.studio-steps ol[data-step="2"] { --column: 1; }
+.studio-steps ol[data-step="3"] { --column: 2; }
+.studio-steps ol[data-step="4"] { --column: 3; }
+.studio-steps li { min-width: 0; }
+.studio-page main .studio-steps button {
+  width: 100%;
+  height: 100%;
+  min-height: clamp(44px, 4.25cqi, 65px);
+  font-size: clamp(1rem, 1.45cqi, 1.4rem);
+  font-weight: 590;
+  letter-spacing: -.028em;
+  padding: .7em;
+}
+.studio-tournament > div:has(+ fieldset) { margin-bottom: 1.3rem; }
+.studio-tournament > fieldset + div { margin-top: 2rem; }
+.studio-page main .studio-event-details {
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+  gap: var(--studio-gap);
+  align-items: start;
+}
+.studio-event-details .studio-event-form, .studio-event-details .studio-art-options { min-width: 0; margin-top: 0; }
 .studio-event-group {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
-  gap: 1.1rem;
-  padding: 1.45rem 0 .45rem;
+  gap: 1.15rem;
+  padding: 0 0 1rem;
 }
-.studio-event-group + .studio-event-group { border-top: 1px solid var(--line); }
-.studio-event-group h3 { grid-column: 1 / -1; }
-.studio-page main .studio-event-details h3 {
-  font-size: clamp(20px, 1.6vw, 26px);
-  color: var(--ink);
-  font-weight: 650;
+.studio-event-group + .studio-event-group { border-top: 1px solid var(--hair); padding-top: 1.85rem; }
+.studio-event-group h3, .studio-event-group .studio-catalog-link,
+.studio-event-group > :has(input[name=ageGroup]),
+.studio-event-group > :has(input[name=title]), .studio-event-group > :has(input[name=address]),
+.studio-event-group > :has(input[name=regionCode]) { grid-column: 1 / -1; }
+.studio-page main .studio-tournament :is(.studio-event-details h3, .studio-bridge h3) {
+  font-size: clamp(1.4rem, 2.3cqi, 2.25rem);
+  font-weight: 680;
+  letter-spacing: -.045em;
 }
-.studio-page main .studio-event-details .studio-map-settings { padding: .75rem 0; }
-.studio-map-settings legend { color: var(--ink); font-weight: 600; }
-.studio-catalog-link { background: var(--wash); border: none; border-radius: 12px; }
+.studio-event-group > .studio-field { align-self: end; }
+.studio-event-group input[type=time], .studio-event-group input[type=date] { min-width: 0; }
+.studio-page main .studio-map-settings { padding: .75rem 0 1rem; }
+.studio-map-settings legend { color: var(--ink); font-size: 1.1rem; font-weight: 580; }
+.studio-map-settings [aria-label="Карта места проведения"] { height: clamp(16rem, 29cqi, 26rem); border-radius: 20px; }
+.studio-map-settings .leaflet-control a { min-height: auto; }
+.studio-catalog-link { background: var(--wash); border: none; border-radius: 16px; }
 .studio-catalog-link > div:first-of-type { justify-content: space-between; }
-.studio-catalog-link .studio-button { background: var(--paper); }
-.studio-poster h3 { margin-bottom: .9em; }
-
-@container tournament (min-width: 1030px) {
-  .studio-event-details:has(.studio-event-partner) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(330px, 32%);
-    align-items: start;
-    grid-template-rows: auto auto 1fr;
-    column-gap: clamp(24px, 3vw, 54px);
+.studio-catalog-link .studio-button { background: white; }
+.studio-page main .studio-catalog-link input:not([type=checkbox]) { background-color: white; }
+.studio-art-options { display: grid; gap: 2.2rem; }
+.studio-poster { display: grid; gap: 1rem; justify-items: start; }
+.studio-poster > div { min-width: 0; width: 100%; }
+.studio-poster .studio-artwork { border-radius: clamp(18px, 2cqi, 28px); max-width: 25rem; margin-bottom: 1.2rem; }
+.studio-event-partner { padding-top: 1.9rem; }
+.studio-event-partner .studio-field { margin-top: 1.1rem; }
+.studio-page main .studio-event-form > [type=submit] { width: 100%; min-height: 54px; }
+@container studio (max-width: 58rem) {
+  .studio-page main .studio-event-details { grid-template-columns: minmax(0, 1fr); }
+  .studio-event-jumps { display: flex; flex-wrap: wrap; gap: .75rem 1.4rem; margin-bottom: .85rem; }
+  .studio-page main .studio-event-jumps a { display: inline-flex; gap: .36rem; align-items: center; min-height: 44px; font-weight: 570; color: var(--low); }
+  .studio-event-jumps .ic-next { transform: rotate(90deg); }
+  .studio-art-options { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 2rem; border-top: 1px solid var(--hair); }
+  .studio-event-partner { border: none; padding-top: 0; }
+}
+@container studio (max-width: 40rem) {
+  .studio-event-heading { margin-top: .3rem; }
+  .studio-page .studio-steps .studio-segment {
+    --segment-gap: .2rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 25px;
   }
-  .studio-event-details .studio-event-form { grid-area: 1 / 1 / span 3; }
-  .studio-event-details .studio-event-form:first-of-type { margin-top: 0; }
-  .studio-event-details .studio-event-partner,
-  .studio-event-details .studio-poster {
-    min-width: 0;
-    grid-column: 2;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 1.45rem;
-  }
+  .studio-steps ol[data-step="3"] { --column: 0; --row: 1; }
+  .studio-steps ol[data-step="4"] { --column: 1; --row: 1; }
+  .studio-page main .studio-steps button { font-size: .96rem; padding: .65rem .28rem; }
+  .studio-art-options { grid-template-columns: minmax(0, 1fr); }
+  .studio-event-partner { border-top: 1px solid var(--hair); padding-top: 1.45rem; }
+  .studio-event-group { gap: .92rem; }
+  .studio-event-group > * { min-width: 0; }
+  .studio-event-group > button, .studio-event-group > p { grid-column: 1 / -1; }
+  .studio-tournament > .studio-heading > div + div { gap: .38rem; }
+  .studio-page main .studio-event-heading :is(a,button) { padding-inline: .8rem; }
+}
+@container studio (max-width: 22rem) {
+  .studio-page main .studio-event-heading :is(a,button) { padding-inline: .63rem; font-size: .87rem; }
+  .studio-event-heading .ic-arrow { display: none; }
+}
+@container studio (max-width: 29rem) {
+  .studio-event-group { grid-template-columns: minmax(0, 1fr); }
+  .studio-event-group > * { grid-column: 1 / -1; }
+  .studio-event-group .studio-button { width: 100%; }
 }
 
-.studio-page main .studio-schedule { padding-inline: 0; border: 0; }
-.studio-schedule h2 { display: flex; gap: .55em; align-items: center; }
-.studio-schedule h3 { font-weight: 650; font-size: 1.15rem; }
-.studio-schedule .studio-layout { border-color: var(--line); }
+/* Список ковров, расписание и подключение судейского оборудования. */
+.studio-page main .studio-schedule { padding: 0; border: 0; }
+.studio-schedule h3 { font-weight: 650; font-size: 1.25rem; }
+.studio-schedule .studio-layout { border-color: var(--hair); border-radius: 20px; }
 .studio-schedule .studio-layout > button {
   background: var(--wash);
-  border-radius: 12px;
-  min-height: 3.7em;
-  padding-inline: 1.1em;
+  border-radius: 18px;
+  min-height: 3.8rem;
+  padding-inline: 1.15rem;
+  gap: .8rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -.025em;
 }
-.studio-schedule .studio-layout > button > span:last-child { color: var(--copper); }
 .studio-schedule .studio-layout > button:hover { background: var(--studio-hover); }
-.studio-venue-list li, .studio-venue-bouts li { padding-block: 1.2em; gap: 1.15em; }
-.studio-venue-list li > :first-child, .studio-venue-bouts li > :first-child { flex: 1 1 24rem; }
-.studio-venue-list h3, .studio-venue-bouts li p:first-child { margin-bottom: .28em; }
-.studio-venue-bouts li p:first-child { font-size: 1.08rem; font-weight: 550; }
+.studio-venue-list li, .studio-venue-bouts li { padding-block: 1.3rem; gap: 1rem 2rem; }
+.studio-venue-list li > :first-child, .studio-venue-bouts li > :first-child { flex: 1 1 22rem; }
+.studio-page main .studio-venue-list h3, .studio-venue-bouts li p:first-child {
+  font-size: clamp(1.25rem, 1.85cqi, 2rem);
+  font-weight: 650;
+  letter-spacing: -.04em;
+  margin-bottom: .28em;
+}
+.studio-venue-list li:first-child { border-top: 1px solid var(--hair); }
+.studio-venue-list li:last-child { border-bottom: 1px solid var(--hair); }
 .studio-page main .studio-venue-bouts h3 {
-  background: var(--wash);
-  padding: .8em 1em;
-  border-radius: 10px;
-  color: var(--ink);
-  font-size: 1.08rem;
+  background: var(--ink);
+  padding: .8rem 1.2rem;
+  border-radius: 16px;
+  color: white;
+  font-size: 1.15rem;
 }
 .studio-venue-bouts li { padding-inline: 1rem; }
-.studio-page main .studio-remove:enabled:hover {
-  color: var(--studio-danger);
-  border-color: currentColor;
-  background: #fff3f3;
-}
-.studio-schedule-form { padding: clamp(18px, 1.8vw, 32px); border-radius: 14px; }
+.studio-page main .studio-schedule-form { padding: clamp(1.2rem, 2.4cqi, 2.6rem); border-radius: 22px; background: white; }
+.studio-schedule-form h3 { scroll-margin-block-start: 2rem; }
+.studio-page main .studio-schedule-form h3 { font-size: clamp(1.3rem, 2.2cqi, 2.25rem); }
 .studio-corner {
-  background: var(--paper);
-  border-radius: 10px;
-  padding: 1.25em;
+  --side: var(--red);
+  border: none;
+  border-top: 5px solid var(--side);
+  padding: 1.5rem 0 0;
   min-width: 0;
 }
-.studio-page main .studio-corner h4 { font-size: 1.12rem; font-weight: 650; margin-bottom: .8em; }
-.studio-import summary { font-weight: 600; }
-.studio-import summary:hover { color: var(--copper); }
-.studio-import summary::marker { color: var(--copper); }
-
-@container tournament (max-width: 985px) {
-  .studio-schedule-form fieldset:has(.studio-corner) { grid-template-columns: minmax(0, 1fr); }
+.studio-corner[aria-label="Синий угол"] { --side: var(--blue); }
+.studio-page main .studio-corner h4 { color: var(--side); font-size: 1.25rem; font-weight: 680; margin-bottom: .72em; }
+.studio-import { border-radius: 18px; padding: 0 1.2rem; }
+.studio-import summary, .studio-bridge summary { padding-block: .9rem; font-weight: 600; letter-spacing: -.02em; }
+.studio-import summary::marker, .studio-bridge summary::marker { color: var(--red); }
+.studio-import form { padding-bottom: 1.25rem; }
+.studio-import p { max-width: 70ch; }
+.studio-page main .studio-bridge h2 { font-size: clamp(1.6rem, 2.5cqi, 2.65rem); }
+.studio-bridge .studio-panel > details { border-top: 1px solid var(--hair); }
+.studio-bridge details > details { background: var(--wash); border-radius: 15px; padding-inline: 1rem; }
+.studio-bridge details > details[open] { padding-bottom: 1rem; }
+.studio-bridge label:has(input[type=checkbox]) { min-height: 44px; cursor: pointer; }
+.studio-bridge input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.studio-bridge article { container: mat / inline-size; }
+@container mat (max-width: 24rem) {
+  .studio-bridge form .grid:not(.grid-cols-3) { grid-template-columns: minmax(0, 1fr); }
 }
-
-@media (width < 1024px) {
-  .studio-steps { scroll-margin-block-start: max(.75rem, env(safe-area-inset-top)); }
-  .studio-page main .studio-steps button { padding: .8em .15em; font-size: clamp(14px, 3.7vw, 17px); }
-  .studio-page main .studio-event-details, .studio-page main .studio-schedule { padding: 0; }
-  .studio-event-group { padding-top: 1.15em; gap: .9rem; }
-  .studio-event-form .studio-event-group:first-child { padding-top: 0; }
-  .studio-event-group > * { min-width: 0; }
-  .studio-event-details .studio-event-partner, .studio-event-details .studio-poster { padding-top: 1.2em; border-top: 1px solid var(--line); }
+@container studio (max-width: 63rem) {
+  .studio-schedule-form fieldset:has(.studio-corner), .studio-bridge > fieldset > .grid { grid-template-columns: minmax(0, 1fr); }
+  .studio-schedule-form fieldset:has(.studio-corner) > * { grid-column: 1 / -1; }
   .studio-page main .studio-venue-bouts li { padding-inline: 0; }
-  .studio-venue-list li, .studio-venue-bouts li { gap: .7em; }
-  .studio-schedule-form, .studio-corner { padding: .85em; }
-  .studio-schedule .studio-layout > button { padding-inline: .75em; }
-  .studio-schedule :is(input, select) { text-overflow: ellipsis; }
-  .studio-import summary { padding-block: .75em; }
-  .studio-event-row > a { align-items: flex-start; }
+  .studio-venue-list li, .studio-venue-bouts li { gap: .78rem; }
 }
-@media (width < 640px) {
-  .studio-events .studio-heading, .studio-tournament .studio-heading { flex-direction: column; align-items: stretch; }
-  .studio-event-actions, .studio-event-links { display: grid; width: 100%; }
-  .studio-event-actions { grid-template-columns: 1fr 1.25fr; }
-  .studio-event-links { grid-auto-flow: column; grid-auto-columns: auto; }
-  .studio-page main :is(.studio-event-actions, .studio-event-links, .studio-tournament .studio-heading) :is(.studio-action, .studio-button) {
-    padding: .6em .5em;
-    flex-grow: 1;
-    font-size: clamp(14px, 3.8vw, 15px);
-  }
-  .studio-event-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9em; padding-block: 1.2em; }
-  .studio-event-row > a { padding-block: 0; display: grid; gap: .7em; }
-  .studio-page main .studio-event-row h2 { font-size: 1.22rem; }
-  .studio-event-row .studio-publication { grid-row: 1; font-size: .82rem; }
-  .studio-tournament .studio-publication { font-size: .86rem; }
-  .studio-tournament .studio-heading > div { width: 100%; }
-  .studio-event-group { grid-template-columns: minmax(0,1fr); }
-  .studio-schedule .studio-layout > button > span:last-child { display: none; }
-  .studio-page main .studio-venue-bouts h3 { padding-inline: .7em; }
-  .studio-venue-list li > div:last-child, .studio-venue-bouts li > div:last-child { width: 100%; }
-  :is(.studio-venue-list, .studio-venue-bouts, .studio-schedule-form) .flex-wrap > button { flex-grow: 1; }
-  .studio-schedule-form { padding-inline: .7rem; }
-  .studio-corner { padding-inline: .75rem; }
-}
-@media (width < 375px) {
-  .studio-event-actions { grid-template-columns: 1fr; }
-  .studio-event-links { gap: .35em; }
-  .studio-page main .studio-event-links .studio-button { padding-inline: .38em; font-size: .85rem; }
+@container studio (max-width: 40rem) {
+  .studio-venue-list li > :first-child { flex-basis: 50%; }
+  .studio-schedule .studio-layout > button { padding-inline: .75rem; }
+  .studio-schedule .studio-layout > button span:last-child { display: none; }
+  .studio-schedule .studio-layout > button::after { content: "+"; margin-left: auto; font-size: 1.5rem; }
+  .studio-schedule .studio-layout > button[aria-expanded=true]::after { content: "−"; }
+  .studio-venue-list li > div:last-child, .studio-venue-bouts li > div:nth-child(2) { width: 100%; }
+  .studio-venue-list li > div:last-child > :first-child, .studio-venue-bouts li > div:nth-child(2) > :first-child { flex: 1; }
+  .studio-page main .studio-schedule-form { border: none; padding: 1rem 0; }
+  .studio-page main .studio-schedule > button:last-child { width: 100%; }
+  .studio-schedule-form fieldset, .studio-schedule-form .studio-corner > .grid { grid-template-columns: minmax(0, 1fr); }
+  .studio-schedule-form fieldset > * { grid-column: 1 / -1; }
+  .studio-schedule-form .studio-catalog-link { grid-column: 1 / -1; }
+  .studio-bridge .studio-panel { padding: .85rem; }
 }

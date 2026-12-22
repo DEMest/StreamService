@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
+import { useStudioConfirm } from '../StudioConfirm';
 import { organizerUrl } from '../secretary/secretary';
 import { useStudioAssistant } from './StudioAssistantContext';
 import { studioLink, studioSection } from './studio-navigation';
@@ -8,6 +9,7 @@ import { useStudioSessions } from './useStudioSessions';
 
 export function useStudioChat(orgId: string, open: boolean) {
   const path = usePathname();
+  const confirm = useStudioConfirm(path);
   const router = useRouter();
   const section = studioSection(path);
   const client = useQueryClient();
@@ -38,13 +40,15 @@ export function useStudioChat(orgId: string, open: boolean) {
       ? { href: organizerUrl(target.id) + '?step=1', label: 'Открыть черновик' }
       : undefined;
 
-  function canLeave() {
-    return !draft?.dirty || window.confirm('В форме есть несохранённые правки. При переходе или обновлении черновика они будут потеряны. Продолжить?');
+  const dirty = !!draft?.dirty;
+  function confirmChanges() {
+    return confirm('В форме есть несохранённые правки. При переходе или обновлении черновика они будут потеряны. Продолжить?', 'Продолжить');
   }
 
   async function send(quickReply?: string) {
     const message = quickReply ?? prompt.trim();
-    if (pending.current || blocked || !chat || !message || !canLeave()) return;
+    if (pending.current || blocked || !chat || !message) return;
+    if (dirty && !await confirmChanges()) return;
     pending.current = true;
     setBusy(true);
     setSending(message);
@@ -72,5 +76,5 @@ export function useStudioChat(orgId: string, open: boolean) {
     }
   }
 
-  return { ...sessions, send, sending, blocked, target, canEdit, link, canLeave, editor, channel, streamId };
+  return { ...sessions, send, sending, blocked, target, canEdit, link, dirty, confirmChanges, editor, channel, streamId };
 }

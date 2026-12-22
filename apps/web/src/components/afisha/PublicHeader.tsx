@@ -7,7 +7,7 @@ import { studioHref } from '../studioHref';
 import { Brand, repeatIntro } from './Brand';
 import { Icon } from './Icon';
 import { useSaved } from './saved';
-import { useDockMotion } from './useDockMotion';
+import { Dock } from './Dock';
 
 const tabs = [
   ['/', 'Афиша', 'home'],
@@ -27,7 +27,6 @@ function activeTab(path: string) {
 
 export function PublicHeader({ pathname }: { pathname: string }) {
   const active = activeTab(pathname);
-  const { nav, selected, select } = useDockMotion(pathname, active);
   const me = useMe();
   const studio = studioHref(me);
   const admin = me && homeForRole(me.role);
@@ -78,30 +77,7 @@ export function PublicHeader({ pathname }: { pathname: string }) {
           </Link>
         </div>
       </div>
-      <div className="af-dock">
-        <nav ref={nav} aria-label="Основные разделы">
-          <span className="dock-marker" aria-hidden="true" />
-          <span className="dock-outgoing" aria-hidden="true" />
-          {tabs.map(([href, title, icon]) => (
-            <Link
-              key={href}
-              href={href}
-              prefetch={false}
-              aria-current={active === href ? 'page' : undefined}
-              aria-label={title}
-              onClick={(event) => select(event, href)}
-              className={`dock-tab${selected === href ? ' active' : ''}`}
-            >
-              <span className="tab-icon">
-                <Icon name={icon} />
-              </span>
-              <span className="tab-label">
-                <span>{title}</span>
-              </span>
-            </Link>
-          ))}
-        </nav>
-      </div>
+      <Dock tabs={tabs} pathname={pathname} active={active} label="Основные разделы" />
     </header>
   );
 }

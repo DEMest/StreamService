@@ -337,6 +337,9 @@ export class StudioExecutionDto extends StudioSavedDto {
 }
 
 export class StudioEventListItemDto extends StudioEventSummaryDto {
+  @ApiPropertyOptional() sport?: string;
+  @ApiPropertyOptional() discipline?: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) posterUrl?: string | null;
   @ApiProperty() orgName: string;
   @ApiProperty({ type: [StudioExecutionDto] }) executions: StudioExecutionDto[];
   @ApiProperty({ type: StudioExecutionDto, nullable: true, deprecated: true }) execution: StudioExecutionDto | null;

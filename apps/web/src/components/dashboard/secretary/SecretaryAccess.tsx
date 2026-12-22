@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
+import { useStudioConfirm } from '../StudioConfirm';
 import { buttonClass, Field, inputClass, panelClass, primaryClass, studioEventsUrl } from '../tournament/StudioFields';
 import { basicDeskUrl, organizerUrl, subscriptionEnd, venueLabel, type Access } from './secretary';
 
@@ -12,6 +13,7 @@ type Change = (request: () => Promise<unknown>) => Promise<boolean>;
 type Props = { data: Access; change: Change };
 
 export function useSecretaryAccess(eventId: string, canAssign: boolean) {
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const client = useQueryClient();
@@ -22,7 +24,8 @@ export function useSecretaryAccess(eventId: string, canAssign: boolean) {
   });
   // Пароль подтверждения живёт только на время запроса, вне кэша мутаций.
   const change: Change = async request => {
-    if (!canAssign || busy) return false;
+    if (!canAssign || sending.current) return false;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -37,6 +40,7 @@ export function useSecretaryAccess(eventId: string, canAssign: boolean) {
         client.invalidateQueries({ queryKey: ['secretary-board', eventId] }),
         client.invalidateQueries({ queryKey: ['studio-scoreboard', eventId] }),
       ]);
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -44,6 +48,7 @@ export function useSecretaryAccess(eventId: string, canAssign: boolean) {
 }
 
 export function SecretaryProfile({ data, change }: Props) {
+  const confirm = useStudioConfirm();
   const { eventId, secretaryProfile, locked, ended, enabled, secretaryUntil, canActivate } = data;
   const path = `${studioEventsUrl}/${eventId}/secretary-profile`;
   const activate = (profile: 'greco-roman-v1' | null) => change(() =>
@@ -61,7 +66,9 @@ export function SecretaryProfile({ data, change }: Props) {
       <button type="button" className={primaryClass} onClick={() => void activate('greco-roman-v1')}>Включить профиль</button>
     </>}
     {secretaryProfile && !locked && !ended && <button type="button" className={buttonClass} onClick={() => {
-      if (window.confirm('Вернуться к базовому табло? Все назначения и приглашения этого турнира будут отозваны.')) void activate(null);
+      void confirm('Вернуться к базовому табло? Все назначения и приглашения этого турнира будут отозваны.', 'Вернуться').then(accepted => {
+        if (accepted) void activate(null);
+      });
     }}>Вернуться к базовому табло</button>}
     {!secretaryProfile && <Link href={basicDeskUrl(eventId)} className={`${buttonClass} ml-2`}>Базовое табло</Link>}
   </section>;
@@ -127,6 +134,7 @@ function Invite({ data, change }: Props) {
 }
 
 function Assignment({ data, change, venue }: Props & { venue: Access['venues'][number] }) {
+  const confirm = useStudioConfirm(venue.assignmentVersion);
   const [target, setTarget] = useState('');
   const choices = data.secretaries.filter(item => item.accountId !== venue.secretaryAccountId);
   const recipient = choices.find(item => item.accountId === target);
@@ -141,9 +149,9 @@ function Assignment({ data, change, venue }: Props & { venue: Access['venues'][n
         <p className="text-sm text-studio-muted">{venue.secretaryName ?? 'Организатор'}</p>
       </div>
       {venue.secretaryAccountId && <button type="button" className={buttonClass} onClick={() => {
-        if (window.confirm(`${venueLabel(venue)}. Забрать управление у ${venue.secretaryName}? Текущий счёт сохранится.`)) {
-          void transfer(null);
-        }
+        void confirm(`${venueLabel(venue)}. Забрать управление у ${venue.secretaryName}? Текущий счёт сохранится.`, 'Забрать себе').then(accepted => {
+          if (accepted) void transfer(null);
+        });
       }}>Забрать себе</button>}
     </div>
     {data.enabled && choices.length > 0 && <form method="post" className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]"
@@ -169,6 +177,7 @@ function Assignment({ data, change, venue }: Props & { venue: Access['venues'][n
 }
 
 export function SecretaryAccess({ data, change }: Props) {
+  const confirm = useStudioConfirm();
   const url = `${studioEventsUrl}/${data.eventId}`;
   if (data.ended) return <p>Турнир завершён. Назначения закрыты.</p>;
   if (!data.venues.length) return <Link className={buttonClass} href={`${organizerUrl(data.eventId)}?step=2`}>Добавить ковры в мастере</Link>;
@@ -185,9 +194,9 @@ export function SecretaryAccess({ data, change }: Props) {
               : <p className="text-studio-muted">Ожидает · до {date(invite.expiresAt)}</p>}
           </div>
           <button type="button" className={buttonClass} onClick={() => {
-            if (window.confirm(`Отменить приглашение для ${invite.email}?`)) {
-              void change(() => api.delete(`${url}/secretary-invitations/${invite.id}`));
-            }
+            void confirm(`Отменить приглашение для ${invite.email}?`, 'Отменить приглашение', 'Оставить').then(accepted => {
+              if (accepted) void change(() => api.delete(`${url}/secretary-invitations/${invite.id}`));
+            });
           }}>Отменить приглашение</button>
         </li>)}
       </ul>
@@ -204,9 +213,9 @@ export function SecretaryAccess({ data, change }: Props) {
         {data.secretaries.map(person => <li key={person.accountId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
           <div className="min-w-0">{person.displayName}<p className="text-studio-muted">{person.email}</p></div>
           <button className={buttonClass} type="button" onClick={() => {
-            if (window.confirm(`Отозвать все права ${person.displayName} на этом турнире?`)) {
-              void change(() => api.delete(`${url}/secretaries/${person.accountId}`));
-            }
+            void confirm(`Отозвать все права ${person.displayName} на этом турнире?`, 'Отозвать доступ').then(accepted => {
+              if (accepted) void change(() => api.delete(`${url}/secretaries/${person.accountId}`));
+            });
           }}>Отозвать весь доступ</button>
         </li>)}
       </ul>

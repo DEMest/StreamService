@@ -2835,6 +2835,9 @@ export interface components {
             endsOn: string;
             /** Format: date-time */
             publishedAt: string | null;
+            sport?: string;
+            discipline?: string;
+            posterUrl?: string | null;
             orgName: string;
             executions: components["schemas"]["StudioExecutionDto"][];
             /** @deprecated */

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { useStudioOffline } from '../useStudioOffline';
 import { actionsUrl, boardUrl, boutsUrl, latestQuickBout,
   type Action, type Board, type Bout, type Send, type Venue } from './secretary';
 
@@ -45,7 +46,6 @@ export function useSecretaryBoard(eventId: string) {
   const [pending, setPending] = useState(() => readPending(storageKey));
   const [notice, setNotice] = useState('');
   const [saved, setSaved] = useState(false);
-  const [offline, setOffline] = useState(false);
 
   const board = useQuery({
     queryKey,
@@ -63,17 +63,7 @@ export function useSecretaryBoard(eventId: string) {
     refetchInterval: query => query.state.data === null ? false : 2_000,
   });
   const { refetch } = board;
-  useEffect(() => {
-    const lost = () => setOffline(true);
-    const reconnect = () => { void refetch().then(() => setOffline(false)); };
-    if (navigator.onLine === false) lost();
-    window.addEventListener('offline', lost);
-    window.addEventListener('online', reconnect);
-    return () => {
-      window.removeEventListener('offline', lost);
-      window.removeEventListener('online', reconnect);
-    };
-  }, [refetch]);
+  const offline = useStudioOffline(refetch);
 
   // Сначала проверяем доступ и актуальную пару. Сверка живёт независимо от
   // опроса ковров, иначе медленный ответ отменялся бы с каждым новым снимком.

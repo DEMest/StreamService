@@ -1,27 +1,24 @@
 'use client';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useMeQuery } from '@/hooks/useMe';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
-import { channelName } from '@/components/dashboard/channel';
+import { IngestSettings, type IngestConfig } from '@/components/dashboard/IngestSettings';
+import { channelName, recordingPaused } from '@/components/dashboard/channel';
 import { FormLoading } from '@/components/FormLoading';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { RecordingControl, type RecordingMode } from '@/components/dashboard/RecordingControl';
 import { StreamStats } from '@/components/dashboard/StreamStats';
 import { StreamAccessControl } from '@/components/dashboard/StreamAccessControl';
-import { ImageCropModal } from '@/components/ImageCropModal';
+import { StudioCrop } from '@/components/dashboard/StudioCrop';
+import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
+import { useStudioOffline } from '@/components/dashboard/useStudioOffline';
 import {
   Broadcast,
-  Gear,
   Archive,
-  Copy,
-  Eye,
-  EyeSlash,
-  ArrowsClockwise,
   DownloadSimple,
   Trash,
   VideoCamera,
@@ -54,17 +51,6 @@ interface StreamDetail {
   currentBroadcastId: string | null;
 }
 
-/**
- * Параметры подключения энкодера из ответа для конкретной трансляции.
- * `host: null` — норма: значит ингест на том же хосте, где открыт дашборд,
- * и адрес надо брать из `window.location`.
- */
-interface IngestConfig {
-  host: string | null;
-  srtPort: number;
-  rtmpPort: number;
-}
-
 interface BroadcastItem {
   id: string;
   title: string;
@@ -87,28 +73,6 @@ interface BroadcastItem {
 const inputClasses =
   'w-full min-w-0 px-3 py-2 bg-studio-inset border border-studio-control rounded-lg max-sm:min-h-11 sm:text-sm text-studio-body placeholder:text-studio-hint focus:border-studio-primary focus:ring-1 focus:ring-transparent outline-none transition-colors';
 
-const ingestRow = 'grid grid-cols-[1fr_auto] items-center gap-1 py-3 border-b border-studio-line sm:flex sm:gap-3';
-const ingestValue = 'col-span-2 row-start-2 flex-1 font-mono text-sm text-studio-label break-all';
-
-function copyText(text: string) {
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
-  } else {
-    legacyCopy(text);
-  }
-}
-
-function legacyCopy(text: string) {
-  const el = document.createElement('textarea');
-  el.value = text;
-  el.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-  document.body.appendChild(el);
-  el.focus();
-  el.select();
-  document.execCommand('copy');
-  document.body.removeChild(el);
-}
-
 function formatTime(seconds: number): string {
   if (!seconds || !isFinite(seconds)) return '';
   const h = Math.floor(seconds / 3600);
@@ -123,42 +87,41 @@ function formatTime(seconds: number): string {
 export default function StreamDetailPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMeQuery();
-  if (!me.isSuccess) {
-    return <DashboardLayout>
-      <p role="status" className="p-6 text-sm text-studio-muted">
-        {me.isError ? 'Не удалось проверить доступ.' : 'Проверяем доступ…'}
-      </p>
-    </DashboardLayout>;
-  }
+  if (me.isError) return <p role="alert">
+    Не удалось проверить доступ. <button className="underline" onClick={() => void me.refetch()}>Повторить</button>
+  </p>;
+  if (!me.isSuccess) return <p role="status" className="text-sm text-studio-muted">
+    {me.isPaused ? 'Ждём подключения к сети…' : 'Проверяем доступ…'}
+  </p>;
   const delegated = me.data.role === 'account';
   const scope = delegated ? me.data.account?.id : me.data.role === 'org_admin' ? me.data.orgId : undefined;
   if (!scope) {
-    return <DashboardLayout><p className="p-6 text-sm text-studio-muted">Трансляция недоступна.</p></DashboardLayout>;
+    return <p role="alert">Трансляция недоступна.</p>;
   }
   // При смене профиля закрываем открытый ключ и сбрасываем локальные формы.
   return <StreamDetailView key={`${me.data.role}:${scope}:${id}`} id={id} scope={scope} delegated={delegated} />;
 }
 
 function StreamDetailView({ id, scope, delegated }: { id: string; scope: string; delegated: boolean }) {
-  const layout = delegated
-    ? { section: 'channels' as const, delegated, hasDelegatedStreams: true }
-    : { section: 'streams' as const };
   const studioHref = delegated ? '/dashboard/channels' : '/dashboard';
   const qc = useQueryClient();
   const [keyVisible, setKeyVisible] = useState(false);
-  const [protocol, setProtocol] = useState<'srt' | 'rtmp'>('srt');
 
   // ── Queries ──
 
-  const { data: stream, isPending: streamLoading, isPaused: streamPaused, isError: streamError } = useQuery({
+  const { data: stream, isPending: streamLoading, isPaused: streamPaused, isError: streamError, refetch } = useQuery({
     queryKey: ['org-stream-detail', id, scope, delegated, keyVisible],
     queryFn: ({ signal }) =>
       api.get<StreamDetail>(`/v1/org/streams/${id}${keyVisible ? '?reveal=true' : ''}`, { signal }),
+    // Смена видимости ключа меняет queryKey. Остальная форма остаётся на месте.
+    placeholderData: previous => previous && { ...previous, ingestKey: undefined },
     refetchInterval: 10_000,
     gcTime: 0,
     retry: false,
   });
 
+  const offline = useStudioOffline(refetch) || streamPaused;
+  const confirm = useStudioConfirm(offline ? 'offline' : 'online');
   const {
     data: broadcasts, isPending: loadingArchive, isPaused: archivePaused, isError: archiveError, refetch: reloadArchive,
   } = useQuery({
@@ -169,9 +132,15 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
     retry: false,
   });
 
+  function refreshChannel() {
+    void qc.invalidateQueries({ queryKey: delegated ? ['delegated-streams', scope] : ['org-streams-list'] });
+    return qc.invalidateQueries({ queryKey: ['org-stream-detail', id] });
+  }
+
   // ── Mutations ──
 
   const rotateKey = useMutation({
+    networkMode: 'always',
     mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-key`); },
     onSuccess: () => {
       setKeyVisible(true);
@@ -182,37 +151,50 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   const streamPatch = {
     mutationFn: (patch: Partial<Pick<StreamDetail, 'name' | 'description' | 'isPublic' | 'previewMode' | 'feedMode'>>) =>
       api.patch(`/v1/org/streams/${id}`, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
+    onSuccess: refreshChannel,
   };
   // Сохранение текста по blur не должно отключить кнопку формата или доступа
   // между нажатием и отпусканием мыши.
   const updateStream = useMutation(streamPatch);
   const updateFormat = useMutation(streamPatch);
-  const updateAccess = useMutation(streamPatch);
+  const updateAccess = useMutation({ ...streamPatch, networkMode: 'always' });
 
   const rotatePreviewKey = useMutation({
+    networkMode: 'always',
     mutationFn: async () => { await api.post(`/v1/org/streams/${id}/rotate-preview-key`); },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
+    onSuccess: refreshChannel,
   });
 
+  // При потере сети между кликом и отправкой запрос должен завершиться
+  // ошибкой. Повторять его после подключения уже к другому эфиру нельзя.
   const patchRecording = useMutation({
+    networkMode: 'always',
     mutationFn: (patch: { enabled?: boolean; mode?: RecordingMode }) =>
       api.patch(`/v1/org/streams/${id}/recording`, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] });
+      return refreshChannel();
+    },
   });
 
   const deleteBroadcast = useMutation({
     mutationFn: (bid: string) => api.delete(`/v1/org/broadcasts/${bid}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] }),
+    onSuccess: (_, bid) => {
+      setSelectedBroadcasts(prev => new Set(Array.from(prev).filter(id => id !== bid)));
+      return qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] });
+    },
   });
 
   // Мультивыбор для массового удаления записей.
   const [selectedBroadcasts, setSelectedBroadcasts] = useState<Set<string>>(new Set());
   const bulkDeleteBroadcasts = useMutation({
-    mutationFn: (ids: string[]) => Promise.all(ids.map((bid) => api.delete(`/v1/org/broadcasts/${bid}`))),
-    onSuccess: () => {
-      setSelectedBroadcasts(new Set());
-      qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] });
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.allSettled(ids.map(bid => api.delete('/v1/org/broadcasts/' + bid)));
+      return ids.filter((_, index) => results[index].status === 'rejected');
+    },
+    onSuccess: failed => {
+      setSelectedBroadcasts(new Set(failed));
+      return qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] });
     },
   });
   // На дашборде скрываем пустые сессии (эфиры без записи) — показываем только записи.
@@ -263,29 +245,16 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
 
   const deletePreview = useMutation({
     mutationFn: () => api.delete(`/v1/org/streams/${id}/preview`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['org-stream-detail', id] }),
+    onSuccess: refreshChannel,
   });
 
   const clearChat = useMutation({
     mutationFn: () => api.post(`/v1/org/streams/${id}/chat/clear`),
   });
 
-  // ── Derived ingest URLs ──
+  const archiveBlocked = offline || deleteBroadcast.isPending || bulkDeleteBroadcasts.isPending;
+  const selectedIds = visibleBroadcasts.filter(b => selectedBroadcasts.has(b.id)).map(b => b.id);
 
-  // Хост берём из адресной строки, а не из конфига: дашборд открыт по тому же
-  // адресу, по которому доступен и ингест — для развёртывания «всё на одной
-  // машине» это верно всегда и не требует настройки. INGEST_HOST на бэкенде
-  // перебивает это, когда медиа-сервер вынесен отдельно.
-  //
-  // Через useEffect, а не напрямую: на сервере window нет, и чтение его при
-  // рендере дало бы расхождение разметки при гидрации.
-  const [browserHost, setBrowserHost] = useState('');
-  useEffect(() => setBrowserHost(window.location.hostname), []);
-
-  const ingest = stream?.ingest;
-  const serverHost = ingest?.host ?? browserHost;
-  const srtPort = String(ingest?.srtPort ?? '');
-  const rtmpPort = String(ingest?.rtmpPort ?? '');
   const orgSlug = stream?.orgSlug ?? '';
   const streamSlug = stream?.slug ?? '';
 
@@ -298,503 +267,235 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   const broadcastPreviewUrl = (bid: string) =>
     `${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/public/orgs/${orgSlug}/streams/${streamSlug}/broadcasts/${bid}/preview?${keyPart}t=${previewBump}`;
 
-  // Адрес показываем только когда известны И хост, И порт: строка с пустым
-  // портом (`srt://host:?streamid=…`) выглядит рабочей, копируется одной
-  // кнопкой и молча не подключается.
-  const ingestReady = Boolean(serverHost && ingest);
-
-  const srtStreamId = `publish:live/${orgSlug}/${streamSlug}`;
-  const srtFullUrl =
-    ingestReady && stream?.ingestKey
-      ? `srt://${serverHost}:${srtPort}?streamid=${srtStreamId}&passphrase=${stream.ingestKey}`
-      : '';
-  const rtmpServer = ingestReady ? `rtmp://${serverHost}:${rtmpPort}/live` : '';
-  const rtmpStreamKey = `${orgSlug}/${streamSlug}?key=${stream?.ingestKey ?? ''}`;
-  const rtmpFullUrl =
-    ingestReady && stream?.ingestKey
-      ? `rtmp://${serverHost}:${rtmpPort}/live/${orgSlug}/${streamSlug}?key=${stream.ingestKey}`
-      : '';
-
   const studioLink = (
-    <Link
-      href={studioHref}
-      className="studio-return inline-flex items-center gap-1 max-sm:min-h-11 text-sm text-studio-muted sm:text-xs sm:text-studio-meta hover:text-studio-label transition-colors no-underline mb-1"
-    >
-      <CaretLeft size={12} weight="bold" />
-      Студия
+    <Link href={studioHref} className="studio-back">
+      <CaretLeft size={16} weight="bold" /> Каналы
     </Link>
   );
 
-  // ── Loading / 404 ──
+  if (streamLoading) return <div className="studio-stream">
+    {studioLink}
+    {streamPaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
+      : <FormLoading>Загружаем канал…</FormLoading>}
+  </div>;
 
-  if (streamLoading) {
-    return (
-      <DashboardLayout {...layout}>
-        <div className="studio-stream">
-          {studioLink}
-          {streamPaused ? <p role="status" className="py-8 text-studio-muted">Ждём подключения к сети…</p>
-            : <FormLoading>Загружаем канал…</FormLoading>}
-        </div>
-      </DashboardLayout>
-    );
-  }
+  if (!stream || streamError || stream.delegated !== delegated) return <div className="space-y-3">
+    {studioLink}
+    <p role="alert">Трансляция недоступна.</p>
+    <button type="button" className="studio-button" onClick={() => void refetch()}>Повторить</button>
+  </div>;
 
-  if (!stream || streamError || stream.delegated !== delegated) {
-    return (
-      <DashboardLayout {...layout}>
-        <div className="max-w-[920px] mx-auto px-6 py-8 space-y-3">
-          <p className="text-studio-muted text-sm">Трансляция недоступна.</p>
-          {studioLink}
-        </div>
-      </DashboardLayout>
-    );
-  }
-
+  const name = channelName(stream);
   return (
-    <DashboardLayout {...layout}>
-      <div className="studio-stream max-w-[920px] mx-auto px-4 py-4 sm:px-6 sm:py-8 space-y-5 [overflow-wrap:anywhere]
-        max-sm:[&>section]:p-4 max-sm:[&_button:not([role=switch])]:min-h-11">
-
-        {/* Header */}
-        <div className="studio-heading grid grid-cols-[1fr_auto] gap-y-1 sm:flex sm:items-start sm:justify-between sm:gap-4 sm:flex-wrap">
-          <div className="contents sm:flex min-w-0 flex-col gap-1">
-            {studioLink}
-            <h1 className="col-span-2 text-xl font-semibold text-studio-title tracking-tight flex max-sm:flex-wrap items-center gap-2.5">
-              {channelName(stream)}
-              {stream.isLive && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-studio-success text-[10px] font-medium">
-                  <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
-                  В эфире
-                </span>
-              )}
-            </h1>
-            <span className="col-span-2 text-xs text-studio-meta font-mono">/{stream.slug}</span>
+    <>
+      <div className="studio-stream">
+        <header className="studio-heading">
+          {studioLink}
+          <h1 data-long={name.length > 24}>{name}</h1>
+          <div className="studio-shortcuts">
+            <a href="#connection">Подключение</a>
+            <a href="#access">Доступ</a>
+            <a href="#archive"><Archive size={18} aria-hidden /> Записи</a>
           </div>
-          <div className="studio-shortcuts col-span-2 flex flex-wrap items-center gap-2">
-            <a href="#access" className="catalog-outline">Доступ</a>
-            <a href="#archive" className="catalog-outline"><Archive aria-hidden /> Записи канала</a>
-          </div>
-          {orgSlug && streamSlug && (
-            <Link
-              href={watchHref}
-              className="studio-watch studio-action col-start-2 row-start-1 inline-flex items-center gap-1.5 max-sm:min-h-11 px-3 py-1.5 bg-studio-soft hover:bg-studio-hover text-studio-body text-sm sm:text-xs font-medium rounded-md transition-all active:scale-[0.98] no-underline"
-            >
-              Смотреть
-              <ArrowRight size={12} weight="bold" />
+          {orgSlug && streamSlug && (stream.isPublic || viewKey) && (
+            <Link href={watchHref} prefetch={false} className="studio-watch studio-action">
+              Смотреть <ArrowRight size={18} weight="bold" />
             </Link>
           )}
+        </header>
+
+        <div className="studio-operation" id="broadcast">
+          <div className="studio-signal">
+            <section className="studio-on-air" data-live={stream.isLive}>
+              <div>
+                <span className="studio-meta">/{streamSlug || orgSlug}</span>
+                <h2><Broadcast size={38} weight="bold" aria-hidden />{stream.isLive ? 'В эфире' : 'Нет эфира'}</h2>
+              </div>
+              <RecordingControl enabled={stream.recordingEnabled} isLive={stream.isLive}
+                paused={recordingPaused(stream)} mode={stream.recordingMode} onPatch={async patch => {
+                  // Ошибку выводим по состоянию mutation под кнопкой.
+                  await patchRecording.mutateAsync(patch).catch(() => undefined);
+                }}
+                pending={patchRecording.isPending} available={!offline} />
+              {offline && <p role="status">Нет связи. Ждём подключения к сети…</p>}
+              {patchRecording.isError && <p role="alert">Не удалось изменить запись. Проверьте подключение и повторите.</p>}
+            </section>
+            <StreamStats streamId={id} scope={scope} />
+          </div>
+          <IngestSettings config={stream.ingest} path={[orgSlug, streamSlug].filter(Boolean).join('/')}
+            secret={stream.ingestKey} visible={keyVisible} onReveal={setKeyVisible}
+            rotating={rotateKey.isPending || offline} failed={rotateKey.isError} onRotate={() => rotateKey.mutate()} />
         </div>
 
-        {/* Section: Broadcast Parameters */}
-        {/* Живые метрики эфира: битрейт, транскодер, пропуск кадров, графики */}
-        <StreamStats streamId={id} scope={scope} />
-
-        <section id="broadcast" className="scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
-          <div className="flex items-center justify-between mb-4 gap-3 flex-wrap max-sm:[&>div]:ml-auto">
-            <h2 className="flex items-center gap-2 text-base font-medium text-studio-label">
-              <Broadcast size={18} className="text-studio-primary" weight="fill" />
-              Параметры трансляции
-            </h2>
-            <RecordingControl
-              enabled={stream.recordingEnabled}
-              isLive={stream.isLive}
-              mode={stream.recordingMode}
-              onPatch={(p) => patchRecording.mutate(p)}
-              pending={patchRecording.isPending}
-              available={true}
-            />
-          </div>
-
-          {stream.recordingMode === 'manual' && stream.recordingEnabled && !stream.isLive && stream.currentBroadcastId && (
-            <div
-              className="flex items-center gap-1.5 mb-4 px-2.5 py-1.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-studio-warning text-xs font-medium w-fit"
-              title="Стрим оборвался, но запись не завершена: следующий эфир продолжит эту же запись. Чтобы завершить и опубликовать в архив — выключите запись."
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-              Запись на паузе — ждёт возврата стрима
-            </div>
-          )}
-
-          {/* Protocol tabs */}
-          <div role="group" aria-label="Протокол трансляции" className="studio-protocol flex gap-1 mb-4 bg-studio-inset rounded-lg p-1">
-            {(['srt', 'rtmp'] as const).map((p) => (
-              <button
-                key={p}
-                aria-pressed={protocol === p}
-                onClick={() => setProtocol(p)}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                  protocol === p ? 'bg-studio-primary text-white shadow-sm' : 'text-studio-muted hover:text-studio-body'
-                }`}
-              >
-                {p.toUpperCase()}
-              </button>
-            ))}
-          </div>
-
-          <div key={protocol} className="studio-ingest flex flex-col">
-            {protocol === 'srt' ? (
-              <>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Сервер</span>
-                  <span className={ingestValue}>
-                    {ingestReady ? serverHost : <span className="text-studio-hint">Загрузка...</span>}
-                  </span>
-                  {ingestReady && (
-                    <button
-                      onClick={() => copyText(serverHost)}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <Copy size={12} /> Копировать
-                    </button>
-                  )}
-                </div>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Порт</span>
-                  <span className={ingestValue}>
-                    {srtPort || <span className="text-studio-hint">Загрузка...</span>}
-                  </span>
-                  {srtPort && (
-                    <button
-                      onClick={() => copyText(srtPort)}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <Copy size={12} /> Копировать
-                    </button>
-                  )}
-                </div>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Stream ID</span>
-                  <span className={ingestValue}>{srtStreamId}</span>
-                  <button
-                    onClick={() => copyText(srtStreamId)}
-                    className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <Copy size={12} /> Копировать
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Сервер</span>
-                  <span className={ingestValue}>
-                    {rtmpServer || <span className="text-studio-hint">Загрузка...</span>}
-                  </span>
-                  {rtmpServer && (
-                    <button
-                      onClick={() => copyText(rtmpServer)}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <Copy size={12} /> Копировать
-                    </button>
-                  )}
-                </div>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Порт</span>
-                  <span className={ingestValue}>
-                    {rtmpPort || <span className="text-studio-hint">Загрузка...</span>}
-                  </span>
-                  {rtmpPort && (
-                    <button
-                      onClick={() => copyText(rtmpPort)}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <Copy size={12} /> Копировать
-                    </button>
-                  )}
-                </div>
-                <div className={ingestRow}>
-                  <span className="w-28 shrink-0 text-xs text-studio-meta">Ключ потока</span>
-                  <span className={ingestValue}>
-                    {keyVisible
-                      ? rtmpStreamKey
-                      : `${orgSlug}/${streamSlug}?key=••••••••`}
-                  </span>
-                  {keyVisible && (
-                    <button
-                      onClick={() => copyText(rtmpStreamKey)}
-                      className="shrink-0 flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                    >
-                      <Copy size={12} /> Копировать
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* Passphrase row */}
-            <div className="flex flex-col sm:flex-row sm:items-center py-3 gap-3">
-              <span className="w-28 shrink-0 text-xs text-studio-meta">
-                {protocol === 'srt' ? 'Passphrase' : 'Пароль'}
-              </span>
-              <span className={ingestValue}>
-                {keyVisible
-                  ? stream.ingestKey
-                  : '••••••••••••••••••'}
-              </span>
-              <div className="sm:shrink-0 flex gap-1.5 flex-wrap sm:justify-end">
-                {keyVisible && stream.ingestKey && (
-                  <button
-                    onClick={() => copyText(stream.ingestKey!)}
-                    className="flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <Copy size={12} /> Копировать
-                  </button>
-                )}
-                <button
-                  onClick={() => setKeyVisible((v) => !v)}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  {keyVisible ? (
-                    <>
-                      <EyeSlash size={12} /> Скрыть
-                    </>
-                  ) : (
-                    <>
-                      <Eye size={12} /> Показать
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={() => {
-                    if (confirm('Сгенерировать новый ключ? Текущий стрим будет прерван.'))
-                      rotateKey.mutate();
+        <div className="studio-channel-options">
+          <section className="studio-stream-settings">
+            <h2>Настройки канала</h2>
+            {(updateStream.isError || updateFormat.isError) && <p role="alert">Не удалось сохранить настройки.</p>}
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="stream-name" className="text-xs text-studio-meta">Название</label>
+                <input
+                  id="stream-name"
+                  defaultValue={stream.name ?? ''}
+                  onBlur={(e) => {
+                    if (e.target.value !== stream.name) {
+                      updateStream.mutate({ name: e.target.value });
+                    }
                   }}
-                  disabled={rotateKey.isPending}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-studio-primary hover:bg-studio-primary-hover text-white text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
-                >
-                  <ArrowsClockwise size={12} /> Сменить
-                </button>
-              </div>
-            </div>
-
-            {/* Full URL hint */}
-            {protocol === 'srt' && (
-              <div className="pt-3 border-t border-studio-line">
-                <p className="text-xs text-studio-meta mb-1.5">Полная ссылка для OBS (поле «Сервер»):</p>
-                <div className="flex items-center gap-2 bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
-                  <code className="flex-1 text-xs text-studio-label font-mono break-all">
-                    {srtFullUrl ||
-                      `srt://${serverHost || 'сервер'}:${srtPort || 'порт'}?streamid=${srtStreamId}&passphrase=•••`}
-                  </code>
-                  {srtFullUrl && (
-                    <button
-                      onClick={() => copyText(srtFullUrl)}
-                      className="shrink-0 p-1.5 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body rounded-md transition-all active:scale-[0.95] cursor-pointer"
-                      title="Копировать"
-                    >
-                      <Copy size={14} />
-                    </button>
-                  )}
-                </div>
-                {!keyVisible && (
-                  <p className="text-xs text-studio-hint mt-1">Покажите ключ, чтобы скопировать ссылку</p>
-                )}
-              </div>
-            )}
-            {protocol === 'rtmp' && (
-              <div className="pt-3 border-t border-studio-line">
-                <p className="text-xs text-studio-meta mb-1.5">
-                  vMix / OBS: в поле «URL» («Сервер») вставьте Сервер, в поле «Stream Name or
-                  Key» («Ключ потока») — Ключ потока. Не вставляйте полную ссылку в поле «URL»
-                  vMix: он допишет «/» в конец, и сервер отклонит ключ.
-                </p>
-                <p className="text-xs text-studio-meta mb-1.5">
-                  Полная ссылка (для клиентов с одним полем адреса, например ffmpeg):
-                </p>
-                <div className="flex items-center gap-2 bg-studio-soft rounded-lg px-3 py-2 border border-studio-line">
-                  <code className="flex-1 text-xs text-studio-label font-mono break-all">
-                    {rtmpFullUrl ||
-                      `rtmp://${serverHost || 'сервер'}:${rtmpPort || 'порт'}/live/${orgSlug}/${streamSlug}?key=•••`}
-                  </code>
-                  {rtmpFullUrl && (
-                    <button
-                      onClick={() => copyText(rtmpFullUrl)}
-                      className="shrink-0 p-1.5 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body rounded-md transition-all active:scale-[0.95] cursor-pointer"
-                      title="Копировать"
-                    >
-                      <Copy size={14} />
-                    </button>
-                  )}
-                </div>
-                {!keyVisible && (
-                  <p className="text-xs text-studio-hint mt-1">Покажите ключ, чтобы скопировать ссылку</p>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Section: Stream Settings */}
-        <section className="studio-stream-settings bg-studio-panel border border-studio-line rounded-xl p-5">
-          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
-            <Gear size={18} className="text-studio-muted" />
-            Настройки стрима
-          </h2>
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="stream-name" className="text-xs text-studio-meta">Название</label>
-              <input
-                id="stream-name"
-                key={stream.name}
-                defaultValue={stream.name ?? ''}
-                onBlur={(e) => {
-                  if (e.target.value !== stream.name) {
-                    updateStream.mutate({ name: e.target.value });
-                  }
-                }}
-                className={inputClasses}
-                placeholder="Название трансляции"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="stream-description" className="text-xs text-studio-meta">Описание</label>
-              <textarea
-                id="stream-description"
-                key={stream.description}
-                defaultValue={stream.description ?? ''}
-                onBlur={(e) => {
-                  if (e.target.value !== (stream.description ?? '')) {
-                    updateStream.mutate({ description: e.target.value || undefined });
-                  }
-                }}
-                rows={2}
-                className={`${inputClasses} resize-y min-h-[60px]`}
-                placeholder="Описание (необязательно)"
-              />
-            </div>
-
-            <div id="access" className="scroll-mt-4 flex flex-col gap-1.5">
-              <span className="text-xs text-studio-meta">Доступ</span>
-              <StreamAccessControl
-                isPublic={stream.isPublic}
-                isLive={stream.isLive}
-                privateLink={
-                  viewKey && orgSlug && streamSlug && typeof window !== 'undefined'
-                    ? `${window.location.origin}${watchHref}`
-                    : null
-                }
-                onChange={(isPublic) => updateAccess.mutate({ isPublic })}
-                onRotate={() => rotatePreviewKey.mutate()}
-                pending={updateAccess.isPending}
-                rotatePending={rotatePreviewKey.isPending}
-                onCopy={copyText}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="stream-camera" className="text-xs text-studio-meta">Камера для превью (во время стрима)</label>
-              <select
-                id="stream-camera"
-                value={stream.previewMode ?? 'multicam'}
-                onChange={(e) => updateStream.mutate({ previewMode: e.target.value })}
-                className={`${inputClasses} cursor-pointer`}
-              >
-                <option value="multicam">Мультикам (все камеры)</option>
-                <option value="cam1">Камера 1 (верхний левый)</option>
-                <option value="cam2">Камера 2 (верхний правый)</option>
-                <option value="cam3">Камера 3 (нижний левый)</option>
-                <option value="cam4">Камера 4 (нижний правый)</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs text-studio-meta">Формат трансляции</span>
-              <div role="group" aria-label="Формат трансляции" className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={stream.feedMode === 'composite'}
-                  disabled={updateFormat.isPending}
-                  onClick={() => updateFormat.mutate({ feedMode: 'composite' })}
-                  className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
-                    stream.feedMode === 'composite' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
-                  }`}
-                >
-                  <span className="text-sm text-studio-body font-medium">Composite</span>
-                  <span className="text-[11px] text-studio-meta leading-snug">Единый кадр с несколькими камерами (vMix), зритель кропает квадранты</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={stream.feedMode === 'single'}
-                  disabled={updateFormat.isPending}
-                  onClick={() => updateFormat.mutate({ feedMode: 'single' })}
-                  className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
-                    stream.feedMode === 'single' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
-                  }`}
-                >
-                  <span className="text-sm text-studio-body font-medium">Single</span>
-                  <span className="text-[11px] text-studio-meta leading-snug">Одна камера целиком, для холста-компоновки на стороне зрителя</span>
-                </button>
-              </div>
-            </div>
-
-            {!delegated && <div className="flex items-center justify-between gap-3 pt-3 border-t border-studio-line">
-              <span className="text-xs text-studio-meta">Удалить все сообщения чата этого стрима</span>
-              <button
-                onClick={() => {
-                  if (clearChat.isPending) return;
-                  if (confirm('Удалить все сообщения чата этого стрима? Действие необратимо.')) clearChat.mutate();
-                }}
-                disabled={clearChat.isPending}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-studio-soft hover:bg-studio-hover text-studio-label hover:text-studio-title transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Trash size={12} />
-                {clearChat.isPending ? 'Очистка...' : 'Очистить чат'}
-              </button>
-            </div>}
-          </div>
-        </section>
-
-        {/* Section: Preview image */}
-        <section className="studio-preview bg-studio-panel border border-studio-line rounded-xl p-5">
-          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
-            <ImageSquare size={18} className="text-studio-muted" />
-            Статичное превью (когда стрим не идёт)
-          </h2>
-          <div className="flex flex-col gap-4">
-            {stream.previewImagePath ? (
-              <div className="flex flex-wrap items-center gap-4">
-                <img
-                  src={`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/public/orgs/${orgSlug}/streams/${streamSlug}/thumbnail?${keyPart}t=${previewBump}`}
-                  alt="Текущее превью"
-                  className="w-40 aspect-video object-cover rounded-lg border border-studio-control"
+                  className={inputClasses}
+                  placeholder="Название трансляции"
                 />
-                {!delegated && <button
-                  onClick={() => { if (confirm('Удалить превью?')) deletePreview.mutate(); }}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  <Trash size={12} /> Удалить
-                </button>}
               </div>
-            ) : (
-              <p className="text-studio-hint text-xs">Не установлено</p>
-            )}
-            <label className="flex items-center gap-2 px-3 py-2 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-lg transition-all cursor-pointer w-fit">
-              <Upload size={14} />
-              Загрузить изображение
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) setCropTarget({ kind: 'stream', file });
-                  e.target.value = '';
-                }}
-                className="sr-only"
-              />
-            </label>
-            {uploadPreview.isPending && <p className="text-studio-meta text-xs">Загрузка...</p>}
-          </div>
-        </section>
 
-        {/* Section: Broadcasts Archive */}
-        <section id="archive" className="scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
-          <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
-            <Archive size={18} className="text-studio-muted" />
-            Архив трансляций
-          </h2>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="stream-description" className="text-xs text-studio-meta">Описание</label>
+                <textarea
+                  id="stream-description"
+                  defaultValue={stream.description ?? ''}
+                  onBlur={(e) => {
+                    if (e.target.value !== (stream.description ?? '')) {
+                      updateStream.mutate({ description: e.target.value });
+                    }
+                  }}
+                  rows={2}
+                  className={`${inputClasses} resize-y min-h-[60px]`}
+                  placeholder="Описание (необязательно)"
+                />
+              </div>
 
+              <div id="access" className="scroll-mt-4 flex flex-col gap-1.5">
+                <span className="text-xs text-studio-meta">Доступ</span>
+                <StreamAccessControl
+                  isPublic={stream.isPublic}
+                  isLive={stream.isLive}
+                  privateLink={
+                    viewKey && orgSlug && streamSlug && typeof window !== 'undefined'
+                      ? `${window.location.origin}${watchHref}`
+                      : null
+                  }
+                  onChange={(isPublic) => updateAccess.mutate({ isPublic })}
+                  onRotate={() => rotatePreviewKey.mutate()}
+                  pending={updateAccess.isPending || offline}
+                  rotatePending={rotatePreviewKey.isPending}
+                />
+                {(updateAccess.isError || rotatePreviewKey.isError) && <p role="alert">Не удалось изменить доступ.</p>}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="stream-camera" className="text-xs text-studio-meta">Превью во время эфира</label>
+                <select
+                  id="stream-camera"
+                  disabled={offline}
+                  value={stream.previewMode ?? 'multicam'}
+                  onChange={(e) => updateStream.mutate({ previewMode: e.target.value })}
+                  className={`${inputClasses} cursor-pointer`}
+                >
+                  <option value="multicam">Мультикам (все камеры)</option>
+                  <option value="cam1">Камера 1 (верхний левый)</option>
+                  <option value="cam2">Камера 2 (верхний правый)</option>
+                  <option value="cam3">Камера 3 (нижний левый)</option>
+                  <option value="cam4">Камера 4 (нижний правый)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs text-studio-meta">Формат трансляции</span>
+                <div role="group" aria-label="Формат трансляции" className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={stream.feedMode === 'composite'}
+                    disabled={updateFormat.isPending || offline}
+                    onClick={() => updateFormat.mutate({ feedMode: 'composite' })}
+                    className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
+                      stream.feedMode === 'composite' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
+                    }`}
+                  >
+                    <span className="text-sm text-studio-body font-medium">Composite</span>
+                    <span className="text-[11px] text-studio-meta leading-snug">Несколько камер в одном кадре vMix. Зритель выбирает камеру.</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={stream.feedMode === 'single'}
+                    disabled={updateFormat.isPending || offline}
+                    onClick={() => updateFormat.mutate({ feedMode: 'single' })}
+                    className={`flex flex-col gap-1 p-3 rounded-lg border text-left cursor-pointer transition-colors ${
+                      stream.feedMode === 'single' ? 'border-studio-primary bg-studio-soft' : 'border-studio-line bg-studio-inset hover:border-studio-control'
+                    }`}
+                  >
+                    <span className="text-sm text-studio-body font-medium">Single</span>
+                    <span className="text-[11px] text-studio-meta leading-snug">Одна камера. Зритель видит кадр целиком.</span>
+                  </button>
+                </div>
+              </div>
+
+              {!delegated && <div className="studio-clear-chat">
+                <span className="text-xs text-studio-meta">Удалить все сообщения чата канала</span>
+                <button
+                  onClick={async () => {
+                    if (clearChat.isPending || offline) return;
+                    if (await confirm('Удалить все сообщения чата канала? Действие необратимо.', 'Очистить чат')) {
+                      clearChat.mutate();
+                    }
+                  }}
+                  disabled={clearChat.isPending || offline}
+                  className="studio-button studio-remove"
+                >
+                  <Trash size={12} />
+                  {clearChat.isPending ? 'Очистка...' : 'Очистить чат'}
+                </button>
+                {clearChat.isError && <p role="alert">Не удалось очистить чат.</p>}
+                {clearChat.isSuccess && <p role="status">Чат очищен</p>}
+              </div>}
+            </div>
+          </section>
+
+          <section className="studio-preview">
+            <h2>Превью вне эфира</h2>
+            {(uploadPreview.isError || deletePreview.isError) && <p role="alert">Не удалось изменить превью.</p>}
+            <div className="flex flex-col gap-4">
+              {stream.previewImagePath ? (
+                <div className="flex flex-wrap items-center gap-4">
+                  <img
+                    src={`${process.env.NEXT_PUBLIC_API_URL ?? '/api'}/v1/public/orgs/${orgSlug}/streams/${streamSlug}/thumbnail?${keyPart}t=${previewBump}`}
+                    alt="Текущее превью"
+                    className="w-40 aspect-video object-cover rounded-lg border border-studio-control"
+                  />
+                  {!delegated && <button
+                    disabled={uploadPreview.isPending || deletePreview.isPending || offline}
+                    onClick={async () => { if (await confirm('Удалить превью?', 'Удалить')) deletePreview.mutate(); }}
+                    className="flex items-center gap-1 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-lg transition-all active:scale-[0.98] cursor-pointer"
+                  >
+                    <Trash size={12} /> Удалить
+                  </button>}
+                </div>
+              ) : (
+                <div className="studio-no-preview"><ImageSquare size={40} />Нет изображения</div>
+              )}
+              <label className="flex items-center gap-2 px-3 py-2 bg-studio-soft hover:bg-studio-hover text-studio-muted hover:text-studio-body text-xs rounded-lg transition-all cursor-pointer w-fit">
+                <Upload size={14} />
+                Загрузить изображение
+                <input
+                  type="file" disabled={uploadPreview.isPending || deletePreview.isPending || offline}
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setCropTarget({ kind: 'stream', file });
+                    e.target.value = '';
+                  }}
+                  className="sr-only"
+                />
+              </label>
+              {uploadPreview.isPending && <p className="text-studio-meta text-xs">Загрузка...</p>}
+            </div>
+          </section>
+
+        </div>
+
+        <section id="archive" className="studio-archive">
+          <h2>Записи канала</h2>
+          {uploadBroadcastPreview.isError && <p role="alert">Не удалось обновить превью записи.</p>}
+          {deleteBroadcast.isError && <p role="alert">Не удалось удалить запись.</p>}
+          {!!bulkDeleteBroadcasts.data?.length && <p role="alert">Некоторые записи удалить не удалось. Проверьте список.</p>}
           {loadingArchive && <p role="status" className="text-sm text-studio-meta">
             {archivePaused ? 'Ждём подключения к сети…' : 'Загружаем записи…'}
           </p>}
@@ -818,7 +519,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 <input
                   type="checkbox"
                   className="accent-studio-primary"
-                  checked={selectedBroadcasts.size === visibleBroadcasts.length}
+                  disabled={archiveBlocked} checked={selectedIds.length === visibleBroadcasts.length}
                   onChange={(e) =>
                     setSelectedBroadcasts(
                       e.target.checked ? new Set(visibleBroadcasts.map((b) => b.id)) : new Set(),
@@ -827,19 +528,19 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 />
                 Выбрать все
               </label>
-              {selectedBroadcasts.size > 0 && (
+              {selectedIds.length > 0 && (
                 <button
-                  onClick={() => {
-                    if (confirm(`Удалить выбранные записи (${selectedBroadcasts.size})?`))
-                      bulkDeleteBroadcasts.mutate(Array.from(selectedBroadcasts));
+                  onClick={async () => {
+                    if (await confirm(`Удалить выбранные записи (${selectedIds.length})?`, 'Удалить'))
+                      bulkDeleteBroadcasts.mutate(selectedIds);
                   }}
-                  disabled={bulkDeleteBroadcasts.isPending}
+                  disabled={archiveBlocked}
                   className="flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <Trash size={12} />
                   {bulkDeleteBroadcasts.isPending
                     ? 'Удаление...'
-                    : `Удалить выбранные (${selectedBroadcasts.size})`}
+                    : `Удалить выбранные (${selectedIds.length})`}
                 </button>
               )}
             </div>
@@ -847,14 +548,14 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
 
           <div className="flex flex-col gap-2">
             {visibleBroadcasts.map((b) => (
-              <div key={b.id} className="bg-studio-inset rounded-lg p-3.5">
+              <div key={b.id} className="studio-archive-row">
                 <div className="flex max-sm:flex-wrap items-center gap-3">
                   {!delegated && <label className="grid shrink-0 place-items-center max-lg:size-11">
                     <input
                       type="checkbox"
                       className="accent-studio-primary shrink-0"
                       aria-label={`Выбрать запись «${b.title}»`}
-                      checked={selectedBroadcasts.has(b.id)}
+                      disabled={archiveBlocked} checked={selectedBroadcasts.has(b.id)}
                       onChange={(e) =>
                         setSelectedBroadcasts((prev) => {
                           const next = new Set(prev);
@@ -890,7 +591,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       </div>
                     </div>
                   </div>
-                  <div className="flex gap-1.5 max-sm:w-full sm:shrink-0 flex-wrap sm:justify-end max-sm:[&>*]:min-h-11">
+                  <div className="studio-archive-actions">
                     {b.recording?.status === 'ready' && (
                       <a
                         href={`/api/v1/org/broadcasts/${b.id}/recording/download`}
@@ -915,7 +616,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       <ImageSquare size={12} />
                       {uploadBroadcastPreview.isPending ? 'Загрузка...' : 'Заменить превью'}
                       <input
-                        type="file"
+                        type="file" disabled={uploadBroadcastPreview.isPending || archiveBlocked}
                         accept="image/jpeg,image/png,image/webp"
                         className="sr-only"
                         onChange={(e) => {
@@ -926,8 +627,9 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                       />
                     </label>
                     {!delegated && <button
-                      onClick={() => {
-                        if (confirm(`Удалить запись "${b.title}"?`))
+                      disabled={archiveBlocked}
+                      onClick={async () => {
+                        if (await confirm(`Удалить запись "${b.title}"?`, 'Удалить'))
                           deleteBroadcast.mutate(b.id);
                       }}
                       className="flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-studio-danger hover:text-red-800 text-xs rounded-md transition-all active:scale-[0.98] cursor-pointer"
@@ -943,9 +645,9 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
       </div>
 
       {cropTarget && (
-        <ImageCropModal
+        <StudioCrop
           file={cropTarget.file}
-          title={cropTarget.kind === 'stream' ? 'Статичное превью стрима' : 'Превью записи'}
+          title={cropTarget.kind === 'stream' ? 'Статичное превью канала' : 'Превью записи'}
           onCancel={() => setCropTarget(null)}
           onApply={(cropped) => {
             if (cropTarget.kind === 'stream') uploadPreview.mutate(cropped);
@@ -954,6 +656,6 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
           }}
         />
       )}
-    </DashboardLayout>
+    </>
   );
 }

@@ -1,8 +1,8 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { DockMotionProvider, useDockMotion } from './useDockMotion';
 
-function Menu({ path }: { path: string }) {
-  const { nav, selected, select } = useDockMotion(path, path);
+function Menu({ path, group }: { path: string; group?: string }) {
+  const { nav, selected, select } = useDockMotion(path, path, group);
   return (
     <nav ref={nav} data-current={path} data-visual={selected}>
       {['/', '/archive', '/more'].map(href => (
@@ -38,7 +38,7 @@ beforeEach(() => {
         removeAttribute: () => { moving = false; },
         querySelectorAll: () => [],
         querySelector: (selector: string) => {
-          if (selector === '.dock-marker') return { style: {}, animate, getBoundingClientRect: () => rect(visibleLeft) };
+          if (selector === '.dock-marker') return { style: {}, animate, getBoundingClientRect: () => ({ ...rect(visibleLeft), height: 41 }) };
           if (selector === '.dock-tab.active') {
             const index = ['/', '/archive', '/more'].indexOf(tree.root.findByType('nav').props['data-visual']);
             return { getBoundingClientRect: () => rect(75 * index) };
@@ -84,6 +84,16 @@ it('при смене направления отсчитывает движен
     expect.objectContaining({ transform: expect.stringContaining('75px') }),
   ], expect.anything());
   act(() => jest.advanceTimersByTime(3000));
+  expect(tree.root.findByType('nav').props['data-visual']).toBe('/');
+});
+
+it('при смене набора вкладок сбрасывает незавершённый переход', () => {
+  click('/more');
+  expect(animate).toHaveBeenCalledTimes(1);
+  act(() => tree.update(<DockMotionProvider><Menu key="/" path="/" group="studio" /></DockMotionProvider>));
+  expect(tree.root.findByType('nav').props['data-visual']).toBe('/');
+  expect(animate).toHaveBeenCalledTimes(1);
+  act(() => tree.update(screen('/')));
   expect(tree.root.findByType('nav').props['data-visual']).toBe('/');
 });
 

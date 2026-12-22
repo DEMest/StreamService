@@ -14,12 +14,13 @@ type Position = {
   left: number;
   top: number;
   height: number;
+  scaleY: number;
   icons: (number | null)[];
   bar: number;
   caption?: { text: string; left: number };
 };
 type Slide = { from: Position; started: number };
-type Frame = { path: string; selected: string; position: Position; slide?: Slide };
+type Frame = { group: string; path: string; selected: string; position: Position; slide?: Slide };
 
 // Страницы и их Suspense-заглушки монтируют разные шапки. Через общий layout
 // передаём только геометрию и время, без DOM старой страницы или данных сессии.
@@ -33,16 +34,19 @@ export function DockMotionProvider({ children }: { children: ReactNode }) {
 function measure(nav: HTMLElement): Position {
   const bar = nav.getBoundingClientRect();
   const moving = nav.hasAttribute('data-glide');
-  const target = nav.querySelector(moving ? '.dock-marker' : '.dock-tab.active')!;
-  const rect = target.getBoundingClientRect();
+  const target = nav.querySelector('.dock-tab.active')!;
+  // Плашка сжимается по вертикали. При развороте сравниваем высоты вкладок,
+  // а видимый масштаб и координаты берём у движущейся плашки.
+  const tab = target.getBoundingClientRect();
+  const rect = moving ? nav.querySelector('.dock-marker')!.getBoundingClientRect() : tab;
   const icons = Array.from(nav.querySelectorAll('.tab-icon'), (icon) => {
     const box = icon.getBoundingClientRect();
     return box.width ? box.left - bar.left + box.width / 2 : null;
   });
   const label = !moving && icons.some((x) => x !== null) && target.querySelector('.tab-label');
   return {
-    bar: bar.width, left: rect.left - bar.left, top: rect.top - bar.top,
-    width: rect.width, height: rect.height, icons,
+    bar: bar.width, left: rect.left - bar.left, top: tab.top - bar.top,
+    width: rect.width, height: tab.height, scaleY: tab.height ? rect.height / tab.height : 1, icons,
     caption: label ? { text: label.textContent ?? '', left: label.getBoundingClientRect().left - bar.left } : undefined,
   };
 }
@@ -60,7 +64,7 @@ function glide(nav: HTMLElement, from: Position, to: Position, elapsed: number) 
   marker.style.top = `${to.top}px`;
   marker.style.height = `${to.height}px`;
   const slide = marker.animate([
-    markerFrame(from.left, from.width),
+    markerFrame(from.left, from.width, from.scaleY),
     markerFrame((from.left + to.left - stretch) / 2, middle + stretch, .91),
     markerFrame(to.left, to.width),
   ], { ...timing, fill: 'both' });
@@ -119,30 +123,30 @@ function glide(nav: HTMLElement, from: Position, to: Position, elapsed: number) 
   return finish;
 }
 
-export function useDockMotion(path: string, active: string) {
+export function useDockMotion(path: string, active: string, group = '') {
   const nav = useRef<HTMLElement>(null);
   const history = useContext(DockHistory);
-  const [pending, setPending] = useState<{ path: string; href: string }>();
-  const selected = pending?.path === path ? pending.href : active;
+  const [pending, setPending] = useState<{ group: string; path: string; href: string }>();
+  const selected = pending?.path === path && pending.group === group ? pending.href : active;
 
   function select(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey ||
         event.altKey || !nav.current || !history?.current || href === selected || reduce()) return;
     // Повторное нажатие во время движения продолжаем с видимой позиции.
     history.current.position = measure(nav.current);
-    setPending({ path, href });
+    setPending({ group, path, href });
   }
 
   useEffect(() => {
     if (!pending) return;
-    if (pending.path !== path) {
+    if (pending.path !== path || pending.group !== group) {
       setPending(undefined);
       return;
     }
     // Link сам отвечает за переход. Если его отменили, возвращаем выделение к URL.
     const timer = setTimeout(() => setPending(undefined), 2500);
     return () => clearTimeout(timer);
-  }, [path, pending]);
+  }, [path, group, pending]);
 
   useLayoutEffect(() => {
     const node = nav.current;
@@ -150,19 +154,20 @@ export function useDockMotion(path: string, active: string) {
       if (history) history.current = undefined;
       return;
     }
-    const previous = history.current;
+    // При смене профиля у вкладок другой состав и геометрия.
+    const previous = history.current?.group === group ? history.current : undefined;
     const position = measure(node);
     const now = performance.now();
     const slide = previous && previous.selected !== selected
       ? { from: previous.position, started: now } : previous?.slide;
     const loading = node.closest('[data-route-loading]');
     const page = loading && previous ? previous.path : path;
-    history.current = { path: page, selected, position, slide };
+    history.current = { group, path: page, selected, position, slide };
     node.closest('header')?.toggleAttribute('data-section-enter', !!previous && previous.path !== page && page === active);
     if (!slide || now - slide.started >= duration || !position.width || !slide.from.width ||
         Math.abs(slide.from.bar - position.bar) > 1 || slide.from.height !== position.height) return;
     return glide(node, slide.from, position, now - slide.started);
-  }, [history, selected, path, active]);
+  }, [history, group, selected, path, active]);
 
   return { nav, selected, select };
 }

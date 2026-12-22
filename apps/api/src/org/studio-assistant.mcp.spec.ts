@@ -129,7 +129,10 @@ describe('общий чат Студии через MCP', () => {
     'заменяет сомнительную рекомендацию проверенной справкой %#', async answer => {
       provider.mockResolvedValue({ name: guide, arguments: { topic: 'recording', answer } });
       await runStudioChat({ ...chat, prompt: 'Как включить запись?' }, save, provider);
-      expect(save).toHaveBeenCalledWith({ kind: 'reply', topic: 'recording', content: expect.stringContaining('Настройки записи') });
+      expect(save).toHaveBeenCalledWith({
+        kind: 'reply', topic: 'recording', content: expect.stringContaining('«Начать запись»'),
+      });
+      expect(save.mock.calls[0][0].content).not.toContain(answer);
     },
   );
 
@@ -142,12 +145,12 @@ describe('общий чат Студии через MCP', () => {
     await runStudioChat(data, save, provider);
     const [, messages, tools] = provider.mock.calls[0];
     expect(messages).toEqual([
-      { role: 'system', content: expect.stringContaining('Настройки стрима') },
+      { role: 'system', content: expect.stringContaining('Настройки канала') },
       { role: 'user', content: 'Привет' },
       { role: 'user', content: data.prompt },
     ]);
     expect(JSON.stringify([messages, tools])).not.toMatch(/dashboard|private|test-key/i);
-    expect(save).toHaveBeenCalledWith({ kind: 'reply', content: expect.stringContaining('Новый стрим') });
+    expect(save).toHaveBeenCalledWith({ kind: 'reply', content: expect.stringContaining('«Новый канал»') });
   });
 
   it.each([

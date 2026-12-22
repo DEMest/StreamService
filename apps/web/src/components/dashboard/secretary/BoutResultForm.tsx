@@ -1,25 +1,27 @@
 import { useState } from 'react';
+import { useStudioConfirm } from '../StudioConfirm';
 import { buttonClass, Field, inputClass, primaryClass } from '../tournament/StudioFields';
 import { athlete, boutNumber, cornerLabel, corners, methods, namedCorner, pair, venueLabel,
   type Bout, type Corner, type Decision, type Method, type Venue } from './secretary';
 
 type Props = {
-  venue: Venue; bout: Bout; technicalDifference: number; onAction: (decision: Decision) => void;
+  venue: Venue; bout: Bout; technicalDifference: number; blocked: boolean; onAction: (decision: Decision) => void;
 };
 
-export function confirmResult(venue: Venue, bout: Bout, corner: Corner, method: Method,
+export function resultQuestion(venue: Venue, bout: Bout, corner: Corner, method: Method,
   red = bout.redScore, blue = bout.blueScore) {
   const result = method === 'walkover' ? '' : ` · ${red}:${blue}`;
   const winner = bout[`${corner}LastName`] ? `${athlete(bout, corner)} (${cornerLabel[corner]})` : cornerLabel[corner];
-  return window.confirm([
+  return [
     `${venueLabel(venue)} · Схватка ${boutNumber(venue, bout)}`,
     `${pair(bout)}${result}`,
     `${methods[method]} · Победитель — ${winner}`,
     bout.status === 'finished' ? 'Подтвердить исправление итога?' : 'Подтвердить решение судей?',
-  ].join('\n'));
+  ].join('\n');
 }
 
-export function BoutResultForm({ venue, bout, technicalDifference, onAction }: Props) {
+export function BoutResultForm({ venue, bout, technicalDifference, blocked, onAction }: Props) {
+  const confirm = useStudioConfirm(blocked ? 'blocked' : bout.revision);
   const correcting = bout.status === 'finished';
   const walkover = bout.status === 'waiting' || (correcting && !bout.startedAt);
   const [open, setOpen] = useState(false);
@@ -41,7 +43,7 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
   const valid = winner && (method !== 'points' || byPoints) && (method !== 'technical' || technical)
     && [red, blue].every(value => /^\d+$/.test(value) && Number(value) <= 2147483647);
 
-  if (!open) return <div className="space-y-2">
+  if (!open) return <div className="studio-decision space-y-2">
     {technical && !correcting && <p className="text-sm text-studio-warning">
       Техническое превосходство. Дождитесь окончания действия и решения судей.
     </p>}
@@ -50,14 +52,15 @@ export function BoutResultForm({ venue, bout, technicalDifference, onAction }: P
       {correcting ? 'Исправить итог' : walkover ? 'Неявка' : 'Завершить схватку'}
     </button>
   </div>;
-  return <form className="space-y-3 rounded-xl border border-studio-control p-3" onSubmit={event => {
+  return <form className="studio-decision space-y-3" onSubmit={event => {
     event.preventDefault();
-    if (!winner || !valid) return;
+    if (blocked || !winner || !valid) return;
     const reason = correcting ? String(new FormData(event.currentTarget).get('reason') ?? '').trim() : '';
     if (correcting && !reason) return;
-    if (!confirmResult(venue, bout, winner, method, redScore, blueScore)) return;
-    onAction(correcting ? { kind: 'correct', corner: winner, method, reason, redScore, blueScore }
-      : { kind: 'finish', corner: winner, method });
+    void confirm(resultQuestion(venue, bout, winner, method, redScore, blueScore), 'Подтвердить итог').then(accepted => {
+      if (accepted) onAction(correcting ? { kind: 'correct', corner: winner, method, reason, redScore, blueScore }
+        : { kind: 'finish', corner: winner, method });
+    });
   }}>
     <h3 className="font-semibold">{correcting ? 'Исправление итога' : walkover ? 'Неявка' : 'Решение судей'}</h3>
     {correcting && !walkover && <div className="grid grid-cols-2 gap-3">

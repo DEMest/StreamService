@@ -1,6 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { Icon } from '@/components/afisha/Icon';
+import { TournamentArtwork } from './TournamentArtwork';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CatalogLinkPicker, fillEmpty, linkChange } from './CatalogLinkPicker';
 import { EventPartnerForm } from './EventPartnerForm';
@@ -20,6 +22,13 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
   event?: EventDetails; save: (input: EventInput) => Promise<void>; refresh?: () => Promise<unknown>; onEdit?: () => void;
   onPartnerDirtyChange?: (dirty: boolean) => void;
 }) {
+  const [poster, setPoster] = useState({
+    title: event?.title ?? '', sport: event?.sport ?? '', discipline: event?.discipline ?? '',
+  });
+  function updatePoster(form: HTMLFormElement) {
+    const value = (name: string) => (form.elements.namedItem(name) as HTMLInputElement).value;
+    setPoster({ title: value('title'), sport: value('sport'), discipline: value('discipline') });
+  }
   const [range, setRange] = useState(!!event && !event.datesPending && event.startsOn !== event.endsOn);
   const [suggestedEnd, setSuggestedEnd] = useState<string>();
   const [lat, setLat] = useState(String(event?.lat ?? ''));
@@ -49,7 +58,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
 
   async function submit(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
-    if (needsPointConfirmation) return;
+    if (busy || needsPointConfirmation) return;
     const data = new FormData(form.currentTarget);
     const text = (name: string) => String(data.get(name) ?? '').trim();
     setBusy(true);
@@ -82,7 +91,12 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
 
   return <section className={`${panelClass} studio-event-details space-y-5`}>
     <h2 className="sr-only">Событие</h2>
-    <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="studio-event-form space-y-4">
+    <form aria-label="Данные турнира" onSubmit={submit} onChange={onEdit} className="studio-event-form space-y-4"
+      onInput={e => {
+        if (e.target instanceof HTMLInputElement && ['title', 'sport', 'discipline'].includes(e.target.name)) {
+          updatePoster(e.currentTarget);
+        }
+      }}>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <fieldset disabled={busy} aria-label="О турнире" className="studio-event-group">
           <h3>О турнире</h3>
@@ -101,6 +115,7 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
               else { setSuggestedEnd(item.endsOn); setRange(true); }
             }
             if (!event?.timeZone && !zoneEdited && item.timeZone) setTimeZone(item.timeZone);
+            updatePoster(form);
           }} />
           <Field label="Название турнира"><input name="title" defaultValue={event?.title} required={!!event?.publishedAt} maxLength={160} className={inputClass} /></Field>
           <Field label="Вид спорта"><input name="sport" defaultValue={event?.sport} maxLength={100} className={inputClass} /></Field>
@@ -196,10 +211,20 @@ export function EventDetailsForm({ event, save, refresh, onEdit, onPartnerDirtyC
         {event ? 'Сохранить событие и продолжить' : 'Сохранить черновик'}
       </button>
     </form>
-    {event && refresh && <EventPartnerForm event={event} refresh={refresh} onDirtyChange={onPartnerDirtyChange} />}
-    {event && refresh && <div className="studio-poster border-t border-studio-line pt-4">
-      <h3>Афиша</h3>
-      <StudioImage label="Афиша по желанию" url={event.posterUrl} path={`${studioEventsUrl}/${event.id}/poster`} onSaved={refresh} />
-    </div>}
+    <aside className="studio-art-options">
+      <section id="poster" className="studio-poster">
+        <h3>Афиша</h3>
+        {event && refresh ? <StudioImage label="Обложка" url={event.posterUrl}
+          path={studioEventsUrl + '/' + event.id + '/poster'} onSaved={refresh}
+          preview={url => <TournamentArtwork {...poster} posterUrl={url} />} /> : <>
+          <TournamentArtwork {...poster} />
+          <p className="text-studio-muted">Загрузить обложку можно после сохранения черновика.</p>
+        </>}
+        <a target="_blank" rel="noopener noreferrer" href="/more?tab=covers" className={buttonClass}>
+          Создать обложку <Icon name="arrow" size={17} />
+        </a>
+      </section>
+      {event && refresh && <EventPartnerForm event={event} refresh={refresh} onDirtyChange={onPartnerDirtyChange} />}
+    </aside>
   </section>;
 }

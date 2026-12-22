@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { TournamentArtwork } from '@/components/dashboard/tournament/TournamentArtwork';
+import { Icon } from '@/components/afisha/Icon';
+import { Art } from '@/components/afisha/Art';
 import { FormLoading } from '@/components/FormLoading';
-import { DashboardLayout } from '@/components/DashboardLayout';
 import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
 import { buttonClass, ErrorMessage, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
@@ -51,20 +53,16 @@ export default function StudioEventsPage() {
   const organizer = !!events.data && !delegated;
   const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
-  if (events.isPending) return <DashboardLayout>
-    {events.isPaused ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
-      : <FormLoading>Загружаем турниры…</FormLoading>}
-  </DashboardLayout>;
+  if (events.isPending) return events.isPaused
+    ? <p role="status" className="py-4 text-studio-muted">Ждём подключения к сети…</p>
+    : <FormLoading>Загружаем турниры…</FormLoading>;
 
-  return <DashboardLayout section={events.data ? 'events' : undefined} delegated={delegated}
-    hasDelegatedStreams={events.data?.pages[0]?.hasDelegatedStreams}
-    containerClassName="max-w-4xl px-4 sm:px-6 lg:max-w-6xl">
-    <div className="studio-events space-y-5 py-4 sm:py-8">
+  return <>
+    <div className="studio-events">
       <header className="studio-heading flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="catalog-kicker">Студия</p>
-          <h1 className="text-2xl font-semibold text-studio-title">Турниры</h1>
-        </div>
+        <h1>Турниры{events.data && <span className="studio-count">
+          {String(items.length).padStart(2, '0')}{events.hasNextPage && '+'}
+        </span>}</h1>
         {organizer && <div className="studio-event-actions flex flex-wrap gap-2">
           <button type="button" className={primaryClass} disabled={busy} onClick={createDraft}>
             {draft.isPending || draft.isSuccess ? 'Создаём черновик…' : 'Создать турнир'}
@@ -74,25 +72,35 @@ export default function StudioEventsPage() {
           </button>
         </div>}
       </header>
-      {organizer && <p className="text-sm text-studio-muted">Создайте черновик сами или поручите подготовку исполнителям. Зрители увидят только организатора.</p>}
       <ErrorMessage error={draft.error} />
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
         {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>
         </p>}
-        {events.isSuccess && !items.length && <p className="text-sm text-studio-muted">
-          {delegated ? 'Вам пока не передали ни одного турнира.' : 'У организации пока нет турниров.'}
-        </p>}
+        {events.isSuccess && !items.length && <div className="studio-events-empty">
+          <div>
+            <h2>{delegated ? 'Турниров пока нет' : 'Первый турнир'}</h2>
+            <p>{delegated ? 'Вам пока не передали ни одного турнира.' :
+              'Создайте черновик или поручите подготовку исполнителю. Зрители увидят только организатора.'}</p>
+          </div>
+          <Art art="throw" />
+        </div>}
         <ul className="divide-y divide-studio-line">
-          {items.map((event) => <li key={event.id} className="studio-event-row flex flex-wrap items-center gap-x-6">
-            <Link href={organizerUrl(event.id)} prefetch={false}
-              className="group flex min-w-0 flex-auto basis-80 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 hover:text-studio-primary lg:flex-nowrap">
-              <div className="min-w-0">
-                <h2 className="break-words font-medium text-studio-title group-hover:underline">{event.title || 'Турнир без названия'}</h2>
-                <p className="text-sm text-studio-muted">{tournamentDates(event)}</p>
+          {items.map(event => <li key={event.id} className="studio-event-row">
+            <Link href={organizerUrl(event.id)} prefetch={false} className="studio-event-open">
+              <TournamentArtwork {...event} />
+              <div>
+                <div className="studio-event-meta">
+                  <span data-published={!!event.publishedAt} className="studio-publication">
+                    {event.publishedAt ? 'Опубликован' : 'Черновик'}
+                  </span>
+                  <span className="studio-meta">{tournamentDates(event)}</span>
+                </div>
+                <h2 data-long={(event.title?.length ?? 0) > 34}>{event.title || 'Турнир без названия'}</h2>
+                {(event.discipline || event.sport) && <p className="studio-sport">{event.discipline || event.sport}</p>}
                 <ExecutionStatus event={event} delegated={delegated} />
               </div>
-              <span data-published={!!event.publishedAt} className={`studio-publication text-sm ${event.publishedAt ? 'text-studio-success' : 'text-studio-muted'}`}>{event.publishedAt ? 'Опубликован' : 'Черновик'}</span>
+              <Icon name="next" size={20} />
             </Link>
             <div className="studio-event-links flex flex-wrap gap-2">
               {organizer && <button type="button" className={buttonClass} aria-haspopup="dialog"
@@ -101,13 +109,15 @@ export default function StudioEventsPage() {
                 {event.executions?.length ? 'Доступы' : 'Передать'}
               </button>}
               <Link href={basicDeskUrl(event.id)} prefetch={false} aria-label={`Табло · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Табло</Link>
-              <Link href={secretaryUrl(event.id)} prefetch={false} aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={buttonClass}>Секретарь</Link>
+              <Link href={secretaryUrl(event.id)} prefetch={false}
+                aria-label={`Секретарь · ${event.title || 'Турнир без названия'}`} className={primaryClass}>Секретарь</Link>
             </div>
           </li>)}
         </ul>
-        {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
+        {events.hasNextPage && <button className={`${buttonClass} mt-3`} disabled={events.isFetchingNextPage}
+          onClick={() => void events.fetchNextPage()}>Ещё турниры</button>}
       </section>
     </div>
     {organizer && assignment && <ExecutorDialog event={assignment.event} draft={!assignment.event} onClose={() => setAssignment(undefined)} />}
-  </DashboardLayout>;
+  </>;
 }
