@@ -40,6 +40,7 @@ function readLiveStreamPosition(raw: string, filtersKey?: string): LiveStreamPos
  * DTO `/v1/public/orgs/:orgSlug/streams/:streamSlug/stream` для viewer'а.
  */
 export interface PublicStreamDto {
+  scoreboard?: { venueId: string; eventId: string; quad: number | null }[];
   hlsUrl: string;
   feedMode: 'single' | 'composite';
 }
@@ -358,6 +359,13 @@ export class PublicService {
     const stream = await this.prisma.stream.findFirst({
       where: { slug: streamSlug, org: { slug: orgSlug, isActive: true } },
       select: {
+        venues: {
+          where: {
+            scoreSource: 'uww',
+            event: { publishedAt: { not: null }, endedAt: null, org: { slug: orgSlug, isActive: true } },
+          },
+          select: { id: true, eventId: true, quad: true },
+        },
         isLive: true,
         isPublic: true,
         previewKey: true,
@@ -371,6 +379,9 @@ export class PublicService {
 
     return {
       hlsUrl: liveHlsUrl(orgSlug, streamSlug, stream),
+      ...(stream.venues?.length && {
+        scoreboard: stream.venues.map(({ id, eventId, quad }) => ({ venueId: id, eventId, quad })),
+      }),
       feedMode: stream.feedMode as 'single' | 'composite',
     };
   }

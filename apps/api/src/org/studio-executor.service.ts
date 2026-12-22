@@ -84,6 +84,16 @@ async function selection(tx: Tx, orgId: string, input: StudioExecutorInputDto, p
   return { events, streams: streamIds.map(streamId => ({ streamId })) };
 }
 
+// Отзываем только подключение, созданное этим человеком для снятого турнира.
+// Повторное назначение не должно вернуть старому компьютеру доступ к табло.
+async function revokeExecutorBridge(tx: Tx, orgId: string, accountId: string | null, eventIds: string[]) {
+  if (!accountId || !eventIds.length) return;
+  await tx.bridgeConnection.updateMany({
+    where: { issuedBy: accountId, eventId: { in: eventIds }, event: { orgId } },
+    data: { tokenHash: null, codeHash: null, codeExpiresAt: null, issuedBy: null, importVersion: 0 },
+  });
+}
+
 @Injectable()
 export class StudioExecutorService {
   constructor(private readonly prisma: PrismaService) {}
@@ -138,6 +148,8 @@ export class StudioExecutorService {
       const { events, streams } = await selection(tx, orgId, input, current.events);
       // Владелец старой ссылки не должен получить изменённые права, особенно ключи трансляции.
       const replacement = current.accountId ? null : invitation(input.nickname);
+      const retained = new Set(events.map(e => e.eventId));
+      await revokeExecutorBridge(tx, orgId, current.accountId, current.events.map(e => e.eventId).filter(id => !retained.has(id)));
       await tx.studioExecutor.update({
         where: { id, orgId },
         data: {
@@ -153,7 +165,9 @@ export class StudioExecutorService {
     requireOrg(orgId);
     await inStudioOrg(this.prisma, orgId, async tx => {
       const current = await member(tx, orgId, id, version);
-      await lockEvents(tx, orgId, current.events.map(e => e.eventId));
+      const ids = current.events.map(e => e.eventId);
+      await lockEvents(tx, orgId, ids);
+      await revokeExecutorBridge(tx, orgId, current.accountId, ids);
       await tx.studioExecutor.delete({ where: { id, orgId } });
     });
   }
@@ -170,6 +184,7 @@ export class StudioExecutorService {
       if (!rows.length) return;
       const id = rows[0].executorId;
       const current = await member(tx, orgId, id);
+      await revokeExecutorBridge(tx, orgId, current.accountId, [eventId]);
       if (current.events.length === 1 && !current.streams.length) {
         await tx.studioExecutor.delete({ where: { id, orgId } });
       } else {

@@ -10,6 +10,7 @@ const mockPrisma = {
   $transaction: jest.fn(),
   $queryRaw: jest.fn(),
   event: { findMany: jest.fn() },
+  venue: { findMany: jest.fn() },
   athlete: { findMany: jest.fn() },
   organization: {
     create: jest.fn(),
@@ -40,6 +41,7 @@ describe('AdminService', () => {
     mockPrisma.$transaction.mockImplementation((run) => run(mockPrisma));
     mockPrisma.$queryRaw.mockResolvedValue([{ id: 'org' }]);
     mockPrisma.event.findMany.mockResolvedValue([]);
+    mockPrisma.venue.findMany.mockResolvedValue([]);
     mockPrisma.athlete.findMany.mockResolvedValue([]);
     const module = await Test.createTestingModule({
       providers: [
@@ -107,6 +109,7 @@ describe('AdminService', () => {
       { posterPath: null, partnerLogoPath: 'images/event-partner/logo.jpg' },
     ]);
     mockPrisma.athlete.findMany.mockResolvedValue([{ photoPath: 'images/athlete/one.jpg' }]);
+    mockPrisma.venue.findMany.mockResolvedValue([{ overlayLogoPath: 'images/overlay/m/logo.webp', overlayBackgroundPath: null }]);
     const order: string[] = [];
     mockRecording.deleteRecordingsForStreams.mockImplementation(async () => { order.push('archive'); });
     mockS3.deleteObjects.mockImplementation(async (keys: string[]) => { order.push(...keys); });
@@ -115,7 +118,8 @@ describe('AdminService', () => {
     await service.deleteOrg('club');
 
     expect(mockRecording.deleteRecordingsForStreams).toHaveBeenCalledWith(['s0', 's1']);
-    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/event-partner/logo.jpg', 'images/athlete/one.jpg', 'db']);
+    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/event-partner/logo.jpg', 'images/athlete/one.jpg',
+      'images/overlay/m/logo.webp', 'db']);
   });
 
   it('сохраняет строки организации, если удаление изображения из S3 не удалось', async () => {

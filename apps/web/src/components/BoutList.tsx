@@ -9,13 +9,15 @@ type Bout = ApiSchemas['BoutCardDto'];
 
 interface BoutListProps {
   bouts: Bout[];
+  venueNames: Map<string, string | null>;
   currentId?: string;
+  hideScoreFor?: string;
   onOpen: (id: string) => void;
   onLoadMore?: () => void;
   loadingMore: boolean;
 }
 
-export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: BoutListProps) {
+export function BoutList({ bouts, venueNames, currentId, hideScoreFor, onOpen, onLoadMore, loadingMore }: BoutListProps) {
   const list = useRef<HTMLElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
 
@@ -52,7 +54,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
                   <span className="min-w-0 break-words">
                     {red || 'Красный'} — {blue || 'Синий'}
                   </span>
-                  {currentId && bout.status !== 'waiting' && (
+                  {currentId && bout.status !== 'waiting' && hideScoreFor !== bout.id && (
                     <span className="shrink-0 font-bold tabular-nums">
                       {bout.victoryMethod === 'walkover' ? boutScoreText(bout) : <>
                         <span className="text-rose-200">{bout.redScore}</span>
@@ -63,7 +65,7 @@ export function BoutList({ bouts, currentId, onOpen, onLoadMore, loadingMore }: 
                   )}
                 </span>
                 <span className="mt-1 block break-words text-xs text-zinc-400">
-                  {[`Ковёр ${bout.venueNumber}`, bout.weightClass].filter(Boolean).join(' · ')} ·{' '}
+                  {[venueNames.get(bout.venueId) || `Ковёр ${bout.venueNumber}`, bout.weightClass].filter(Boolean).join(' · ')} ·{' '}
                   <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : ''}>{status}</span>
                 </span>
                 {currentId && bout.status === 'finished' && <BoutResult bout={bout} className="mt-1" />}

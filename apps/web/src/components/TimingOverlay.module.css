@@ -1,0 +1,137 @@
+.area {
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  letter-spacing: .025em;
+  display: flex;
+  align-items: flex-start;
+  padding: 2%;
+  user-select: none;
+}
+
+.area[data-board-position^="bottom"] {
+  align-items: flex-end;
+}
+
+.board {
+  position: relative;
+  width: 21em;
+  max-width: 100%;
+  font-size: clamp(10px, calc(clamp(11px, min(2.6cqw, 5cqh), 22px) * var(--scale)), 28px);
+  font-weight: 680;
+  color: var(--panel-text);
+  background: var(--panel) center / cover;
+  box-shadow: 0 2px 9px #0007;
+  border-radius: .28em;
+  overflow: hidden;
+}
+
+.area[data-board-position$="right"] { justify-content: flex-end; }
+
+.external {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  border: 0;
+  pointer-events: none;
+}
+
+.strip, .strip span, .name {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.strip {
+  padding: .3em .65em;
+  color: inherit;
+  font-size: .73em;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5em;
+}
+
+.corner {
+  display: flex;
+  align-items: center;
+  background: var(--red);
+  color: var(--red-text);
+  font-size: .81em;
+  gap: .5em;
+  padding-left: .55em;
+}
+
+.corner[data-side="blue"] {
+  background: var(--blue);
+  color: var(--blue-text);
+}
+
+.name {
+  flex: 1;
+  font-size: 1.24em;
+}
+
+.corner strong {
+  text-align: center;
+  min-width: 1.6em;
+  background: #0003;
+  font-size: 1.75em;
+  line-height: 1.32;
+}
+
+.advantage { color: inherit; }
+.clock[data-stopped] time { color: var(--pause); }
+
+.warning {
+  background: #ffe15a;
+  color: #141d2b;
+  padding: 0 .25em;
+  border-radius: .1em;
+}
+
+.clock {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  line-height: 1;
+  gap: .25em;
+}
+
+.clock span {
+  font-size: .65em;
+  color: inherit;
+}
+
+.clock time {
+  font-size: 1.44em;
+}
+
+.strip:first-child {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+}
+
+.logo {
+  max-width: 22%;
+  height: 1.8em;
+  object-fit: contain;
+  flex: none;
+}
+
+@container (width < 285px) {
+  .board { font-size: clamp(8px, calc(9px * var(--scale)), 10px); }
+  .corner > span:first-child:not(.name), .strip:first-child { display: none; }
+  .layout { grid-template-columns: minmax(0, 1fr) 4em; }
+  .clock time { font-size: 1.2em; }
+  .corner { gap: .2em; }
+}

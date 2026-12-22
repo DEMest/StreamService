@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useQoeBeacon } from '@/hooks/useQoeBeacon';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import MatPlayer from './MatPlayer';
+import { WatchTiming, type WatchVenue } from './WatchTiming';
 import ViewSwitcher, { CameraSelect, nextCamera, type PlayerViewMode } from './ViewSwitcher';
 import { Chat } from './Chat';
 import { useCatalogDesktop } from './catalog/useCatalog';
@@ -32,6 +33,7 @@ interface OrgWatch {
 
 interface StreamInfo {
   hlsUrl: string;
+  scoreboard?: WatchVenue[];
   feedMode: 'single' | 'composite';
 }
 
@@ -196,6 +198,9 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
             <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? viewMode : 'multicam'}
               onStall={qoe.onStall} onFragLoad={qoe.onFragLoad} onAlive={qoe.onAlive} onRendition={qoe.onQuality} />
           </div>
+          {!!stream.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
+            player={playback.player} composite={composite} viewMode={viewMode}
+            inset={!desktop && screen.full && playback.visible} />}
           {viewerCount !== null && <div className="watch-count">
             <Eye size={14} aria-hidden />{viewerCount}
           </div>}

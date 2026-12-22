@@ -47,7 +47,7 @@ export function restoreWrestlingScore(value: Prisma.JsonValue): WrestlingScore {
 
 export function undoCandidate(bout: StudioBout) {
   const action = bout.scoreActions[0];
-  if (!action) return;
+  if (!action || action.kind === 'snapshot') return;
   // Старые действия Студии содержат только баллы и время. Внешнее изменение
   // любого сохранённого поля делает откат по старому снимку недопустимым.
   const after = action.after as RecordedWrestlingScore;

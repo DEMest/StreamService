@@ -449,7 +449,7 @@ a:hover .catalog-play { background: var(--copper); color: white; }
 .catalog-tv { grid-template-columns: minmax(0, 3fr) minmax(15em, 1fr); }
 .catalog-player { aspect-ratio: 16/9; overflow: hidden; border-radius: 10px; position: relative; background: #101113; color: white; }
 .catalog-player p { display: grid; height: 100%; place-items: center; }
-.catalog-player button { position: absolute; right: 1em; bottom: 1em; border-radius: 50%; padding: .75em; font-size: 1.3em; background: #101113cf; }
+.catalog-player > button { position: absolute; right: 1em; bottom: 1em; border-radius: 50%; padding: .75em; font-size: 1.3em; background: #101113cf; }
 .catalog-tv aside, .catalog-current-bout { display: flex; flex-direction: column; gap: .7em; }
 .catalog-tv aside button, .catalog-current-bout { padding: .86em 1em; border: 1px solid var(--line); border-radius: 10px; }
 .catalog-tv aside button { display: flex; align-items: center; gap: .6em; font-weight: 600; }

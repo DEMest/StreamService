@@ -8,6 +8,8 @@ import type { MatPlayerHandle } from './MatPlayer';
 import { AthleteFace } from './AthleteFace';
 import { BoutResult, boutScoreText } from './BoutResult';
 import { VenueVideo } from './VenueVideo';
+import { OfficialsClock } from './TimingOverlay';
+import { latestTiming, type Timeline } from '@/lib/timing';
 
 type BoutCard = ApiSchemas['BoutCardDto'];
 type Athlete = BoutCard['redAthlete'];
@@ -60,7 +62,7 @@ function AthleteBackdrop({ athlete, red, showPhoto }: { athlete: Athlete; red: b
   );
 }
 
-function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'eventId' | 'bout' | 'playback'>) {
+function BoutScoreboard({ eventId, bout, playback, timeline }: Pick<BoutCardMediaProps, 'eventId' | 'bout' | 'playback' | 'timeline'>) {
   // Все табло остаются в DOM для прокрутки, но фотографии нужны лишь в окне предзагрузки видео.
   const showPhoto = playback !== 'idle';
   const walkover = bout.victoryMethod === 'walkover';
@@ -90,7 +92,9 @@ function BoutScoreboard({ eventId, bout, playback }: Pick<BoutCardMediaProps, 'e
         </div>
         <div className="text-xl font-semibold tabular-nums">
           {walkover ? <span className="text-2xl">{boutScoreText(bout)}</span>
-            : <BoutElapsedTime {...bout} active={playback === 'active'} />}
+            : bout.status === 'live' && latestTiming(timeline, bout.id)
+              ? <OfficialsClock timeline={timeline} boutId={bout.id} />
+              : <BoutElapsedTime {...bout} active={playback === 'active'} />}
           <BoutResult bout={bout} className="mt-1" />
         </div>
         {!walkover && !!bout.recentActions?.length && (
@@ -115,6 +119,8 @@ type BoutCardMediaProps = {
   bout: BoutCard;
   cover?: boolean;
   onReady?: () => void;
+  onStall?: () => void;
+  timeline?: Timeline;
   playback?: 'active' | 'preload' | 'idle';
   volume?: number;
   playerRef?: Ref<MatPlayerHandle>;
@@ -125,10 +131,11 @@ type BoutCardMediaProps = {
 
 export function BoutCardMedia({
   eventId, bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
+  onStall, timeline,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
-  const fallback = <BoutScoreboard eventId={eventId} bout={bout} playback={playback} />;
+  const fallback = <BoutScoreboard eventId={eventId} bout={bout} playback={playback} timeline={timeline} />;
   if (!hlsUrl || playback === 'idle') return renderFrame ? renderFrame(fallback, false) : fallback;
   return (
     <VenueVideo
@@ -136,6 +143,7 @@ export function BoutCardMedia({
       src={hlsUrl}
       cover={cover}
       onReady={onReady}
+      onStall={onStall}
       isArchive={bout.status === 'finished'}
       viewMode={viewMode}
       active={active}

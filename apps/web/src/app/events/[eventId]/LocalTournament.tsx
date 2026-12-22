@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
@@ -11,6 +11,10 @@ import { VenueVideo } from '@/components/VenueVideo';
 import { AthleteCards } from '@/components/catalog/AthleteCards';
 import { CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
+import { useBoutCards } from '@/hooks/useBoutCards';
+import { latestTiming } from '@/lib/timing';
+import type { MatPlayerHandle } from '@/components/MatPlayer';
+import { TimingOverlay } from '@/components/TimingOverlay';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { venueBout } from '@/lib/venue-bout';
 import { venueViewMode } from '@/lib/bout-media';
@@ -35,15 +39,19 @@ function Scoreline({ bout }: { bout: Score }) {
 }
 
 export function CurrentBouts({ event }: { event: Detail }) {
-  const current = event.venues.filter(v => v.liveBout);
+  const { bouts } = usePublicScoreboard(event.id, event.catalog?.source === 'local');
+  const current = event.venues.flatMap(venue => {
+    const live = venueBout(venue, Array.from(bouts.values()).filter(b => b.venueId === venue.id));
+    return live?.status === 'live' ? [{ venue, live }] : [];
+  });
   if (!current.length) return null;
   return <section>
     <h2>Сейчас на коврах</h2>
-    <div className="catalog-grid">{current.map(venue => <Link key={venue.id}
-      href={`${eventPath(event.id)}?boutId=${encodeURIComponent(venue.liveBout!.id)}`} prefetch={false}
+    <div className="catalog-grid">{current.map(({ venue, live }) => <Link key={venue.id}
+      href={`${eventPath(event.id)}?boutId=${encodeURIComponent(live.id)}`} prefetch={false}
       className="catalog-current-bout">
       <span>{venue.name || `Ковёр ${venue.number}`}</span>
-      <Scoreline bout={venue.liveBout!} />
+      <Scoreline bout={live} />
     </Link>)}</div>
   </section>;
 }
@@ -81,7 +89,7 @@ export function Bouts({ event, section, initialMat }: {
     initialPageParam: null as string | null, getNextPageParam: page => page.nextCursor,
     refetchInterval: event.isLive ? 15_000 : false, retry: retryRateLimitedRead,
   });
-  const bouts = uniqueItems(data.data?.pages);
+  const bouts = useBoutCards(event.id, uniqueItems(data.data?.pages), mat, undefined, false);
   const changed = data.error instanceof ApiRequestError && data.error.code === 'BOUT_FEED_CHANGED';
   return <section>
     <div className="catalog-list-header">
@@ -123,7 +131,8 @@ export function Bouts({ event, section, initialMat }: {
 }
 
 export function Broadcasts({ event, initial }: { event: Detail; initial: number }) {
-  const { bouts } = usePublicScoreboard(event.id);
+  const { bouts, timelines } = usePublicScoreboard(event.id);
+  const player = useRef<MatPlayerHandle>(null);
   const venues = event.venues.filter(v => v.hlsUrl);
   const [selected, setSelected] = useState(initial);
   const [sound, setSound] = useState(false);
@@ -131,14 +140,16 @@ export function Broadcasts({ event, initial }: { event: Detail; initial: number 
   const screen = usePlayerScreen();
   const venue = venues.find(v => v.number === selected) ?? venues[0];
   if (!venue?.hlsUrl) return <p role="status">Эфир завершён.</p>;
+  const timeline = timelines?.get(venue.id);
   const bout = venueBout(venue, Array.from(bouts.values()).filter(b => b.venueId
     ? b.venueId === venue.id : b.venueNumber === venue.number));
   return <div className="catalog-tv">
     <div>
       <div className="catalog-player" ref={screen.frame} data-player-full={screen.full || undefined}>
-        <VenueVideo key={venue.id} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active
+        <VenueVideo key={venue.id} playerRef={player} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active
           pending={<p role="status">Загружаем эфир…</p>} fallback={<p role="status">Ждём видео с ковра…</p>}
           volume={sound ? 1 : 0} onMutedFallback={() => setSound(false)} />
+        {timeline && <TimingOverlay key={`timing-${venue.id}`} timeline={timeline} player={player} venueName={venue.name} />}
         <button type="button" className="venue-screen lg:hidden" onClick={screen.toggle}
           aria-label={screen.full ? 'Выйти из полноэкранного режима' : 'На весь экран'}>
           {screen.full ? <CornersIn aria-hidden /> : <CornersOut aria-hidden />}
@@ -148,11 +159,12 @@ export function Broadcasts({ event, initial }: { event: Detail; initial: number 
           {sound ? <SpeakerHigh aria-hidden /> : <SpeakerSlash aria-hidden />}
         </button>
       </div>
-      {bout && <Link className="catalog-current-bout" href={`${eventPath(event.id)}?boutId=${encodeURIComponent(bout.id)}`}
+      {bout && !latestTiming(timeline) && <Link className="catalog-current-bout" href={`${eventPath(event.id)}?boutId=${encodeURIComponent(bout.id)}`}
         prefetch={false}><Scoreline bout={bout} /></Link>}
     </div>
     <aside>
       <h2>В эфире</h2>
+      <Link className="catalog-link" prefetch={false} href={`${eventPath(event.id)}?feed=score`}>Только счёт</Link>
       {venues.map(v => <button key={v.id} type="button" aria-pressed={v.id === venue.id}
         onClick={() => setSelected(v.number)}><Play weight="fill" aria-hidden />{v.name || `Ковёр ${v.number}`}</button>)}
       <Link className="catalog-link" prefetch={false} href={`${eventPath(event.id)}/multiview`}>

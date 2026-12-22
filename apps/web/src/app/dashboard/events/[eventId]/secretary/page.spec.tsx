@@ -94,6 +94,16 @@ async function render() {
   await advance();
 }
 
+it('показывает организатору внешний источник и не даёт секретарю управлять счётом', async () => {
+  board.organizer = true;
+  board.venues = [{ ...mat(3), scoreSource: 'uww', canWrite: false }];
+  await render();
+  expect(JSON.stringify(tree.toJSON())).toContain('UWWTiming');
+  expect(tree.root.findByProps({ href: '/dashboard/events/cup?step=4' })).toBeDefined();
+  expect(button('Завершить схватку')).toBeUndefined();
+  expect(post).not.toHaveBeenCalled();
+});
+
 it('возвращает организатора из пульта черновика к публикации без расписания', async () => {
   board = { ...board, isPublished: false, status: 'waiting', organizer: true };
   board.venues[0].bouts = [];

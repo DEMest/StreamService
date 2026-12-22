@@ -13,12 +13,13 @@ import { premiereHint } from '@/components/dashboard/tournament/premiere';
 import { EventDetailsForm } from '@/components/dashboard/tournament/EventDetailsForm';
 import { EventVenues } from '@/components/dashboard/tournament/EventVenues';
 import { EventBouts } from '@/components/dashboard/tournament/EventBouts';
+import { EventBridge } from '@/components/dashboard/tournament/EventBridge';
 import { buttonClass, ErrorMessage, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
 import { secretaryUrl } from '@/lib/sections';
 
 type StudioEvent = ApiSchemas['StudioTournamentDto'];
-const steps = ['Событие', 'Ковры', 'Схватки'] as const;
+const steps = ['Событие', 'Ковры', 'Схватки', 'Интеграция'] as const;
 
 function Steps({ step, available, select, disabled }: { step: number; available: number; select: (step: number) => void; disabled?: boolean }) {
   const tabs = useRef<HTMLElement>(null);
@@ -29,9 +30,9 @@ function Steps({ step, available, select, disabled }: { step: number; available:
   }, [step]);
 
   return <nav ref={tabs} className="studio-steps" aria-label="Шаги мастера">
-    <ol className="grid grid-cols-3 gap-2">
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {steps.map((label, index) => <li key={label}>
-        <button type="button" onClick={() => select(index)} disabled={disabled || index > available} aria-current={index === step ? 'step' : undefined}
+        <button type="button" onClick={() => select(index)} disabled={disabled || (index === 3 ? !available : index > available)} aria-current={index === step ? 'step' : undefined}
           className="min-h-12 w-full rounded-lg border border-studio-line px-2 py-2 text-sm text-studio-label hover:border-zinc-600 aria-[current=step]:border-studio-primary aria-[current=step]:bg-studio-soft aria-[current=step]:text-studio-primary disabled:opacity-40 sm:px-4">
           {index + 1}. {label}
         </button>
@@ -45,10 +46,12 @@ function TournamentWizard({ event, refresh, requestedStep }: {
 }) {
   const available = event.venues.length ? 2 : 1;
   const openDetails = !event.publishedAt && (!event.title || !event.venues.length || event.assistantMessages?.length);
-  const initialStep = requestedStep === '1' || (!requestedStep && openDetails) ? 0 : requestedStep === '2' ? 1 : available;
+  const initialStep = requestedStep === '1' || (!requestedStep && openDetails) ? 0
+    : requestedStep === '2' ? 1 : requestedStep === '4' ? 3 : available;
   const [activeStep, setActiveStep] = useState(initialStep);
   const previousStep = useRef(requestedStep);
-  const step = Math.min(activeStep, available);
+  // Список ковров Arena можно получить ещё до создания площадок в Студии.
+  const step = activeStep === 3 ? 3 : Math.min(activeStep, available);
   const [deleteError, setDeleteError] = useState<unknown>();
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -133,7 +136,9 @@ function TournamentWizard({ event, refresh, requestedStep }: {
         }
       }} />
     </fieldset>}
-    {step !== 0 && <fieldset className="min-w-0 disabled:pointer-events-none" disabled={busy} onChange={() => setDirty(true)}>
+    {step === 3 && <EventBridge event={event} editVenues={() => setStep(1)}
+      disabled={busy} refresh={refresh} />}
+    {(step === 1 || step === 2) && <fieldset className="min-w-0 disabled:pointer-events-none" disabled={busy} onChange={() => setDirty(true)}>
       {step === 1 && <EventVenues event={event} refresh={async () => {
         await refresh();
         setDirty(false);
@@ -201,7 +206,7 @@ export default function StudioEventPage({ params, searchParams }: {
             Не удалось загрузить турнир. <button className="underline" onClick={() => void query.refetch()}>Повторить</button>
           </>}
         </p>}
-        {query.isSuccess && <TournamentWizard key={`${eventId}:${revision}`} event={query.data} refresh={() => query.refetch()}
+        {query.isSuccess && <TournamentWizard key={`${eventId}:${revision}`} event={query.data} refresh={query.refetch}
           requestedStep={searchParams.step} />}
       </>}
     </div>

@@ -10,12 +10,13 @@ const VIDEO_RETRY_MS = 3_000;
 
 export function VenueVideo({
   src, viewMode, active, fallback, pending, playerRef, volume, onMutedFallback, renderFrame, isArchive = false,
-  cover, onReady,
+  cover, onReady, onStall,
 }: {
   src: string;
   isArchive?: boolean;
   cover?: boolean;
   onReady?: () => void;
+  onStall?: () => void;
   viewMode: PlayerViewMode;
   active: boolean;
   fallback: ReactNode;
@@ -47,10 +48,13 @@ export function VenueVideo({
     progress.current = { at: performance.now(), time: -1 };
     const timeout = state === 'ready' ? FRAME_TIMEOUT_MS : STARTUP_TIMEOUT_MS;
     const watchdog = window.setInterval(() => {
-      if (performance.now() - progress.current.at >= timeout) setState('unavailable');
+      if (performance.now() - progress.current.at >= timeout) {
+        onStall?.();
+        setState('unavailable');
+      }
     }, 1_000);
     return () => window.clearInterval(watchdog);
-  }, [active, state, isArchive]);
+  }, [active, state, isArchive, onStall]);
 
   const showingPoster = state === 'loading' && attempt === 0 && pending != null;
   const media = (

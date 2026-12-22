@@ -424,11 +424,11 @@ dialog.mobile-sheet {
   .catalog-media:has(.catalog-play) > .catalog-art > span { display: none; }
   .catalog-select { width: 100%; }
   .catalog-table :is(td,th) { padding: .6em; }
-  .catalog-player button { display: grid; place-items: center; right: 9px; bottom: 9px; }
-  .catalog-player button.venue-screen { right: 65px; }
+  .catalog-player > button { display: grid; place-items: center; right: 9px; bottom: 9px; }
+  .catalog-player > button.venue-screen { right: 65px; }
   .catalog-player[data-player-full] { aspect-ratio: auto; border-radius: 0; }
-  .catalog-player[data-player-full] button { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
-  .catalog-player[data-player-full] button.venue-screen { right: calc(56px + max(10px, env(safe-area-inset-right))); }
+  .catalog-player[data-player-full] > button { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
+  .catalog-player[data-player-full] > button.venue-screen { right: calc(56px + max(10px, env(safe-area-inset-right))); }
   .venue-schedule { grid-column: 1/-1; }
   .venue-schedule > button { width: 100%; }
   .venue-schedule > section { margin-top: 1em; }

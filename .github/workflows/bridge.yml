@@ -1,0 +1,37 @@
+name: Liga Live Bridge
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/bridge/**', '.github/workflows/bridge.yml']
+  push:
+    branches: [main]
+    paths: ['apps/bridge/**', '.github/workflows/bridge.yml', 'docs/bridge.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test apps/bridge/*.test.mjs
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: self-hosted
+    concurrency: bridge-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash apps/bridge/bundle.sh
+      - run: node apps/bridge/release.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

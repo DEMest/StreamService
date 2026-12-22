@@ -2964,6 +2964,55 @@
         ]
       }
     },
+    "/v1/public/events/{eventId}/scoreboard/current": {
+      "get": {
+        "operationId": "scoreboardCurrent",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "serverTime предыдущего ответа, мс",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentScoreboardDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "scoreboard"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/scoreboard": {
       "get": {
         "operationId": "scoreboardSnapshot",
@@ -9608,6 +9657,643 @@
           "studio-events"
         ]
       }
+    },
+    "/v1/bridge/pair": {
+      "post": {
+        "operationId": "bridgePair",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/session": {
+      "post": {
+        "operationId": "bridgeSession",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSessionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/sync": {
+      "post": {
+        "operationId": "bridgeSync",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge": {
+      "get": {
+        "operationId": "studioBridgeStatus",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/code": {
+      "post": {
+        "operationId": "studioBridgeCode",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeCodeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/revoke": {
+      "post": {
+        "operationId": "studioBridgeRevoke",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/select": {
+      "post": {
+        "operationId": "studioBridgeSelect",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectArenaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/venue": {
+      "post": {
+        "operationId": "studioBridgeVenue",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/venue/{venueId}/overlay/{slot}": {
+      "get": {
+        "operationId": "studioBridgeImage",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "logo",
+                "background"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/venue/graphics": {
+      "post": {
+        "operationId": "studioBridgeGraphics",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayFilesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/bridge/import": {
+      "post": {
+        "operationId": "studioBridgeImportSchedule",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSavedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-bridge"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/scoreboard/{venueId}/overlay/{slot}": {
+      "get": {
+        "operationId": "publicOverlayImage",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "logo",
+                "background"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "scoreboard"
+        ]
+      }
     }
   },
   "info": {
@@ -10254,6 +10940,15 @@
       "StudioVenueDto": {
         "type": "object",
         "properties": {
+          "scoreSource": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "manual",
+              "secretary",
+              "uww"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -10806,6 +11501,15 @@
             "type": "string",
             "nullable": true
           },
+          "scoreSource": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "manual",
+              "secretary",
+              "uww"
+            ]
+          },
           "canWrite": {
             "type": "boolean"
           },
@@ -11280,6 +11984,300 @@
           "startedAt",
           "endedAt",
           "recentActions"
+        ]
+      },
+      "OfficialClockDto": {
+        "type": "object",
+        "properties": {
+          "remainingMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400000
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "countdown",
+              "countup"
+            ]
+          }
+        },
+        "required": [
+          "remainingMs",
+          "running",
+          "mode"
+        ]
+      },
+      "TimingDto": {
+        "type": "object",
+        "properties": {
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "advantage": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ]
+          },
+          "period": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "clock": {
+            "$ref": "#/components/schemas/OfficialClockDto"
+          },
+          "break": {
+            "type": "boolean"
+          },
+          "overtime": {
+            "type": "boolean"
+          },
+          "redActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redChallenge": {
+            "type": "boolean"
+          },
+          "blueChallenge": {
+            "type": "boolean"
+          },
+          "venueId": {
+            "type": "string"
+          },
+          "venueNumber": {
+            "type": "number"
+          },
+          "boutId": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "number"
+          },
+          "delayMs": {
+            "type": "number"
+          },
+          "overlay": {
+            "type": "boolean"
+          },
+          "redLastName": {
+            "type": "string"
+          },
+          "blueLastName": {
+            "type": "string"
+          },
+          "redCountry": {
+            "type": "string"
+          },
+          "blueCountry": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "weightClass": {
+            "type": "string"
+          },
+          "discipline": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "redScore",
+          "blueScore",
+          "redWarnings",
+          "blueWarnings",
+          "venueId",
+          "venueNumber",
+          "boutId",
+          "at",
+          "delayMs",
+          "overlay"
+        ]
+      },
+      "OverlayStyleDto": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "string",
+            "enum": [
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 75,
+            "maximum": 125
+          },
+          "redColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "blueColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "panelColor": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "templateUrl": {
+            "type": "string",
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "position",
+          "scale",
+          "redColor",
+          "blueColor",
+          "panelColor",
+          "caption"
+        ]
+      },
+      "VenueOverlayDto": {
+        "type": "object",
+        "properties": {
+          "overlay": {
+            "type": "boolean"
+          },
+          "delayMs": {
+            "type": "number"
+          },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "logoUrl": {
+            "type": "string"
+          },
+          "backgroundUrl": {
+            "type": "string"
+          },
+          "venueId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "assignmentVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "overlay",
+          "delayMs",
+          "overlayStyle",
+          "venueId",
+          "name",
+          "assignmentVersion"
+        ]
+      },
+      "CurrentScoreboardDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicScoreboardBoutDto"
+            }
+          },
+          "timing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimingDto"
+            }
+          },
+          "timingVenueIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overlays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VenueOverlayDto"
+            }
+          },
+          "serverTime": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "timing",
+          "timingVenueIds",
+          "overlays",
+          "serverTime"
         ]
       },
       "ScoreboardPageDto": {
@@ -14691,6 +15689,765 @@
         },
         "required": [
           "actionIds"
+        ]
+      },
+      "PairDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "PairedDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "BridgeSessionDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "ArenaItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "FighterDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "birthYear": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2100
+          },
+          "school": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "lastName",
+          "firstName"
+        ]
+      },
+      "ArenaResultDto": {
+        "type": "object",
+        "properties": {
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ]
+          }
+        },
+        "required": [
+          "redScore",
+          "blueScore",
+          "winner"
+        ]
+      },
+      "FightDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "matId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "weightClass": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "stage": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "discipline": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "ageGroup": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "scheduledAt": {
+            "type": "string"
+          },
+          "red": {
+            "$ref": "#/components/schemas/FighterDto"
+          },
+          "blue": {
+            "$ref": "#/components/schemas/FighterDto"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ArenaResultDto"
+          }
+        },
+        "required": [
+          "id",
+          "matId",
+          "number",
+          "sequence"
+        ]
+      },
+      "MatStateDto": {
+        "type": "object",
+        "properties": {
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "advantage": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ]
+          },
+          "period": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "clock": {
+            "$ref": "#/components/schemas/OfficialClockDto"
+          },
+          "break": {
+            "type": "boolean"
+          },
+          "overtime": {
+            "type": "boolean"
+          },
+          "redActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redChallenge": {
+            "type": "boolean"
+          },
+          "blueChallenge": {
+            "type": "boolean"
+          },
+          "corrected": {
+            "type": "boolean"
+          },
+          "matId": {
+            "type": "string"
+          },
+          "fightId": {
+            "type": "string"
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "capturedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "redScore",
+          "blueScore",
+          "redWarnings",
+          "blueWarnings",
+          "matId",
+          "fightId",
+          "assignmentVersion",
+          "capturedAt"
+        ]
+      },
+      "SyncDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "arenaOnline": {
+            "type": "boolean"
+          },
+          "arenaEventId": {
+            "type": "string",
+            "nullable": true
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArenaItemDto"
+            }
+          },
+          "mats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArenaItemDto"
+            }
+          },
+          "fights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FightDto"
+            }
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatStateDto"
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "sequence",
+          "arenaOnline"
+        ]
+      },
+      "BridgeVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "matId": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "manual",
+              "secretary",
+              "uww"
+            ]
+          },
+          "assignmentVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "matId",
+          "source",
+          "assignmentVersion"
+        ]
+      },
+      "SyncResponseDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "serverTime": {
+            "type": "number"
+          },
+          "arenaEventId": {
+            "type": "string",
+            "nullable": true
+          },
+          "importVersion": {
+            "type": "number"
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BridgeVenueDto"
+            }
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "serverTime",
+          "arenaEventId",
+          "importVersion",
+          "venues",
+          "errors"
+        ]
+      },
+      "PreviewDto": {
+        "type": "object",
+        "properties": {
+          "redScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "blueScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "advantage": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ]
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ]
+          },
+          "period": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99
+          },
+          "clock": {
+            "$ref": "#/components/schemas/OfficialClockDto"
+          },
+          "break": {
+            "type": "boolean"
+          },
+          "overtime": {
+            "type": "boolean"
+          },
+          "redActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueActivity": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "blueInjury": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "redChallenge": {
+            "type": "boolean"
+          },
+          "blueChallenge": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "number"
+          },
+          "fightId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "redLastName": {
+            "type": "string"
+          },
+          "blueLastName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "redScore",
+          "blueScore",
+          "redWarnings",
+          "blueWarnings",
+          "at",
+          "fightId"
+        ]
+      },
+      "StudioBridgeVenueDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "matId": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "manual",
+              "secretary",
+              "uww"
+            ]
+          },
+          "assignmentVersion": {
+            "type": "number"
+          },
+          "delayMs": {
+            "type": "number"
+          },
+          "overlay": {
+            "type": "boolean"
+          },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "logoUrl": {
+            "type": "string"
+          },
+          "backgroundUrl": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/PreviewDto"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "matId",
+          "source",
+          "assignmentVersion",
+          "delayMs",
+          "overlay",
+          "overlayStyle"
+        ]
+      },
+      "BridgeStatusDto": {
+        "type": "object",
+        "properties": {
+          "paired": {
+            "type": "boolean"
+          },
+          "lastSeen": {
+            "type": "number",
+            "nullable": true
+          },
+          "arenaOnline": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArenaItemDto"
+            }
+          },
+          "arenaEventId": {
+            "type": "string",
+            "nullable": true
+          },
+          "mats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArenaItemDto"
+            }
+          },
+          "importVersion": {
+            "type": "number"
+          },
+          "imported": {
+            "type": "number"
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioBridgeVenueDto"
+            }
+          }
+        },
+        "required": [
+          "paired",
+          "lastSeen",
+          "arenaOnline",
+          "events",
+          "arenaEventId",
+          "mats",
+          "importVersion",
+          "imported",
+          "venues"
+        ]
+      },
+      "BridgeCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
+        ]
+      },
+      "BridgeSavedDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "SelectArenaDto": {
+        "type": "object",
+        "properties": {
+          "arenaEventId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "arenaEventId"
+        ]
+      },
+      "MappingDto": {
+        "type": "object",
+        "properties": {
+          "venueId": {
+            "type": "string"
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "matId": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "manual",
+              "secretary",
+              "uww"
+            ]
+          },
+          "delayMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90000
+          },
+          "overlay": {
+            "type": "boolean"
+          },
+          "overlayStyle": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverlayStyleDto"
+              }
+            ]
+          },
+          "removeLogo": {
+            "type": "boolean"
+          },
+          "removeBackground": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "venueId",
+          "assignmentVersion",
+          "matId",
+          "source",
+          "delayMs",
+          "overlay"
+        ]
+      },
+      "OverlayFilesDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "logo": {
+            "type": "string",
+            "format": "binary"
+          },
+          "background": {
+            "type": "string",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "settings"
         ]
       }
     }

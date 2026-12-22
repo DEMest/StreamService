@@ -2,6 +2,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
+import type { FrameTime } from '@/lib/timing';
 
 interface PropsBase {
   viewMode: PlayerViewMode;
@@ -49,6 +50,7 @@ export interface MatPlayerHandle {
   pause: () => void;
   play: () => void;
   getVideoElement: () => HTMLVideoElement | null;
+  getFrameTime: () => FrameTime | null;
   getQualityLevels: () => { index: number; height: number; name: string }[];
   setQualityLevel: (index: number) => void;
   getCurrentQuality: () => number;
@@ -182,6 +184,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
   const primaryVideoRef = useRef<HTMLVideoElement>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
+  const pausedLoader = useRef<Hls | null>(null);
   const canvasRef = useMatCanvas({
     getVideo: getActiveVideo, viewMode, cover: props.cover, paused, onFirstFrame, source: streamUrls[0],
   });
@@ -194,9 +197,9 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
   const playWhenActive = useCallback(() => {
     const video = primaryVideoRef.current;
-    if (!video || pausedRef.current) return;
+    if (!video || pausedRef.current || pausedLoader.current) return;
     video.play().catch((error: DOMException) => {
-      if (video !== primaryVideoRef.current || pausedRef.current
+      if (video !== primaryVideoRef.current || pausedRef.current || pausedLoader.current
         || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
       video.muted = true;
       onMutedFallbackRef.current?.();
@@ -242,13 +245,44 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     },
     pause() {
-      primaryVideoRef.current?.pause();
+      const video = primaryVideoRef.current;
+      video?.pause();
+      const hls = primaryHlsRef.current;
+      // hls.js продолжает сдвигать currentTime за пределом liveMaxLatencyDuration
+      // даже на паузе. Удерживаем вместе последний кадр и привязанный к нему счёт.
+      if (!isArchive && hls && video && video.readyState >= 2 && !pausedLoader.current) {
+        pausedLoader.current = hls;
+        hls.stopLoad();
+      }
     },
     play() {
-      primaryVideoRef.current?.play().catch(() => {});
+      const video = primaryVideoRef.current;
+      const hls = pausedLoader.current;
+      pausedLoader.current = null;
+      if (hls && video) hls.startLoad(video.currentTime, true);
+      video?.play().catch(() => {});
     },
     getVideoElement() {
       return getActiveVideo();
+    },
+    getFrameTime() {
+      const video = getActiveVideo();
+      if (isArchive || !video || video.readyState < 2 || video.seeking) return null;
+      const hls = primaryHlsRef.current;
+      const program = hls?.playingDate?.getTime();
+      // После перехода к эфиру hls.latency до следующего timeupdate может
+      // относиться к старому кадру. Сверяем границу плейлиста и кадр одновременно.
+      const details = hls?.latestLevelDetails;
+      const ranges = video.seekable;
+      const edge = details?.edge ?? (ranges?.length ? ranges.end(ranges.length - 1) : undefined);
+      const media = video.currentTime;
+      const latency = edge == null ? hls?.latency : edge + (details?.age ?? 0) - media;
+      return {
+        mediaMs: media * 1000,
+        programMs: Number.isFinite(program) ? program : undefined,
+        liveEdgeMs: edge != null && Number.isFinite(edge) ? edge * 1000 : undefined,
+        latencyMs: latency && Number.isFinite(latency) && latency > 0 ? latency * 1000 : undefined,
+      };
     },
     getQualityLevels() {
       const hls = primaryHlsRef.current;
@@ -276,7 +310,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       return hls ? hls.currentLevel : -1;
     },
-  }), []);
+  }), [isArchive]);
 
   // ─── Composite media setup ────────────────────────────────────────────
   useEffect(() => {
@@ -365,6 +399,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       };
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (pausedLoader.current) return;
         // Застревание буфера у hls.js — НЕ фатально, но на живом стриме требует
         // прыжка к эфиру, иначе плеер молча стоит на месте.
         if (!isArchive && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
@@ -409,6 +444,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     }
     return () => {
       nativeCleanup?.();
+      pausedLoader.current = null;
       hls?.destroy();
       primaryHlsRef.current = null;
       if (!hls && pausedRef.current !== undefined) {

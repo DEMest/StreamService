@@ -3,11 +3,15 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, type ApiSchemas } from '@/lib/api';
 import { catalogParams, mapLink } from '@/lib/catalog';
 import { quickFilter } from '@/components/catalog/CatalogFilters';
+import { TimingOverlay } from '@/components/TimingOverlay';
+import { VenueVideo } from '@/components/VenueVideo';
+import type { Timeline } from '@/lib/timing';
 import { mapResults, markerTitle, pinType, mapPointLabel, focusZoom } from '../map/world-marker';
 import { EventsCatalog, Headliner } from './EventsCatalog';
 import { TournamentPage } from './[eventId]/TournamentPage';
 
 const mockParams = new URLSearchParams();
+const mockTimelines = new Map<string, Timeline>();
 let mockDesktop = true;
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ usePathname: () => '/events', useSearchParams: () => mockParams }));
@@ -17,7 +21,7 @@ jest.mock('@/components/catalog/useCatalog', () => ({
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'svg' }));
 jest.mock('@/components/TournamentSubscription', () => ({ TournamentSubscription: () => <button>Подписаться</button> }));
 jest.mock('@/components/VenueVideo', () => ({ VenueVideo: () => <video /> }));
-jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map() }) }));
+jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map(), timelines: mockTimelines }) }));
 
 const card = {
   id: 'cup', title: 'Кубок Сибири', level: 'regional', city: 'Омск', sport: 'Борьба', regionCode: null,
@@ -39,6 +43,7 @@ const button = (label: string) => tree.root.findAllByType('button').find(b => b.
 beforeEach(() => {
   jest.useFakeTimers();
   mockDesktop = true;
+  mockTimelines.clear();
   Object.assign(globalThis, { window: { history: { replaceState: jest.fn() } } });
   mockParams.delete('all');
   mockParams.delete('tab');
@@ -50,6 +55,7 @@ afterEach(() => {
   act(() => tree?.unmount());
   client.clear();
   Reflect.deleteProperty(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'document');
   jest.useRealTimers();
 });
 afterAll(() => get.mockRestore());
@@ -161,6 +167,24 @@ it('не запрашивает состав, записи или протоко
   expect(button('Записи')).toBeUndefined();
   expect(button('Медальный зачёт')).toBeUndefined();
   expect(tree.root.findAllByType('video')).toHaveLength(0);
+});
+
+it('в разделе трансляций меняет табло вместе с плеером ковра', async () => {
+  Object.assign(globalThis, { document: new EventTarget() });
+  mockParams.set('tab', 'broadcasts');
+  const venues = ['A', 'B'].map((id, i) => ({ id, name: `Ковёр ${id}`, number: i + 1, hlsUrl: `/${id}.m3u8` }));
+  for (const { id } of venues) mockTimelines.set(id, { offsetMs: 0, history: [] });
+  get.mockResolvedValueOnce({ ...card, venues });
+  await render(<TournamentPage eventId="cup" />);
+  expect(hrefs()).toContain('/events/cup?feed=score');
+  for (const { id, name, hlsUrl } of venues) {
+    act(() => button(name).props.onClick());
+    const video = tree.root.findByType(VenueVideo);
+    const overlay = tree.root.findByType(TimingOverlay);
+    expect(video.props.src).toBe(hlsUrl);
+    expect(overlay.props.timeline).toBe(mockTimelines.get(id));
+    expect(overlay.props.player).toBe(video.props.playerRef);
+  }
 });
 
 it('для сетки читает только нужный вес, сохраняет нулевой счёт, победителя и фактическое покрытие', async () => {

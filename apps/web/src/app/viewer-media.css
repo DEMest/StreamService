@@ -176,11 +176,11 @@
   box-shadow: none;
 }
 .viewer-fights .bout-results button[aria-current] { box-shadow: inset 3px 0 var(--copper); }
-.viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-chat) :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) { color: var(--low); }
+.viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-chat, .bout-scores) :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) { color: var(--low); }
 .viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-emerald-400 { color: #0c7150; }
-.viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-rose-200,
+.viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-scores) .text-rose-200,
 .viewer-competitor .text-rose-200 { color: var(--ruby); }
-.viewer-fights :is(.bout-results, .bout-summary, .bout-info) .text-sky-200,
+.viewer-fights :is(.bout-results, .bout-summary, .bout-info, .bout-scores) .text-sky-200,
 .viewer-competitor .text-sky-200 { color: #2257b8; }
 .viewer-fights .bout-actions > button, .bout-chat button.bg-zinc-800 {
   color: var(--ink);
@@ -206,6 +206,11 @@
 .viewer-competitor button.bg-zinc-800:hover, :is(.viewer-page, .liga-catalog) .viewer-engagement a:hover {
   color: white;
   background: var(--hover);
+}
+.viewer-fights > header .bout-mode button[aria-pressed=false] { color: var(--ink); background: var(--wash); }
+.viewer-fights > header .bout-mode button[aria-pressed=false]:enabled:hover {
+  color: var(--copper);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 :is(.viewer-fights, .viewer-competitor) :focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
 
@@ -279,6 +284,22 @@ html:has([data-player-full]) { overflow: hidden; }
   color-scheme: dark;
 }
 [data-player-full] .watch-video { border-radius: 0; }
+[data-bout-media="full"] > [data-board-position] {
+  top: calc(3.5rem + env(safe-area-inset-top));
+  right: max(4rem, env(safe-area-inset-right));
+}
+[data-bout-media] > [data-board-position="top-left"] ~ .bout-partner {
+  left: auto;
+  right: .5rem;
+}
+.catalog-player > [data-board-position="bottom-right"] { bottom: max(64px, env(safe-area-inset-bottom)); }
+.watch-timing:has([data-board-position="top-right"]) + .watch-count {
+  right: auto;
+  left: max(8px, env(safe-area-inset-left));
+}
+.watch-video:has(.player-controls[data-visible=true]) .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: min(var(--controls-height, 56px), 65%);
+}
 .watch-count {
   position: absolute;
   top: 12px;
@@ -359,6 +380,8 @@ html:has([data-player-full]) { overflow: hidden; }
 .recording-title > div:last-child { color: #ddd; }
 
 @media (width < 1024px) {
+  .watch-video { --controls-height: 90px; }
+  .watch-timing:has([data-quad] [data-board-position]) + .watch-count { display: none; }
   .viewer-watch {
     --gutter: clamp(12px, 3.8vw, 26px);
     min-height: 0;
@@ -491,6 +514,10 @@ html:has([data-player-full]) { overflow: hidden; }
   .watch-bar .catalog-buttons > :is(a,button) svg { width: 20px; height: 20px; }
   .watch-count { top: 8px; right: 8px; }
   .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
+}
+@media (width < 390px) {
+  .watch-timing:has([data-board-position]) + .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
+  .watch-timing:has([data-board-position]) + .watch-count::before { content: none; }
 }
 @media (width < 650px) and (orientation: portrait) {
   .viewer-watch [data-player-full] { flex-direction: column; }
