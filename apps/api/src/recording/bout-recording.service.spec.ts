@@ -28,7 +28,10 @@ describe('нарезка схватки из текущего эфира', () =>
     broadcast: { findFirst },
   };
   const uploadFiles = jest.fn();
-  const service = new BoutRecordingService(prisma as unknown as PrismaService, { uploadFiles } as unknown as S3Service);
+  const getPresignedUrl = jest.fn().mockResolvedValue('https://storage.example.test/archive');
+  const service = new BoutRecordingService(
+    prisma as unknown as PrismaService, { uploadFiles, getPresignedUrl } as unknown as S3Service,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -91,6 +94,56 @@ describe('нарезка схватки из текущего эфира', () =>
     expect(uploadFiles).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
       data: { nextAttemptAt: expect.any(Date), manifestPath: null },
+    }));
+  });
+
+  it('публикует начало из готового архива и не округляет границу вверх до ключевого кадра следующего источника', async () => {
+    const sourceTimeline = [
+      { startMs: base, offsetSeconds: 0, durationSeconds: 36.466667 },
+      { startMs: base + 39_000, offsetSeconds: 36.466667, durationSeconds: 20 },
+    ];
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{
+      ...job,
+      broadcast: {
+        ...job.broadcast, endedAt: new Date(base + 60_000),
+        recordings: [{ manifestPath: 'archive/club/mat/live/master.m3u8', sourceTimeline }],
+      },
+    }]);
+    const playlist = `partial-${base + 36_466}.m3u8`;
+    uploadFiles.mockImplementationOnce((dir: string) => readFile(join(dir, playlist), 'utf8'));
+    await service.processDue();
+    expect(getPresignedUrl).toHaveBeenCalledWith('archive/club/mat/live/download.mp4', { internal: true });
+    expect(execFile).toHaveBeenCalledWith('ffmpeg', expect.arrayContaining([
+      '-ss', '30.000', '-t', '6.465', '-c', 'copy', 'https://storage.example.test/archive',
+    ]), expect.anything(), expect.anything());
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+    expect(uploadFiles.mock.calls[0][1]).toEqual(['download.mp4', playlist]);
+    expect(await uploadFiles.mock.results[0].value).toContain('#EXT-X-ENDLIST');
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { nextAttemptAt: null, manifestPath: `${uploadFiles.mock.calls[0][2]}/${playlist}` },
+    }));
+  });
+
+  it('проверяет длину видео, если таймлайн исходника длиннее готового MP4, и не зацикливает нарезку', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{
+      ...job,
+      broadcast: {
+        ...job.broadcast, endedAt: new Date(base + 45_000),
+        recordings: [{
+          manifestPath: 'archive/club/mat/live/master.m3u8', duration: 35,
+          sourceTimeline: [{ startMs: base, offsetSeconds: 0, durationSeconds: 37.001 }],
+        }],
+      },
+    }]);
+    (execFile as unknown as jest.Mock).mockImplementationOnce((_cmd, _args, _options, done) => {
+      done(null, { stdout: '35.184' });
+    });
+    await service.processDue();
+    expect(execFile).toHaveBeenCalledWith('ffprobe', expect.arrayContaining([
+      '-select_streams', 'v:0', 'stream=duration', 'https://storage.example.test/archive',
+    ]), expect.anything(), expect.anything());
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { nextAttemptAt: null, manifestPath: expect.stringContaining(`/partial-${base + 35_184}.m3u8`) },
     }));
   });
 });

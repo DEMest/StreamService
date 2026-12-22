@@ -9,9 +9,9 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
-import { boutRecordingPrefix } from './bout-recording-path';
+import { boutPlaylist, boutRecordingPrefix } from './bout-recording-path';
 import { fileByteSource, indexFmp4 } from './fmp4-index';
-import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments, VOD_PLAYLIST } from './hls-vod';
+import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments } from './hls-vod';
 import { RECORDINGS_ROOT } from './recording.service';
 import { recordingStartMs, RecordingSourceTime, recordingWindow } from './recording-timeline';
 
@@ -26,7 +26,7 @@ const jobInclude = {
     stream: { select: { orgId: true, slug: true, org: { select: { slug: true } } } },
     recordings: {
       where: { slotIndex: 1, status: 'ready' },
-      select: { manifestPath: true, sourceTimeline: true },
+      select: { manifestPath: true, sourceTimeline: true, duration: true },
     },
   } },
 } satisfies Prisma.BoutRecordingInclude;
@@ -37,8 +37,8 @@ type Window = NonNullable<ReturnType<typeof recordingWindow>>;
 function isTimelineEntry(value: Prisma.JsonValue): value is RecordingSourceTime {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     && typeof value.startMs === 'number' && Number.isFinite(value.startMs)
-    && typeof value.durationSeconds === 'number' && value.durationSeconds > 0
-    && typeof value.offsetSeconds === 'number' && value.offsetSeconds >= 0;
+    && typeof value.durationSeconds === 'number' && Number.isFinite(value.durationSeconds) && value.durationSeconds > 0
+    && typeof value.offsetSeconds === 'number' && Number.isFinite(value.offsetSeconds) && value.offsetSeconds >= 0;
 }
 
 @Injectable()
@@ -87,16 +87,17 @@ export class BoutRecordingService {
       }
 
       dir = await mkdtemp(path.join(tmpdir(), 'bout-recording-'));
-      if (!await this.buildClip(source, dir)) return;
+      const playlist = boutPlaylist(source.interruptedAtMs);
+      if (!await this.buildClip(source, dir, playlist)) return;
       prefix = boutRecordingPrefix(job.bout.eventId, job.boutId, job.broadcastId) + randomUUID();
       const controller = new AbortController();
       const uploadTimer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
       try {
-        await this.s3.uploadFiles(dir, [DOWNLOAD_FILE, VOD_PLAYLIST], prefix, controller);
+        await this.s3.uploadFiles(dir, [DOWNLOAD_FILE, playlist], prefix, controller);
       } finally {
         clearTimeout(uploadTimer);
       }
-      manifestPath = `${prefix}/${VOD_PLAYLIST}`;
+      manifestPath = `${prefix}/${playlist}`;
       nextAttemptAt = null;
     } catch (error) {
       this.logger.warn(`Запись схватки ${job.boutId}: ${error instanceof Error ? error.name : 'ошибка'}`);
@@ -115,10 +116,26 @@ export class BoutRecordingService {
     if (archive?.manifestPath) {
       const timeline = archive.sourceTimeline;
       if (!Array.isArray(timeline) || !timeline.every(isTimelineEntry)) return;
-      const window = recordingWindow(timeline, start, end, 1000);
+      const window = recordingWindow(timeline, start, end, 'archive');
       if (!window) return;
       const key = path.posix.join(path.posix.dirname(archive.manifestPath), DOWNLOAD_FILE);
-      return { ...window, input: await this.s3.getPresignedUrl(key, { internal: true }) };
+      const input = await this.s3.getPresignedUrl(key, { internal: true });
+      // У короткой автозаписи исходник иногда длиннее склейки на один GOP.
+      // В БД длительность округлена до секунды. За пределами округления
+      // сверяемся с самой видеодорожкой, иначе каждая попытка ждёт лишние кадры.
+      if (archive.duration != null && window.offsetSeconds + window.durationSeconds > archive.duration + 0.5) {
+        const { stdout } = await run('ffprobe', [
+          '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', input,
+        ], { timeout: 15_000 });
+        const duration = Number(stdout.trim());
+        if (!Number.isFinite(duration) || duration <= 0) throw new Error('Не удалось определить длину видео');
+        const available = timeline.filter(s => s.offsetSeconds < duration).map(s => ({
+          ...s, durationSeconds: Math.min(s.durationSeconds, duration - s.offsetSeconds),
+        }));
+        const clipped = recordingWindow(available, start, end, 'archive');
+        return clipped && { ...clipped, input };
+      }
+      return { ...window, input };
     }
     if (broadcast.endedAt) return;
 
@@ -159,12 +176,18 @@ export class BoutRecordingService {
     if (window) return { ...window, input };
   }
 
-  private async buildClip(source: Window & { input: string }, dir: string): Promise<boolean> {
+  private async buildClip(source: Window & { input: string }, dir: string, playlist: string): Promise<boolean> {
     const file = path.join(dir, DOWNLOAD_FILE);
+    // У склейки на самой границе уже лежит ключевой кадр после обрыва.
+    // Оставляем 1 мс на округление -ss и пересчёт времени в шкалу дорожки.
+    const length = source.interruptedAtMs === undefined
+      ? source.durationSeconds
+      : (Math.floor(source.durationSeconds * 1000) - 1) / 1000;
+    if (length <= 0) return false;
     await run('ffmpeg', [
       '-nostdin', '-nostats', '-loglevel', 'error',
       '-ss', source.offsetSeconds.toFixed(3), '-i', source.input,
-      '-t', source.durationSeconds.toFixed(3),
+      '-t', length.toFixed(3),
       '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
       '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
       file,
@@ -175,7 +198,7 @@ export class BoutRecordingService {
       const chunks = groupFragments(index.fragments);
       const duration = chunks.reduce((seconds, chunk) => seconds + chunk.duration, 0);
       if (duration <= 0 || duration < source.durationSeconds - 0.5) return false;
-      await writeFile(path.join(dir, VOD_PLAYLIST), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
+      await writeFile(path.join(dir, playlist), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
       return true;
     } finally {
       await bytes.close();

@@ -1,14 +1,14 @@
 'use client';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 import { useMeQuery } from '@/hooks/useMe';
 import { recordingStatus } from '@/lib/playback';
 import './stream.css';
 import { IngestSettings, type IngestConfig } from '@/components/dashboard/IngestSettings';
-import { channelName, recordingPaused } from '@/components/dashboard/channel';
+import { channelName, formatBytes, recordingPaused } from '@/components/dashboard/channel';
 import { FormLoading } from '@/components/FormLoading';
 import { RecordingControl, type RecordingMode } from '@/components/dashboard/RecordingControl';
 import { StreamStats } from '@/components/dashboard/StreamStats';
@@ -49,6 +49,18 @@ interface StreamDetail {
   recordingEnabled: boolean;
   recordingMode: RecordingMode;
   currentBroadcastId: string | null;
+  pausedAt: string | null;
+  latestRecordedBroadcastId: string | null;
+}
+
+interface RecordingCommand {
+  enabled?: boolean;
+  mode?: RecordingMode;
+  expected: { broadcastId: string | null; pausedAt: string | null };
+}
+
+function recordingChanged(error: unknown) {
+  return error instanceof ApiRequestError && error.status === 409;
 }
 
 interface BroadcastItem {
@@ -122,15 +134,29 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
 
   const offline = useStudioOffline(refetch) || streamPaused;
   const confirm = useStudioConfirm(offline ? 'offline' : 'online');
+  const canReadArchive = stream?.delegated === delegated && !streamError && !offline;
+  const latestRecording = stream?.latestRecordedBroadcastId;
+  const previousRecording = useRef<string | null>();
   const {
     data: broadcasts, isPending: loadingArchive, isPaused: archivePaused, isError: archiveError, refetch: reloadArchive,
   } = useQuery({
     queryKey: ['org-stream-broadcasts', id, scope, delegated],
     queryFn: ({ signal }) => api.get<BroadcastItem[]>(`/v1/org/streams/${id}/broadcasts`, { signal }),
-    enabled: stream?.delegated === delegated && !streamError,
+    enabled: canReadArchive,
+    refetchInterval: ({ state: { data, status } }) =>
+      status !== 'error' && data?.some(b => b.recording?.status === 'processing') ? 5000 : false,
     gcTime: 0,
     retry: false,
   });
+
+  useEffect(() => {
+    if (!canReadArchive) return;
+    // При первом открытии список загружается сам. Дальше ждём появления
+    // Recording, даже если автозапись создалась уже после завершения эфира.
+    const previous = previousRecording.current;
+    previousRecording.current = latestRecording;
+    if (previous !== undefined && previous !== latestRecording) void reloadArchive();
+  }, [latestRecording, canReadArchive, reloadArchive]);
 
   function refreshChannel() {
     void qc.invalidateQueries({ queryKey: delegated ? ['delegated-streams', scope] : ['org-streams-list'] });
@@ -169,12 +195,12 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   // ошибкой. Повторять его после подключения уже к другому эфиру нельзя.
   const patchRecording = useMutation({
     networkMode: 'always',
-    mutationFn: (patch: { enabled?: boolean; mode?: RecordingMode }) =>
+    mutationFn: (patch: RecordingCommand) =>
       api.patch(`/v1/org/streams/${id}/recording`, patch),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['org-stream-broadcasts', id] });
-      return refreshChannel();
+    onError: error => {
+      if (recordingChanged(error)) return refreshChannel();
     },
+    onSuccess: refreshChannel,
   });
 
   const deleteBroadcast = useMutation({
@@ -286,6 +312,9 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
   </div>;
 
   const name = channelName(stream);
+  const paused = recordingPaused(stream);
+  const checkingPause = paused && !stream.pausedAt;
+  const expected = { broadcastId: stream.currentBroadcastId, pausedAt: stream.pausedAt };
   return (
     <>
       <div className="studio-stream">
@@ -312,13 +341,17 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                 <h2><Broadcast size={38} weight="bold" aria-hidden />{stream.isLive ? 'В эфире' : 'Нет эфира'}</h2>
               </div>
               <RecordingControl enabled={stream.recordingEnabled} isLive={stream.isLive}
-                paused={recordingPaused(stream)} mode={stream.recordingMode} onPatch={async patch => {
-                  // Ошибку выводим по состоянию mutation под кнопкой.
-                  await patchRecording.mutateAsync(patch).catch(() => undefined);
+                paused={paused} pauseId={paused ? `${stream.currentBroadcastId}/${stream.pausedAt}` : undefined}
+                mode={stream.recordingMode} onPatch={async patch => {
+                  // Берём снимок, для которого открыли подтверждение, даже если опрос уже вернул новый.
+                  await patchRecording.mutateAsync({ ...patch, expected }).catch(() => undefined);
                 }}
-                pending={patchRecording.isPending} available={!offline} />
+                pending={patchRecording.isPending} available={!offline && !checkingPause} />
               {offline && <p role="status">Нет связи. Ждём подключения к сети…</p>}
-              {patchRecording.isError && <p role="alert">Не удалось изменить запись. Проверьте подключение и повторите.</p>}
+              {!offline && checkingPause && <p role="status">Уточняем состояние записи…</p>}
+              {patchRecording.isError && <p role="alert">{recordingChanged(patchRecording.error)
+                ? 'Состояние эфира изменилось. Команду отменили. Проверьте запись.'
+                : 'Не удалось изменить запись. Проверьте подключение и повторите.'}</p>}
             </section>
             <StreamStats streamId={id} scope={scope} />
           </div>
@@ -600,7 +633,7 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
                         <DownloadSimple size={12} />
                         Скачать
                         {b.recording.fileSize
-                          ? ` (${(b.recording.fileSize / 1024 / 1024 / 1024).toFixed(1)} ГБ)`
+                          ? ` (${formatBytes(b.recording.fileSize)})`
                           : ''}
                       </a>
                     )}

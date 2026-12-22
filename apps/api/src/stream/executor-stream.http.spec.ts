@@ -33,7 +33,10 @@ describePostgres('выборочный доступ к каналам через
   const schema = 'executor_stream_' + randomUUID().replaceAll('-', '');
   const list = '/v1/me/streams';
   const streams = '/v1/org/streams';
-  const media = { replaceStreamPaths: jest.fn(), setStreamRecording: jest.fn() };
+  const media = {
+    replaceStreamPaths: jest.fn(), setStreamRecording: jest.fn(),
+    listReadyPaths: jest.fn().mockResolvedValue(new Set()),
+  };
   const upload = jest.fn();
   const signedUrl = jest.fn(async () => 'https://storage.example.test/recording');
   let prisma: PrismaClient;
@@ -221,6 +224,18 @@ describePostgres('выборочный доступ к каналам через
     expect((await send(assigned + '?reveal=true')).status).toBe(404);
   });
 
+  it('при отзыве доступа перед сохранением команды не переключает запись в MediaMTX', async () => {
+    const before = await prisma.stream.findUniqueOrThrow({ where: { id: streamId } });
+    media.setStreamRecording.mockClear();
+    revokeAt = 'beforeUpdate';
+    const response = await send(assigned + '/recording', 'PATCH', {
+      enabled: !before.recordingEnabled, expected: { broadcastId: null, pausedAt: null },
+    });
+    expect(response.status).toBe(404);
+    expect(await prisma.stream.findUniqueOrThrow({ where: { id: streamId } })).toEqual(before);
+    expect(media.setStreamRecording).not.toHaveBeenCalled();
+  });
+
   it.each(['/rotate-key', '/rotate-preview-key', ''])('отзыв непосредственно перед UPDATE блокирует изменение %s', async path => {
     const readChannel = () => prisma.stream.findUniqueOrThrow({ where: { id: streamId } });
     const before = await readChannel();
@@ -230,6 +245,35 @@ describePostgres('выборочный доступ к каналам через
     expect(response.status).toBe(404);
     expect(await readChannel()).toEqual(before);
     expect(media.replaceStreamPaths).not.toHaveBeenCalled();
+  });
+
+  it('сообщает о новом архиве, даже если автозапись началась и закончилась между опросами канала', async () => {
+    const readChannel = async () => (await send(assigned)).json();
+    expect(await readChannel()).toMatchObject({ latestRecordedBroadcastId: null });
+    const short = await prisma.broadcast.create({ data: {
+      streamId, title: 'Пробный эфир', startedAt: new Date(5000), endedAt: new Date(11000),
+    } });
+    expect(await readChannel()).toMatchObject({ latestRecordedBroadcastId: null });
+    await prisma.recording.create({ data: { broadcastId: short.id } });
+    expect(await readChannel()).toMatchObject({ latestRecordedBroadcastId: short.id });
+  });
+
+  it('оставляет паузу открытой для повтора, если MediaMTX не принял остановку записи', async () => {
+    const pausedAt = new Date();
+    const pause = await prisma.broadcast.create({ data: {
+      streamId, title: 'Пауза', startedAt: new Date(0), pausedAt,
+    } });
+    const before = await prisma.stream.update({
+      where: { id: streamId },
+      data: { currentBroadcastId: pause.id, recordingEnabled: true, recordingMode: 'manual' },
+    });
+    media.setStreamRecording.mockRejectedValueOnce(new Error('unavailable'));
+    const response = await send(assigned + '/recording', 'PATCH', {
+      enabled: false, mode: 'auto', expected: { broadcastId: pause.id, pausedAt: pausedAt.toISOString() },
+    });
+    expect(await prisma.stream.findUniqueOrThrow({ where: { id: streamId } })).toEqual(before);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id: pause.id } })).toEqual(pause);
+    expect(response.status).toBe(503);
   });
 
   it('проверяет организацию и отзыв прав при повторном обращении с тем же JWT', async () => {

@@ -46,10 +46,11 @@ function ClipStatus({ bout }: { bout: StudioBout }) {
     linked: 'Запись эфира привязана. Для нарезки нажмите «Завершить схватку» после финального свистка.',
     processing: 'Ждём запись и готовим клип. Он может появиться после окончания эфира.',
     ready: 'Клип готов.',
+    partial: 'В клипе только начало схватки до обрыва записи. Итоговый счёт сохранён.',
     no_start: 'Клипа нет. На табло записали только итог без времени старта.',
     unavailable: 'Запись схватки недоступна для нарезки.',
   };
-  const warning = ['no_stream', 'offline', 'recording_off', 'unavailable'].includes(bout.clipStatus);
+  const warning = ['no_stream', 'offline', 'recording_off', 'partial', 'unavailable'].includes(bout.clipStatus);
   return (
     <p role="status" className={`text-sm ${warning ? 'text-studio-warning' : 'text-studio-label'}`}>
       {messages[bout.clipStatus] ?? 'Статус нарезки неизвестен.'}

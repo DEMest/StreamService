@@ -119,9 +119,12 @@ describe('StreamController', () => {
         previewImagePath: null, isLive: false,
         currentBroadcastId: null, createdAt: new Date(),
         recordingEnabled: false, recordingMode: 'manual',
+        broadcasts: [{ id: 'recorded' }],
       });
       const r = await controller.getById(orgAdmin, 'st-1', undefined);
       expect(r.id).toBe('st-1');
+      expect(r.latestRecordedBroadcastId).toBe('recorded');
+      expect(r).not.toHaveProperty('broadcasts');
       expect((r as any).ingestKey).toBeUndefined();
       expect((r as any).recordingEnabled).toBe(false);
       expect((r as any).recordingMode).toBe('manual');
@@ -139,8 +142,10 @@ describe('StreamController', () => {
         previewImagePath: null, isLive: false,
         currentBroadcastId: null, createdAt: new Date(),
         recordingEnabled: false, recordingMode: 'manual',
+        broadcasts: [],
       });
       const r = await controller.getById(orgAdmin, 'st-1', 'true');
+      expect(r.latestRecordedBroadcastId).toBeNull();
       expect((r as any).ingestKey).toBe('secret-key');
     });
 

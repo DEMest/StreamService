@@ -74,7 +74,8 @@ function RecordingOptions({ eventId, bout, play }: { eventId: string; bout: Bout
       </section>}
       <button type="button" className="catalog-action w-full text-sm"
         onClick={() => play(0)}>
-        <Play weight="fill" size={18} aria-hidden />Смотреть запись целиком
+        <Play weight="fill" size={18} aria-hidden />
+        {bout.recording?.partial ? 'Смотреть запись до обрыва' : 'Смотреть запись целиком'}
       </button>
     </div>
   );

@@ -119,7 +119,8 @@ export function Bouts({ event, section, initialMat }: {
           </div>
           <Scoreline bout={bout} />
           <span className="catalog-link">{bout.recording || bout.status === 'live' && bout.hlsUrl
-            ? <><Play weight="fill" aria-hidden />{bout.recording ? 'Запись' : 'В эфире'}</> : BOUT_STATUS_LABELS[bout.status]}</span>
+            ? <><Play weight="fill" aria-hidden />{bout.recording?.partial ? 'Запись до обрыва' : bout.recording ? 'Запись' : 'В эфире'}</>
+            : BOUT_STATUS_LABELS[bout.status]}</span>
         </Link>
         <BoutLike eventId={event.id} bout={bout} active />
       </div>)}
