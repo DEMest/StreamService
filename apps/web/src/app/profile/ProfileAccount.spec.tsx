@@ -257,11 +257,15 @@ it('показывает имя и фото, обновляет роль пос�
 
 async function sendForm(values: Record<string, string>) {
   const data = new FormData();
-  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  const form = tree.root.findByType('form');
+  for (const [name, value] of Object.entries(values)) {
+    expect(form.findByProps({ name }).type).toBe('input');
+    data.set(name, value);
+  }
   const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
   try {
     await act(async () => {
-      tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+      form.props.onSubmit({ preventDefault: jest.fn() });
       await jest.advanceTimersByTimeAsync(10);
     });
   } finally {
@@ -307,6 +311,9 @@ it('убирает токен из адреса, при ошибке даёт п
   await render();
   expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
   expect(post).not.toHaveBeenCalled();
+  expect(tree.root.findByProps({ name: 'password' }).props).toMatchObject({
+    type: 'password', autoComplete: 'current-password', required: true, minLength: 8, maxLength: 72,
+  });
   await sendForm({ password: 'bad-password' });
   expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Проверьте пароль');
   await sendForm({ password: 'test-password' });

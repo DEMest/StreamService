@@ -100,9 +100,9 @@ export function AccountAccess({ access, change, submit, nickname }: {
           aria-label="Электронная почта" placeholder="Электронная почта" className={field} />
       )}
       {action === 'verify-email' && <p className="text-sm">Введите пароль, который вы указали при регистрации.</p>}
-      {newPassword && (
-        <input required type="password" name="password" autoComplete="new-password"
-          aria-label="Новый пароль" placeholder="Не менее 8 символов"
+      {(newPassword || action === 'verify-email') && (
+        <input required type="password" name="password" autoComplete={newPassword ? 'new-password' : 'current-password'}
+          aria-label={newPassword ? 'Новый пароль' : 'Пароль'} placeholder={newPassword ? 'Не менее 8 символов' : 'Пароль'}
           minLength={8} maxLength={72}
           className={field} />
       )}
