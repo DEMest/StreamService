@@ -324,11 +324,7 @@ dialog.mobile-sheet {
   .viewer-profile { gap: 1.15em; }
   .viewer-profile > * + * { margin-top: 0; }
   .profile-account { padding: 1.1em; }
-  .viewer-login .login-content { display: block; padding-block: 1.4em; }
-  .viewer-login .viewer-form { padding: 1.3em; }
-  .viewer-login .viewer-form > :first-child { margin-bottom: 1.35em; }
-  .viewer-login .viewer-form > p:last-child { margin-top: .8em; }
-  .viewer-login .viewer-form > p:last-child a { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .viewer-login .login-content { align-items: flex-start; padding-block: 1.4em; }
   .viewer-document > div > header { margin-bottom: 1.3em; }
   .viewer-faq summary { padding-inline: 1em; }
   .viewer-faq section p :is(button,a) { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; }

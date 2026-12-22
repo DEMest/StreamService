@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMe } from '@/hooks/useMe';
-import { homeForRole, isAdminPath } from '@/lib/sections';
+import { homeForRole, isAdminPath, panelHref } from '@/lib/sections';
 import { studioHref } from '../studioHref';
 import { Brand, repeatIntro } from './Brand';
 import { Icon } from './Icon';
@@ -53,7 +53,7 @@ export function PublicHeader({ pathname }: { pathname: string }) {
               Студия
             </Link>
           ) : admin && isAdminPath(admin) ? (
-            <a href={admin} className="studio-access">
+            <a href={panelHref(admin)} className="studio-access">
               {me.role === 'ad_manager' ? 'Реклама' : 'Организации'}
             </a>
           ) : null}

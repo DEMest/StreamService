@@ -17,6 +17,27 @@ model User {
   createdAt    DateTime @default(now())
   // Relations
   ads          Ad[]
+  staffSessions StaffSession[]
+}
+
+model StaffSession {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  tickets   PanelTicket[]
+
+  @@index([expiresAt])
+}
+
+model PanelTicket {
+  tokenHash String       @id
+  sessionId String
+  session   StaffSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model Account {

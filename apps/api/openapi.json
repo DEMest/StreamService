@@ -83,6 +83,145 @@
         ]
       }
     },
+    "/v1/auth/panel-ticket": {
+      "post": {
+        "operationId": "authPanelTicket",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelTicketDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": [],
+            "refreshCookie": []
+          }
+        ],
+        "summary": "",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/panel-session": {
+      "post": {
+        "operationId": "authPanelSession",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Сервер кабинета получает JWT только в HttpOnly-cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/refresh": {
       "post": {
         "operationId": "authRefresh",
@@ -10495,6 +10634,44 @@
           "statusCode",
           "code",
           "message"
+        ]
+      },
+      "PanelTicketDto": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "Одноразовый код перехода в кабинет. Действует 60 секунд."
+          },
+          "origin": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS-адрес кабинета для текущей роли."
+          }
+        },
+        "required": [
+          "ticket",
+          "origin"
+        ]
+      },
+      "PanelSessionDto": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "superadmin",
+              "ad_manager"
+            ]
+          }
+        },
+        "required": [
+          "ticket",
+          "role"
         ]
       },
       "RefreshSessionDto": {

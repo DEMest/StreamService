@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
 import type { AccountRequest } from './account-identity';
 import { AccountSessionsService } from './account-sessions.service';
 import { extractHttpAccessToken } from './access-token';
@@ -11,6 +12,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private jwt: JwtService,
     @Optional() private accountSessions?: AccountSessionsService,
+    @Optional() private prisma?: PrismaService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -35,6 +37,13 @@ export class JwtAuthGuard implements CanActivate {
     } catch (e) {
       if (e instanceof UnauthorizedException) throw e;
       throw new UnauthorizedException('Invalid or expired token');
+    }
+    if (payload.staffSessionId) {
+      const session = await this.prisma?.staffSession.findUnique({
+        where: { id: payload.staffSessionId, userId: payload.sub, expiresAt: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (!session) throw new UnauthorizedException('Сессия кабинета завершена');
     }
     if (payload.accountId || payload.sessionId || payload.role === 'account') {
       if (!this.accountSessions) throw new UnauthorizedException('Сессия аккаунта недоступна');

@@ -19,14 +19,15 @@ export function Footer({ variant = 'full', containerClassName = 'max-w-[1400px] 
           <span className="text-[11px] text-zinc-600">
             © {year} {LEGAL.siteName}
           </span>
+          {/* В кабинетах документы открываются на другом домене через редирект. */}
           {LEGAL_LINKS.map((link) => (
-            <Link
+            <a
               key={link.href}
               href={link.href}
               className="text-[11px] text-zinc-600 hover:text-zinc-400 no-underline transition-colors"
             >
               {link.label}
-            </Link>
+            </a>
           ))}
         </div>
       </footer>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { studioEvents, organizerSections } from '@/lib/sections';
 import { Header } from './Header';
 import { Footer } from './Footer';
 
@@ -11,16 +12,10 @@ interface DashboardProps {
 }
 
 export function DashboardLayout({ children, section, delegated, hasDelegatedStreams, containerClassName }: DashboardProps) {
-  const events = { id: 'events', href: '/dashboard/events', title: 'Турниры' };
   const channels = { id: 'channels', href: '/dashboard/channels', title: 'Трансляции' };
   const links = delegated
-    ? (hasDelegatedStreams || section === 'channels' ? [events, channels] : [events])
-    : [
-      { id: 'streams', href: '/dashboard', title: 'Каналы' },
-      events,
-      { id: 'access', href: '/dashboard/access', title: 'Доступы' },
-      { id: 'help', href: '/dashboard/help', title: 'Справка' },
-    ];
+    ? (hasDelegatedStreams || section === 'channels' ? [studioEvents, channels] : [studioEvents])
+    : organizerSections;
   return (
     <div className="viewer-page studio-page min-h-[100dvh] flex flex-col bg-studio-panel text-studio-body">
       <Header />

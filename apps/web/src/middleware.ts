@@ -16,7 +16,8 @@ function responseForRole(
     const home = homeForRole(role);
     // У панели своя сессия. С основного домена другая роль может сразу
     // вернуть нас в панель, а на домене рекламы туда же ведёт даже «/».
-    const target = isAdminPath(section.path) && !isAdminPath(home) ? '/login' : home;
+    const inPanel = isAdminPath(section.path);
+    const target = inPanel === isAdminPath(home) ? home : inPanel ? '/login' : '/profile';
     return NextResponse.redirect(new URL(target, req.url));
   }
   return NextResponse.next();

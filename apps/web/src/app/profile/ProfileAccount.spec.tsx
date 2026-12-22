@@ -185,15 +185,16 @@ it('предлагает войти гостю, при сбое проверки
 });
 
 it.each([
-  ['superadmin', '/admin', 'Управление организациями'],
-  ['ad_manager', '/admin/ads', 'Управление рекламой'],
-])('открывает кабинет для %s обычной ссылкой с переходом между доменами', async (role, href, label) => {
-  get.mockResolvedValue({ sub: 'user', role });
+  ['superadmin', ['/admin', '/admin/requests', '/admin/feedback', '/admin/capacity', '/admin/ads']],
+  ['ad_manager', ['/admin/ads']],
+] as const)('после входа показывает %s только его разделы без второго логина', async (role, paths) => {
+  get.mockRejectedValueOnce(guest).mockResolvedValue({ sub: 'user', role });
   await render();
-  const link = tree.root.findByProps({ href });
-  expect(link.type).toBe('a');
-  expect(link.children).toContain(label);
-  expect(tree.root.findByProps({ href: '/login' }).children).toContain('Войти как организация');
+  await sendForm({ login: 'staff', password: 'test-password' });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByType('a').map(link => link.props.href)).toEqual(paths.map(path => '/profile/panel?to=' + path));
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(tree.root.findAllByProps({ href: '/login' })).toHaveLength(0);
   expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
 });
 
@@ -201,7 +202,9 @@ it('показывает Студию организации с обычным �
   get.mockResolvedValue({ role: 'org_admin', sub: 'org', orgId: 'org', orgSlug: 'school' });
   await render();
   expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
-  expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
+  for (const href of ['/dashboard/events', '/dashboard/access', '/dashboard/help', '/watch/school']) {
+    expect(tree.root.findByProps({ href })).toBeDefined();
+  }
   expect(tree.root.findAllByProps({ href: '/admin' })).toHaveLength(0);
   expect(tree.root.findAllByProps({ href: '/admin/ads' })).toHaveLength(0);
   expect(tree.root.findAllByType('form')).toHaveLength(0);
@@ -241,7 +244,9 @@ it('показывает имя и фото, обновляет роль пос�
   await act(async () => { byText('Школа').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
   expect(post).toHaveBeenCalledWith('/v1/auth/context', { orgId: 'org' });
   expect(tree.root.findByProps({ href: '/dashboard' }).children).toContain('Студия');
-  expect(tree.root.findByProps({ href: '/watch/school' })).toBeDefined();
+  for (const href of ['/dashboard/events', '/dashboard/access', '/dashboard/help', '/watch/school']) {
+    expect(tree.root.findByProps({ href })).toBeDefined();
+  }
   user = null;
   await act(async () => { byText('Выйти').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
   expect(post).toHaveBeenCalledWith('/v1/auth/logout', {});
@@ -252,11 +257,15 @@ it('показывает имя и фото, обновляет роль пос�
 
 async function sendForm(values: Record<string, string>) {
   const data = new FormData();
-  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  const form = tree.root.findByType('form');
+  for (const [name, value] of Object.entries(values)) {
+    expect(form.findByProps({ name }).type).toBe('input');
+    data.set(name, value);
+  }
   const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
   try {
     await act(async () => {
-      tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+      form.props.onSubmit({ preventDefault: jest.fn() });
       await jest.advanceTimersByTimeAsync(10);
     });
   } finally {
@@ -302,6 +311,9 @@ it('убирает токен из адреса, при ошибке даёт п
   await render();
   expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/profile');
   expect(post).not.toHaveBeenCalled();
+  expect(tree.root.findByProps({ name: 'password' }).props).toMatchObject({
+    type: 'password', autoComplete: 'current-password', required: true, minLength: 8, maxLength: 72,
+  });
   await sendForm({ password: 'bad-password' });
   expect(tree.root.findByProps({ role: 'alert' }).children).toContain('Проверьте пароль');
   await sendForm({ password: 'test-password' });

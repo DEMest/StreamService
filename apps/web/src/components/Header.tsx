@@ -69,6 +69,7 @@ function WorkspaceHeader({ pathname }: { pathname: string }) {
   // «/» и чужой подписью хуже, чем не показать.
   const home = me ? HOME_LABEL[me.role] : undefined;
   const homeHref = me?.role === 'account' ? '/profile' : me ? homeForRole(me.role) : '/';
+  const profileHref = !catalog && me ? homeHref + '/profile' : '/profile';
   const studio = studioHref(me);
   const executorStudio = me?.role === 'account' && studio;
   const HomeIcon = home?.icon;
@@ -201,6 +202,9 @@ function WorkspaceHeader({ pathname }: { pathname: string }) {
                   {executorStudio ? <span data-site-label>{home.label}</span> : home.label}
                 </Link>
               )}
+              {!catalog && <Link prefetch={false} href={profileHref} className="p-2 text-zinc-300" aria-label="Профиль">
+                <User size={20} aria-hidden />
+              </Link>}
               <button
                 onClick={handleLogout}
                 title="Выйти"
@@ -235,7 +239,7 @@ function WorkspaceHeader({ pathname }: { pathname: string }) {
             <Link href="/profile" prefetch={false} aria-label="Профиль" aria-current={current === '/profile' ? 'page' : undefined}>
               <User size={21} weight={me ? 'fill' : 'regular'} aria-hidden />
             </Link>
-          </> : <a href="/profile" aria-label="Профиль"><User size={21} aria-hidden /></a>}
+          </> : <a href={profileHref} aria-label="Профиль"><User size={21} aria-hidden /></a>}
         </div>
       </div>
     </header>

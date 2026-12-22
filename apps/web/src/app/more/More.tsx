@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
-import { homeForRole, isAdminPath } from '@/lib/sections';
+import { homeForRole, isAdminPath, panelHref } from '@/lib/sections';
 import { studioHref } from '@/components/studioHref';
 import { FeedbackModal } from '@/components/FeedbackModal';
 import { Icon, type SymbolName } from '@/components/afisha/Icon';
@@ -140,7 +140,7 @@ export function More({ tab }: { tab: 'menu' | 'saved' | 'covers' }) {
             <MenuLink href="/login" label="Вход для организаций" icon="user" />
           )}
           {admin && isAdminPath(admin) && (
-            <a className="menu-link" href={admin}>
+            <a className="menu-link" href={panelHref(admin)}>
               <Icon name="grid" />
               <b>{me.role === 'ad_manager' ? 'Реклама' : 'Организации'}</b>
               <Icon name="arrow" />

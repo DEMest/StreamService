@@ -13,7 +13,7 @@
   .catalog-main > :is(.catalog-controls, .catalog-breadcrumb, .catalog-link, .org-toolbar),
   .catalog-people > .catalog-controls, .catalog-map-tools,
   .viewer-heading, .viewer-home > .viewer-lead,
-  .viewer-profile > :first-child, .viewer-login .login-intro,
+  .viewer-profile > :first-child,
   .viewer-document > div > header, .viewer-competitor > div > :first-child,
   .viewer-watch .watch-bar, .recording-links, .viewer-fights > header,
   .viewer-scoreboard > header, .viewer-page[role=main] > div > nav,
