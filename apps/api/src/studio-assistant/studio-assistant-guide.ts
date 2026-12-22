@@ -1,28 +1,65 @@
-import type { StudioGuideTopic, StudioSection } from './studio-chat.dto';
+import { ServiceUnavailableException } from '@nestjs/common';
+import { searchArticles } from '../common/studio-search';
+import type { StudioArticleDto } from '../org/studio-event.dto';
+import { studioArticles } from '../org/studio-knowledge';
+import { STUDIO_GUIDE_TOPICS, type StudioGuideTopic, type StudioSection } from './studio-chat.dto';
+
+export const GUIDE_ANSWER_LIMIT = 900;
+// До трёх статей по 3200 символов. Для длинных инструкций выбираем подходящий раздел.
+const ARTICLE_LIMIT = 3200;
 
 export const sectionNames: Record<StudioSection, string> = {
   studio: 'Студия', events: 'Турниры', event: 'Карточка турнира',
   stream: 'Настройки стрима', scoreboard: 'Табло турниров', secretary: 'Секретарь',
 };
 
-export const studioOverview = [
-  'В Студии можно настроить трансляцию и без турнира. Для этого нажмите «Новый стрим».',
-  'Для соревнований откройте «Турниры». Там вы сможете оформить афишу, связать ковры с видео и составить расписание.',
-  'Я могу создать скрытый черновик, заполнить афишу, добавить ковры без видео и составить расписание схваток. Например, напишите «Создай турнир Кубок Сибири на завтра, два ковра».',
-].join(' ');
-
-// Модель получает эти же инструкции, когда организатор просит пояснить отдельный шаг.
-export const studioGuide: Record<StudioGuideTopic, string> = {
-  channels: 'В Студии нажмите «Новый стрим». В поле Slug укажите уникальную для организации часть адреса из латинских букв, цифр и дефисов. Название можно добавить позже. Нажмите «Создать», а затем «Открыть» у нужного канала.',
-  broadcast: 'Откройте стрим и выберите SRT или RTMP в «Параметрах трансляции». Для SRT скопируйте полную ссылку в поле «Сервер» в OBS. Для RTMP перенесите «Сервер» и «Ключ потока» в отдельные поля программы. Начните трансляцию в программе. Не присылайте в чат ключи и ссылки подключения.',
-  recording: 'На странице стрима рядом с «Параметрами трансляции» откройте «Настройки записи». Выберите «Автоматически» для записи с начала эфира или «Только вручную» для управления кнопкой слева. Готовые записи появятся в «Архиве трансляций».',
-  access: 'Откройте «Настройки стрима» и найдите «Доступ». В режиме «Приватная» зрителям нужна ссылка-приглашение. Если закрыть текущий эфир, зрители по обычной ссылке отключатся. Кнопка «Сменить ссылку» сразу отключит старое приглашение.',
-  organization: 'В Студии под списком каналов откройте «Настройки организации». Введите уникальное название и нажмите «Сохранить». Логин останется прежним. Для картинки организации выберите JPEG, PNG или WebP и выделите область 16:9.',
-  chat: 'В «Настройках организации» найдите «Чат на трансляциях». Там можно разрешить или заблокировать сообщения и выбрать срок автоудаления для всех стримов. Кнопка «Очистить чат» в настройках отдельного стрима безвозвратно удаляет сообщения только на нём.',
-  events: 'Откройте «Турниры» и нажмите «Создать турнир» или напишите мне «Создай турнир» и укажите известные данные. Черновик скрыт от зрителей. На шаге «Событие» заполните название, даты и место. Для времени нужен часовой пояс, для показа на карте выберите точку.',
-  venues: 'В турнире откройте «Ковры» и нажмите «Добавить ковёр» или «Изменить». В поле «Источник видео» выберите «Свой поток», «Четверть общего кадра» для композитного потока или «Без видео — только табло». Укажите поток и четверть, если нужны, затем нажмите «Сохранить ковёр».',
-  bouts: 'В чате черновика пришлите до 16 пар за раз. Укажите ковры и цвета углов, проверьте список и нажмите «Добавить схватки». Для временной подписи достаточно фамилии или номера. Для публикации нужны фамилии и имена. На шаге «Схватки» можно нажать «Добавить вручную», заполнить оба угла и нажать «Сохранить схватку». Для большого расписания откройте «Импорт из таблицы» и скачайте шаблон TSV. За один раз можно загрузить до 100 строк.',
-  premiere: 'Укажите название турнира, добавьте хотя бы один ковёр и заполните оба угла каждой схватки. Для публикации без расписания нужен активный профиль «Секретарь». На шаге «Схватки» нажмите «Опубликовать премьеру». Зрители увидят афишу. Турнир и эфир запускаются отдельно.',
-  scoreboard: 'Откройте «Табло турниров», выберите опубликованный турнир и нажмите «Начать турнир». На базовом табло выберите ковёр и пару, нажмите «Начать схватку». По ходу схватки нажимайте «Сохранить счёт», в конце — «Завершить схватку». Для нарезки клипа проверьте эфир и запись ковра до старта схватки.',
-  secretary: 'Откройте «Секретарь» у нужного турнира. При действующей подписке нажмите «Включить профиль» до первой схватки или записи результата. В разделе «Доступ» нажмите «Добавить секретаря», укажите почту, выберите ковры и отправьте приглашение. Управление перейдёт после его принятия.',
+// Тема определяет переход в интерфейсе. Поиск работает и для новых статей без перехода.
+const topicArticles: Record<StudioGuideTopic, string[]> = {
+  channels: ['streams', 'getting-started'], broadcast: ['obs', 'vmix'], recording: ['recordings'],
+  access: ['privacy'], organization: ['organization'], chat: ['chat'], events: ['tournaments', 'executor'],
+  venues: ['venues'], bouts: ['bouts'], premiere: ['premiere'], scoreboard: ['scoreboard'], secretary: ['secretary'],
 };
+
+function shortAnswer(article: StudioArticleDto, prompt: string) {
+  const [intro, ...parts] = article.body.split('\n## ');
+  const sections = parts.map(part => {
+    const [title, ...lines] = part.split('\n');
+    return { title, body: lines.join('\n').trim() };
+  });
+  const lead = { title: article.title, body: intro.trim() };
+  const [best] = searchArticles([lead, ...sections], prompt);
+  return (best?.body || lead.body).slice(0, GUIDE_ANSWER_LIMIT);
+}
+
+export async function studioGuide(prompt: string, previousPrompt?: string) {
+  let articles: StudioArticleDto[];
+  try {
+    articles = await studioArticles();
+  } catch (error) {
+    // Недоступность Справки не должна останавливать работу с черновиком.
+    if (!(error instanceof ServiceUnavailableException)) throw error;
+    articles = [];
+  }
+  const matches = searchArticles(articles, prompt);
+  // Для коротких уточнений вроде «А как отозвать?» оставляем место предыдущей теме.
+  const previous = previousPrompt ? searchArticles(articles, previousPrompt).slice(0, 1) : [];
+  const selected = [...new Set([...matches.slice(0, 2), ...previous, ...matches])].slice(0, 3);
+  const context = selected.map(article => {
+    const topic = STUDIO_GUIDE_TOPICS.find(key => topicArticles[key].includes(article.id));
+    const text = article.body.length <= ARTICLE_LIMIT ? article.body : shortAnswer(article, prompt);
+    return { title: article.title.slice(0, 160), topic, text };
+  });
+  const overview = articles.filter(article => ['getting-started', 'limitations'].includes(article.id))
+    .map(article => article.body.split('\n\n')[0]).join('\n\n').slice(0, GUIDE_ANSWER_LIMIT);
+
+  // Если модель вернула только тему или запросила секрет, отвечаем текстом из статьи.
+  function reply(topic?: StudioGuideTopic) {
+    const article = topic
+      ? selected.find(item => topicArticles[topic].includes(item.id))
+        ?? articles.find(item => item.id === topicArticles[topic][0])
+      : matches[0];
+    return article ? shortAnswer(article, prompt) : overview || 'Справка Студии временно недоступна.';
+  }
+
+  return { context: context.length ? JSON.stringify(context) : overview, reply };
+}
