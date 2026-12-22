@@ -1,51 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { type CSSProperties, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { formatTime } from '@/lib/playback';
-import { artPath, colors, pad, type Artwork, type Color } from './design';
+import { Art } from './Art';
+import { colors, pad, type Artwork, type Color } from './design';
 import { fullName, headline, isCloseUp, type Card, type Recording } from './cards';
 import { Icon } from './Icon';
 import { Letters } from './Letters';
 import { Bookmark } from './saved';
 import { usePlaybackLink } from './progress';
-
-export function Art({
-  art,
-  prominent = false,
-  photo,
-}: {
-  art: Artwork;
-  prominent?: boolean;
-  photo?: string | null;
-}) {
-  const [failed, setFailed] = useState<string[]>([]);
-  const source = [photo, art !== 'arena' && artPath(art)].find((url) => url && !failed.includes(url));
-  if (!source)
-    return (
-      <span className="arena-art" aria-hidden>
-        <i />
-        <i />
-        <i />
-      </span>
-    );
-  const fail = () => setFailed((list) => (list.includes(source) ? list : [...list, source]));
-  return (
-    <img
-      alt=""
-      key={source}
-      src={source}
-      className={source === photo ? 'custom-photo' : undefined}
-      draggable={false}
-      loading={prominent ? 'eager' : 'lazy'}
-      decoding="async"
-      ref={(node) => {
-        if (node?.complete && !node.naturalWidth) fail();
-      }}
-      onError={fail}
-    />
-  );
-}
 
 type Sample = {
   kind: 'sample';

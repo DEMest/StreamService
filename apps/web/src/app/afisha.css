@@ -524,7 +524,8 @@
 .af .poster-title>span .type { overflow: visible; }
 .af .poster.reveal .poster-title>span { overflow: hidden; }
 .af .poster-title>span:first-child { --wait: var(--opening,0s); }
-.af .poster:not(.cut).art-arena .subject { aspect-ratio: 1.5; }
+.af .poster:not(.cut) .subject { aspect-ratio: 1.5; }
+.af .poster:not(.cut) .subject .arena-art { top: 17%; }
 .af .art-arena .cast-shadow { opacity: .3; }
 .af .arena-art { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; }
 .af .arena-art i {
@@ -852,11 +853,11 @@
 }
 .af .identity-art { background: #bedaff; overflow: visible; border-radius: 100%; }
 .af .identity-art img { position: absolute; top: 11%; width: 135%; height: 90%; left: -17.5%; clip-path: ellipse(37% 55.5% at 50% 43.2%); }
-.af .identity-art i, .af .waiting-art i {
+.af .identity-art > i, .af .waiting-art > i {
   pointer-events: none; position: absolute; inset: -3%; border: 1px dashed #4865ca; border-radius: 50%;
   animation: af-circle-line 65s linear infinite;
 }
-.af .identity-art i:before, .af .waiting-art i:before {
+.af .identity-art > i:before, .af .waiting-art > i:before {
   content: ''; position: absolute; top: 50%; left: 0; width: 4.7%; aspect-ratio: 1;
   transform: translate(-50%,-50%); border-radius: 50%; background: #2045eb;
 }
@@ -906,8 +907,8 @@
 .af .waiting-art { width: min(36%,580px); right: 9%; transform: translateY(-50%); }
 .af .waiting-art span { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #f8cf34; }
 .af .waiting-art img { position: absolute; bottom: 0; left: -23.5%; width: 147%; }
-.af .waiting-art i { border-color: #b48400; }
-.af .waiting-art i:before { background: #ff421b; }
+.af .waiting-art > i { border-color: #b48400; }
+.af .waiting-art > i:before { background: #ff421b; }
 .af .waiting-art:before, .af .waiting-art:after {
   content: ''; position: absolute; left: -13%; top: 69%; width: 4%; aspect-ratio: 1;
   background: linear-gradient(#64646c,#64646c) center/100% 1px no-repeat,linear-gradient(#64646c,#64646c) center/1px 100% no-repeat;
@@ -973,7 +974,7 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .af .af-dock, .af .af-dock * { animation: none !important; transition: none !important; }
-  .af .identity-art i, .af .waiting-art i, .af .waiting-copy, .af .identity-copy, .af .menu-list { animation: none; }
+  .af .identity-art > i, .af .waiting-art > i, .af .waiting-copy, .af .identity-copy, .af .menu-list { animation: none; }
 }
 /* В публичной части одна навигация для обеих ориентаций. В служебных разделах
    остаётся собственная панель с переходами на домены управления. */

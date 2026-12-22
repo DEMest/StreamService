@@ -12,7 +12,7 @@ import { studioHref } from '@/components/studioHref';
 import { FeedbackModal } from '@/components/FeedbackModal';
 import { Icon, type SymbolName } from '@/components/afisha/Icon';
 import { repeatIntro } from '@/components/afisha/Brand';
-import { Art } from '@/components/afisha/Ticket';
+import { Art } from '@/components/afisha/Art';
 import { useSaved } from '@/components/afisha/saved';
 import { pad } from '@/components/afisha/design';
 

@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import { Letters } from './Letters';
 import { attachMotion } from './motion';
 import { usePlaybackLink } from './progress';
-import { Art } from './Ticket';
+import { Art } from './Art';
 
 // HLS и плеер загружаются только после удержания афиши.
 const Peek = dynamic(() => import('./Peek'), {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight, ArrowsClockwise, CalendarBlank } from '@phosphor-icons/react';
-import { artPath } from '../afisha/design';
+import { Art } from '../afisha/Art';
 import type { CatalogKind } from '@/lib/catalog';
 
 export function CatalogEmpty({ kind, filtered, reset, disabled = false, subscriptions = false }: {
@@ -26,7 +26,7 @@ export function CatalogEmpty({ kind, filtered, reset, disabled = false, subscrip
         <p>Профили спортсменов появятся здесь, когда организаторы опубликуют составы турниров.</p>
         <Link prefetch={false} href="/events" className="pill">К турнирам<ArrowRight weight="bold" aria-hidden /></Link>
       </div>
-      <div className="waiting-art" aria-hidden><i /><span><img src={artPath('duel')} alt="" /></span></div>
+      <div className="waiting-art" aria-hidden><i /><span><Art art="duel" prominent /></span></div>
     </section>
   </div>;
   return <section className="catalog-welcome">
