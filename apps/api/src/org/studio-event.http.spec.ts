@@ -358,6 +358,21 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
         await prisma.event.deleteMany({ where: { id: { in: eventIds.splice(0) } } });
       });
 
+      it('объясняет передачу турнира по той же статье, которую видит организация в Справке', async () => {
+        const articles = await (await send(path + '/help', 'GET')).json();
+        const article = articles.find(item => item.id === 'executor');
+        const eventId = await draft('Кубок клуба');
+        const { sessionId } = await start({ eventId });
+        const model = jest.mocked(axios.post).mockResolvedValueOnce(tool('studio_guide', { topic: 'events' }));
+        const result = await (await ask(sessionId, 0, 'Как передать турнир исполнителю?', { eventId })).json();
+        expect(result).toMatchObject({ action: 'reply', topic: 'events', eventId });
+        expect(result.messages.at(-1).content).toContain(article.body.split('\n\n')[0]);
+        const sent = JSON.stringify(model.mock.calls[0][1]);
+        expect(sent).toContain(article.title);
+        expect(sent).toContain('Принять приглашение');
+        expect(sent).not.toContain('Настройки записи');
+      });
+
       describe('схватки из чата', () => {
         const listPrompt = 'Можешь добавить в схватке первыми на 3 коврах будут выступать\nСидоров - Козлов\nСмолин - Мельников\n1 - 2\nслева синий справа красный';
         const prompt = 'Добавь первыми на все ковры пары Сидоров и Козлов, Смолин и Мельников, 1 и 2. Синие слева';

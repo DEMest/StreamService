@@ -1,18 +1,16 @@
-import type { ApiSchemas } from '@/lib/api';
-
-type Article = ApiSchemas['StudioArticleDto'];
-
+// Один поиск для страницы Справки и контекста чата. Модуль работает и в браузере.
 const normalize = (text: string) => text.toLowerCase().replace(/ё/g, 'е');
 
 // Короткие основы сопоставляют «запись» и «записи», «ковёр» и «ковра».
 const ignored = new Set('как где что это для мне мой или при про если можно нужно хочу когда почему через один два все'.split(' '));
 function terms(text: string) {
-  const words = normalize(text).replace(/ковер/g, 'ковр')
+  const words = normalize(text).replace(/ковер(?![а-я])|ковр[а-я]*/g, 'ковр')
     .replace(/обс(?![а-я])/g, 'obs').replace(/вмикс/g, 'vmix').match(/[а-яa-z]{3,}/g) ?? [];
-  return new Set(words.filter(word => !ignored.has(word)).map(word => word.slice(0, 5)));
+  // «Исполнитель» и «использовать» различаются только с шестой буквы.
+  return new Set(words.filter(word => !ignored.has(word)).map(word => word.startsWith('исполн') ? 'исполн' : word.slice(0, 5)));
 }
 
-export function searchArticles(articles: Article[], search: string) {
+export function searchArticles<T extends { title: string; body: string }>(articles: T[], search: string): T[] {
   const query = normalize(search.trim());
   if (!query) return articles;
 

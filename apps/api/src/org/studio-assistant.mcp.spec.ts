@@ -1,8 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import axios from 'axios';
 import { AssistantMessage, runStudioAssistant, runStudioChat } from './studio-assistant.mcp';
+import * as knowledge from './studio-knowledge';
 import { STUDIO_GUIDE_TOPICS } from '../studio-assistant/studio-chat.dto';
 
 const input = {
@@ -66,6 +67,62 @@ describe('общий чат Студии через MCP', () => {
     await runStudioChat({ ...selected, prompt: 'У меня четыре ковра и один композитный поток. Как их связать?' }, save, provider);
     expect(save).toHaveBeenCalledWith({ kind: 'reply', topic: 'venues', content: answer });
     expect(provider.mock.calls[0][1][0].content).toContain('Четверть общего кадра');
+  });
+
+  it.each(['Пришлите ссылку на турнир', 'Я назначил исполнителя'])(
+    'вместо запроса секрета или ложного подтверждения показывает порядок передачи турнира %#', async answer => {
+      provider.mockResolvedValue({ name: guide, arguments: { topic: 'events', answer } });
+      await runStudioChat({ ...selected, prompt: 'Как передать турнир исполнителю?' }, save, provider);
+      expect(save).toHaveBeenCalledWith({
+        kind: 'reply', topic: 'events', content: expect.stringContaining('Передать в исполнение'),
+      });
+      expect(save.mock.calls[0][0].content).toContain('24 часа');
+    },
+  );
+
+  it('учитывает предыдущий вопрос при уточнении срока действия ссылки', async () => {
+    const history: AssistantMessage[] = [
+      { role: 'user', content: 'Как назначить исполнителя турнира?' },
+      { role: 'assistant', content: 'Передайте одноразовую ссылку.' },
+    ];
+    provider.mockResolvedValue({ name: guide, arguments: { topic: 'events' } });
+    await runStudioChat({ ...selected, history, prompt: 'А сколько она действует?' }, save, provider);
+    expect(provider.mock.calls[0][2].map(tool => tool.name)).toEqual([guide, ask]);
+    expect(provider.mock.calls[0][1][0].content).toContain('Принять приглашение');
+    expect(save.mock.calls[0][0].content).toContain('24 часа');
+  });
+
+  it('находит нужный раздел в конце длинной статьи без темы навигации', async () => {
+    const answer = 'Актуальный текст из новой статьи.';
+    const article = {
+      id: 'test-article', title: 'Новая статья',
+      body: 'Введение.\n\n## Другая тема\n\n' + 'Лишний текст. '.repeat(300) + '\n\n## Пробный вопрос\n\n' + answer,
+    };
+    const articles = jest.spyOn(knowledge, 'studioArticles').mockResolvedValueOnce([article]);
+    try {
+      provider.mockResolvedValue({ name: guide, arguments: {} });
+      await runStudioChat({ ...chat, prompt: 'Пробный вопрос' }, save, provider);
+      const system = provider.mock.calls[0][1][0].content;
+      expect(system).toContain(answer);
+      expect(system).not.toContain('Лишний текст');
+      expect(save).toHaveBeenCalledWith({ kind: 'reply', content: answer });
+    } finally {
+      articles.mockRestore();
+    }
+  });
+
+  it('при сбое чтения Справки сохраняет работу с черновиками и не выдаёт непроверенную инструкцию', async () => {
+    const articles = jest.spyOn(knowledge, 'studioArticles').mockRejectedValue(new ServiceUnavailableException());
+    try {
+      provider.mockResolvedValueOnce({ name: create, arguments: { title: 'Кубок' } })
+        .mockResolvedValueOnce({ name: guide, arguments: { answer: 'Выберите неизвестную кнопку.' } });
+      await runStudioChat(chat, save, provider);
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ kind: 'create', changes: { title: 'Кубок' } }));
+      await runStudioChat({ ...chat, prompt: 'Как передать турнир?' }, save, provider);
+      expect(save).toHaveBeenLastCalledWith({ kind: 'reply', content: 'Справка Студии временно недоступна.' });
+    } finally {
+      articles.mockRestore();
+    }
   });
 
   it.each(['Я включил запись', 'Пришлите ключ трансляции', 'Перейдите по https://example.com'])(
