@@ -1715,6 +1715,8 @@ export interface components {
         };
         CurrentUserDto: {
             sub: string;
+            /** @description Служебный ID виден только главному администратору в его сессии. */
+            staffId?: string;
             /** @enum {string} */
             role: "superadmin" | "org_admin" | "ad_manager" | "account";
             orgId?: string;

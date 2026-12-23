@@ -266,7 +266,9 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
             </form>
           ) : (
             <>
-              {account && !account.needsContextSelection && <Identity key={account.id} accountId={account.id} />}
+              {account && !account.needsContextSelection && (
+                <Identity key={`identity-${account.id}`} accountId={account.id} />
+              )}
               {orgs.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-sm text-zinc-400">{account?.needsContextSelection ? 'Как войти?' : 'Выбранный профиль'}</p>
@@ -297,6 +299,9 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
                   <p className="font-semibold">
                     {me.role === 'superadmin' ? 'Администратор платформы' : 'Менеджер рекламы'}
                   </p>
+                  {panel && me.role === 'superadmin' && me.staffId && (
+                    <p className="text-sm tabular-nums">Служебный ID · {me.staffId.replace(/\d{3}(?=\d)/g, '$& ')}</p>
+                  )}
                   {panelPages.filter(({ path }) => sectionFor(path)?.roles.includes(me.role))
                     .map(({ path, label }) => (
                       <a key={path} href={panel ? path : panelHref(path)}

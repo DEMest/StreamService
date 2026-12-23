@@ -18,6 +18,14 @@ model User {
   // Relations
   ads          Ad[]
   staffSessions StaffSession[]
+  mainAdminIdentity MainAdminIdentity?
+}
+
+/// Единственная привязка. Смена логина и роли не переносят номер другому сотруднику.
+model MainAdminIdentity {
+  staffId String @id @default("000000000000000")
+  userId  String @unique
+  user    User   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 }
 
 model StaffSession {

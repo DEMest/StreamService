@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
@@ -126,6 +127,53 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
       '../../prisma/data/004-backfill-account-owners.ts', ...args,
     ], { env: dbEnv, encoding: 'utf8' });
   }
+
+  function bindMainAdmin(login: string) {
+    return promisify(execFile)(process.execPath, [
+      require.resolve('ts-node/dist/bin.js'), '--project', '../../prisma/tsconfig.seed.json',
+      '../../prisma/data/005-bind-main-admin-id.ts',
+    ], { env: { ...dbEnv, SUPERADMIN_LOGIN: login } });
+  }
+
+  it('привязывает служебный ID один раз и показывает только его владельцу с действующей ролью', async () => {
+    const passwordHash = await bcrypt.hash(password, 4);
+    const admin = await prisma.user.create({ data: { login: 'main-admin', role: 'superadmin', passwordHash } });
+    const other = await prisma.user.create({ data: { login: 'second-admin', role: 'superadmin', passwordHash } });
+    const ads = await prisma.user.create({ data: { login: 'ads-staff', role: 'ad_manager', passwordHash } });
+    const staffId = '000000000000000';
+    const me = async (headers: Record<string, string>) => {
+      const response = await fetch(base + '/v1/auth/me', { headers });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const cookie = cookies(await post('login', { login: admin.login, password }));
+    expect(await me({ cookie })).not.toHaveProperty('staffId');
+    await expect(bindMainAdmin('')).rejects.toThrow('SUPERADMIN_LOGIN');
+    await expect(bindMainAdmin('MAIN-ADMIN')).rejects.toThrow('остаётся в резерве');
+    await expect(bindMainAdmin(ads.login)).rejects.toThrow('остаётся в резерве');
+    expect(await prisma.mainAdminIdentity.count()).toBe(0);
+
+    await Promise.all([bindMainAdmin(admin.login), bindMainAdmin(admin.login)]);
+    await prisma.user.update({ where: { id: admin.id }, data: { login: 'renamed-admin' } });
+    await bindMainAdmin(other.login);
+    expect(await prisma.mainAdminIdentity.findMany()).toEqual([{ userId: admin.id, staffId }]);
+    await expect(prisma.mainAdminIdentity.update({
+      where: { staffId }, data: { userId: other.id },
+    })).rejects.toThrow('Резерв публичного ID');
+    await expect(prisma.mainAdminIdentity.delete({ where: { staffId } })).rejects.toThrow('Резерв публичного ID');
+    await expect(prisma.user.delete({ where: { id: admin.id } })).rejects.toMatchObject({ code: 'P2003' });
+
+    expect(await me({ cookie })).toMatchObject({ sub: admin.id, role: 'superadmin', staffId });
+    const ownerSession = await (await login('renamed-admin')).json();
+    expect(ownerSession).not.toHaveProperty('staffId');
+    expect(await me(bearer(ownerSession.accessToken))).toMatchObject({ sub: admin.id, staffId });
+    for (const user of [other, ads]) {
+      const session = await (await login(user.login)).json();
+      expect(await me(bearer(session.accessToken))).not.toHaveProperty('staffId');
+    }
+    await prisma.user.update({ where: { id: admin.id }, data: { role: 'ad_manager' } });
+    expect(await me({ cookie })).not.toHaveProperty('staffId');
+  }, 60000);
 
   describe('Переход из профиля в служебный кабинет', () => {
     beforeEach(() => {

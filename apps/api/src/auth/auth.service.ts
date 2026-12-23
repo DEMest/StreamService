@@ -74,6 +74,13 @@ export class AuthService {
     @Optional() private accountSessions?: AccountSessionsService,
   ) {}
 
+  async staffId(userId: string): Promise<string | undefined> {
+    const identity = await this.prisma.mainAdminIdentity.findUnique({
+      where: { userId, user: { role: 'superadmin' } }, select: { staffId: true },
+    });
+    return identity?.staffId;
+  }
+
   private async signAccess(base: Omit<JwtPayload, 'type'>): Promise<string> {
     return this.jwt.signAsync({ ...base, type: 'access' }, { expiresIn: ACCESS_TTL });
   }

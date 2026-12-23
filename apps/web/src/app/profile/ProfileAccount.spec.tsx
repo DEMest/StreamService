@@ -166,9 +166,9 @@ it.each([personal, organization])('открывает только опубли�
 });
 afterAll(() => jest.restoreAllMocks());
 
-async function render(options?: Parameters<typeof create>[1]) {
+async function render({ panel, options }: { panel?: boolean; options?: Parameters<typeof create>[1] } = {}) {
   await act(async () => {
-    tree = create(<QueryClientProvider client={client}><ProfileAccount /></QueryClientProvider>, options);
+    tree = create(<QueryClientProvider client={client}><ProfileAccount panel={panel} /></QueryClientProvider>, options);
     await jest.advanceTimersByTimeAsync(1);
   });
   await act(async () => { await jest.advanceTimersByTimeAsync(5); });
@@ -196,6 +196,23 @@ it.each([
   expect(tree.root.findAllByType('form')).toHaveLength(0);
   expect(tree.root.findAllByProps({ href: '/login' })).toHaveLength(0);
   expect(tree.root.findAllByProps({ href: '/dashboard' })).toHaveLength(0);
+});
+
+it('показывает служебный ID главного администратора в кабинете группами по три цифры', async () => {
+  get.mockResolvedValueOnce({ sub: 'admin', role: 'superadmin', staffId: '000000000000000' });
+  await render({ panel: true });
+  const lines = tree.root.findAllByType('p').map(node => node.children.join(''));
+  expect(lines).toContain('Служебный ID · 000 000 000 000 000');
+});
+
+it.each([
+  { panel: false, role: 'superadmin', staffId: '000000000000000' },
+  { panel: true, role: 'ad_manager', staffId: '000000000000000' },
+  { panel: true, role: 'superadmin', staffId: undefined },
+])('скрывает служебный ID для $role при panel=$panel и staffId=$staffId', async ({ panel, role, staffId }) => {
+  get.mockResolvedValueOnce({ sub: 'staff', role, staffId });
+  await render({ panel });
+  expect(JSON.stringify(tree.toJSON())).not.toMatch(/Служебный ID|000 000 000 000 000/);
 });
 
 it('показывает Студию организации с обычным логином без повторного входа', async () => {
@@ -294,7 +311,7 @@ it('показывает ответ формы, даже если на мале�
   get.mockRejectedValue(guest);
   post.mockRejectedValueOnce(guest);
   const scrollIntoView = jest.fn();
-  await render({ createNodeMock: ({ type }) => type === 'p' ? { scrollIntoView } : null });
+  await render({ options: { createNodeMock: ({ type }) => type === 'p' ? { scrollIntoView } : null } });
   expect(scrollIntoView).not.toHaveBeenCalled();
   await sendForm({ login: 'user', password: 'bad-password' });
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });

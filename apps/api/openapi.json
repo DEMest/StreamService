@@ -10700,6 +10700,10 @@
           "sub": {
             "type": "string"
           },
+          "staffId": {
+            "type": "string",
+            "description": "Служебный ID виден только главному администратору в его сессии."
+          },
           "role": {
             "type": "string",
             "enum": [
