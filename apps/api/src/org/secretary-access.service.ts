@@ -4,7 +4,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { LEGACY_ACCOUNT_DOMAIN } from '../auth/account-sessions.service';
+import { LEGACY_ACCOUNT_DOMAIN } from '../auth/account-identity';
+import { normalizeAccountPublicId } from '../auth/account-public-id';
+import { personalAccount, publicAccount, requireInvitations } from '../auth/invitations';
+import { version as consentVersion } from '../common/legal-version.json';
 import { ApiException } from '../common/api/api-error';
 import { SlidingWindowLimiter } from '../feedback/rate-limiter';
 import { MailService } from '../notify/mail.service';
@@ -12,14 +15,15 @@ import { PrismaService } from '../prisma/prisma.service';
 import { secretaryEnabled } from './secretary-access-policy';
 import { executorFilter } from './studio-event-access';
 import {
-  SecretaryAccessDto, SecretaryAssignmentsDto, SecretaryInvitationInputDto, SecretaryTransferInputDto,
+  SecretaryAccessDto, SecretaryAssignmentsDto, SecretaryInvitationInputDto, SecretaryInvitationLinkDto,
+  SecretaryTransferInputDto,
 } from './secretary-access.dto';
 
 const INVITATION_TTL = 24 * 60 * 60 * 1000;
 const venueSelect = { id: true, number: true, name: true } satisfies Prisma.VenueSelect;
 const eventSelect = {
   id: true, title: true, endedAt: true, secretaryProfile: true, secretaryStartedAt: true,
-  org: { select: { name: true, secretaryUntil: true } },
+  org: { select: { name: true, secretaryUntil: true, ownerAccountId: true } },
 } satisfies Prisma.EventSelect;
 
 type Tx = Prisma.TransactionClient;
@@ -28,6 +32,59 @@ type EventScope = { orgId: string; executorAccountId?: string };
 type Organizer = Actor & EventScope;
 type Venue = { id: string; number: number; secretaryAccountId: string | null; assignmentVersion: number };
 type InvitationVenue = { id: string; version: number };
+type Recipient = { id: string; email: string };
+type InvitationResponse = { kind: 'apply' | 'accept'; account: Recipient } | { kind: 'approve'; actor: Organizer };
+const DELIVERY_PENDING = 'sending:';
+const current = {
+  ...personalAccount, consentAt: { not: null }, consentVersion,
+} satisfies Prisma.AccountWhereInput;
+const activeEvent = { endedAt: null, org: { isActive: true } };
+const inboxSelect = {
+  id: true, expiresAt: true, venues: true, openLink: true, targetAccountId: true,
+  event: { select: { ...eventSelect, venues: { select: { id: true, number: true } } } },
+} satisfies Prisma.SecretaryInvitationSelect;
+
+function inboxItem(row: Prisma.SecretaryInvitationGetPayload<{ select: typeof inboxSelect }>, applicant = false) {
+  const targets = new Set((row.venues as InvitationVenue[]).map(v => v.id));
+  // По открытой ссылке до назначения не выдаём названия и ковры закрытых турниров.
+  return {
+    id: row.id, orgName: row.event.org.name, expiresAt: row.expiresAt.toISOString(), awaitingApproval: row.openLink,
+    title: applicant ? '' : row.event.title || 'Турнир без названия',
+    venueNumbers: applicant ? [] : row.event.venues.filter(v => targets.has(v.id)).map(v => v.number).sort((a, b) => a - b),
+  };
+}
+
+function addressed(account: Recipient) {
+  if (account.email.toLowerCase().endsWith(LEGACY_ACCOUNT_DOMAIN)) invitationMissing();
+  // Пока письмо не отправлено, приглашение нельзя принять через входящие.
+  return { OR: [
+    { email: account.email, NOT: { tokenHash: { startsWith: DELIVERY_PENDING } } },
+    { targetAccountId: account.id },
+  ] };
+}
+
+function checkVersions(targets: InvitationVenue[], venues: Venue[]) {
+  const versions = new Map(venues.map(v => [v.id, v.assignmentVersion]));
+  if (!targets.length || targets.length !== venues.length || targets.some(v => versions.get(v.id) !== v.version)) {
+    conflict();
+  }
+}
+
+// У старых ссылок нет issuerKind. Проверяем, сохранил ли их автор хотя бы одно полномочие на этом турнире.
+async function checkIssuer(
+  tx: Tx, orgId: string, ownerAccountId: string | null,
+  row: { actorId: string; issuerKind: string | null; eventId: string },
+) {
+  const { actorId, issuerKind, eventId } = row;
+  if ((!issuerKind || issuerKind === 'organization') && actorId === orgId) return;
+  if (!await tx.account.findUnique({ where: { id: actorId, ...current }, select: { id: true } })) invitationMissing();
+  if ((!issuerKind || issuerKind === 'owner') && actorId === ownerAccountId) return;
+  if ((!issuerKind || issuerKind === 'executor') && await tx.executorEvent.findFirst({
+    where: { eventId, event: { orgId }, canAssignSecretaries: true, executor: { orgId, accountId: actorId } },
+    select: { eventId: true },
+  })) return;
+  invitationMissing();
+}
 
 function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
@@ -84,7 +141,8 @@ async function profileLocked(tx: Tx, eventId: string, orgId: string, secretarySt
 
 // Порядок блокировок совпадает с записью счёта. Для нескольких ковров
 // сортировка по ID одинакова даже у приглашений с пересекающимися списками.
-async function lock(tx: Tx, { orgId, executorAccountId }: EventScope, eventId: string, ids?: string[]) {
+async function lock(tx: Tx, scope: EventScope & Partial<Actor>, eventId: string, ids?: string[]) {
+  const { orgId, executorAccountId } = scope;
   const venues: Venue[] = ids?.length === 0 ? [] : await tx.$queryRaw<Venue[]>`
     SELECT v.id, v.number, v."secretaryAccountId", v."assignmentVersion"
     FROM "Venue" v JOIN "Event" e ON e.id = v."eventId"
@@ -101,7 +159,9 @@ async function lock(tx: Tx, { orgId, executorAccountId }: EventScope, eventId: s
   const event = await tx.event.findUnique({
     where: { id: eventId, orgId, ...executorFilter(executorAccountId, true), org: { isActive: true } }, select: eventSelect,
   });
-  if (!event) throw new NotFoundException('Турнир недоступен');
+  if (!event || (scope.byAccount && !executorAccountId && event.org.ownerAccountId !== scope.actorId)) {
+    throw new NotFoundException('Турнир недоступен');
+  }
   return { event, venues };
 }
 
@@ -149,30 +209,51 @@ export class SecretaryAccessService {
           eventId, event: { orgId }, revokedAt: null,
           OR: [{ acceptedAt: { not: null } }, { expiresAt: { gt: new Date() } }],
         },
-        select: { id: true, email: true, venues: true, expiresAt: true, acceptedById: true },
+        select: {
+          id: true, email: true, venues: true, expiresAt: true, acceptedById: true,
+          targetAccountId: true, openLink: true,
+        },
         orderBy: { createdAt: 'desc' },
       });
-      const accountIds = rows.flatMap(row => row.acceptedById ? [row.acceptedById] : []);
+      const accountIds = rows.map(row => row.acceptedById ?? row.targetAccountId).filter(Boolean);
       const contacts = await tx.account.findMany({
-        where: { id: { in: accountIds }, emailVerifiedAt: { not: null } },
-        select: { id: true, email: true, displayName: true }, orderBy: { displayName: 'asc' },
+        where: { id: { in: accountIds }, ...personalAccount },
+        select: { id: true, publicId: true, displayName: true }, orderBy: { displayName: 'asc' },
       });
+      const byId = new Map(contacts.map(contact => [contact.id, contact]));
+      const accepted = new Map<string, string | null>();
+      for (const { acceptedById, email } of rows) {
+        if (acceptedById && !accepted.has(acceptedById)) accepted.set(acceptedById, email);
+      }
+      const requests = await tx.secretaryAudit.findMany({
+        where: { eventId, event: { orgId }, kind: 'replacement_requested' }, select: { details: true, actorId: true },
+      });
+      const needsReplacement = new Set(requests.map(({ details, actorId }) => {
+        const { venueId, assignmentVersion } = details as { venueId: string; assignmentVersion: number };
+        return `${venueId}:${actorId}:${assignmentVersion}`;
+      }));
       return {
-        eventId, title: event.title || 'Турнир без названия', secretaryProfile: event.secretaryProfile,
+        eventId, orgName: event.org.name, title: event.title || 'Турнир без названия', secretaryProfile: event.secretaryProfile,
         secretaryUntil: event.org.secretaryUntil?.toISOString() ?? null, ended, locked,
         enabled: !ended && secretaryEnabled(event),
         canActivate: !ended && !locked && !!event.org.secretaryUntil && event.org.secretaryUntil > new Date(),
         venues: event.venues.map(({ secretaryAccount, ...v }) => ({
           ...v, secretaryName: secretaryAccount?.displayName ?? null,
+          replacementRequested: needsReplacement.has(`${v.id}:${v.secretaryAccountId}:${v.assignmentVersion}`),
         })),
         invitations: ended ? [] : rows.filter(row => !row.acceptedById).map(row => {
           const targets = row.venues as InvitationVenue[];
+          const target = byId.get(row.targetAccountId);
           return {
             id: row.id, email: row.email, expiresAt: row.expiresAt.toISOString(), venueIds: targets.map(v => v.id),
+            applicant: row.openLink && !!target,
+            displayName: target?.displayName, publicId: target?.publicId ?? undefined,
             status: targets.every(v => versions.get(v.id) === v.version) ? 'pending' as const : 'conflict' as const,
           };
         }),
-        secretaries: contacts.map(({ id, ...contact }) => ({ accountId: id, ...contact })),
+        secretaries: contacts.filter(c => accepted.has(c.id)).map(({ id, displayName, publicId }) => ({
+          accountId: id, displayName, publicId: publicId ?? undefined, email: accepted.get(id) ?? undefined,
+        })),
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -246,37 +327,72 @@ export class SecretaryAccessService {
     }
   }
 
-  async invite(actor: Organizer, eventId: string, input: SecretaryInvitationInputDto) {
+  async invite(
+    actor: Organizer, eventId: string, input: SecretaryInvitationInputDto, openLink = false,
+  ): Promise<SecretaryInvitationLinkDto | undefined> {
+    requireInvitations();
     const { orgId } = actor;
-    const email = input.email.trim().toLowerCase();
-    if (email.endsWith(LEGACY_ACCOUNT_DOMAIN)) throw new BadRequestException('Укажите адрес электронной почты');
+    const email = input.email?.trim().toLowerCase();
+    const publicId = normalizeAccountPublicId(input.publicId);
+    if (!openLink && (!!email === !!input.publicId || (input.publicId && !publicId) || email?.endsWith(LEGACY_ACCOUNT_DOMAIN))) {
+      throw new BadRequestException('Укажите почту или корректный ID аккаунта');
+    }
     await this.confirm(actor, eventId, input.password);
-    if (!this.mail.canSendToRecipient()) throw new ServiceUnavailableException('Отправка писем временно недоступна');
+    if (email && !this.mail.canSendToRecipient()) throw new ServiceUnavailableException('Отправка писем временно недоступна');
     const token = randomBytes(32).toString('base64url');
+    const tokenHash = digest(token);
     const link = new URL('/profile', process.env.SITE_URL?.trim() || 'https://liga-live.ru');
-    link.hash = new URLSearchParams({ secretaryInvitation: token }).toString();
-    const { id, numbers, title } = await this.prisma.$transaction(async tx => {
+    link.hash = new URLSearchParams({ [openLink ? 'secretaryApplication' : 'secretaryInvitation']: token }).toString();
+    const { id, numbers, title, expiresAt } = await this.prisma.$transaction(async tx => {
       const { event, venues } = await lock(tx, actor, eventId, input.venueIds);
       if (venues.length !== input.venueIds.length) throw new NotFoundException('Ковёр не найден');
       requireModule(event);
-      limit(this.deliveries, email);
-      const replaced = await tx.secretaryInvitation.updateManyAndReturn({
-        where: { eventId, event: { orgId }, email, acceptedAt: null, revokedAt: null },
-        data: { revokedAt: new Date() }, select: { id: true },
+      const { assignmentVersions } = input;
+      if (assignmentVersions) {
+        if (assignmentVersions.length !== input.venueIds.length) throw new BadRequestException('Проверьте версии ковров');
+        checkVersions(input.venueIds.map((id, i) => ({ id, version: assignmentVersions[i] })), venues);
+      }
+      const target = publicId && await tx.account.findUnique({
+        where: { publicId, ...publicAccount }, select: { id: true },
       });
+      if (publicId && !target) throw new NotFoundException('Профиль недоступен');
+      if (email || target) limit(this.deliveries, email ?? target.id);
       const targets = venues.map(v => ({ id: v.id, version: v.assignmentVersion }));
+      const previous = { eventId, event: { orgId }, ...pending() };
+      // Перевыпуск ссылки на тот же набор ковров закрывает и уже поданную заявку.
+      let recipient: Prisma.SecretaryInvitationWhereInput;
+      if (openLink) {
+        const links = await tx.secretaryInvitation.findMany({
+          where: { ...previous, actorId: actor.actorId, openLink: true }, select: { id: true, venues: true },
+        });
+        const same = links.filter(row => {
+          const old = row.venues as InvitationVenue[];
+          return old.length === targets.length && old.every(v => input.venueIds.includes(v.id));
+        });
+        recipient = { id: { in: same.map(row => row.id) } };
+      } else {
+        recipient = email ? { email } : { openLink: false, targetAccountId: target.id };
+      }
+      const replaced = await tx.secretaryInvitation.updateManyAndReturn({
+        where: { ...previous, ...recipient }, data: { revokedAt: new Date() }, select: { id: true },
+      });
       const invitation = await tx.secretaryInvitation.create({
         data: {
-          eventId, email, venues: targets, tokenHash: digest(token), actorId: actor.actorId,
+          eventId, email, openLink, targetAccountId: target?.id, venues: targets,
+          tokenHash: email ? DELIVERY_PENDING + tokenHash : tokenHash,
+          actorId: actor.actorId, issuerKind: actor.executorAccountId ? 'executor' : actor.byAccount ? 'owner' : 'organization',
           expiresAt: new Date(Date.now() + INVITATION_TTL),
         },
-        select: { id: true },
+        select: { id: true, expiresAt: true },
       });
       await audit(tx, eventId, actor, 'invite', {
         invitationId: invitation.id, targets, replaced: replaced.map(r => r.id),
+        mode: openLink ? 'link' : email ? 'email' : 'profile',
       });
-      return { id: invitation.id, numbers: venues.map(v => v.number).sort((a, b) => a - b), title: event.title };
+      return { ...invitation, numbers: venues.map(v => v.number).sort((a, b) => a - b), title: event.title };
     });
+    if (openLink) return { link: link.toString(), expiresAt: expiresAt.toISOString() };
+    if (!email) return;
     const registration = input.createAccount ? ' Если аккаунта ещё нет, зарегистрируйтесь и подтвердите почту.' : '';
     const sent = await this.mail.sendTo(email, 'Приглашение секретаря Лига Лайв', [
       `Вас приглашают вести счёт на турнире «${title}». Номера ковров — ${numbers.join(', ')}.`,
@@ -292,6 +408,10 @@ export class SecretaryAccessService {
       });
       throw new ServiceUnavailableException('Не удалось отправить приглашение. Повторите попытку.');
     }
+    await this.prisma.secretaryInvitation.updateMany({
+      where: { id, eventId, event: { orgId }, ...pending(), tokenHash: DELIVERY_PENDING + tokenHash },
+      data: { tokenHash },
+    });
   }
 
   async cancel(actor: Organizer, eventId: string, id: string) {
@@ -306,34 +426,168 @@ export class SecretaryAccessService {
     });
   }
 
-  async accept(account: { id: string; email: string }, token: string) {
+  async inbox(account: Recipient) {
+    const recipient = await this.prisma.account.findUnique({
+      where: { id: account.id, email: account.email, ...current }, select: { displayName: true, publicId: true },
+    });
+    if (!recipient) invitationMissing();
+    const rows = await this.prisma.secretaryInvitation.findMany({
+      where: { ...addressed(account), ...pending(), event: activeEvent }, select: inboxSelect, orderBy: { createdAt: 'desc' },
+    });
+    return { items: rows.filter(row => secretaryEnabled(row.event)).map(row => ({
+      ...inboxItem(row, row.openLink), ...recipient,
+    })) };
+  }
+
+  async requests(orgId: string) {
+    if (!orgId) throw new NotFoundException('Организация не найдена');
+    const rows = await this.prisma.secretaryInvitation.findMany({
+      where: { ...pending(), event: { ...activeEvent, orgId }, openLink: true, targetAccountId: { not: null } },
+      select: inboxSelect, orderBy: { createdAt: 'desc' },
+    });
+    const accounts = await this.prisma.account.findMany({
+      where: { id: { in: rows.map(r => r.targetAccountId) }, ...personalAccount },
+      select: { id: true, displayName: true, publicId: true },
+    });
+    const byId = new Map(accounts.map(a => [a.id, a]));
+    return { items: rows.flatMap(row => {
+      const applicant = byId.get(row.targetAccountId);
+      return applicant && secretaryEnabled(row.event) ? [{
+        ...inboxItem(row), eventId: row.event.id, displayName: applicant.displayName, publicId: applicant.publicId,
+      }] : [];
+    }) };
+  }
+
+  async preview(account: Recipient, token: string) {
+    requireInvitations();
+    const row = await this.prisma.secretaryInvitation.findFirst({
+      where: { openLink: true, tokenHash: digest(token), targetAccountId: null, ...pending(), event: activeEvent },
+      select: { expiresAt: true, event: { select: eventSelect } },
+    });
+    if (!row || !secretaryEnabled(row.event)) invitationMissing();
+    const applicant = await this.prisma.account.findUnique({
+      where: { id: account.id, ...current }, select: { displayName: true, publicId: true },
+    });
+    if (!applicant) invitationMissing();
+    if (!applicant.publicId) throw new BadRequestException('ID появится автоматически. Откройте ссылку после переноса аккаунта.');
+    return { ...applicant, orgName: row.event.org.name, expiresAt: row.expiresAt.toISOString() };
+  }
+
+  async apply(account: Recipient, token: string) {
+    requireInvitations();
     limit(this.activations, account.id);
-    const identity = { email: account.email, tokenHash: digest(token) };
+    await this.respond({ openLink: true, tokenHash: digest(token), targetAccountId: null }, { kind: 'apply', account });
+  }
+
+  async decline(account: Recipient, id: string) {
+    await this.prisma.$transaction(async tx => {
+      const row = await tx.secretaryInvitation.findFirst({
+        where: { id, ...addressed(account), ...pending(), event: activeEvent },
+        select: { eventId: true, event: { select: { orgId: true } } },
+      });
+      if (!row) invitationMissing();
+      const { eventId, event: { orgId } } = row;
+      await lock(tx, { orgId }, eventId, []);
+      const result = await tx.secretaryInvitation.updateMany({
+        where: { id, eventId, event: { orgId }, ...addressed(account), ...pending() }, data: { revokedAt: new Date() },
+      });
+      if (!result.count) invitationMissing();
+      await audit(tx, eventId, { actorId: account.id, byAccount: true }, 'decline', { invitationId: id });
+    });
+  }
+
+  accept(account: Recipient, input: { token: string } | { id: string }) {
+    limit(this.activations, account.id);
+    const identity = 'token' in input
+      ? { email: account.email, tokenHash: digest(input.token) }
+      : { id: input.id, ...addressed(account) };
+    return this.respond({ ...identity, openLink: false }, { kind: 'accept', account });
+  }
+
+  async approve(actor: Organizer, eventId: string, id: string, password: string) {
+    requireInvitations();
+    await this.confirm(actor, eventId, password);
+    await this.respond({
+      id, eventId, event: { orgId: actor.orgId }, openLink: true, targetAccountId: { not: null },
+    }, { kind: 'approve', actor });
+  }
+
+  private async respond(identity: Prisma.SecretaryInvitationWhereInput, response: InvitationResponse) {
+    requireInvitations();
+    const approver = response.kind === 'approve' ? response.actor : undefined;
     return this.prisma.$transaction(async tx => {
       const row = await tx.secretaryInvitation.findFirst({
-        where: { ...identity, ...pending(), event: { endedAt: null, org: { isActive: true } } },
-        select: { id: true, eventId: true, event: { select: { orgId: true } }, venues: true },
+        where: { AND: [identity, { event: activeEvent }], ...pending() },
+        select: {
+          id: true, eventId: true, event: { select: { orgId: true } }, venues: true, actorId: true,
+          issuerKind: true, email: true, targetAccountId: true,
+        },
       });
       if (!row) invitationMissing();
       const { eventId, event: { orgId } } = row;
       const targets = row.venues as InvitationVenue[];
-      const { event, venues } = await lock(tx, { orgId }, eventId, targets.map(v => v.id));
-      const result = await tx.secretaryInvitation.updateMany({
-        where: { id: row.id, eventId, event: { orgId }, ...identity, ...pending() },
-        data: { acceptedAt: new Date(), acceptedById: account.id },
+      const { event, venues } = await lock(tx, approver ?? { orgId }, eventId, targets.map(v => v.id));
+      if (!secretaryEnabled(event)) invitationMissing();
+      await checkIssuer(tx, orgId, event.org.ownerAccountId, row);
+      const account = await tx.account.findUnique({
+        where: {
+          id: response.kind === 'approve' ? row.targetAccountId : response.account.id,
+          email: row.email ?? undefined, ...current,
+        },
+        select: { id: true, publicId: true },
       });
-      if (!result.count || !secretaryEnabled(event)) invitationMissing();
-      const versions = new Map(venues.map(v => [v.id, v.assignmentVersion]));
-      if (!targets.length || targets.length !== venues.length || targets.some(v => versions.get(v.id) !== v.version)) {
-        conflict();
-      }
-      const changes = await assign(tx, orgId, eventId, venues, account.id);
-      await audit(tx, eventId, { actorId: account.id, byAccount: true }, 'accept', { invitationId: row.id, changes });
+      if (!account || (response.kind === 'apply' && !account.publicId)) invitationMissing();
+      const result = await tx.secretaryInvitation.updateMany({
+        where: { id: row.id, eventId, event: { orgId }, targetAccountId: row.targetAccountId, AND: [identity], ...pending() },
+        data: response.kind === 'apply'
+          ? { targetAccountId: account.id }
+          : { acceptedAt: new Date(), acceptedById: account.id },
+      });
+      if (!result.count) invitationMissing();
+      checkVersions(targets, venues);
+      const changes = response.kind === 'apply' ? [] : await assign(tx, orgId, eventId, venues, account.id);
+      await audit(tx, eventId, approver ?? { actorId: account.id, byAccount: true }, response.kind, {
+        invitationId: row.id, issuerId: row.actorId, accountId: account.id, changes,
+      });
       return { eventId };
     });
   }
 
+  async requestReplacement(accountId: string, eventId: string, venueId: string, assignmentVersion: number) {
+    await this.prisma.$transaction(async tx => {
+      const scope = await tx.event.findUnique({
+        where: { id: eventId, ...activeEvent, publishedAt: { not: null }, venues: { some: { id: venueId, secretaryAccountId: accountId } } },
+        select: { orgId: true },
+      });
+      if (!scope) throw new NotFoundException('Ковёр не найден');
+      const { event, venues } = await lock(tx, scope, eventId, [venueId]);
+      if (venues[0]?.secretaryAccountId !== accountId) throw new NotFoundException('Ковёр не найден');
+      requireModule(event);
+      if (venues[0].assignmentVersion !== assignmentVersion) conflict();
+      const live = await tx.bout.findFirst({
+        where: {
+          eventId, event: { ...scope, publishedAt: { not: null }, startedAt: { not: null } },
+          venueId, venue: { eventId, scoreSource: { notIn: ['uww', 'manual'] } },
+          startedAt: { not: null }, endedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!live) throw new NotFoundException('Схватка недоступна');
+      const previous = await tx.secretaryAudit.findFirst({
+        where: {
+          eventId, event: scope, kind: 'replacement_requested', actorId: accountId,
+          AND: [{ details: { path: ['venueId'], equals: venueId } }, { details: { path: ['assignmentVersion'], equals: assignmentVersion } }],
+        },
+        select: { id: true },
+      });
+      if (!previous) await audit(tx, eventId, { actorId: accountId, byAccount: true }, 'replacement_requested', {
+        venueId, assignmentVersion,
+      });
+    });
+  }
+
   async transfer(actor: Organizer, eventId: string, venueId: string, input: SecretaryTransferInputDto) {
+    if (input.accountId) requireInvitations();
     const { orgId } = actor;
     const { accountId, assignmentVersion, password } = input;
     if (accountId) await this.confirm(actor, eventId, password);
@@ -347,7 +601,7 @@ export class SecretaryAccessService {
           select: { id: true },
         });
         if (!accepted || !await tx.account.findUnique({
-          where: { id: accountId, emailVerifiedAt: { not: null } }, select: { id: true },
+          where: { id: accountId, ...current }, select: { id: true },
         })) throw new NotFoundException('Секретарь не найден');
       }
       if (venues[0].assignmentVersion !== assignmentVersion) conflict();
@@ -363,14 +617,18 @@ export class SecretaryAccessService {
       const { venues } = await lock(tx, actor, eventId);
       const accepted = await tx.secretaryInvitation.findFirst({
         where: { eventId, event: { orgId }, acceptedById: accountId, acceptedAt: { not: null }, revokedAt: null },
-        select: { email: true },
+        select: { id: true },
       });
       if (!accepted) throw new NotFoundException('Секретарь не найден');
+      const account = await tx.account.findUnique({ where: { id: accountId }, select: { email: true } });
       const changes = await assign(tx, orgId, eventId, venues.filter(v => v.secretaryAccountId === accountId), null);
       await tx.secretaryInvitation.updateMany({
         where: {
           eventId, event: { orgId }, revokedAt: null,
-          OR: [{ acceptedById: accountId }, { email: accepted.email, acceptedAt: null }],
+          OR: [
+            { acceptedById: accountId }, { targetAccountId: accountId, acceptedAt: null },
+            ...(account ? [{ email: account.email, acceptedAt: null }] : []),
+          ],
         },
         data: { revokedAt: new Date() },
       });

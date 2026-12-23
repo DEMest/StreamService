@@ -462,6 +462,37 @@
         ]
       }
     },
+    "/v1/auth/id-countries": {
+      "get": {
+        "operationId": "accountAuthIdCountries",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountIdOptionsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/auth/verify-email": {
       "post": {
         "operationId": "accountAuthVerifyEmail",
@@ -492,7 +523,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AccountPasswordLinkDto"
+                "$ref": "#/components/schemas/AccountVerificationDto"
               }
             }
           }
@@ -509,6 +540,16 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -1167,6 +1208,351 @@
           },
           {
             "accessCookie": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/v1/public/profiles/{publicId}": {
+      "get": {
+        "operationId": "publicAccountProfile",
+        "parameters": [
+          {
+            "name": "publicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/v1/public/profiles/{publicId}/avatar": {
+      "get": {
+        "operationId": "publicAccountAvatar",
+        "parameters": [
+          {
+            "name": "publicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[0-9]{15}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/v1/me/visibility": {
+      "put": {
+        "operationId": "publicAccountVisibility",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileVisibilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
+    "/v1/org/invitation-recipients": {
+      "post": {
+        "operationId": "publicAccountKnown",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnownRecipientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicAccountDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
           }
         ],
         "tags": [
@@ -1952,6 +2338,353 @@
         ]
       }
     },
+    "/v1/org/events/{eventId}/secretary-invitations/link": {
+      "post": {
+        "operationId": "secretaryAccessLink",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryInvitationTargetsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryInvitationLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/secretary-requests": {
+      "get": {
+        "operationId": "secretaryAccessRequests",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryRequestsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/org/events/{eventId}/secretary-invitations/{id}/approve": {
+      "post": {
+        "operationId": "secretaryAccessApprove",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
     "/v1/org/events/{eventId}/secretary-invitations/{id}": {
       "delete": {
         "operationId": "secretaryAccessCancel",
@@ -2149,6 +2882,16 @@
             }
           },
           "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -2361,6 +3104,635 @@
         ]
       }
     },
+    "/v1/me/secretary-events/{eventId}/venues/{venueId}/replacement": {
+      "post": {
+        "operationId": "secretaryAccessReplacement",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "venueId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryReplacementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations": {
+      "get": {
+        "operationId": "secretaryAccessInbox",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryInboxDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations/preview": {
+      "post": {
+        "operationId": "secretaryAccessPreview",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryAcceptInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations/apply": {
+      "post": {
+        "operationId": "secretaryAccessApply",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretaryAcceptInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations/{id}/decline": {
+      "post": {
+        "operationId": "secretaryAccessDecline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
+    "/v1/me/secretary-invitations/{id}/accept": {
+      "post": {
+        "operationId": "secretaryAccessAcceptById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretaryAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "secretary-access"
+        ]
+      }
+    },
     "/v1/me/secretary-invitations/accept": {
       "post": {
         "operationId": "secretaryAccessAccept",
@@ -2447,6 +3819,16 @@
             }
           },
           "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -5909,6 +7291,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5989,6 +7391,26 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -6161,6 +7583,336 @@
         ]
       }
     },
+    "/v1/org/executors/{executorId}/approve": {
+      "post": {
+        "operationId": "studioExecutorApprove",
+        "parameters": [
+          {
+            "name": "executorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExecutorVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/org/executors/{executorId}/reject": {
+      "post": {
+        "operationId": "studioExecutorReject",
+        "parameters": [
+          {
+            "name": "executorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExecutorVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executor-invitations": {
+      "get": {
+        "operationId": "studioExecutorInbox",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExecutorInboxDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executor-invitations/preview": {
+      "post": {
+        "operationId": "studioExecutorPreview",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExecutorAcceptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExecutorPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
     "/v1/me/executor-invitations/accept": {
       "post": {
         "operationId": "studioExecutorAccept",
@@ -6195,6 +7947,238 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executor-invitations/{invitationId}/decline": {
+      "post": {
+        "operationId": "studioExecutorDecline",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executor-invitations/{invitationId}/withdraw": {
+      "post": {
+        "operationId": "studioExecutorWithdraw",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "studio-events"
+        ]
+      }
+    },
+    "/v1/me/executors/{executorId}": {
+      "delete": {
+        "operationId": "studioExecutorLeave",
+        "parameters": [
+          {
+            "name": "executorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "400": {
             "description": "",
@@ -6263,6 +8247,15 @@
               "maximum": 100,
               "default": 20,
               "type": "integer"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
             }
           },
           {
@@ -10511,6 +12504,14 @@
       "AccountStateDto": {
         "type": "object",
         "properties": {
+          "technical": {
+            "type": "boolean",
+            "description": "Технический владелец организации без личной почты."
+          },
+          "needsPublicId": {
+            "type": "boolean",
+            "description": "Автоматическая выдача ID существующему аккаунту ещё не завершена."
+          },
           "hasDelegatedEvents": {
             "type": "boolean"
           },
@@ -10700,6 +12701,10 @@
           "sub": {
             "type": "string"
           },
+          "staffId": {
+            "type": "string",
+            "description": "Служебный ID виден только главному администратору в его сессии."
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -10780,6 +12785,86 @@
           "displayName"
         ]
       },
+      "AccountCountryDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "AccountIdOptionsDto": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountCountryDto"
+            }
+          },
+          "suggestedCountry": {
+            "type": "string",
+            "description": "Подсказка по IP, которую можно заменить или пропустить."
+          },
+          "countrySource": {
+            "type": "string",
+            "enum": [
+              "db-ip"
+            ],
+            "description": "Поставщик данных для указания источника рядом с подсказкой."
+          }
+        },
+        "required": [
+          "countries"
+        ]
+      },
+      "AccountVerificationDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "format": "password",
+            "writeOnly": true
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "description": "Код страны M49. По умолчанию 000 — не указывать."
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "AccountEmailDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
       "AccountPasswordLinkDto": {
         "type": "object",
         "properties": {
@@ -10800,19 +12885,6 @@
         "required": [
           "token",
           "password"
-        ]
-      },
-      "AccountEmailDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 254
-          }
-        },
-        "required": [
-          "email"
         ]
       },
       "AccountConsentDto": {
@@ -10850,6 +12922,13 @@
       "AccountProfileDto": {
         "type": "object",
         "properties": {
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          },
+          "publicProfile": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -10865,6 +12944,8 @@
           }
         },
         "required": [
+          "publicId",
+          "publicProfile",
           "id",
           "email",
           "displayName",
@@ -10893,6 +12974,63 @@
         },
         "required": [
           "file"
+        ]
+      },
+      "PublicAccountDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "publicId",
+          "displayName",
+          "avatarUrl"
+        ]
+      },
+      "ProfileVisibilityDto": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$"
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "adult": {
+            "type": "boolean",
+            "description": "При публикации владелец подтверждает своё совершеннолетие."
+          }
+        },
+        "required": [
+          "publicId",
+          "visible"
+        ]
+      },
+      "KnownRecipientDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "OverviewLayoutDto": {
@@ -11239,6 +13377,9 @@
             "type": "string",
             "nullable": true
           },
+          "replacementRequested": {
+            "type": "boolean"
+          },
           "assignmentVersion": {
             "type": "integer"
           },
@@ -11267,6 +13408,16 @@
             "type": "string"
           },
           "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "applicant": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
             "type": "string"
           },
           "venueIds": {
@@ -11304,20 +13455,26 @@
           "displayName": {
             "type": "string"
           },
-          "email": {
+          "publicId": {
             "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "Только при принятом приглашении по почте."
           }
         },
         "required": [
           "accountId",
-          "displayName",
-          "email"
+          "displayName"
         ]
       },
       "SecretaryAccessDto": {
         "type": "object",
         "properties": {
           "eventId": {
+            "type": "string"
+          },
+          "orgName": {
             "type": "string"
           },
           "title": {
@@ -11393,10 +13550,10 @@
       "SecretaryInvitationInputDto": {
         "type": "object",
         "properties": {
-          "email": {
+          "password": {
             "type": "string",
-            "format": "email",
-            "maxLength": 254
+            "format": "password",
+            "writeOnly": true
           },
           "venueIds": {
             "minItems": 1,
@@ -11406,10 +13563,21 @@
               "type": "string"
             }
           },
-          "password": {
+          "assignmentVersions": {
+            "description": "Версии выбранных ковров в порядке venueIds.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "email": {
             "type": "string",
-            "format": "password",
-            "writeOnly": true
+            "format": "email",
+            "maxLength": 254
+          },
+          "publicId": {
+            "type": "string",
+            "description": "Публичный номер личного аккаунта вместо почты."
           },
           "createAccount": {
             "type": "boolean",
@@ -11417,8 +13585,128 @@
           }
         },
         "required": [
-          "email",
-          "venueIds",
+          "password",
+          "venueIds"
+        ]
+      },
+      "SecretaryInvitationTargetsDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          },
+          "venueIds": {
+            "minItems": 1,
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assignmentVersions": {
+            "description": "Версии выбранных ковров в порядке venueIds.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "password",
+          "venueIds"
+        ]
+      },
+      "SecretaryInvitationLinkDto": {
+        "type": "object",
+        "properties": {
+          "link": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "link",
+          "expiresAt"
+        ]
+      },
+      "SecretaryRequestDto": {
+        "type": "object",
+        "properties": {
+          "orgName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "venueNumbers": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "awaitingApproval": {
+            "type": "boolean"
+          },
+          "eventId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "orgName",
+          "expiresAt",
+          "displayName",
+          "publicId",
+          "id",
+          "title",
+          "venueNumbers",
+          "awaitingApproval",
+          "eventId"
+        ]
+      },
+      "SecretaryRequestsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryRequestDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SecretaryPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
           "password"
         ]
       },
@@ -11512,6 +13800,77 @@
           "items"
         ]
       },
+      "SecretaryReplacementDto": {
+        "type": "object",
+        "properties": {
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "assignmentVersion"
+        ]
+      },
+      "SecretaryInboxItemDto": {
+        "type": "object",
+        "properties": {
+          "orgName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "venueNumbers": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "awaitingApproval": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orgName",
+          "expiresAt",
+          "displayName",
+          "publicId",
+          "id",
+          "title",
+          "venueNumbers",
+          "awaitingApproval"
+        ]
+      },
+      "SecretaryInboxDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretaryInboxItemDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "SecretaryAcceptInputDto": {
         "type": "object",
         "properties": {
@@ -11524,6 +13883,31 @@
         },
         "required": [
           "token"
+        ]
+      },
+      "SecretaryPreviewDto": {
+        "type": "object",
+        "properties": {
+          "orgName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "orgName",
+          "expiresAt",
+          "displayName",
+          "publicId"
         ]
       },
       "SecretaryAcceptedDto": {
@@ -12000,6 +14384,9 @@
           "orgName": {
             "type": "string"
           },
+          "orgSlug": {
+            "type": "string"
+          },
           "isPublic": {
             "type": "boolean"
           },
@@ -12015,6 +14402,7 @@
           "name",
           "slug",
           "orgName",
+          "orgSlug",
           "isPublic",
           "isLive",
           "recordingEnabled"
@@ -14494,6 +16882,37 @@
           "broadcasts"
         ]
       },
+      "StudioExecutorApplicantDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "displayName",
+          "publicId"
+        ]
+      },
+      "StudioPendingSecretariesDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eventId",
+          "count"
+        ]
+      },
       "StudioExecutorEventDto": {
         "type": "object",
         "properties": {
@@ -14515,6 +16934,30 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "invitationType": {
+            "type": "string",
+            "enum": [
+              "open",
+              "email",
+              "publicId"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/StudioExecutorApplicantDto"
+          },
+          "email": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          },
+          "pendingSecretaryInvitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioPendingSecretariesDto"
+            }
           },
           "nickname": {
             "type": "string"
@@ -14609,6 +17052,9 @@
       "StudioAccessDto": {
         "type": "object",
         "properties": {
+          "orgName": {
+            "type": "string"
+          },
           "executors": {
             "type": "array",
             "items": {
@@ -14629,6 +17075,7 @@
           }
         },
         "required": [
+          "orgName",
           "executors",
           "events",
           "streams"
@@ -14637,6 +17084,16 @@
       "StudioExecutorInputDto": {
         "type": "object",
         "properties": {
+          "publicId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Публичный ID. Без ID и почты создаётся открытая ссылка."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
           "nickname": {
             "type": "string",
             "maxLength": 80
@@ -14689,13 +17146,22 @@
         },
         "required": [
           "id",
-          "link",
           "expiresAt"
         ]
       },
       "StudioExecutorPatchDto": {
         "type": "object",
         "properties": {
+          "publicId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Публичный ID. Без ID и почты создаётся открытая ссылка."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
           "nickname": {
             "type": "string",
             "maxLength": 80
@@ -14749,18 +17215,184 @@
           }
         }
       },
+      "StudioExecutorVersionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "StudioExecutorInboxEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "canAssignSecretaries": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "canAssignSecretaries"
+        ]
+      },
+      "StudioExecutorInboxStreamDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "StudioExecutorInvitationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "requested"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioExecutorInboxEventDto"
+            }
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioExecutorInboxStreamDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orgName",
+          "nickname",
+          "expiresAt",
+          "status",
+          "events",
+          "streams"
+        ]
+      },
+      "StudioExecutorAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "orgName",
+          "version"
+        ]
+      },
+      "StudioExecutorInboxDto": {
+        "type": "object",
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioExecutorInvitationDto"
+            }
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioExecutorAssignmentDto"
+            }
+          }
+        },
+        "required": [
+          "invitations",
+          "assignments"
+        ]
+      },
       "StudioExecutorAcceptDto": {
         "type": "object",
         "properties": {
+          "requestAccess": {
+            "type": "boolean",
+            "description": "Явно отправить заявку по открытой ссылке после предпросмотра."
+          },
           "token": {
             "type": "string",
             "minLength": 43,
             "maxLength": 43,
             "writeOnly": true
+          },
+          "invitationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          }
+        }
+      },
+      "StudioExecutorPreviewDto": {
+        "type": "object",
+        "properties": {
+          "orgName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "publicId": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "open": {
+            "type": "boolean"
           }
         },
         "required": [
-          "token"
+          "orgName",
+          "displayName",
+          "publicId",
+          "expiresAt",
+          "open"
         ]
       },
       "StudioExecutorAcceptedDto": {
@@ -14773,7 +17405,8 @@
             "type": "string",
             "enum": [
               "events",
-              "channels"
+              "channels",
+              "requested"
             ]
           }
         },
@@ -14904,6 +17537,12 @@
             "type": "string",
             "nullable": true,
             "description": "Курсор следующей порции; `null` — это последняя порция."
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountOrganizationDto"
+            }
           },
           "delegated": {
             "type": "boolean"

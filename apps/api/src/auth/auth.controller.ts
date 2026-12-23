@@ -147,10 +147,11 @@ export class AuthController {
       },
     },
   })
-  me(@Req() req: AccountRequest): CurrentUserDto {
+  async me(@Req() req: AccountRequest): Promise<CurrentUserDto> {
     const { sessionId, staffSessionId, jti, ...user } = req.user!;
     return {
       ...user,
+      staffId: user.role === 'superadmin' ? await this.auth.staffId(user.sub) : undefined,
       ...(req.accountSession && { account: accountState(req.accountSession.account) }),
       type: user.type === 'access' ? 'access' : undefined,
     };

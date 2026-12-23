@@ -50,6 +50,32 @@ export class AccountPasswordLinkDto {
   password: string;
 }
 
+export class AccountVerificationDto extends AccountPasswordLinkDto {
+  @ApiPropertyOptional({ pattern: '^[0-9]{3}$', description: 'Код страны M49. По умолчанию 000 — не указывать.' })
+  @ValidateIf((_body, code) => code !== undefined)
+  @Matches(/^[0-9]{3}$/)
+  countryCode?: string;
+}
+
+export class AccountCountryDto {
+  @ApiProperty()
+  code: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+export class AccountIdOptionsDto {
+  @ApiProperty({ type: [AccountCountryDto] })
+  countries: AccountCountryDto[];
+
+  @ApiPropertyOptional({ description: 'Подсказка по IP, которую можно заменить или пропустить.' })
+  suggestedCountry?: string;
+
+  @ApiPropertyOptional({ enum: ['db-ip'], description: 'Поставщик данных для указания источника рядом с подсказкой.' })
+  countrySource?: 'db-ip';
+}
+
 export class AccountContextDto {
   @ApiProperty({ type: String, nullable: true, description: 'ID организации или null для личного контекста.' })
   @ValidateIf((_body, orgId) => orgId !== null)
@@ -71,6 +97,12 @@ export class AccountOrganizationDto {
 }
 
 export class AccountStateDto {
+  @ApiPropertyOptional({ description: 'Технический владелец организации без личной почты.' })
+  technical?: boolean;
+
+  @ApiPropertyOptional({ description: 'Автоматическая выдача ID существующему аккаунту ещё не завершена.' })
+  needsPublicId?: boolean;
+
   @ApiPropertyOptional()
   hasDelegatedEvents?: boolean;
 
@@ -102,6 +134,12 @@ export class AccountProfileUpdateDto {
 }
 
 export class AccountProfileDto {
+  @ApiProperty({ type: String, nullable: true })
+  publicId: string | null;
+
+  @ApiProperty()
+  publicProfile: boolean;
+
   @ApiProperty()
   id: string;
 

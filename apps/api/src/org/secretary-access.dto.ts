@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsString, Matches, Max, Min, MinLength, ValidateIf,
+  ArrayNotEmpty, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsString, Matches, Max, MaxLength, Min,
+  MinLength, ValidateIf,
 } from 'class-validator';
-import { AccountEmailDto } from '../auth/account.dto';
+import { Transform } from 'class-transformer';
 import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
 
 export class SecretaryInvitationParamsDto extends EventParamsDto {
@@ -23,7 +24,14 @@ export class SecretaryProfileInputDto {
   profile: 'greco-roman-v1' | null;
 }
 
-export class SecretaryInvitationInputDto extends AccountEmailDto {
+export class SecretaryPasswordDto {
+  @ApiProperty({ format: 'password', writeOnly: true })
+  @IsString()
+  @MinLength(1)
+  password: string;
+}
+
+export class SecretaryInvitationTargetsDto extends SecretaryPasswordDto {
   @ApiProperty({ type: [String], minItems: 1, uniqueItems: true })
   @IsArray()
   @ArrayNotEmpty()
@@ -31,15 +39,76 @@ export class SecretaryInvitationInputDto extends AccountEmailDto {
   @Matches(EVENT_ID_PATTERN, { each: true })
   venueIds: string[];
 
-  @ApiProperty({ format: 'password', writeOnly: true })
+  @ApiPropertyOptional({ type: [Number], description: 'Версии выбранных ковров в порядке venueIds.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray() @IsInt({ each: true }) @Min(0, { each: true }) @Max(2147483647, { each: true })
+  assignmentVersions?: number[];
+}
+
+export class SecretaryInvitationInputDto extends SecretaryInvitationTargetsDto {
+  @ApiPropertyOptional({ format: 'email', maxLength: 254 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsEmail({ allow_utf8_local_part: false })
+  @MaxLength(254)
+  email?: string;
+
+  @ApiPropertyOptional({ description: 'Публичный номер личного аккаунта вместо почты.' })
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MinLength(1)
-  password: string;
+  @MaxLength(32)
+  publicId?: string;
 
   @ApiPropertyOptional({ description: 'Добавить в письмо инструкцию по регистрации получателя.' })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   createAccount?: boolean;
+}
+
+export class SecretaryInboxParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN)
+  id: string;
+}
+
+export class SecretaryReplacementDto {
+  @ApiProperty({ type: 'integer', minimum: 0, maximum: 2147483647 })
+  @IsInt() @Min(0) @Max(2147483647)
+  assignmentVersion: number;
+}
+
+export class SecretaryInvitationLinkDto {
+  @ApiProperty({ format: 'uri' }) link: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt: string;
+}
+
+export class SecretaryPreviewDto {
+  @ApiProperty() orgName: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt: string;
+  @ApiProperty() displayName: string;
+  @ApiProperty({ type: String, nullable: true }) publicId: string | null;
+}
+
+export class SecretaryInboxItemDto extends SecretaryPreviewDto {
+  @ApiProperty() id: string;
+  @ApiProperty() title: string;
+  @ApiProperty({ type: [Number] }) venueNumbers: number[];
+  @ApiProperty() awaitingApproval: boolean;
+}
+
+export class SecretaryInboxDto {
+  @ApiProperty({ type: [SecretaryInboxItemDto] })
+  items: SecretaryInboxItemDto[];
+}
+
+export class SecretaryRequestDto extends SecretaryInboxItemDto {
+  @ApiProperty() eventId: string;
+}
+
+export class SecretaryRequestsDto {
+  @ApiProperty({ type: [SecretaryRequestDto] })
+  items: SecretaryRequestDto[];
 }
 
 export class SecretaryTransferInputDto {
@@ -107,6 +176,9 @@ export class SecretaryAssignmentsDto {
 }
 
 export class SecretaryAccessVenueDto extends SecretaryAssignedVenueDto {
+  @ApiPropertyOptional()
+  replacementRequested?: boolean;
+
   @ApiProperty({ type: 'integer' })
   assignmentVersion: number;
 
@@ -121,8 +193,17 @@ export class SecretaryInvitationDto {
   @ApiProperty()
   id: string;
 
-  @ApiProperty()
-  email: string;
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiPropertyOptional()
+  applicant?: boolean;
+
+  @ApiPropertyOptional()
+  displayName?: string;
+
+  @ApiPropertyOptional()
+  publicId?: string;
 
   @ApiProperty({ type: [String] })
   venueIds: string[];
@@ -141,11 +222,17 @@ export class SecretaryContactDto {
   @ApiProperty()
   displayName: string;
 
-  @ApiProperty()
-  email: string;
+  @ApiPropertyOptional()
+  publicId?: string;
+
+  @ApiPropertyOptional({ description: 'Только при принятом приглашении по почте.' })
+  email?: string;
 }
 
 export class SecretaryAccessDto extends SecretaryAcceptedDto {
+  @ApiPropertyOptional()
+  orgName?: string;
+
   @ApiProperty()
   title: string;
 

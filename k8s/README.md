@@ -356,13 +356,18 @@ promtool test rules k8s/monitoring/tests.yml infra/monitoring/tests/streams.yml 
 kubectl kustomize k8s/monitoring > /dev/null
 ```
 
-Для тестов нужны kubectl с Kustomize, Python 3 и nginx с поддержкой кеша
+Для тестов нужны kubectl с Kustomize, Python 3.9+, Node.js 20+ и nginx с поддержкой кеша
 (путь к бинарнику можно задать через `NGINX_BIN`). В тесте выпуска реальный
 рендеринг, а запросы к кластеру и HTTP при обновлении образов имитируются.
 
 ## До переключения production
 
-В prod Traefik завершает TLS и передаёт основной сайт и api.liga-live.ru в nginx
+На HostKey перед NodePort стоит внешний nginx. Для GeoIP используйте
+[отдельный Secret и каталог MMDB](../docs/rfcs/003-public-ids-rollout.md#подключение-на-hostkey).
+Применение патча Deployment перезапустит API. Смена образа не подключает том.
+При смене маршрута сначала проверьте, где перезаписывается адрес клиента.
+
+В манифестах prod Traefik завершает TLS и передаёт основной сайт и api.liga-live.ru в nginx
 на порту 8081. Чат идёт напрямую в API. nginx закрывает служебные маршруты,
 перенаправляет HLS мобильного API на сайт, кеширует live-плейлисты на секунду,
 сегменты на пять секунд и пишет статистику без ключей в общий с API том.

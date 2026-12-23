@@ -565,6 +565,8 @@ it('выбор всех ковров при приглашении не вклю
   act(() => button('Доступ').props.onClick());
   act(() => button('Добавить секретаря').props.onClick());
   expect(button('Отправить приглашение').props.disabled).toBe(true);
+  act(() => named('Получатель приглашения').props.onChange({ target: { value: 'secretary@example.test' } }));
+  act(() => button('Выбрать').props.onClick());
   act(() => button('Выбрать все').props.onClick());
   access = { ...access, venues: [...access.venues, { ...access.venues[0], id: 'v4', number: 4 }] };
   await act(async () => { await client.invalidateQueries({ queryKey: ['secretary-access', 'cup'] }); });
@@ -572,7 +574,6 @@ it('выбор всех ковров при приглашении не вклю
   expect(tree.root.findAllByProps({ type: 'checkbox' }).filter(input => !input.props.name)
     .map(input => input.props.checked)).toEqual([true, false]);
   const data = new FormData();
-  data.set('email', 'secretary@example.test');
   data.set('password', 'fixture');
   data.set('createAccount', 'on');
   const password = { value: 'fixture' };
@@ -584,9 +585,105 @@ it('выбор всех ковров при приглашении не вклю
       });
     });
     expect(post).toHaveBeenCalledWith('/v1/org/events/cup/secretary-invitations', {
-      email: 'secretary@example.test', password: 'fixture', createAccount: true, venueIds: ['v3'],
+      email: 'secretary@example.test', password: 'fixture', createAccount: true, venueIds: ['v3'], assignmentVersions: [3],
     });
     expect(password.value).toBe('');
+  } finally { formData.mockRestore(); }
+});
+
+it.each(['ID', 'QR'])('приглашает секретаря через %s с версией выбранного ковра', async method => {
+  board = { ...board, organizer: true, canAssignSecretaries: true };
+  await render();
+  act(() => button('Доступ').props.onClick());
+  act(() => button('Добавить секретаря').props.onClick());
+  const publicId = '643112611222333';
+  const link = 'https://example.test/profile#secretaryApplication=' + 'A'.repeat(43);
+  if (method === 'QR') {
+    act(() => button('Ссылка или QR').props.onClick());
+    post.mockResolvedValueOnce({ link, expiresAt: '2026-12-24T00:00:00Z' });
+  } else {
+    get.mockResolvedValueOnce({ publicId, displayName: 'Анна' });
+    act(() => named('Получатель приглашения').props.onChange({ target: { value: publicId } }));
+    await act(async () => button('Найти').props.onClick());
+    const choice = tree.root.findAllByType('span').find(node => node.children.includes('Выбрать'));
+    act(() => choice!.parent!.props.onClick());
+  }
+  act(() => button('Выбрать все').props.onClick());
+  const data = new FormData();
+  data.set('password', 'fixture');
+  const password = { value: 'fixture' };
+  const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+  try {
+    await act(async () => tree.root.findByType('form').props.onSubmit({
+      preventDefault: jest.fn(), currentTarget: { querySelector: () => password },
+    }));
+    expect(post).toHaveBeenCalledWith('/v1/org/events/cup/secretary-invitations' + (method === 'QR' ? '/link' : ''), {
+      ...(method === 'ID' && { publicId }), password: 'fixture', venueIds: ['v3'], assignmentVersions: [3],
+    });
+    expect(password.value).toBe('');
+    if (method === 'QR') {
+      expect(named('Ссылка на приглашение').props.value).toBe(link);
+      expect(JSON.stringify(tree.toJSON())).toContain('QR-код ссылки');
+      act(() => button('Готово').props.onClick());
+      expect(JSON.stringify(tree.toJSON())).not.toContain(link);
+    }
+  } finally { formData.mockRestore(); }
+});
+
+it('не отправляет приглашение после смены ответственного на выбранном ковре', async () => {
+  board = { ...board, organizer: true, canAssignSecretaries: true };
+  await render();
+  act(() => button('Доступ').props.onClick());
+  act(() => button('Добавить секретаря').props.onClick());
+  act(() => button('Ссылка или QR').props.onClick());
+  act(() => button('Выбрать все').props.onClick());
+  expect(button('Создать ссылку').props.disabled).toBe(false);
+  access = { ...access, venues: [{ ...access.venues[0], assignmentVersion: 4 }] };
+  await act(async () => { await client.invalidateQueries({ queryKey: ['secretary-access', 'cup'] }); });
+  await advance();
+  expect(button('Создать ссылку').props.disabled).toBe(true);
+  expect(button('Выбрать ковры заново')).toBeDefined();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('даёт запросить замену на свой ковёр без блокировки счёта', async () => {
+  await render();
+  post.mockResolvedValueOnce(undefined);
+  act(() => button('Запросить замену').props.onClick());
+  await advance();
+  expect(post).toHaveBeenCalledWith('/v1/me/secretary-events/cup/venues/v3/replacement', { assignmentVersion: 3 });
+  expect(JSON.stringify(tree.toJSON())).toContain('управление остаётся у вас');
+  expect(named('Красный +1')).toBeDefined();
+});
+
+it('показывает замену исполнителю, назначенному секретарём, без выдачи доступа к чужим назначениям', async () => {
+  board = { ...board, organizer: true, canAssignSecretaries: false };
+  get.mockImplementation(async url => url === path ? board : { items: [{ eventId: 'cup', venues: [{ id: 'v3' }] }] });
+  await render();
+  expect(button('Запросить замену')).toBeDefined();
+  expect(get.mock.calls.map(([url]) => url)).not.toContain('/v1/org/events/cup/secretaries');
+});
+
+it('показывает организатору ID заявителя и требует пароль для подтверждения', async () => {
+  board = { ...board, organizer: true, canAssignSecretaries: true };
+  access.invitations = [{
+    id: 'invite', applicant: true, email: null, displayName: 'Анна', publicId: '643112611222333',
+    venueIds: ['v3'], status: 'pending', expiresAt: '2026-12-24T00:00:00Z',
+  }];
+  access.venues[0].replacementRequested = true;
+  await render();
+  act(() => button('Доступ').props.onClick());
+  expect(JSON.stringify(tree.toJSON())).toContain('643 112 611 222 333');
+  expect(JSON.stringify(tree.toJSON())).toContain('Секретарь просит замену');
+  expect(button('Отклонить заявку')).toBeDefined();
+  expect(tree.root.findByProps({ name: 'password' }).props.required).toBe(true);
+  const data = new FormData();
+  data.set('password', 'fixture');
+  const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+  try {
+    act(() => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn(), currentTarget: { reset: jest.fn() } }));
+    await advance();
+    expect(post).toHaveBeenCalledWith('/v1/org/events/cup/secretary-invitations/invite/approve', { password: 'fixture' });
   } finally { formData.mockRestore(); }
 });
 

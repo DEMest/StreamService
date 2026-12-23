@@ -7,6 +7,7 @@ import AccessPage from './page';
 jest.mock('next/link', () => 'a');
 
 const data: Access = {
+  orgName: 'Клуб',
   events: [
     { id: 'a', title: 'Кубок лиги', startsOn: '2027-01-03', datesPending: false },
     { id: 'b', title: 'Первенство', startsOn: '2027-01-05', datesPending: true },
@@ -140,6 +141,7 @@ it('блокирует сохранение, если последний кан�
 it('выдаёт доступ к нескольким турнирам с разными правами и одной закрытой трансляции', async () => {
   await render();
   click('Дать доступ');
+  click('Ссылка или QR');
   change('nickname', 'Андрей');
   expect(button('Создать ссылку').props.disabled).toBe(true);
   check('Кубок лиги · 03.01.2027', true);
@@ -157,9 +159,71 @@ it('выдаёт доступ к нескольким турнирам с раз
   expect(JSON.stringify(client.getQueryData(accessKey))).not.toContain('#executorInvitation');
 });
 
+it('открывает назначения секретаря на выбранном турнире без выдачи прав исполнителя', async () => {
+  await render();
+  click('Дать доступ');
+  click('Секретарь');
+  expect(tree.root.findAllByProps({ name: 'nickname' })).toHaveLength(0);
+  change('secretaryTournament', 'b');
+  expect(tree.root.findByProps({ href: '/dashboard/events/b/secretary#access' }).children).toContain('Перейти к назначениям');
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('требует выбрать получателя и после сверки ID отправляет адресное приглашение без ссылки', async () => {
+  const publicId = '051112648271931';
+  await render();
+  click('Дать доступ');
+  check('Первенство', true);
+  change('nickname', 'Иван');
+  submit();
+  expect(post).not.toHaveBeenCalled();
+  get.mockResolvedValueOnce({ displayName: 'Анна', publicId, avatarUrl: null });
+  act(() => tree.root.findByProps({ 'aria-label': 'Получатель приглашения' }).props.onChange({ target: { value: '051 112 648 271 931' } }));
+  click('Найти');
+  await advance();
+  expect(get).toHaveBeenLastCalledWith('/v1/public/profiles/' + publicId);
+  expect(button('Отправить приглашение').props.disabled).toBe(true);
+  act(() => tree.root.findAllByType('button').find(node => node.findAllByType('span')
+    .some(span => span.children.includes('Выбрать')))!.props.onClick());
+  post.mockResolvedValueOnce({ id: 'b', expiresAt: '2027-01-03T13:00:00Z' });
+  submit();
+  await advance();
+  expect(post).toHaveBeenCalledWith('/v1/org/events/executor-invitations', {
+    publicId, nickname: 'Анна', events: [{ eventId: 'b', canAssignSecretaries: false }], streamIds: [],
+  });
+  expect(printed()).toContain('Приглашение отправлено');
+  expect(printed()).not.toContain('Одноразовая ссылка');
+});
+
+it('отправляет приглашение по почте без запроса на проверку регистрации', async () => {
+  await render();
+  click('Дать доступ');
+  const email = 'alex@example.test';
+  get.mockClear();
+  act(() => tree.root.findByProps({ 'aria-label': 'Получатель приглашения' }).props.onChange({ target: { value: email } }));
+  click('Выбрать');
+  await advance();
+  expect(get).not.toHaveBeenCalled();
+  check('Зал · /arena', true);
+  submit();
+  await advance();
+  expect(post).toHaveBeenCalledWith('/v1/org/events/executor-invitations', { email, nickname: 'alex', events: [], streamIds: ['live'] });
+});
+
+it.each([['Подтвердить', 'approve'], ['Отклонить', 'reject']])('%s заявку с показанной версией', async (action, path) => {
+  const requestedBy = { displayName: 'Анна', publicId: '051112648271931' };
+  get.mockResolvedValue({ ...data, executors: [{ ...data.executors[1], requestedBy }] });
+  await render();
+  expect(printed()).toContain('Анна · 051 112 648 271 931');
+  click(action);
+  await advance();
+  expect(post).toHaveBeenCalledWith(accessUrl + '/two/' + path, { version: 1 });
+});
+
 it('разрешает доступ только к каналу, без создания турнира', async () => {
   await render();
   click('Дать доступ');
+  click('Ссылка или QR');
   change('nickname', 'Режиссёр');
   check('Зал · /arena', true);
   submit();
@@ -167,6 +231,18 @@ it('разрешает доступ только к каналу, без соз�
   expect(post).toHaveBeenCalledWith('/v1/org/events/executor-invitations', {
     nickname: 'Режиссёр', events: [], streamIds: ['live'],
   });
+});
+
+it('показывает затронутые приглашения секретарям по турнирам', async () => {
+  get.mockResolvedValue({ ...data, executors: [{
+    ...data.executors[0], pendingSecretaryInvitations: [{ eventId: 'a', count: 2 }, { eventId: 'b', count: 1 }],
+    events: [{ eventId: 'a', canAssignSecretaries: true }, { eventId: 'b', canAssignSecretaries: true }],
+  }] });
+  await render();
+  edit('Тренер');
+  check('Назначать секретарей · Первенство', false);
+  expect(printed()).toContain('Закроются приглашения секретарям — Первенство · 1.');
+  expect(printed()).not.toContain('03.01.2027 · 2');
 });
 
 it('меняет права действующего исполнителя и предупреждает о ключах при отзыве канала', async () => {

@@ -18,6 +18,14 @@ model User {
   // Relations
   ads          Ad[]
   staffSessions StaffSession[]
+  mainAdminIdentity MainAdminIdentity?
+}
+
+/// Единственная привязка. Смена логина и роли не переносят номер другому сотруднику.
+model MainAdminIdentity {
+  staffId String @id @default("000000000000000")
+  userId  String @unique
+  user    User   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 }
 
 model StaffSession {
@@ -42,6 +50,8 @@ model PanelTicket {
 
 model Account {
   id                String           @id @default(cuid())
+  publicId          String?          @unique
+  publicProfile     Boolean          @default(false)
   email             String           @unique
   passwordHash      String
   displayName       String
@@ -64,6 +74,19 @@ model Account {
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
   studioAccess      StudioExecutor[]
+  idBackfill        AccountIdBackfill?
+}
+
+/// Случайная часть ID, сохранённая до завершения переноса.
+model AccountIdBackfill {
+  accountId String  @id
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  serial    Int
+}
+
+/// Триггер на Account навсегда резервирует выданный номер без данных владельца.
+model AccountPublicIdReservation {
+  publicId String @id
 }
 
 model AccountSession {
@@ -137,7 +160,7 @@ model Stream {
   @@unique([orgId, slug])
 }
 
-/// У одной организации один набор прав на аккаунт. До принятия ссылки аккаунт не известен.
+/// accountId появляется только при выдаче прав. До этого назначения принадлежат приглашению.
 model StudioExecutor {
   id         String       @id @default(cuid())
   orgId      String
@@ -148,11 +171,45 @@ model StudioExecutor {
   version    Int          @default(1)
   tokenHash  String?      @unique
   expiresAt  DateTime?
+  invitation ExecutorInvitation?
   events     ExecutorEvent[]
   streams    ExecutorStream[]
 
   @@unique([orgId, accountId])
   @@index([accountId])
+}
+
+/// У перевыпущенного приглашения новый id, даже если карточка осталась прежней.
+model ExecutorInvitation {
+  id               String         @id @default(cuid())
+  executorId       String         @unique
+  executor         StudioExecutor @relation(fields: [executorId], references: [id], onDelete: Cascade)
+  actorId          String
+  targetId         String?
+  email            String?
+  tokenHash        String?        @unique
+  requestedById    String?
+  issuedAtRevision BigInt
+  eventCount       Int
+  streamCount      Int
+
+  @@index([targetId])
+  @@index([email])
+  @@index([requestedById])
+}
+
+/// Порядок выдачи и отзыва сохраняется и при удалении карточки. Токены и почту не пишем.
+model ExecutorAudit {
+  id          BigInt   @id @default(autoincrement())
+  orgId       String
+  executorId  String
+  actorId     String
+  recipientId String?
+  kind        String
+  details     Json
+  createdAt   DateTime @default(now())
+
+  @@index([orgId, recipientId, id])
 }
 
 model ExecutorEvent {
@@ -561,7 +618,12 @@ model SecretaryInvitation {
   eventId      String
   event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   actorId      String
-  email        String
+  email        String?
+  /// Для приглашения по ID задаётся сразу, для открытой ссылки — при подаче заявки.
+  targetAccountId String?
+  openLink     Boolean   @default(false)
+  /// У ранее отправленных приглашений определяем полномочия по actorId.
+  issuerKind   String?
   tokenHash    String    @unique
   /// Ковры с версиями назначений в момент приглашения.
   venues       Json
@@ -572,6 +634,8 @@ model SecretaryInvitation {
   revokedAt    DateTime?
 
   @@index([eventId, email])
+  @@index([targetAccountId, expiresAt])
+  @@index([email, expiresAt])
 }
 
 model SecretaryAudit {

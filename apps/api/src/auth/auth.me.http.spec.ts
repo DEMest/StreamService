@@ -33,6 +33,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
           provide: PrismaService,
           useValue: {
             user: { findUnique: findUser }, organization: { findUnique: findOrg },
+            mainAdminIdentity: { findUnique: jest.fn().mockResolvedValue(null) },
             staffSession: { deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }) },
           },
         },

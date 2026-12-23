@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { organizerUrl } from '@/components/dashboard/secretary/secretary';
+import { ExecutorInvitations, ExecutorLink } from './ExecutorInvitations';
 import { FormLoading } from '@/components/FormLoading';
 import { studioHref } from '@/components/studioHref';
 import { useMeQuery } from '@/hooks/useMe';
@@ -15,6 +15,7 @@ import { EventSubscriptions } from './EventSubscriptions';
 import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
 import { useInvitationLink } from './useInvitationLink';
+import { ProfileNumber } from './ProfileNumber';
 
 function Retry({ retry }: { retry: () => void }) {
   return (
@@ -25,7 +26,7 @@ function Retry({ retry }: { retry: () => void }) {
   );
 }
 
-function Identity({ accountId }: { accountId: string }) {
+function Identity({ accountId, technical }: { accountId: string; technical?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -77,6 +78,7 @@ function Identity({ accountId }: { accountId: string }) {
           <p className="text-sm text-zinc-400">{email}</p>
         </div>
       </div>
+      {!technical && <ProfileNumber profile={profile.data} />}
       {editing ? (
         <fieldset disabled={busy} className="min-w-0 space-y-3">
           <label className="block text-sm">
@@ -157,28 +159,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
   const orgs = account?.organizations ?? [];
   const home = me && homeForRole(me.role);
   const studio = studioHref(me);
-  const personal = me?.role === 'account' && account && !account.needsContextSelection && !account.needsConsent;
-
-  async function acceptStudioAccess() {
-    if (!personal || !executor.token || progress.current?.open) return;
-    progress.current?.showModal();
-    executor.setError('');
-    try {
-      const body: ApiSchemas['StudioExecutorAcceptDto'] = { token: executor.token };
-      const { id, section } = await api.post<ApiSchemas['StudioExecutorAcceptedDto']>('/v1/me/executor-invitations/accept', body);
-      executor.close();
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ['me'] }),
-        client.invalidateQueries({ queryKey: ['studio-events'] }),
-      ]);
-      router.push(section ? `/dashboard/${section}` : organizerUrl(id));
-    } catch (reason) {
-      if (reason instanceof ApiRequestError && reason.status === 401) await session.refetch();
-      executor.setError(reason instanceof ApiRequestError ? reason.message : 'Нет связи. Попробуйте ещё раз.');
-    } finally {
-      progress.current?.close();
-    }
-  }
+  const personal = me?.role === 'account' && account && !account.technical && !account.needsContextSelection && !account.needsConsent;
 
   async function submit(action: Access['action'] | 'logout' | 'consent' | 'context', body: unknown) {
     if (progress.current?.open) return;
@@ -231,14 +212,14 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
             Приглашение исполнителя{executor.nickname && ` · ${executor.nickname}`}
           </h2>
           {executor.token && <>
-            <p>Вас приглашают в Студию. После принятия откроются выбранные организатором турниры или трансляции. Зрители увидят только организатора.</p>
             {personal ? (
-              <button type="button" className={primary} onClick={() => void acceptStudioAccess()}>
-                Принять приглашение
-              </button>
+              <ExecutorLink key={[account.id, account.needsPublicId, executor.token].join(':')} token={executor.token} close={requested => {
+                executor.close();
+                if (requested) setNotice('Заявка отправлена. Статус можно проверить в приглашениях.');
+              }} />
             ) : guest ? (
               <p>Войдите или создайте аккаунт. После подтверждения почты вернитесь в эту вкладку.</p>
-            ) : me && !account?.needsConsent && <p>{account
+            ) : me && !account?.needsConsent && <p>{account && !account.technical
               ? 'Чтобы принять турнир, выберите «Личный профиль» ниже.'
               : 'Выйдите и войдите в личный аккаунт с подтверждённой почтой.'}</p>}
           </>}
@@ -248,7 +229,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
           </button>
         </section>
       )}
-      <SecretaryInvitation signedIn={!!me} accountId={account && !account.needsConsent
+      <SecretaryInvitation needsPublicId={account?.needsPublicId} signedIn={!!me} accountId={account && !account.technical && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
       {session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
         panel ? <a href="/login" className={secondary}>Войти</a>
@@ -266,7 +247,12 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
             </form>
           ) : (
             <>
-              {account && !account.needsContextSelection && <Identity key={account.id} accountId={account.id} />}
+              {account?.needsPublicId && !account.needsContextSelection && (
+                <p role="status">ID появится автоматически после переноса аккаунта. Обновите страницу позже.</p>
+              )}
+              {account && !account.needsContextSelection && (
+                <Identity key={`identity-${account.id}`} accountId={account.id} technical={account.technical} />
+              )}
               {orgs.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-sm text-zinc-400">{account?.needsContextSelection ? 'Как войти?' : 'Выбранный профиль'}</p>
@@ -297,6 +283,9 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
                   <p className="font-semibold">
                     {me.role === 'superadmin' ? 'Администратор платформы' : 'Менеджер рекламы'}
                   </p>
+                  {panel && me.role === 'superadmin' && me.staffId && (
+                    <p className="text-sm tabular-nums">Служебный ID · {me.staffId.replace(/\d{3}(?=\d)/g, '$& ')}</p>
+                  )}
                   {panelPages.filter(({ path }) => sectionFor(path)?.roles.includes(me.role))
                     .map(({ path, label }) => (
                       <a key={path} href={panel ? path : panelHref(path)}
@@ -306,7 +295,8 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
                     ))}
                 </div>
               )}
-              {account && <SecretaryAssignments key={`assignments-${account.id}`} accountId={account.id} />}
+              {personal && <ExecutorInvitations key={`invitations-${account.id}`} accountId={account.id} />}
+              {account && !account.technical && <SecretaryAssignments key={`assignments-${account.id}`} accountId={account.id} />}
               {account && !account.needsContextSelection && <EventSubscriptions key={account.id} accountId={account.id} />}
               {me.orgSlug && (
                 <Link prefetch={false} href={`/watch/${me.orgSlug}`} className={secondary}>Моя страница</Link>

@@ -16,12 +16,11 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ApiErrorDto } from '../common/api/api-error';
 import { MultiviewLayoutDto } from '../common/viewer-layout.dto';
-import { CursorQueryDto } from '../common/api/cursor';
 import { EventBoutParamsDto, EventParamsDto, EventVenueParamsDto } from '../event/event-feed.dto';
 import { EventPartnerDto } from '../event/event-partner.dto';
 import {
   StudioArticleDto, StudioAthleteInputDto, StudioAthleteParamsDto, StudioBoutInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioEventQueryDto, StudioVenueStreamDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
+  StudioEventPageDto, StudioEventsQueryDto, StudioEventQueryDto, StudioVenueStreamDto, StudioImageInputDto, StudioImportedDto, StudioImportDto, StudioPartnerInputDto,
   StudioAssistantInputDto, StudioAssistantStatusDto, StudioSavedDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { StudioEventAccess } from './studio-event-access';
@@ -57,8 +56,11 @@ export class StudioEventController {
   @Roles('org_admin', 'account')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: StudioEventPageDto })
-  async list(@Req() req: AccountRequest, @Query() query: CursorQueryDto): Promise<StudioEventPageDto> {
+  async list(@Req() req: AccountRequest, @Query() query: StudioEventsQueryDto): Promise<StudioEventPageDto> {
     const page = await this.studio.list(this.access.scope(req), query);
+    if (page.delegated && !query.cursor) {
+      page.organizations = req.accountSession.account.studioAccess.filter(row => row._count.events).map(row => row.org);
+    }
     if (page.delegated && req.accountSession.account.studioAccess.some(row => row._count.streams)) {
       page.hasDelegatedStreams = true;
     }

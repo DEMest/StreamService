@@ -11,6 +11,7 @@ export class StudioChannelDto {
   @ApiProperty() name: string;
   @ApiProperty() slug: string;
   @ApiProperty() orgName: string;
+  @ApiProperty() orgSlug: string;
   @ApiProperty() isPublic: boolean;
   @ApiProperty() isLive: boolean;
   @ApiProperty() recordingEnabled: boolean;
@@ -33,7 +34,7 @@ export class ExecutorStreamController {
     const grants = await this.prisma.executorStream.findMany({
       where: { executor: { accountId, org: { isActive: true } } },
       select: {
-        executor: { select: { orgId: true, org: { select: { name: true } } } },
+        executor: { select: { orgId: true, org: { select: { name: true, slug: true } } } },
         stream: { select: {
           orgId: true, id: true, name: true, slug: true, isPublic: true, isLive: true, recordingEnabled: true,
         } },
@@ -41,6 +42,6 @@ export class ExecutorStreamController {
       orderBy: [{ executor: { org: { name: 'asc' } } }, { stream: { slug: 'asc' } }],
     });
     return grants.flatMap(({ executor, stream: { orgId, ...stream } }) =>
-      orgId === executor.orgId ? [{ ...stream, orgName: executor.org.name }] : []);
+      orgId === executor.orgId ? [{ ...stream, orgName: executor.org.name, orgSlug: executor.org.slug }] : []);
   }
 }

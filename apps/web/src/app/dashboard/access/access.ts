@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { channelName } from '@/components/dashboard/channel';
+import { formatPublicId } from '@/components/InvitationRecipient';
 import { api, type ApiSchemas } from '@/lib/api';
 
 export const accessUrl = '/v1/org/executors';
@@ -50,10 +51,15 @@ export function hasAssignments(executor: Pick<Executor, 'events' | 'streamIds'>)
 export function status(executor: Executor) {
   if (!hasAssignments(executor)) return 'Нет назначений';
   if (executor.accountId) return 'Доступ открыт';
-  return executor.expiresAt && Date.parse(executor.expiresAt) > Date.now() ? 'Ожидает принятия' : 'Ссылка истекла';
+  if (!executor.expiresAt || Date.parse(executor.expiresAt) <= Date.now()) {
+    return executor.invitationType && executor.invitationType !== 'open' ? 'Приглашение истекло' : 'Ссылка истекла';
+  }
+  return executor.requestedBy ? 'Ожидает подтверждения' : 'Ожидает принятия';
 }
 
 // Имена аккаунтов и ники приглашений могут совпадать.
 export function shortId(person: Executor) {
+  const id = person.publicId ?? person.requestedBy?.publicId;
+  if (id) return formatPublicId(id);
   return '#' + (person.accountId ?? person.id).slice(-8);
 }

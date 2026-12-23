@@ -70,6 +70,9 @@ export class CurrentUserDto {
   @ApiProperty()
   sub: string;
 
+  @ApiPropertyOptional({ description: 'Служебный ID виден только главному администратору в его сессии.' })
+  staffId?: string;
+
   @ApiProperty({ enum: roles })
   role: JwtPayload['role'];
 

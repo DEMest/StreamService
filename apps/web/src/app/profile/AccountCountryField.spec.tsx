@@ -1,0 +1,80 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { api } from '@/lib/api';
+import { AccountAccess } from './AccountAccess';
+import { AccountCountryField, RegistrationCountryHint } from './AccountCountryField';
+
+const countries = [{ name: 'Россия', code: '643' }, { name: 'Армения', code: '051' }];
+let client: QueryClient;
+let tree: ReactTestRenderer;
+const get = jest.spyOn(api, 'get');
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  client = new QueryClient();
+  get.mockReset().mockResolvedValue({ suggestedCountry: '643', countries });
+});
+
+afterEach(() => {
+  act(() => tree.unmount());
+  client.clear();
+  jest.useRealTimers();
+});
+afterAll(() => jest.restoreAllMocks());
+
+async function render(child: React.ReactElement) {
+  act(() => { tree = create(<QueryClientProvider client={client}>{child}</QueryClientProvider>); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+}
+
+async function submit() {
+  const form = new FormData();
+  form.set('password', 'example-password');
+  form.set('countryCode', tree.root.findByType('select').props.value);
+  const mock = jest.spyOn(globalThis, 'FormData').mockImplementation(() => form);
+  try {
+    await act(async () => {
+      tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
+      await jest.advanceTimersByTimeAsync(10);
+    });
+  } finally {
+    mock.mockRestore();
+  }
+}
+
+it.each([<RegistrationCountryHint key="signup" />, <AccountCountryField key="verify" />])(
+  'показывает источник DB-IP только при подсказке из этой базы %#', async field => {
+    get.mockResolvedValueOnce({ countries, suggestedCountry: '051', countrySource: 'db-ip' });
+    await render(field);
+    const source = tree.root.findByProps({ href: 'https://db-ip.com/' });
+    expect(source.props.rel).toContain('noreferrer');
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['account-id-countries'] });
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    expect(tree.root.findAllByProps({ href: 'https://db-ip.com/' })).toHaveLength(0);
+  },
+);
+
+it('показывает подсказку и даёт заменить страну при подтверждении почты', async () => {
+  const send = jest.fn();
+  await render(<AccountAccess access={{ action: 'verify-email', token: 'token' }} submit={send} change={jest.fn()} />);
+  const choose = tree.root.findByType('select');
+  expect(choose.props.value).toBe('643');
+  expect(JSON.stringify(tree.toJSON())).toContain('год регистрации');
+  act(() => choose.props.onChange({ target: { value: '051' } }));
+  await submit();
+  expect(send).toHaveBeenCalledWith('verify-email', { token: 'token', password: 'example-password', countryCode: '051' });
+});
+
+it('даёт пропустить страну при сбое и сохраняет выбор после повторной загрузки', async () => {
+  get.mockRejectedValueOnce(new Error('offline'));
+  const send = jest.fn();
+  await render(<AccountAccess access={{ action: 'verify-email', token: 'token' }} submit={send} change={jest.fn()} />);
+  const retry = tree.root.findByProps({ role: 'alert' }).findByType('button');
+  act(() => tree.root.findByType('select').props.onChange({ target: { value: '000' } }));
+  await act(async () => { retry.props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(tree.root.findByType('select').props.value).toBe('000');
+  await submit();
+  expect(send).toHaveBeenCalledWith('verify-email', { token: 'token', password: 'example-password', countryCode: '000' });
+});

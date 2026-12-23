@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FormLoading } from '@/components/FormLoading';
 import { SecretaryAccess, SecretaryProfile, useSecretaryAccess } from '@/components/dashboard/secretary/SecretaryAccess';
 import { SecretaryDesk } from '@/components/dashboard/secretary/SecretaryDesk';
@@ -13,6 +13,9 @@ import './secretary.css';
 
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
+  useEffect(() => {
+    if (window.location?.hash === '#access') setTab('access');
+  }, []);
   const { board, noConnection, blocked, send, status, warning, notice } = useSecretaryBoard(eventId);
   const data = board.data;
   const canAssign = !!data?.canAssignSecretaries;
@@ -63,6 +66,9 @@ function Secretary({ eventId }: { eventId: string }) {
         aria-pressed={accessTab} onClick={() => setTab('access')}>Доступ</button>
     </div>}
     {canAssign && admin.query.isPending && <p role="status">Загружаем настройки…</p>}
+    {!accessTab && access?.venues.some(v => v.replacementRequested) && <p role="status" className="text-sm text-studio-warning">
+      Секретарь просит замену. <button className="underline" onClick={() => setTab('access')}>Открыть назначения</button>
+    </p>}
     {canAssign && admin.query.isError && <p role="alert" className="text-sm text-studio-red">
       Не удалось загрузить настройки. <button className="underline" onClick={() => void admin.query.refetch()}>Повторить</button>
     </p>}

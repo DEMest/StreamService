@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-type InvitationKey = 'executorInvitation' | 'secretaryInvitation';
+type InvitationKey = 'executorInvitation' | 'secretaryInvitation' | 'secretaryApplication';
 
 export function useInvitationLink(key: InvitationKey) {
   const [token, setToken] = useState('');
@@ -29,7 +29,7 @@ export function useInvitationLink(key: InvitationKey) {
       if (!params.has(key)) return;
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
       const value = params.get(key) ?? '';
-      const actions = ['secretaryInvitation', 'executorInvitation', 'verifyEmail', 'resetPassword'];
+      const actions = ['secretaryInvitation', 'secretaryApplication', 'executorInvitation', 'verifyEmail', 'resetPassword'];
       if (!/^[A-Za-z0-9_-]{43}$/.test(value) || actions.flatMap(action => params.getAll(action)).length !== 1) {
         remember('');
         setError('Ссылка приглашения повреждена. Откройте её ещё раз.');

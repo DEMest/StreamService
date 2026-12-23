@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { LEGAL } from '@/lib/legal';
 import type { ApiSchemas } from '@/lib/api';
+import { AccountCountryField, RegistrationCountryHint } from './AccountCountryField';
 
 export type Access =
   | { action: 'login' | 'register' | 'forgot-password' }
@@ -69,7 +70,12 @@ export function AccountAccess({ access, change, submit, nickname }: {
   function send(data: FormData) {
     const password = String(data.get('password'));
     const email = String(data.get('email')).trim();
-    if ('token' in access) {
+    if (access.action === 'verify-email') {
+      const countryCode = data.get('countryCode');
+      submit(action, {
+        token: access.token, password, ...(typeof countryCode === 'string' && { countryCode }),
+      } satisfies ApiSchemas['AccountVerificationDto']);
+    } else if ('token' in access) {
       submit(action, { token: access.token, password } satisfies ApiSchemas['AccountPasswordLinkDto']);
     } else if (action === 'register') {
       if (!data.has('consent')) return;
@@ -106,7 +112,8 @@ export function AccountAccess({ access, change, submit, nickname }: {
           minLength={8} maxLength={72}
           className={field} />
       )}
-      {action === 'register' && <Consent />}
+      {action === 'register' && <><RegistrationCountryHint /><Consent /></>}
+      {action === 'verify-email' && <AccountCountryField />}
       <button type="submit" className={primary}>{button}</button>
       {action === 'login' ? (
         <>
