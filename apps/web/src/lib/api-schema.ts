@@ -2208,6 +2208,8 @@ export interface components {
             /** Format: date-time */
             endedAt: string | null;
             canUndo: boolean;
+            /** @description В расписании Arena ещё нет обоих участников. Старт и запись итога недоступны. */
+            waitingForArena?: boolean;
             /**
              * @description До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. partial — запись до обрыва. Неизвестное значение показывается как неизвестное состояние без блокировки табло.
              * @enum {string}
@@ -3438,6 +3440,11 @@ export interface components {
             weightClass: string | null;
             red: components["schemas"]["StudioAthleteDto"] | null;
             blue: components["schemas"]["StudioAthleteDto"] | null;
+            /**
+             * @description Раунд Arena, который можно опубликовать до определения обоих участников.
+             * @enum {string}
+             */
+            pendingArenaRound?: "semifinal" | "bronze" | "final";
             /** @description Схватка запущена на ковре без расписания. */
             quickStart?: boolean;
             redLabel?: string | null;

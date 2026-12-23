@@ -71,6 +71,23 @@ it('ведёт от включения «Секретаря» к публика�
   expect(tree.root.findByProps({ href: '/dashboard/events/cup/secretary' })).toBeDefined();
 });
 
+it('разрешает премьеру с незаполненными раундами Arena и показывает, откуда придут имена', () => {
+  const athlete = { firstName: 'Иван', lastName: 'Петров', school: null, birthYear: null, photoUrl: null };
+  const first = { ...event.bouts[0], red: { ...athlete, id: 'r' }, blue: { ...athlete, id: 'b', lastName: 'Ким' } };
+  const bouts: ApiSchemas['StudioScheduledBoutDto'][] = [
+    first, { ...first, id: 'semi', blue: null, pendingArenaRound: 'semifinal' },
+    { ...event.bouts[0], id: 'bronze', pendingArenaRound: 'bronze' },
+    { ...event.bouts[0], id: 'final', pendingArenaRound: 'final' },
+  ];
+  showTournament({ ...event, bouts });
+  expect(button('Опубликовать премьеру').props.disabled).toBe(false);
+  const text = JSON.stringify(tree.toJSON());
+  for (const label of ['Полуфинал', 'За бронзу', 'Финал', 'из Arena']) expect(text).toContain(label);
+  expect(tree.root.findAllByType('button').filter(node => node.children.includes('Изменить'))).toHaveLength(1);
+  showTournament({ ...event, bouts: [...bouts, { ...first, id: 'manual', red: null }] });
+  expect(button('Опубликовать премьеру').props.disabled).toBe(true);
+});
+
 it('даже с «Секретарём» требует пару для добавленных в расписание схваток', () => {
   showTournament({ ...event, secretaryEnabled: true });
   expect(button('Опубликовать премьеру').props.disabled).toBe(true);

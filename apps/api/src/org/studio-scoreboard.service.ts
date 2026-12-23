@@ -25,8 +25,9 @@ import {
 } from './studio-score-state';
 import { nextWrestlingScore } from './wrestling-score';
 
+const actionBoutSelect = { ...studioBoutSelect, arenaNumber: true } satisfies Prisma.BoutSelect;
 const studioResultSelect = {
-  ...studioBoutSelect,
+  ...actionBoutSelect,
   recordings: {
     select: {
       startedAt: true, endedAt: true, manifestPath: true, nextAttemptAt: true,
@@ -94,10 +95,18 @@ function clipStatus(bout: StudioResult, orgId: string, source?: ClipSource): Stu
   return job.nextAttemptAt ? 'processing' : 'unavailable';
 }
 
+function waitingForArena(bout: Prisma.BoutGetPayload<{ select: typeof actionBoutSelect }>, orgId: string) {
+  return bout.arenaNumber !== null && boutStatus(bout) === 'waiting' &&
+    (bout.redAthlete?.orgId !== orgId || bout.blueAthlete?.orgId !== orgId);
+}
+
 function toStudioBout(bout: StudioResult, orgId: string, canStart: boolean, source?: ClipSource): StudioBoutDto {
   const undo = undoCandidate(bout);
   const canUndo = !!undo && (canStart || boutStatus(restoreScore(undo.before as RecordedScore)) !== 'live');
-  return { ...toScoreboardBout(bout, orgId), canUndo, clipStatus: clipStatus(bout, orgId, source) };
+  return {
+    ...toScoreboardBout(bout, orgId), canUndo, clipStatus: clipStatus(bout, orgId, source),
+    ...(waitingForArena(bout, orgId) && { waitingForArena: true }),
+  };
 }
 
 function toStudioEvent(event: Prisma.EventGetPayload<{ select: typeof eventStateSelect }>): StudioEventDto {
@@ -430,7 +439,7 @@ export class StudioScoreboardService {
         // До первого старта организатор может явно выключить профиль и отозвать назначения.
         throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_REQUIRED', 'Откройте пульт «Секретарь».');
       }
-      let current = await tx.bout.findFirst({ where, select: studioBoutSelect });
+      let current = await tx.bout.findFirst({ where, select: actionBoutSelect });
       if ('actor' in command && command.quick) {
         if (current && !current.quickStart) boutNotFound();
         if (!current) {
@@ -438,7 +447,7 @@ export class StudioScoreboardService {
           const { _max } = await tx.bout.aggregate({ where: scope, _max: { sequence: true } });
           current = await tx.bout.create({
             data: { id: boutId, ...scope, ...command.quick, quickStart: true, sequence: (_max.sequence ?? 0) + 1 },
-            select: studioBoutSelect,
+            select: actionBoutSelect,
           });
         }
       }
@@ -455,6 +464,7 @@ export class StudioScoreboardService {
       const next = 'labels' in change ? current : change.next;
       const currentStatus = boutStatus(current);
       const nextStatus = boutStatus(next);
+      if (waitingForArena(current, orgId)) invalidAction('Дождитесь обоих участников схватки из Arena.');
       const walkover = 'actor' in command && command.action.kind === 'finish' && !next.startedAt;
       if ((currentStatus !== 'live' && nextStatus === 'live') || walkover) {
         const occupied = await tx.bout.findFirst({
