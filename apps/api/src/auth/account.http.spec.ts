@@ -122,11 +122,13 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
     return response.headers.getSetCookie().map((cookie) => cookie.split(';', 1)[0]).join('; ');
   }
 
-  function migrateOwners(...args: string[]) {
-    return execFileSync(process.execPath, [
+  // Между запросами входа сервер должен обрабатывать закрытие простаивающих HTTP-соединений.
+  async function migrateOwners(...args: string[]) {
+    const { stdout } = await promisify(execFile)(process.execPath, [
       require.resolve('ts-node/dist/bin.js'), '--project', '../../prisma/tsconfig.seed.json',
       '../../prisma/data/004-backfill-account-owners.ts', ...args,
-    ], { env: dbEnv, encoding: 'utf8' });
+    ], { env: dbEnv });
+    return stdout;
   }
 
   function bindMainAdmin(login: string) {
@@ -498,8 +500,8 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
       data: { slug, name: slug, passwordHash: await bcrypt.hash(password, 4) },
     })));
     expect((await login('club')).status).toBe(200);
-    expect(migrateOwners()).toContain('2');
-    expect(migrateOwners()).toContain('0');
+    expect(await migrateOwners()).toContain('2');
+    expect(await migrateOwners()).toContain('0');
     expect((await login('club')).status).toBe(200);
 
     const migrated: SessionDto = await (await login('club@legacy.local')).json();
@@ -516,7 +518,7 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
     await post('register', { ...registration, email });
     const confirm = await post('verify-email', { token: linkToken(email, 'verifyEmail'), password }, { 'X-Client': 'app' });
     const owner: SessionDto = await confirm.json();
-    migrateOwners('assign', org.slug, email);
+    await migrateOwners('assign', org.slug, email);
     expect((await login('club@legacy.local')).status).toBe(401);
     expect((await login('club')).status).toBe(200);
     const selected = await post('context', { orgId: org.id }, bearer(owner.accessToken!));
