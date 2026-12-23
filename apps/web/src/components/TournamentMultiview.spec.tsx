@@ -149,7 +149,9 @@ it('наведение мыши в узком окне открывает всю
   advance(4000);
   expect(panel.props['data-visible']).toBe(true);
   expect(panel.findByProps({ 'aria-label': 'Позиция в эфире' })).toBeDefined();
-  expect(panel.findByProps({ 'aria-label': 'На весь экран' }).findByType('span').children).toContain('На весь экран');
+  const fullscreen = panel.findByProps({ 'aria-label': 'На весь экран' });
+  expect(fullscreen.children).toHaveLength(1);
+  expect(fullscreen.findByType('svg')).toBeDefined();
   for (const [quad, x, y] of [[1, 0, 0], [2, 640, 0], [3, 0, 360], [4, 640, 360]]) {
     const region = tree.root.findByProps({ 'data-quad': quad });
     const zoom = region.findByProps({ 'aria-label': `Развернуть · Ковёр ${quad}` });

@@ -3,9 +3,7 @@
 import {
   useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode,
 } from 'react';
-import {
-  ArrowsInSimple, ArrowsOutSimple, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash,
-} from '@phosphor-icons/react';
+import { CornersIn, CornersOut, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash } from '@phosphor-icons/react';
 import { formatTime } from '@/lib/playback';
 import type { MatPlayerHandle } from './MatPlayer';
 
@@ -188,10 +186,9 @@ export function PlayerControls({ playback, toggleScreen, live, children }: {
           onClick={() => playback.changeQuality(q.index)}>{q.name}</button>)}
       </div>}
     </div>)}
-    <button type="button" className="player-fullscreen"
-      aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'} onClick={toggleScreen}>
-      {full ? <ArrowsInSimple weight="bold" /> : <ArrowsOutSimple weight="bold" />}
-      <span>{full ? 'Выйти' : 'На весь экран'}</span>
+    <button type="button" aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'}
+      onClick={toggleScreen}>
+      {full ? <CornersIn /> : <CornersOut />}
     </button>
   </div>;
 }

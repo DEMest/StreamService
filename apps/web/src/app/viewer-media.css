@@ -390,20 +390,6 @@ html:has([data-player-full]) { overflow: hidden; }
   font-size: 18px;
 }
 .player-controls button:hover { background-color: #ffffff19; }
-.player-controls button.player-fullscreen {
-  width: auto;
-  padding-inline: 12px;
-  gap: 7px;
-  border-radius: 99px;
-  color: white;
-  background: #101113d9;
-  box-shadow: inset 0 0 0 1px #ffffff80;
-  font-size: 13px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-.player-controls .player-fullscreen svg { font-size: 20px; }
-.player-controls .player-fullscreen:hover { background: white; color: #101113; }
 .player-controls .player-live {
   min-width: 44px;
   height: 28px;
@@ -606,14 +592,9 @@ html:has([data-player-full]) { overflow: hidden; }
   .player-controls > input { display: none; }
   .player-controls .player-time { order: 1; flex-basis: 100%; padding-inline: 6px; }
   .player-seek input[type=range] { height: 44px; }
-  .player-controls button.player-fullscreen { padding-inline: 8px; gap: 5px; font-size: 12px; }
   [data-keyboard] .viewer-watch .watch-bar, [data-keyboard] .viewer-watch header,
   [data-keyboard] .viewer-watch .player-cameras { display: none; }
   [data-keyboard] .watch-stage:not([data-player-full]) .watch-video { max-height: 46%; }
-}
-@media (width < 400px) {
-  [data-player-full] .player-controls button.player-fullscreen { width: 44px; }
-  [data-player-full] .player-fullscreen span { display: none; }
 }
 @media (width < 650px) {
   .watch-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .45em; }
