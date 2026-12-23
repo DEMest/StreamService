@@ -13,15 +13,23 @@ import { boutPlaylist, boutRecordingPrefix } from './bout-recording-path';
 import { fileByteSource, indexFmp4 } from './fmp4-index';
 import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments } from './hls-vod';
 import { RECORDINGS_ROOT } from './recording.service';
-import { recordingStartMs, RecordingSourceTime, recordingWindow } from './recording-timeline';
+import { ClipPadding, recordingStartMs, RecordingSourceTime, recordingWindow } from './recording-timeline';
 
 const run = promisify(execFile);
 const RETRY_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 90_000;
 const LEASE_MS = 5 * 60_000;
 const RETENTION_MS = 48 * 60 * 60_000;
+const UWW_PADDING_MS = 10_000;
 const jobInclude = {
-  bout: { select: { eventId: true, startedAt: true, endedAt: true, event: { select: { orgId: true } } } },
+  bout: { select: {
+    eventId: true, venueId: true, startedAt: true, endedAt: true, winner: true, event: { select: { orgId: true } },
+    // У импортированной пары мог быть ручной старт, а источник ковра мог уже измениться.
+    scoreActions: {
+      where: { kind: { in: ['snapshot', 'score'] }, undoneBy: null },
+      select: { kind: true, source: true, createdAt: true },
+    },
+  } },
   broadcast: { include: {
     stream: { select: { orgId: true, slug: true, org: { select: { slug: true } } } },
     recordings: {
@@ -110,13 +118,39 @@ export class BoutRecordingService {
     }
   }
 
+  private async padding(job: Job, start: number, end: number): Promise<ClipPadding | undefined> {
+    const { bout } = job;
+    const actions = bout.scoreActions;
+    if (!actions.some(a => a.source === 'uwwTiming' && a.createdAt.getTime() === start)) return;
+    const neighbors = await this.prisma.bout.findMany({
+      where: {
+        eventId: bout.eventId, venueId: bout.venueId, event: { orgId: bout.event.orgId }, id: { not: job.boutId },
+        OR: [
+          { endedAt: { gt: new Date(start - UWW_PADDING_MS), lte: job.startedAt } },
+          { startedAt: { gte: new Date(end), lt: new Date(end + UWW_PADDING_MS) } },
+        ],
+      },
+      select: { startedAt: true, endedAt: true },
+    });
+    // У ручных «Лучших моментов» позиция в видео отсчитывается от старта схватки.
+    let beforeMs = actions.some(a => a.kind === 'score') ? 0 : UWW_PADDING_MS;
+    // Поздний итог из Arena может уточнить победителя уже после смены пары.
+    let afterMs = bout.winner && !actions.some(a => a.source === 'change') ? UWW_PADDING_MS : 0;
+    for (const { startedAt, endedAt } of neighbors) {
+      if (endedAt && endedAt.getTime() <= start) beforeMs = Math.min(beforeMs, start - endedAt.getTime());
+      if (startedAt && startedAt.getTime() >= end) afterMs = Math.min(afterMs, startedAt.getTime() - end);
+    }
+    return { beforeMs, afterMs };
+  }
+
   private async findSource(job: Job, start: number, end: number): Promise<(Window & { input: string }) | undefined> {
     const { broadcast } = job;
+    const padding = await this.padding(job, start, end);
     const archive = broadcast.recordings[0];
     if (archive?.manifestPath) {
       const timeline = archive.sourceTimeline;
       if (!Array.isArray(timeline) || !timeline.every(isTimelineEntry)) return;
-      const window = recordingWindow(timeline, start, end, 'archive');
+      const window = recordingWindow(timeline, start, end, 'archive', padding);
       if (!window) return;
       const key = path.posix.join(path.posix.dirname(archive.manifestPath), DOWNLOAD_FILE);
       const input = await this.s3.getPresignedUrl(key, { internal: true });
@@ -132,7 +166,7 @@ export class BoutRecordingService {
         const available = timeline.filter(s => s.offsetSeconds < duration).map(s => ({
           ...s, durationSeconds: Math.min(s.durationSeconds, duration - s.offsetSeconds),
         }));
-        const clipped = recordingWindow(available, start, end, 'archive');
+        const clipped = recordingWindow(available, start, end, 'archive', padding);
         return clipped && { ...clipped, input };
       }
       return { ...window, input };
@@ -172,21 +206,41 @@ export class BoutRecordingService {
     ], { timeout: 15_000 });
     const window = recordingWindow([{
       startMs, durationSeconds: Number(stdout.trim()), offsetSeconds: 0,
-    }], start, end);
+    }], start, end, 'live', padding);
     if (window) return { ...window, input };
+  }
+
+  private async firstKeyframe({ input, offsetSeconds, boutOffsetSeconds }: Window & { input: string }) {
+    if (boutOffsetSeconds === undefined || offsetSeconds === 0) return;
+    // При -c copy можно начать только с ключевого кадра. Ищем его в запасе
+    // до свистка, чтобы первая атака не пропала даже на длинном GOP.
+    const { stdout } = await run('ffprobe', [
+      '-v', 'error', '-select_streams', 'v:0', '-read_intervals', `${offsetSeconds}%${boutOffsetSeconds + 0.001}`,
+      '-show_entries', 'packet=dts_time,flags', '-of', 'csv=p=0', input,
+    ], { timeout: 15_000 });
+    for (const packet of stdout.split('\n')) {
+      const [dts, flags] = packet.split(',');
+      const at = Number(dts);
+      if (flags?.includes('K') && at >= offsetSeconds && at <= boutOffsetSeconds) return Math.floor(at * 1000) / 1000;
+    }
   }
 
   private async buildClip(source: Window & { input: string }, dir: string, playlist: string): Promise<boolean> {
     const file = path.join(dir, DOWNLOAD_FILE);
+    const keyframe = await this.firstKeyframe(source);
+    const offset = keyframe ?? source.offsetSeconds;
+    const durationSeconds = source.durationSeconds - (offset - source.offsetSeconds);
     // У склейки на самой границе уже лежит ключевой кадр после обрыва.
     // Оставляем 1 мс на округление -ss и пересчёт времени в шкалу дорожки.
     const length = source.interruptedAtMs === undefined
-      ? source.durationSeconds
-      : (Math.floor(source.durationSeconds * 1000) - 1) / 1000;
+      ? durationSeconds
+      : (Math.floor(durationSeconds * 1000) - 1) / 1000;
     if (length <= 0) return false;
     await run('ffmpeg', [
       '-nostdin', '-nostats', '-loglevel', 'error',
-      '-ss', source.offsetSeconds.toFixed(3), '-i', source.input,
+      '-ss', offset.toFixed(3), '-i', source.input,
+      // При копировании входной -ss ищет предыдущий ключевой кадр. Отсекаем кадры до начала запаса.
+      ...(keyframe !== undefined ? ['-ss', '0'] : []),
       '-t', length.toFixed(3),
       '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
       '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
@@ -197,7 +251,7 @@ export class BoutRecordingService {
       const index = await indexFmp4(bytes);
       const chunks = groupFragments(index.fragments);
       const duration = chunks.reduce((seconds, chunk) => seconds + chunk.duration, 0);
-      if (duration <= 0 || duration < source.durationSeconds - 0.5) return false;
+      if (duration <= 0 || duration < durationSeconds - 0.5) return false;
       await writeFile(path.join(dir, playlist), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
       return true;
     } finally {

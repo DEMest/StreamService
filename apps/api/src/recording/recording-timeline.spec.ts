@@ -4,6 +4,41 @@ describe('таймлайн записей ковра', () => {
   const startMs = recordingStartMs('seg-0001-2026-12-10_10-20-30.mp4')!;
   const first = { startMs, offsetSeconds: 0, durationSeconds: 120 };
   const second = { startMs: startMs + 120_000, offsetSeconds: 120, durationSeconds: 180 };
+  const padding = { beforeMs: 10_000, afterMs: 10_000 };
+
+  it('добавляет запас к обеим границам и ждёт последние секунды живой записи', () => {
+    expect(recordingWindow([first], startMs + 20_000, startMs + 60_000, 'live', padding)).toEqual({
+      offsetSeconds: 10, durationSeconds: 60, boutOffsetSeconds: 20,
+    });
+    expect(recordingWindow([first], startMs + 20_000, startMs + 111_000, 'live', padding)).toBeUndefined();
+  });
+
+  it('сокращает запас до доступной записи и не помечает полный поединок как оборванный', () => {
+    const resumed = { startMs: startMs + 125_000, offsetSeconds: 120, durationSeconds: 30 };
+    expect(recordingWindow([first, resumed], startMs + 128_000, startMs + 151_000, 'archive', padding)).toEqual({
+      offsetSeconds: 120, durationSeconds: 30, boutOffsetSeconds: 123,
+    });
+    expect(recordingWindow([first, resumed], startMs + 123_000, startMs + 151_000, 'archive', padding)).toBeUndefined();
+    expect(recordingWindow([first, resumed], startMs + 3_000, startMs + 118_000, 'archive', padding)).toEqual({
+      offsetSeconds: 0, durationSeconds: 120, boutOffsetSeconds: 3,
+    });
+  });
+
+  it('сохраняет запас на стыке файлов, а при обрыве во время схватки оставляет только её начало', () => {
+    expect(recordingWindow([first, second], startMs + 122_000, startMs + 150_000, 'archive', padding)).toEqual({
+      offsetSeconds: 112, durationSeconds: 48, boutOffsetSeconds: 122,
+    });
+    expect(recordingWindow([first], startMs + 90_000, startMs + 130_000, 'archive', padding)).toEqual({
+      offsetSeconds: 80, durationSeconds: 40, boutOffsetSeconds: 90, interruptedAtMs: startMs + 120_000,
+    });
+  });
+
+  it('когда запас попал в зазор округления имён файлов, оставляет первые кадры схватки', () => {
+    const resumed = { ...second, startMs: second.startMs + 500 };
+    expect(recordingWindow([first, resumed], startMs + 120_750, startMs + 140_500, 'archive', {
+      beforeMs: 350, afterMs: 0,
+    })).toEqual({ offsetSeconds: 120, durationSeconds: 20, boutOffsetSeconds: 120.25 });
+  });
 
   it('читает часы MediaMTX как UTC и пропускает строки со старым именованием', () => {
     expect(startMs).toBe(Date.UTC(2026, 11, 10, 10, 20, 30));

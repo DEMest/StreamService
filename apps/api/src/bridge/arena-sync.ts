@@ -191,11 +191,6 @@ export class ArenaSync {
         }
         await this.save(current, boardScore(current), at, 'change');
       }
-      if (!this.event.startedAt) {
-        const startedAt = new Date(at);
-        await this.lifecycle.startWithBout(this.tx, { eventId, orgId, startedAt });
-        this.event.startedAt = startedAt;
-      }
     }
     await this.save(bout, board, at, 'uwwTiming');
     await this.push({
@@ -207,8 +202,20 @@ export class ArenaSync {
   private async save(bout: Pair, board: BoardDto, at: number, source: 'arena' | 'uwwTiming' | 'change') {
     const { id: eventId, orgId } = this.event;
     const { redScore, blueScore, redWarnings, blueWarnings } = board;
-    const start = bout.startedAt ?? (source === 'uwwTiming' ? new Date(at) : null);
-    const end = source !== 'uwwTiming' || board.winner;
+    const end = source !== 'uwwTiming' || !!board.winner;
+    let start = bout.startedAt;
+    if (!start && !end) {
+      // Загруженную пару уже показываем на видео. Для записи ждём запуска часов схватки.
+      const { clock } = board;
+      if (!clock?.running || board.break || board.overtime || (clock.mode === 'countdown' && !clock.remainingMs)) {
+        return false;
+      }
+      start = new Date(at);
+      if (!this.event.startedAt) {
+        await this.lifecycle.startWithBout(this.tx, { eventId, orgId, startedAt: start });
+        this.event.startedAt = start;
+      }
+    }
     const next: WrestlingScore = {
       redScore, blueScore, redWarnings, blueWarnings,
       leader: source === 'uwwTiming' ? board.advantage ?? null : bout.leader,
