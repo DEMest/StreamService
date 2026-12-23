@@ -393,77 +393,70 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
     expect((await post('verify-email', { token, password, countryCode: '051' })).status).toBe(200);
   });
 
-  it('после дедлайна до завершения переноса использует 000 только для старых аккаунтов', async () => {
-    const env = jest.replaceProperty(process, 'env', { ...process.env, ACCOUNT_ID_DEADLINE: '2025-01-01T00:00:00Z' });
-    try {
-      for (const old of [true, false]) {
-        const email = `transfer-${old}@example.test`;
-        await post('register', { ...registration, email });
-        const { id } = await prisma.account.findUniqueOrThrow({ where: { email } });
-        if (old) await prisma.accountIdBackfill.create({ data: { accountId: id, serial: 1234567 } });
-        const token = linkToken(email, 'verifyEmail');
-        expect((await post('verify-email', { token, password, countryCode: '051' })).status).toBe(200);
-        const { publicId } = await prisma.account.findUniqueOrThrow({ where: { email } });
-        expect(publicId).toMatch(old ? /^00011\d{2}1234567/ : /^05111/);
-      }
-    } finally {
-      env.restore();
+  it('при подтверждении почты во время переноса выдаёт 643 только старому личному аккаунту', async () => {
+    for (const old of [true, false]) {
+      const email = `transfer-${old}@example.test`;
+      await post('register', { ...registration, email });
+      const { id } = await prisma.account.findUniqueOrThrow({ where: { email } });
+      if (old) await prisma.accountIdBackfill.create({ data: { accountId: id, serial: 1234567 } });
+      const token = linkToken(email, 'verifyEmail');
+      const confirmation = await post('verify-email', { token, password, countryCode: '051' }, { 'X-Client': 'app' });
+      expect(confirmation.status).toBe(200);
+      const profile = await fetch(base + '/v1/me', { headers: bearer((await confirmation.json()).accessToken) });
+      expect((await profile.json()).publicId).toMatch(old ? /^64311\d{2}1234567/ : /^05111/);
     }
   });
 
-  it('переносит старые аккаунты один раз, сохраняя выбор, сессию и выданные номера', async () => {
-    const run = (deadline: string, ...args: string[]) => promisify(execFile)(process.execPath, [
+  it('выдаёт старым личным аккаунтам 643, техническим 000 и сохраняет сессии и готовые ID', async () => {
+    const run = (...args: string[]) => promisify(execFile)(process.execPath, [
       require.resolve('ts-node/dist/bin.js'), '--project', '../../prisma/tsconfig.seed.json',
       '../../prisma/data/006-backfill-account-public-ids.ts', ...args,
-    ], { env: { ...dbEnv, ACCOUNT_ID_DEADLINE: deadline } });
+    ], { env: dbEnv });
     const before = '2025-01-01T00:00:00Z';
     const data = {
       displayName: 'Иван', passwordHash: await bcrypt.hash(password, 4), consentAt: new Date(), consentVersion,
       createdAt: new Date('2024-01-10T00:00:00Z'), emailVerifiedAt: new Date(),
     };
     const owner = await prisma.account.create({ data: { ...data, email: 'existing@example.test' } });
-    const offline = await prisma.account.create({ data: { ...data, email: 'existing@legacy.local', emailVerifiedAt: null } });
+    const technical = await prisma.account.create({ data: { ...data, email: 'existing@LEGACY.local', emailVerifiedAt: null } });
+    const assigned = await prisma.account.create({ data: {
+      ...data, email: 'already-assigned@example.test', publicId: ids.generateAccountPublicId('051', data.createdAt, 24680),
+    } });
     const unverified = 'old-unverified@example.test';
     await post('register', { ...registration, email: unverified });
     await prisma.account.update({ where: { email: unverified }, data: { createdAt: data.createdAt } });
     const currentEmail = 'new-unverified@example.test';
     await post('register', { ...registration, email: currentEmail });
-    const prepare = async () => JSON.parse((await run('', 'prepare', before)).stdout);
+    await expect(run('prepare', '2024-02-31T00:00:00Z')).rejects.toThrow('границ');
+    await expect(run('prepare', '2099-01-01T00:00:00Z')).rejects.toThrow('границ');
+    const prepare = async () => JSON.parse((await run('prepare', before)).stdout);
     expect(await prepare()).toEqual({ prepared: 3 });
     const plans = () => prisma.accountIdBackfill.findMany({ orderBy: { accountId: 'asc' } });
     const initial = await plans();
     expect(await prepare()).toEqual({ prepared: 0 });
     expect(await plans()).toEqual(initial);
-    await expect(run('2099-01-01T00:00:00Z', 'finish')).rejects.toThrow('ACCOUNT_ID_DEADLINE');
-    await expect(run('0Z', 'finish')).rejects.toThrow('ACCOUNT_ID_DEADLINE');
     const session = await (await login(owner.email)).json();
-    expect(session.account.needsPublicId).toBe(true);
     const headers = bearer(session.accessToken);
-    const choose = (accountId: string, countryCode: string) => post('public-id', { accountId, countryCode }, headers);
-    expect((await choose(offline.id, '051')).status).toBe(409);
-    expect((await choose(owner.id, '001')).status).toBe(400);
-    const env = jest.replaceProperty(process, 'env', { ...process.env, ACCOUNT_ID_DEADLINE: before });
-    try {
-      expect((await choose(owner.id, '051')).status).toBe(409);
-    } finally {
-      env.restore();
-    }
-    const serial = initial.find(plan => plan.accountId === owner.id)!.serial;
-    const selected = ids.generateAccountPublicId('051', owner.createdAt, serial);
-    await expect((await choose(owner.id, '051')).json()).resolves.toEqual({ publicId: selected });
-    await expect((await choose(owner.id, '643')).json()).resolves.toEqual({ publicId: selected });
-    const finish = async () => JSON.parse((await run(before, 'finish')).stdout);
-    expect(await finish()).toMatchObject({ processed: 2, errors: 0 });
+    expect(session.account.needsPublicId).toBe(true);
+    expect((await post('public-id', { accountId: owner.id, countryCode: '051' }, headers)).status).toBe(404);
+    const finish = async () => JSON.parse((await run('finish')).stdout);
+    expect(await finish()).toMatchObject({ processed: 3, errors: 0 });
     expect(await finish()).toMatchObject({ processed: 0, errors: 0 });
-    await expect(prisma.account.findUniqueOrThrow({ where: { id: offline.id } })).resolves.toMatchObject({
-      publicId: ids.generateAccountPublicId('000', offline.createdAt, initial.find(plan => plan.accountId === offline.id)!.serial),
+    const profile = await fetch(base + '/v1/me', { headers });
+    const serial = initial.find(plan => plan.accountId === owner.id)!.serial;
+    expect((await profile.json()).publicId).toBe(ids.generateAccountPublicId('643', owner.createdAt, serial));
+    await expect(prisma.account.findUniqueOrThrow({ where: { id: technical.id } })).resolves.toMatchObject({
+      publicId: ids.generateAccountPublicId('000', technical.createdAt, initial.find(plan => plan.accountId === technical.id)!.serial),
+    });
+    await expect(prisma.account.findUniqueOrThrow({ where: { id: assigned.id } })).resolves.toMatchObject({
+      publicId: assigned.publicId,
     });
     const me = await fetch(base + '/v1/auth/me', { headers });
     expect(me.status).toBe(200);
     expect((await me.json()).account).not.toHaveProperty('needsPublicId');
     const token = linkToken(unverified, 'verifyEmail');
     const { publicId } = await prisma.account.findUniqueOrThrow({ where: { email: unverified } });
-    expect(publicId).toMatch(/^0001124/);
+    expect(publicId).toMatch(/^6431124/);
     expect((await post('verify-email', { token, password, countryCode: '051' })).status).toBe(200);
     await expect(prisma.account.findUniqueOrThrow({ where: { email: unverified } })).resolves.toMatchObject({ publicId });
     await expect(prisma.account.findUniqueOrThrow({ where: { email: currentEmail } })).resolves.toMatchObject({ publicId: null });

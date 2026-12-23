@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException,
+  BadRequestException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
@@ -9,13 +9,12 @@ import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isUniqueConflict } from '../prisma/unique-conflict';
-import { accountIdDeadline } from './account-id-options';
 import { isAccountCountry } from './account-public-id';
 import { AccountPublicIdIssuer } from './account-public-id-issuer';
-import { LEGACY_ACCOUNT_DOMAIN } from './account-identity';
+import { backfillCountry, LEGACY_ACCOUNT_DOMAIN } from './legacy-account';
 import { accountState, AccountSessionsService } from './account-sessions.service';
 import type { AccountSessionRecord } from './account-sessions.service';
-import type { AccountIdSelectionDto, AccountPasswordLinkDto, AccountRegistrationDto, AccountVerificationDto } from './account.dto';
+import type { AccountPasswordLinkDto, AccountRegistrationDto, AccountVerificationDto } from './account.dto';
 
 const VERIFY_TTL = 24 * 60 * 60 * 1000;
 const RESET_TTL = 30 * 60 * 1000;
@@ -33,11 +32,6 @@ function checkPasswordSize(password: string): void {
 
 function validateCountry(code: string): void {
   if (!isAccountCountry(code)) throw new BadRequestException('Выберите страну из списка или «Не указывать»');
-}
-
-function transferExpired(): boolean {
-  const deadline = accountIdDeadline();
-  return !!deadline && Date.parse(deadline) <= Date.now();
 }
 
 function currentConsent(input: ConsentInput) {
@@ -100,7 +94,7 @@ export class AccountService {
     const account = await this.prisma.account.findUnique({
       where: { verifyTokenHash },
       select: {
-        id: true, verifyExpiresAt: true, passwordHash: true, credentialVersion: true,
+        id: true, email: true, verifyExpiresAt: true, passwordHash: true, credentialVersion: true,
         createdAt: true, publicId: true, idBackfill: { select: { serial: true } },
       },
     });
@@ -116,24 +110,12 @@ export class AccountService {
       },
       data: { emailVerifiedAt: now, verifyTokenHash: null, verifyExpiresAt: null, publicId },
     });
-    // После дедлайна для записей из плана действует тот же код, что и при фоновом переносе.
-    const prefix = account.idBackfill && transferExpired() ? '000' : country;
+    const prefix = account.idBackfill ? backfillCountry(account.email) : country;
     const issued = account.publicId ? undefined
       : await this.ids.issue(prefix, account.createdAt, verify, account.idBackfill?.serial);
     // Старому аккаунту номер мог выдать параллельный перенос. Подтверждаем только почту.
     if (!issued?.count && !(await verify()).count) throw this.invalidLink();
     return this.sessions.open(account.id, account.credentialVersion);
-  }
-
-  async assignId(account: { id: string; email: string }, input: AccountIdSelectionDto) {
-    if (input.accountId !== account.id || account.email.endsWith(LEGACY_ACCOUNT_DOMAIN)) {
-      throw new ConflictException('Аккаунт изменился. Обновите профиль.');
-    }
-    validateCountry(input.countryCode);
-    if (transferExpired() && input.countryCode !== '000') {
-      throw new ConflictException('Срок выбора страны истёк. Обновите профиль.');
-    }
-    return { publicId: await this.ids.ensure(account.id, input.countryCode) };
   }
 
   async forgotPassword(rawEmail: string): Promise<void> {

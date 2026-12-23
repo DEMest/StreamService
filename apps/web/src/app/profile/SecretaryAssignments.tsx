@@ -161,7 +161,7 @@ function SecretaryApplication({ accountId, signedIn, needsPublicId }: Invitation
   return <section className="space-y-2 border-b border-[var(--line)] pb-3 text-sm">
     <h2 className="font-semibold">Заявка секретаря</h2>
     {!accountId && token && <p>{signedIn ? 'Подтвердите почту в личном профиле.' : 'Войдите или зарегистрируйтесь и подтвердите почту.'}</p>}
-    {accountId && token && needsPublicId && <p>Получите ID в профиле ниже, чтобы организатор мог сверить заявку.</p>}
+    {accountId && token && needsPublicId && <p>ID появится автоматически. После этого откройте ссылку ещё раз.</p>}
     {accountId && token && !needsPublicId && !current && !error && <p role="status">Проверяем ссылку…</p>}
     {current && <>
       <p>{current.orgName} · до {expires(current.expiresAt)}</p>

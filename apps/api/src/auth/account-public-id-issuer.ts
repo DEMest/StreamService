@@ -25,22 +25,6 @@ export class AccountPublicIdIssuer {
     return (await this.collisions.get()).values[0].value;
   }
 
-  async ensure(accountId: string, country: string, preparedSerial?: number): Promise<string> {
-    const account = await this.prisma.account.findUniqueOrThrow({
-      where: { id: accountId }, select: { createdAt: true, publicId: true, idBackfill: { select: { serial: true } } },
-    });
-    if (account.publicId !== null) return account.publicId;
-
-    const assigned = await this.issueIfMissing(accountId, country, account.createdAt, preparedSerial ?? account.idBackfill?.serial);
-    if (assigned) return assigned;
-
-    // Номер уже записал параллельный запрос.
-    const winner = await this.prisma.account.findFirstOrThrow({
-      where: { id: accountId, publicId: { not: null } }, select: { publicId: true },
-    });
-    return winner.publicId;
-  }
-
   // Перенос считает только собственные записи, даже если одну партию взяли два процесса.
   issueIfMissing(accountId: string, country: string, createdAt: Date, preparedSerial?: number): Promise<string | null> {
     return this.issue(country, createdAt, async publicId => {

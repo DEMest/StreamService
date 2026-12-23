@@ -362,8 +362,9 @@ kubectl kustomize k8s/monitoring > /dev/null
 
 ## До переключения production
 
-На HostKey перед NodePort стоит внешний nginx. Для GeoIP см.
-[настройку доверенных прокси](../docs/rfcs/003-public-ids-rollout.md#доверенные-прокси).
+На HostKey перед NodePort стоит внешний nginx. Для GeoIP используйте
+[отдельный Secret и каталог MMDB](../docs/rfcs/003-public-ids-rollout.md#подключение-на-hostkey).
+Применение патча Deployment перезапустит API. Смена образа не подключает том.
 При смене маршрута сначала проверьте, где перезаписывается адрес клиента.
 
 В манифестах prod Traefik завершает TLS и передаёт основной сайт и api.liga-live.ru в nginx

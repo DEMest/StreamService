@@ -15,7 +15,6 @@ import { EventSubscriptions } from './EventSubscriptions';
 import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
 import { useInvitationLink } from './useInvitationLink';
-import { AccountIdSetup } from './AccountIdSetup';
 import { ProfileNumber } from './ProfileNumber';
 
 function Retry({ retry }: { retry: () => void }) {
@@ -249,7 +248,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
           ) : (
             <>
               {account?.needsPublicId && !account.needsContextSelection && (
-                <AccountIdSetup key={`public-id-${account.id}`} accountId={account.id} />
+                <p role="status">ID появится автоматически после переноса аккаунта. Обновите страницу позже.</p>
               )}
               {account && !account.needsContextSelection && (
                 <Identity key={`identity-${account.id}`} accountId={account.id} technical={account.technical} />
@@ -296,7 +295,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
                     ))}
                 </div>
               )}
-              {personal && <ExecutorInvitations key={account.id} accountId={account.id} />}
+              {personal && <ExecutorInvitations key={`invitations-${account.id}`} accountId={account.id} />}
               {account && !account.technical && <SecretaryAssignments key={`assignments-${account.id}`} accountId={account.id} />}
               {account && !account.needsContextSelection && <EventSubscriptions key={account.id} accountId={account.id} />}
               {me.orgSlug && (

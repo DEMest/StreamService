@@ -132,22 +132,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/public-id": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["accountAuthAssignId"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/verify-email": {
         parameters: {
             query?: never;
@@ -1997,7 +1981,7 @@ export interface components {
         AccountStateDto: {
             /** @description Технический владелец организации без личной почты. */
             technical?: boolean;
-            /** @description Владельцу подтверждённого аккаунта предлагается выбрать страну для ID. */
+            /** @description Автоматическая выдача ID существующему аккаунту ещё не завершена. */
             needsPublicId?: boolean;
             hasDelegatedEvents?: boolean;
             hasDelegatedStreams?: boolean;
@@ -2112,20 +2096,6 @@ export interface components {
              * @enum {string}
              */
             countrySource?: "db-ip";
-            /**
-             * Format: date-time
-             * @description Дата завершения переноса старых аккаунтов.
-             */
-            deadline?: string;
-        };
-        AccountIdSelectionDto: {
-            /** @description Аккаунт, для которого открыта форма выбора страны. */
-            accountId: string;
-            /** @description Код страны M49 или 000 — не указывать. */
-            countryCode: string;
-        };
-        AccountIdResultDto: {
-            publicId: string;
         };
         AccountVerificationDto: {
             token: string;
@@ -4171,72 +4141,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountIdOptionsDto"];
-                };
-            };
-        };
-    };
-    accountAuthAssignId: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
-                "X-Client-Version"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountIdSelectionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountIdResultDto"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
         };

@@ -48,6 +48,32 @@ function mockSessionStorage() {
   return stored;
 }
 
+it('во время переноса сообщает об автоматической выдаче ID без запроса страны', async () => {
+  get.mockImplementation(async path => {
+    if (path === '/v1/auth/me') return { ...personal, account: { ...account, needsPublicId: true } };
+    if (path === '/v1/auth/id-countries') return { countries: [] };
+    return identity;
+  });
+  await render();
+  expect(JSON.stringify(tree.toJSON())).toContain('ID появится автоматически');
+  expect(tree.root.findAllByProps({ name: 'countryCode' })).toHaveLength(0);
+  expect(get.mock.calls.some(([path]) => path === '/v1/auth/id-countries')).toBe(false);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('сохраняет ссылку исполнителя до автоматической выдачи ID', async () => {
+  const token = 'V'.repeat(43);
+  window.location.hash = '#executorInvitation=' + token;
+  const stored = mockSessionStorage();
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  post.mockResolvedValueOnce({ orgName: 'Клуб', displayName: 'Анна', publicId: null, expiresAt: '2027-01-03T13:00:00Z', open: true });
+  await render();
+  expect(JSON.stringify(tree.toJSON())).toContain('ID появится автоматически');
+  expect(byText('Отправить заявку').props.disabled).toBe(true);
+  expect(stored.get('executorInvitation')).toBe(token);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
 it('сохраняет приглашение исполнителя при регистрации, подставляет ник и открывает турнир после принятия', async () => {
   const token = 'E'.repeat(43);
   window.location.hash = '#executorInvitation=' + token + '&nickname=' + encodeURIComponent('Лев + 2');

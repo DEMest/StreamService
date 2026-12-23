@@ -105,7 +105,6 @@ services:
       API_PORT: 3001
       DATABASE_URL: postgresql://stream:${POSTGRES_PASSWORD:-streampass}@postgres:5432/streamservice
       JWT_SECRET: ${JWT_SECRET:-changeme-in-production}
-      ACCOUNT_ID_DEADLINE: ${ACCOUNT_ID_DEADLINE:-}
       ACCOUNT_INVITATIONS_PAUSED: ${ACCOUNT_INVITATIONS_PAUSED:-}
       GEOIP_COUNTRY_DB: ${GEOIP_COUNTRY_DB:-}
       GEOIP_TRUSTED_PROXIES: ${GEOIP_TRUSTED_PROXIES:-}

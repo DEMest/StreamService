@@ -172,7 +172,7 @@ export async function validateRequest(tx: Tx, row: Member, accountId: string) {
   });
   if (!recipient || needsConsent(recipient)) throw missingInvitation();
   if (!invitation.targetId && !invitation.email && !recipient.publicId) {
-    throw new ConflictException('Сначала получите ID в личном профиле, чтобы организатор мог сверить заявку.');
+    throw new ConflictException('ID появится автоматически. Откройте ссылку после переноса аккаунта.');
   }
   // Открытая ссылка могла быть выпущена до полного отзыва, когда адресат ещё не был известен.
   const revoked = await tx.executorAudit.findFirst({

@@ -57,17 +57,6 @@ export class AccountVerificationDto extends AccountPasswordLinkDto {
   countryCode?: string;
 }
 
-export class AccountIdSelectionDto {
-  @ApiProperty({ description: 'Аккаунт, для которого открыта форма выбора страны.' })
-  @IsString()
-  @Length(1, 64)
-  accountId: string;
-
-  @ApiProperty({ pattern: '^[0-9]{3}$', description: 'Код страны M49 или 000 — не указывать.' })
-  @Matches(/^[0-9]{3}$/)
-  countryCode: string;
-}
-
 export class AccountCountryDto {
   @ApiProperty()
   code: string;
@@ -85,14 +74,6 @@ export class AccountIdOptionsDto {
 
   @ApiPropertyOptional({ enum: ['db-ip'], description: 'Поставщик данных для указания источника рядом с подсказкой.' })
   countrySource?: 'db-ip';
-
-  @ApiPropertyOptional({ format: 'date-time', description: 'Дата завершения переноса старых аккаунтов.' })
-  deadline?: string;
-}
-
-export class AccountIdResultDto {
-  @ApiProperty({ pattern: '^[0-9]{15}$' })
-  publicId: string;
 }
 
 export class AccountContextDto {
@@ -119,7 +100,7 @@ export class AccountStateDto {
   @ApiPropertyOptional({ description: 'Технический владелец организации без личной почты.' })
   technical?: boolean;
 
-  @ApiPropertyOptional({ description: 'Владельцу подтверждённого аккаунта предлагается выбрать страну для ID.' })
+  @ApiPropertyOptional({ description: 'Автоматическая выдача ID существующему аккаунту ещё не завершена.' })
   needsPublicId?: boolean;
 
   @ApiPropertyOptional()

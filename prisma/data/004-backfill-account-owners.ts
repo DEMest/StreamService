@@ -1,9 +1,9 @@
 import { PrismaClient } from '@prisma/client';
 import { AccountPublicIdIssuer } from '../../apps/api/src/auth/account-public-id-issuer';
+import { LEGACY_ACCOUNT_DOMAIN } from '../../apps/api/src/auth/legacy-account';
 
 const prisma = new PrismaClient();
 const issuer = new AccountPublicIdIssuer(prisma);
-const LEGACY_DOMAIN = '@legacy.local';
 
 async function backfill(): Promise<void> {
   const orgs = await prisma.organization.findMany({
@@ -21,7 +21,7 @@ async function backfill(): Promise<void> {
       if (!org) return false;
       const owner = await tx.account.create({
         data: {
-          email: `${org.slug.toLowerCase()}${LEGACY_DOMAIN}`,
+          email: `${org.slug.toLowerCase()}${LEGACY_ACCOUNT_DOMAIN}`,
           displayName: org.name,
           passwordHash: org.passwordHash,
           createdAt, publicId,
@@ -37,7 +37,7 @@ async function backfill(): Promise<void> {
 
 async function assign(slug: string, rawEmail: string): Promise<void> {
   const email = rawEmail.trim().toLowerCase();
-  if (email.endsWith(LEGACY_DOMAIN)) throw new Error('Владелец должен подтвердить реальный адрес');
+  if (email.endsWith(LEGACY_ACCOUNT_DOMAIN)) throw new Error('Владелец должен подтвердить реальный адрес');
   const account = await prisma.account.findUnique({
     where: { email },
     select: { id: true, emailVerifiedAt: true },
@@ -49,7 +49,7 @@ async function assign(slug: string, rawEmail: string): Promise<void> {
       OR: [
         { ownerAccountId: null },
         { ownerAccountId: account.id },
-        { ownerAccount: { email: { endsWith: LEGACY_DOMAIN } } },
+        { ownerAccount: { email: { endsWith: LEGACY_ACCOUNT_DOMAIN } } },
       ],
     },
     data: { ownerAccountId: account.id },

@@ -77,7 +77,7 @@ it('после получения ID сохраняет ссылку без хр
   post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(applicant);
   await render(<SecretaryInvitation signedIn accountId="a" needsPublicId />);
   expect(post).not.toHaveBeenCalled();
-  expect(JSON.stringify(tree.toJSON())).toContain('Получите ID');
+  expect(JSON.stringify(tree.toJSON())).toContain('ID появится автоматически');
   window.location.hash = '';
   await act(async () => tree.update(<QueryClientProvider client={client}>
     <SecretaryInvitation signedIn accountId="a" />

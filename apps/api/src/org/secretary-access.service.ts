@@ -469,7 +469,7 @@ export class SecretaryAccessService {
       where: { id: account.id, ...current }, select: { displayName: true, publicId: true },
     });
     if (!applicant) invitationMissing();
-    if (!applicant.publicId) throw new BadRequestException('Получите ID в профиле ниже, чтобы организатор мог сверить заявку.');
+    if (!applicant.publicId) throw new BadRequestException('ID появится автоматически. Откройте ссылку после переноса аккаунта.');
     return { ...applicant, orgName: row.event.org.name, expiresAt: row.expiresAt.toISOString() };
   }
 

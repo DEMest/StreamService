@@ -23,6 +23,12 @@ BEGIN
     RAISE EXCEPTION 'Перенос ID не завершён. Проверьте границу и повторите 006.';
   END IF;
   IF EXISTS (
+    SELECT 1 FROM "AccountIdBackfill" b JOIN "Account" a ON a.id = b."accountId"
+    WHERE left(a."publicId", 3) <> CASE WHEN a.email ILIKE '%@legacy.local' THEN '000' ELSE '643' END
+  ) THEN
+    RAISE EXCEPTION 'Префикс ID не совпадает с типом аккаунта в плане переноса. Проверьте 006.';
+  END IF;
+  IF EXISTS (
     SELECT 1 FROM "Account" a LEFT JOIN "AccountPublicIdReservation" r USING ("publicId")
     WHERE a."publicId" IS NOT NULL
       AND (r."publicId" IS NULL OR NOT valid_account_public_id(a."publicId", a."createdAt"))

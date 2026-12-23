@@ -4,8 +4,9 @@ import { ApiException } from '../common/api/api-error';
 import { version } from '../common/legal-version.json';
 import type { AccountSessionRecord } from './account-sessions.service';
 import type { JwtPayload } from './auth.service';
+import { LEGACY_ACCOUNT_DOMAIN } from './legacy-account';
 
-export const LEGACY_ACCOUNT_DOMAIN = '@legacy.local';
+export { LEGACY_ACCOUNT_DOMAIN };
 
 export interface AccountRequest extends Request {
   user?: JwtPayload;

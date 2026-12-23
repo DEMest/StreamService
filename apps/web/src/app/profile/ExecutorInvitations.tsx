@@ -79,7 +79,7 @@ export function ExecutorLink({ token, close }: { token: string; close: (requeste
         <p>{preview.open
           ? 'Организатор увидит ваше имя и ID. Доступ откроется после подтверждения заявки.'
           : 'Проверьте выбранный аккаунт. Список прав доступен в приглашениях личного профиля.'}</p>
-        {preview.open && !preview.publicId && <p>Получите ID в профиле ниже, чтобы организатор мог сверить заявку.</p>}
+        {preview.open && !preview.publicId && <p>ID появится автоматически. После этого откройте ссылку ещё раз.</p>}
         <button type="button" className={primary} disabled={busy || (preview.open && !preview.publicId)}
           onClick={() => void send({ action: 'accept', body: { token, ...(preview.open && { requestAccess: true }) } })}>
           {preview.open ? 'Отправить заявку' : 'Принять приглашение'}

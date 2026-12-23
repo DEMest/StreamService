@@ -493,105 +493,6 @@
         ]
       }
     },
-    "/v1/auth/public-id": {
-      "post": {
-        "operationId": "accountAuthAssignId",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Client-Version",
-            "required": false,
-            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AccountIdSelectionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccountIdResultDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "accessCookie": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/v1/auth/verify-email": {
       "post": {
         "operationId": "accountAuthVerifyEmail",
@@ -12609,7 +12510,7 @@
           },
           "needsPublicId": {
             "type": "boolean",
-            "description": "Владельцу подтверждённого аккаунта предлагается выбрать страну для ID."
+            "description": "Автоматическая выдача ID существующему аккаунту ещё не завершена."
           },
           "hasDelegatedEvents": {
             "type": "boolean"
@@ -12918,45 +12819,10 @@
               "db-ip"
             ],
             "description": "Поставщик данных для указания источника рядом с подсказкой."
-          },
-          "deadline": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Дата завершения переноса старых аккаунтов."
           }
         },
         "required": [
           "countries"
-        ]
-      },
-      "AccountIdSelectionDto": {
-        "type": "object",
-        "properties": {
-          "accountId": {
-            "type": "string",
-            "description": "Аккаунт, для которого открыта форма выбора страны."
-          },
-          "countryCode": {
-            "type": "string",
-            "pattern": "^[0-9]{3}$",
-            "description": "Код страны M49 или 000 — не указывать."
-          }
-        },
-        "required": [
-          "accountId",
-          "countryCode"
-        ]
-      },
-      "AccountIdResultDto": {
-        "type": "object",
-        "properties": {
-          "publicId": {
-            "type": "string",
-            "pattern": "^[0-9]{15}$"
-          }
-        },
-        "required": [
-          "publicId"
         ]
       },
       "AccountVerificationDto": {

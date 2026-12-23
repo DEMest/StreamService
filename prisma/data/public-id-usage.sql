@@ -7,6 +7,17 @@ SELECT
 FROM "Account" a
 LEFT JOIN "AccountPublicIdReservation" r USING ("publicId");
 
+-- До 006 finish сверяем объём выдачи, до очистки плана в 007 — её результат.
+WITH plan AS (
+  SELECT CASE WHEN a.email ILIKE '%@legacy.local' THEN '000' ELSE '643' END AS expected_prefix,
+    left(a."publicId", 3) AS actual_prefix
+  FROM "AccountIdBackfill" b JOIN "Account" a ON a.id = b."accountId"
+)
+SELECT expected_prefix, count(*) AS planned,
+  count(*) FILTER (WHERE actual_prefix IS NULL) AS pending,
+  count(*) FILTER (WHERE actual_prefix <> expected_prefix) AS wrong_prefix
+FROM plan GROUP BY expected_prefix ORDER BY expected_prefix;
+
 -- Первые семь цифр задают диапазон. Резервы удалённых аккаунтов тоже занимают место.
 SELECT
   left("publicId", 7) AS prefix,
