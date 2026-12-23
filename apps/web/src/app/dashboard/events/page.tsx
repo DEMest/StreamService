@@ -10,7 +10,7 @@ import { Art } from '@/components/afisha/Art';
 import { FormLoading } from '@/components/FormLoading';
 import { useAssistantBusy } from '@/components/dashboard/assistant/StudioAssistantContext';
 import { basicDeskUrl, organizerUrl } from '@/components/dashboard/secretary/secretary';
-import { buttonClass, ErrorMessage, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
+import { buttonClass, ErrorMessage, inputClass, panelClass, primaryClass, studioEventsUrl } from '@/components/dashboard/tournament/StudioFields';
 import { api, type ApiSchemas } from '@/lib/api';
 import { secretaryUrl } from '@/lib/sections';
 import { tournamentDates } from '@/lib/tournament';
@@ -37,11 +37,15 @@ export default function StudioEventsPage() {
     draft.mutate(undefined, { onSuccess: ({ id }) => router.push(`${organizerUrl(id)}?step=1`) });
   }
 
+  const [orgId, setOrgId] = useState('');
   const events = useInfiniteQuery({
-    queryKey: ['studio-events'],
-    queryFn: ({ pageParam }) => api.get<ApiSchemas['StudioEventPageDto']>(
-      pageParam ? `${studioEventsUrl}?cursor=${encodeURIComponent(pageParam)}` : studioEventsUrl,
-    ),
+    queryKey: orgId ? ['studio-events', orgId] : ['studio-events'],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (orgId) params.set('orgId', orgId);
+      if (pageParam) params.set('cursor', pageParam);
+      return api.get<ApiSchemas['StudioEventPageDto']>(studioEventsUrl + (params.size ? '?' + params : ''));
+    },
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: query => query.state.data?.pages.some(page =>
@@ -50,6 +54,7 @@ export default function StudioEventsPage() {
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
   const delegated = events.data?.pages[0]?.delegated;
+  const organizations = events.data?.pages[0]?.organizations ?? [];
   const organizer = !!events.data && !delegated;
   const busy = assistantBusy || draft.isPending || draft.isSuccess;
 
@@ -73,6 +78,12 @@ export default function StudioEventsPage() {
         </div>}
       </header>
       <ErrorMessage error={draft.error} />
+      {(orgId || organizations.length > 1) && <select aria-label="Организация" className={inputClass}
+        value={orgId} onChange={event => setOrgId(event.target.value)}>
+        <option value="">Все организации</option>
+        {orgId && !organizations.some(org => org.id === orgId) && <option value={orgId}>Организация недоступна</option>}
+        {organizations.map(org => <option key={org.id} value={org.id}>{org.name} · @{org.slug}</option>)}
+      </select>}
       <section aria-label={delegated ? 'Турниры в исполнении' : 'Турниры организации'} className={panelClass}>
         {events.isError && <p role="alert" className="text-sm text-studio-red">
           Не удалось загрузить турниры. <button className="underline" onClick={() => void events.refetch()}>Повторить</button>

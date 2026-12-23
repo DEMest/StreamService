@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { buttonClass, panelClass, primaryClass } from '../tournament/StudioFields';
 import { BoutHistory, FinishedBouts } from './BoutHistory';
 import { BoutResultForm } from './BoutResultForm';
@@ -11,6 +13,46 @@ import { athlete, boutNumber, cornerLabel, corners, latestQuickBout, nextBout, o
 type Props = {
   board: Board; access?: Access; blocked: boolean; warning: boolean; status: string; send: Send;
 };
+
+function RequestReplacement({ board, access, venue }: Pick<Props, 'board' | 'access'> & { venue: Venue }) {
+  const [status, setStatus] = useState<'idle' | 'pending' | 'sent'>('idle');
+  const [error, setError] = useState('');
+  const eventId = board.id;
+  // Исполнитель тоже может вести свой ковёр. Без права назначать людей он
+  // видит только собственные назначения, даже когда может вести свободные ковры.
+  const assignments = useQuery({
+    queryKey: ['secretary-events', 'desk', eventId, venue.id, venue.assignmentVersion],
+    queryFn: ({ signal }) => api.get<ApiSchemas['SecretaryAssignmentsDto']>('/v1/me/secretary-events', { signal }),
+    enabled: board.organizer && !board.canAssignSecretaries, gcTime: 0, retry: false,
+  });
+  if (board.organizer) {
+    const assigned = board.canAssignSecretaries
+      ? access?.venues.some(v => v.id === venue.id && v.assignmentVersion === venue.assignmentVersion && v.secretaryAccountId)
+      : assignments.data?.items.some(e => e.eventId === eventId && e.venues.some(v => v.id === venue.id));
+    if (!assigned) return null;
+  }
+  async function submit() {
+    if (status !== 'idle') return;
+    setStatus('pending');
+    setError('');
+    try {
+      await api.post(`/v1/me/secretary-events/${eventId}/venues/${venue.id}/replacement`, {
+        assignmentVersion: venue.assignmentVersion,
+      } satisfies ApiSchemas['SecretaryReplacementDto']);
+      setStatus('sent');
+    } catch (reason) {
+      setError(reason instanceof ApiRequestError ? reason.message : 'Не удалось отправить запрос. Повторите попытку.');
+      setStatus('idle');
+    }
+  }
+  if (status === 'sent') return <p role="status">Замена запрошена. До передачи ковра управление остаётся у вас.</p>;
+  return <div className="space-y-2 text-sm">
+    <button type="button" className={buttonClass} disabled={status === 'pending'} onClick={() => void submit()}>
+      Запросить замену
+    </button>
+    {error && <p role="alert" className="text-studio-red">{error}</p>}
+  </div>;
+}
 
 function sourceLabel(venue: Venue) {
   if (venue.scoreSource === 'uww') return 'UWWTiming';
@@ -81,7 +123,7 @@ function PairHeader({ venue, bout, status, warning }: Pick<Props, 'status' | 'wa
   </header>;
 }
 
-function SelectedVenue({ venue, board, blocked, warning, status, send }: Props & { venue: Venue }) {
+function SelectedVenue({ venue, board, access, blocked, warning, status, send }: Props & { venue: Venue }) {
   const [choice, setChoice] = useState('');
   const [outsideQueue, setOutsideQueue] = useState(false);
   const waiting = venue.bouts.filter(bout => bout.status === 'waiting');
@@ -130,6 +172,7 @@ function SelectedVenue({ venue, board, blocked, warning, status, send }: Props &
       </p>}
     </div>
     <aside className="studio-desk-log">
+      {canWrite && live && <RequestReplacement board={board} access={access} venue={venue} />}
       {live && <BoutHistory eventId={board.id} venue={venue} bout={bout} />}
       {waiting.length > 0 && <section className={panelClass}>
         <h2 className="font-semibold">Очередь</h2>

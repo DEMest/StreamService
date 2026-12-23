@@ -56,6 +56,14 @@ afterEach(() => {
   Reflect.deleteProperty(global, 'window');
 });
 
+it('фильтрует каналы одноимённых организаций по слагу', () => {
+  client.setQueryData(['delegated-streams', 'person'], [stream, { ...stream, id: 'other', name: 'Резерв', orgSlug: 'other' }]);
+  render(ChannelsPage);
+  act(() => tree.root.findByProps({ 'aria-label': 'Организация' }).props.onChange({ target: { value: 'other' } }));
+  expect(JSON.stringify(tree.toJSON())).toContain('Резерв');
+  expect(JSON.stringify(tree.toJSON())).not.toContain(stream.name);
+});
+
 it('показывает в списке только каналы активного профиля и ссылку на управление', () => {
   client.setQueryData(['delegated-streams', 'person'], [stream]);
   client.setQueryData(['delegated-streams', 'other'], [{ ...stream, name: 'Чужой канал' }]);

@@ -35,7 +35,7 @@ function EventChoice({ title, checked, canAssign, toggle, setSecretaries }: {
   </div>;
 }
 
-export const keyNotice = 'Скопированные ключи продолжат работать после отзыва доступа. Смените их в настройках канала.';
+export const keyNotice = 'Скопированные ключи продолжат работать после отзыва доступа. Смените их в настройках канала после эфира, чтобы не прервать трансляцию.'
 
 export function PermissionsFields({ data, value, onChange, previous }: {
   data: Access; value: Permissions; onChange: (value: Permissions) => void; previous?: Executor;

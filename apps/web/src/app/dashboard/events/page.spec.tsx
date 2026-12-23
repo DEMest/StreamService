@@ -112,14 +112,29 @@ it('создаёт пустой черновик только по нажати�
   expect(mockRouter.push).toHaveBeenCalledWith('/dashboard/events/cup?step=1');
 });
 
+it('передаёт фильтр организации серверу, включая следующие страницы', async () => {
+  const organizations = ['a', 'b'].map(id => ({ id, name: 'Школа', slug: id }));
+  get.mockResolvedValueOnce({ delegated: true, organizations, items: [draft], nextCursor: null })
+    .mockResolvedValueOnce({ delegated: true, organizations, items: [draft], nextCursor: 'next' })
+    .mockResolvedValueOnce({ delegated: true, items: [], nextCursor: null });
+  await render();
+  act(() => tree.root.findByProps({ 'aria-label': 'Организация' }).props.onChange({ target: { value: 'b' } }));
+  await advance();
+  expect(get).toHaveBeenLastCalledWith(path + '?orgId=b');
+  act(() => button('Ещё турниры').props.onClick());
+  await advance();
+  expect(get).toHaveBeenLastCalledWith(path + '?orgId=b&cursor=next');
+});
+
 const invitation = { id: 'cup', link: 'https://example.test/profile#executorInvitation=abc', expiresAt: '2027-01-03T13:00:00Z' };
 const submitInvite = () => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() });
 
-it('передаёт новый черновик по нику одним запросом и показывает ссылку только до закрытия окна', async () => {
+it('приглашает по ссылке на новый черновик и показывает ссылку только до закрытия окна', async () => {
   await render();
   post.mockResolvedValueOnce(invitation);
   act(() => button('Передать в исполнение').props.onClick());
   await advance();
+  act(() => button('Ссылка или QR').props.onClick());
   expect(button('Создать ссылку').props.disabled).toBe(true);
   expect(post).not.toHaveBeenCalled();
   act(() => field('nickname').props.onChange({ target: { value: ' Тренер ' } }));
@@ -144,6 +159,7 @@ it('сохраняет ник после ошибки передачи суще�
   post.mockRejectedValueOnce(new Error('Ошибка передачи')).mockResolvedValueOnce(invitation);
   act(() => button('Передать').props.onClick());
   await advance();
+  act(() => button('Ссылка или QR').props.onClick());
   act(() => field('nickname').props.onChange({ target: { value: 'Тренер' } }));
   act(submitInvite);
   await advance();
