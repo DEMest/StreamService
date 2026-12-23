@@ -9,7 +9,7 @@ import { useQoeBeacon } from '@/hooks/useQoeBeacon';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import MatPlayer from './MatPlayer';
 import { WatchTiming, type WatchVenue } from './WatchTiming';
-import ViewSwitcher, { CameraSelect, nextCamera, type PlayerViewMode } from './ViewSwitcher';
+import ViewSwitcher, { CameraSelect, type PlayerViewMode } from './ViewSwitcher';
 import { Chat } from './Chat';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { WatchBar, WatchIdle } from './WatchPanels';
@@ -143,18 +143,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     if ((!compositeUrl || showTournament) && screen.full) screen.close();
   }, [compositeUrl, screen.full, showTournament]);
 
-  function handleVideoClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!desktop) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (composite && !screen.full && e.clientX > rect.left + rect.width / 2) {
-        setViewMode(nextCamera);
-        playback.show();
-      } else {
-        playback.tap();
-      }
-      return;
-    }
-    playback.setMenu(false);
+  function zoomCamera(e: React.MouseEvent<HTMLDivElement>) {
     if (!stream || stream.feedMode === 'single') return;
 
     if (viewMode !== 'multicam') { setViewMode('multicam'); return; }
@@ -203,9 +192,10 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
     <div className="watch-stage flex-1 flex overflow-hidden" ref={screen.frame}
       data-player-full={screen.full || undefined}>
-      <div className="watch-video flex-1 relative overflow-hidden bg-black" onMouseMove={playback.onMouseMove}>
+      <div className="watch-video flex-1 relative overflow-hidden bg-black" {...playback.surface}>
         {compositeUrl ? <>
-          <div className="absolute inset-0 cursor-pointer" onClick={handleVideoClick}
+          <div className="absolute inset-0 cursor-pointer"
+            onClick={event => playback.onVideoClick(event, () => zoomCamera(event))}
             onTouchStart={event => {
               if (!screen.full && !desktop && event.touches.length === 1) touchStart.current = event.touches[0].clientY;
             }}

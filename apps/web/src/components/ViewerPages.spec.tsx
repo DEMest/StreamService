@@ -112,7 +112,7 @@ it('после автоскрытия возвращает управление 
     act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
     act(() => { jest.advanceTimersByTime(1500); });
     expect(controls.props['data-visible']).toBe(false);
-    act(() => root.findByProps({ 'data-player-full': true }).props.onMouseMove());
+    act(() => root.findByProps({ 'data-player-full': true }).props.onPointerMove({ pointerType: 'mouse' }));
     expect(controls.props['data-visible']).toBe(true);
     expect(root.findByType('video')).toBe(video);
     expect(video.props.viewMode).toBe('multicam');
@@ -322,10 +322,13 @@ it('не создаёт второй плеер при повороте, выб�
   const root = render(<WatchView orgSlug="club" streamSlug="mat" phone />);
   const player = root.findByType('video');
   expect(root.findAllByType('header')).toHaveLength(1);
-  act(() => player.parent!.props.onClick({
-    currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 390 }) }, clientX: 315,
-  }));
-  expect(player.props.viewMode).toBe('cam1');
+  const controls = root.findByProps({ className: 'player-controls' });
+  expect(controls.props['data-visible']).toBe(false);
+  const stopPropagation = jest.fn();
+  act(() => player.parent!.props.onClick({ detail: 1, stopPropagation }));
+  expect(stopPropagation).toHaveBeenCalledTimes(1);
+  expect(controls.props['data-visible']).toBe(true);
+  expect(player.props.viewMode).toBe('multicam');
   expect(root.findByProps({ 'aria-label': 'Камера 2' }).children.join('')).toBe('Камера 2');
   act(() => root.findByProps({ 'aria-label': 'Камера 2' }).props.onClick());
   expect(player.props.viewMode).toBe('cam2');

@@ -12,6 +12,8 @@
   position: fixed;
   inset: var(--mobile-top, 70px) env(safe-area-inset-right) var(--mobile-bottom, 0px) env(safe-area-inset-left);
 }
+/* На iPhone весь плеер должен быть поверх шапки и нижних вкладок даже без Fullscreen API. */
+.phone:has([data-player-full]) { z-index: 80; }
 .embedded, .content { min-width: 0; width: 100%; }
 .screen .content {
   padding: 0 var(--gutter) 2rem;
@@ -100,31 +102,6 @@
   container-type: size;
 }
 .waiting { display: grid; height: 100%; place-items: center; font-size: .88rem; color: #b7b7bd; }
-.audio {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  max-width: 45%;
-  display: flex;
-  align-items: center;
-  gap: .45em;
-  font-weight: 600;
-  font-size: .85rem;
-  color: white;
-  padding: .5em .8em;
-  border-radius: 2em;
-  background: #101113ad;
-  transition: background .15s, opacity .15s;
-}
-.audio svg { flex: none; font-size: 18px; }
-.audio span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.audio[aria-pressed=true] { color: var(--ink); background: white; }
-.audio:hover { box-shadow: inset 0 0 0 1px white; }
-.stage:has(:global(.player-controls[data-visible=false])) .audio:not(:focus-visible) {
-  pointer-events: none;
-  opacity: 0;
-}
-.video:has([data-board-position="top-right"]) .audio { left: 10px; right: auto; }
 .score {
   position: absolute;
   top: .65em;
@@ -140,10 +117,7 @@
 .corner { display: none; }
 .score:is([data-score="overlayBottom"], [data-score="below"]) { top: auto; bottom: .75em; }
 .stage:has(:global(.player-controls[data-visible=true])) {
-  --board-offset: min(var(--controls-height, 56px) - var(--seek-space, 0px), 60%);
-}
-.frame:not([data-player-full]) .stage:has(:global(.player-controls[data-visible=false])) {
-  --board-offset: calc(44px - var(--seek-space, 0px));
+  --board-offset: min(var(--controls-height, 56px), 60%);
 }
 .stage :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
   bottom: var(--board-offset, 0px);
@@ -250,14 +224,9 @@
   .stage { border-radius: 0; --controls-height: 88px; }
   .screen .frame:not([data-player-full]) .stage,
   .embedded .frame:not([data-player-full]) .stage {
-    /* В нижней половине кадра 16:9 оставляем место кнопке звука ковра и двум рядам управления. */
-    --seek-space: clamp(0px, var(--controls-height) + 44px - 100vw * 9 / 32, 44px);
-    box-sizing: content-box;
-    padding-bottom: var(--seek-space);
     margin-inline: calc(-1 * var(--gutter));
     width: calc(100% + 2 * var(--gutter));
   }
-  .grid { bottom: var(--seek-space, 0px); }
   .switcher { padding-top: .6em; flex-wrap: wrap; gap: .5em; }
   .cameras { flex-basis: 100%; gap: clamp(2px, 1vw, 8px); }
   .switcher button {
@@ -284,8 +253,6 @@
     padding-bottom: env(safe-area-inset-bottom);
     padding-right: env(safe-area-inset-right);
   }
-  .audio { top: 4px; right: 4px; min-height: 36px; padding: 6px 9px; }
-  .audio::after { position: absolute; inset: -4px; content: ''; }
   .offline section { flex: auto; }
 }
 @media (width < 380px) {
@@ -294,13 +261,15 @@
   .cameras button { padding-inline: 1px; }
 }
 @container (width < 380px) {
-  .audio span { display: none; }
   .score { max-width: 70%; }
   .score > div > :nth-child(n+4) { display: none; }
 }
-@container (width < 260px) {
-  .video [data-board-position$="left"] { padding-right: 44px; }
-  .video [data-board-position$="right"] { padding-left: 44px; }
+@container (height < 270px) {
+  /* На низкой сетке ряд кнопок помещается над табло нижних ковров. Шкала остаётся у нижнего края. */
+  .grid:is([data-count="3"], [data-count="4"], :has([data-quad])) ~ :global(.player-controls) {
+    row-gap: max(0px, 50cqh - 44px);
+    background: linear-gradient(transparent, #0009 36px, transparent 53px, transparent calc(100% - 54px), #000c);
+  }
 }
 @media (width < 1024px) and (orientation: portrait) {
   .frame[data-player-full][data-chat] { grid-template-rows: auto minmax(0, 1fr); }

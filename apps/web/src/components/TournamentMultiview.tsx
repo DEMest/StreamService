@@ -172,7 +172,6 @@ export function TournamentPlayer({
     setCamera(next?.id);
     if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
     if (scheduled && next) setSchedule(next.id);
-    playback.show();
   }
 
   function toggleChat() {
@@ -205,7 +204,7 @@ export function TournamentPlayer({
         </div>}
         {lead ? <div ref={screen.frame} className={styles.frame} data-player-full={screen.full || undefined}
           data-chat={showChat || undefined}>
-          <div className={styles.stage} onMouseMove={playback.onMouseMove}>
+          <div className={styles.stage} {...playback.surface} onClick={mini ? undefined : playback.onVideoClick}>
             <div className={styles.grid} data-count={urls.length}
               data-preset={urls.length > 1 ? layout?.preset : undefined}>
               {urls.map(url => {
@@ -219,21 +218,24 @@ export function TournamentPlayer({
                   <VenueVideo {...binding} src={url} viewMode={split ? 'multicam' : venueViewMode(first.quad)}
                     active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
                     fallback={<p className={styles.waiting}>Ожидаем видео с ковра…</p>} />
-                  {mini ? <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>
+                  {mini && <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>
                     Вернуться в эфир
-                  </Link> : <button className="absolute inset-0 w-full"
-                    aria-label={desktop && urls.length > 1 ? `Развернуть · ${name}` : `Управление · ${name}`}
-                    onClick={() => {
-                      if (!desktop) playback.tap();
-                      else if (urls.length > 1) select(first.id);
-                      else playback.togglePause();
-                    }} />}
+                  </Link>}
                   <TimingFrame player={binding.playerRef} split={split}>
                     {group.map(venue => {
                       const timeline = timelines.get(venue.id);
                       const position = layout?.tiles.find(tile => tile.id === venue.id)?.score;
                       const score = info(venue);
                       return <TimingRegion key={venue.id} quad={split ? venue.quad : undefined}>
+                        {!mini && <button type="button"
+                          className={`pointer-events-auto absolute inset-0 w-full ${cameras.length === 1 ? ''
+                            : focus ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                          aria-label={cameras.length === 1 ? `Управление · ${name}`
+                            : focus ? 'Вернуть все ковры' : `Развернуть · ${venueName(venue)}`}
+                          onClick={event => playback.onVideoClick(event, () => {
+                            if (cameras.length === 1) playback.togglePause();
+                            else select(focus ? undefined : venue.id);
+                          })} />}
                         {timeline && <TimingOverlay timeline={timeline} player={binding.playerRef}
                           venueName={venueName(venue)} bottom={position === 'overlayBottom'} />}
                         {!mini && score.bout && !latestTiming(timeline) && position !== 'hidden' && playback.atLive &&
@@ -243,16 +245,6 @@ export function TournamentPlayer({
                       </TimingRegion>;
                     })}
                   </TimingFrame>
-                  {urls.length > 1 && <button className={styles.audio} aria-pressed={!!sound}
-                    aria-label={`${sound ? 'Выключить' : 'Включить'} звук · ${name}`}
-                    onClick={() => {
-                      setAudioUrl(url);
-                      playback.setVolume(sound ? 0 : playback.volume || 1);
-                      playback.show();
-                    }}>
-                    {sound ? <SpeakerHigh weight="fill" /> : <SpeakerSlash />}
-                    <span>{name}</span>
-                  </button>}
                 </section>;
               })}
             </div>

@@ -13,11 +13,6 @@ const COMPOSITE_MODES: { key: CompositeViewMode; label: string }[] = [
   { key: 'cam4', label: 'Камера 4' },
 ];
 
-export function nextCamera(mode: CompositeViewMode) {
-  const index = COMPOSITE_MODES.findIndex(item => item.key === mode);
-  return COMPOSITE_MODES[(index + 1) % COMPOSITE_MODES.length].key;
-}
-
 type Props = {
   mode: CompositeViewMode;
   compact?: boolean;

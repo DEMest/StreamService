@@ -138,12 +138,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     selectedCard.current?.focus();
   }
 
-  function handleVideoClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!desktop) {
-      playback.tap();
-      return;
-    }
-    playback.setMenu(false);
+  function zoomCamera(e: React.MouseEvent<HTMLDivElement>) {
     if (viewMode !== 'multicam') { setViewMode('multicam'); return; }
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
@@ -189,14 +184,15 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
           <div
             ref={playerContainerRef}
             data-player-full={screen.full || undefined}
-            onMouseMove={playback.onMouseMove}
+            {...playback.surface}
             tabIndex={-1}
             role="region"
             aria-label={selectedTitle || 'Плеер записи'}
             className={`recording-player relative bg-black mx-auto w-full ${isFullscreen ? 'h-dvh' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
-            <div className="absolute inset-0 cursor-pointer" onClick={handleVideoClick}>
+            <div className="absolute inset-0 cursor-pointer"
+              onClick={event => playback.onVideoClick(event, () => zoomCamera(event))}>
               <MatPlayer {...playback.media} streamUrl={recordingUrl} viewMode={viewMode} isArchive />
             </div>
 

@@ -1,7 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CornersIn, CornersOut, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash } from '@phosphor-icons/react';
+import {
+  useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode,
+} from 'react';
+import {
+  ArrowsInSimple, ArrowsOutSimple, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash,
+} from '@phosphor-icons/react';
 import { formatTime } from '@/lib/playback';
 import type { MatPlayerHandle } from './MatPlayer';
 
@@ -18,20 +22,21 @@ export function usePlayback(
   const [quality, setQuality] = useState(-1);
   const [active, setActive] = useState(-1);
   const [menu, setMenu] = useState(false);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
+  const mouseInside = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   const show = useCallback(() => {
     clearTimeout(timer.current);
     setVisible(true);
-    if ((compact || full) && !paused && !menu) {
-      timer.current = setTimeout(() => setVisible(false), compact ? 3400 : 1000);
+    if ((!mouseInside.current || full) && !paused && !menu) {
+      timer.current = setTimeout(() => setVisible(false), mouseInside.current ? 1000 : 3400);
     }
-  }, [compact, full, paused, menu]);
+  }, [full, paused, menu]);
   useEffect(() => {
-    show();
+    if (visible) show();
     return () => clearTimeout(timer.current);
-  }, [show, url]);
+  }, [show, visible, url]);
 
   useEffect(() => {
     setTime({ position: 0, end: 0, start: 0 });
@@ -65,15 +70,36 @@ export function usePlayback(
     setQuality(index);
     setMenu(false);
   }
-  function tap() {
+  function hide() {
+    clearTimeout(timer.current);
     setMenu(false);
-    if (visible) setVisible(false);
+    setVisible(false);
+  }
+  // В узком окне тоже есть мышь, а на большом планшете — касания.
+  // Pointer events не дублируют наведение синтетическими mouse-событиями после тапа.
+  function hover(event: PointerEvent) {
+    const entered = !mouseInside.current;
+    mouseInside.current = event.pointerType === 'mouse';
+    if (mouseInside.current && (entered || full || !visible)) show();
+  }
+  function leave(event: PointerEvent) {
+    if (event.pointerType !== 'mouse') return;
+    mouseInside.current = false;
+    hide();
+  }
+  function onVideoClick(event: MouseEvent, activate?: () => void) {
+    event.stopPropagation();
+    setMenu(false);
+    // Клик мышью и активацию кнопки с клавиатуры передаём выбранному ковру.
+    if (mouseInside.current || event.detail === 0) activate?.();
+    else if (visible) hide();
     else show();
   }
 
   return {
-    player, compact, full, visible, show, tap, buffering, time, atLive, volume, paused,
-    onMouseMove: full && !compact ? show : undefined,
+    player, compact, full, visible, show, buffering, time, atLive, volume, paused,
+    surface: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: leave },
+    onVideoClick,
     setVolume, toggleMute, togglePause, setAtLive, quality, active, changeQuality, menu, setMenu,
     media: { ref: player, volume, onTimeUpdate: update, onQualityChange: setActive,
       onBuffering: setBuffering, onMutedFallback: () => setVolume(0) },
@@ -162,9 +188,10 @@ export function PlayerControls({ playback, toggleScreen, live, children }: {
           onClick={() => playback.changeQuality(q.index)}>{q.name}</button>)}
       </div>}
     </div>)}
-    <button type="button" aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'}
-      onClick={toggleScreen}>
-      {full ? <CornersIn /> : <CornersOut />}
+    <button type="button" className="player-fullscreen"
+      aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'} onClick={toggleScreen}>
+      {full ? <ArrowsInSimple weight="bold" /> : <ArrowsOutSimple weight="bold" />}
+      <span>{full ? 'Выйти' : 'На весь экран'}</span>
     </button>
   </div>;
 }
