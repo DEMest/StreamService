@@ -12,6 +12,8 @@ docs/knowledge-base/*
 *.log
 **/*.mmdb
 **/*.mmdb.gz
+**/geoip-proxy.env
+**/geoip-proxy.map
 pnpm-debug.log*
 .claude
 AGENTS.md

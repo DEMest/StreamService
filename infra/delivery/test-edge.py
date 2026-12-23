@@ -2,6 +2,7 @@
 import http.client
 import os
 import re
+import secrets
 import socket
 import subprocess
 import tempfile
@@ -39,6 +40,7 @@ def check_events(directory, request, path):
 
 class Origin(BaseHTTPRequestHandler):
     def do_GET(self):
+        self.server.forwarded = (self.headers.get_all("X-Real-IP"), self.headers.get_all("X-GeoIP-Proxy-Token"))
         if "?upstream=429" in self.path:
             self.send_response(429)
         elif "?upstream=502" in self.path:
@@ -46,6 +48,9 @@ class Origin(BaseHTTPRequestHandler):
         else:
             self.send_response(404 if "/private/wrong/" in self.path else 200)
         self.send_header("Cache-Control", "no-store")
+        # Даже если upstream отразит служебный заголовок, nginx должен убрать его.
+        if self.headers.get("X-GeoIP-Proxy-Token"):
+            self.send_header("X-GeoIP-Proxy-Token", self.headers["X-GeoIP-Proxy-Token"])
         self.end_headers()
         self.wfile.write(self.path.encode())
 
@@ -72,11 +77,11 @@ def check_limits(request):
     exhaust("/api/v1/public/orgs")
 
 
-def check(directory, port, external):
-    def request(path, status, host="liga-live.ru"):
+def check(directory, port, external, origin, token):
+    def request(path, status, host="liga-live.ru", headers=None):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
         try:
-            connection.request("GET", path, headers={"Host": host})
+            connection.request("GET", path, headers={"Host": host, **(headers or {})})
             response = connection.getresponse()
             response.read()
             expected = (status,) if isinstance(status, int) else status
@@ -96,6 +101,16 @@ def check(directory, port, external):
     if not external:
         request("/api/v1/internal", 404)
     native = "api.liga-live.ru"
+    if external:
+        forged = {"X-Real-IP": "192.0.2.1", "X-GeoIP-Proxy-Token": secrets.token_hex(32)}
+        for host, prefix in [("liga-live.ru", "/api"), (native, "")]:
+            for path in ["/v1/auth/id-countries", "/v1/public/profiles/051112648271931",
+                         "/v1/public/profiles/051112648271931/avatar?x=1"]:
+                response = request(prefix + path, 200, host, forged)
+                assert origin.forwarded == (["127.0.0.1"], [token] if token else None)
+                assert response.getheader("X-GeoIP-Proxy-Token") is None
+            request(prefix + "/v1/public/orgs?next=/v1/auth/id-countries", 200, host, forged)
+            assert origin.forwarded == (["127.0.0.1"], None)
     request("/v1/public/orgs", 200, native)
     request("/v1/admin", 404, native)
     request("/v1/Internal/test", 404, native)
@@ -130,7 +145,7 @@ map $http_upgrade $connection_upgrade { default upgrade; "" close; }
 """ + config
 
 
-def main(external):
+def main(external, authenticated=False):
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Origin) as origin:
         directory = Path(tmp)
         threading.Thread(target=origin.serve_forever, daemon=True).start()
@@ -138,8 +153,11 @@ def main(external):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         upstream = f"127.0.0.1:{origin.server_port}"
+        token = None
         if external:
             config = external_config(tmp, port, upstream)
+            if authenticated:
+                token = configure_proxy(directory)
         else:
             config = (PROD / "edge.conf").read_text().replace("listen 8081", f"listen 127.0.0.1:{port}")
             # Внешний HTTPS origin проксирует прямо в Web. На loopback воспроизводим только выбор Host.
@@ -164,13 +182,29 @@ server {{
         subprocess.run(command + ["-t"], check=True)
         nginx = subprocess.Popen(command)
         try:
-            check(directory, port, external)
+            check(directory, port, external, origin, token)
         finally:
             nginx.terminate()
             nginx.wait(timeout=5)
             origin.shutdown()
 
 
+def configure_proxy(directory):
+    dest = directory / "geoip"
+    command = ["node", str(PROD.parents[2] / "scripts/geoip/configure-proxy.mjs"), str(dest)]
+    result = subprocess.run(command, capture_output=True, check=True)
+    env = dest / "geoip-proxy.env"
+    token = env.read_text().strip().removeprefix("GEOIP_PROXY_TOKEN=")
+    assert re.fullmatch("[a-f0-9]{64}", token)
+    assert token.encode() not in result.stdout + result.stderr
+    for path in [dest, env, dest / "geoip-proxy.map"]:
+        assert path.stat().st_mode & 0o077 == 0
+    assert subprocess.run(command, capture_output=True).returncode != 0
+    assert env.read_text().strip() == f"GEOIP_PROXY_TOKEN={token}"
+    return token
+
+
 if __name__ == "__main__":
     main(external=False)
     main(external=True)
+    main(external=True, authenticated=True)

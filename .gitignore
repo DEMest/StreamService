@@ -54,6 +54,8 @@ yarn.lock
 *.mp4
 *.mmdb
 *.mmdb.gz
+geoip-proxy.env
+geoip-proxy.map
 AGENTS.md
 # Состояние выкатки: какой SHA реально крутится в контейнерах.
 # Пишется deploy.sh на сервере, в репозитории ему делать нечего.

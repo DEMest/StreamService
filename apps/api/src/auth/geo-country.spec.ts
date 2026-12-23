@@ -1,13 +1,11 @@
 import type { Request } from 'express';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { connectionIp, suggestedCountry } from './geo-country';
 
 // Одно разветвление MMDB. Для 0.0.0.0/1 записи нет, для 128.0.0.0/1 указан код.
 function countryDb(iso: string, epoch: number, provider = 'DBIP-Country-Lite') {
@@ -28,16 +26,68 @@ function request(remoteAddress: string, real: string | string[]) {
   return { socket: { remoteAddress }, headers: { 'x-real-ip': real, 'x-forwarded-for': '192.0.2.3' } } as unknown as Request;
 }
 
+// Читаем настройки при загрузке модуля так же, как при старте API.
+function geoCountry(proxies = '', token = '') {
+  const env = jest.replaceProperty(process, 'env', {
+    ...process.env, GEOIP_TRUSTED_PROXIES: proxies, GEOIP_PROXY_TOKEN: token,
+  });
+  try {
+    let geo!: typeof import('./geo-country');
+    jest.isolateModules(() => { geo = require('./geo-country'); });
+    return geo;
+  } finally { env.restore(); }
+}
+
 it('берёт X-Real-IP только от доверенного узла и не читает цепочку X-Forwarded-For', () => {
-  const proxies = new BlockList();
-  proxies.addSubnet('10.0.0.0', 24);
-  expect(connectionIp(request('::ffff:10.0.0.2', '2001:db8::1'), proxies)).toBe('2001:db8::1');
-  expect(connectionIp(request('10.0.0.2', ['192.0.2.1', '192.0.2.2']), proxies)).toBeUndefined();
-  expect(connectionIp(request('10.0.0.2', 'x'), proxies)).toBeUndefined();
-  expect(connectionIp(request('192.0.2.9', '192.0.2.1'), proxies)).toBe('192.0.2.9');
+  const { connectionIp } = geoCountry('10.0.0.0/24, ::1/128, 192.0.2.3');
+  expect(connectionIp(request('::ffff:10.0.0.2', '2001:db8::1'))).toBe('2001:db8::1');
+  expect(connectionIp(request('::1', '192.0.2.1'))).toBe('192.0.2.1');
+  expect(connectionIp(request('192.0.2.3', '192.0.2.1'))).toBe('192.0.2.1');
+  expect(connectionIp(request('10.0.0.2', ['192.0.2.1', '192.0.2.2']))).toBeUndefined();
+  expect(connectionIp(request('10.0.0.2', 'x'))).toBeUndefined();
+  expect(connectionIp(request('192.0.2.9', '192.0.2.1'))).toBe('192.0.2.9');
+});
+
+it('не доверяет заголовкам при пустом, глобальном или некорректном списке адресов', () => {
+  for (const list of ['', '0.0.0.0/0, ::/0', '10.0.0.0/33, ::1/129, 10.0.0.0/24/1']) {
+    const { connectionIp } = geoCountry(list);
+    expect(connectionIp(request('10.0.0.2', '192.0.2.1'))).toBe('10.0.0.2');
+    expect(connectionIp(request('::1', '192.0.2.1'))).toBe('::1');
+  }
+});
+
+it('требует ключ внешнего nginx у общего сетевого адреса и не расширяет список прокси', () => {
+  const key = randomBytes(32).toString('hex');
+  const { connectionIp } = geoCountry('10.0.0.2', key);
+  const req = request('10.0.0.2', '192.0.2.1');
+  expect(connectionIp(req)).toBeUndefined();
+  const wrongKey = (key[0] === '0' ? '1' : '0') + key.slice(1);
+  for (const invalid of ['x', wrongKey, [key, key], key + ', ' + key]) {
+    req.headers['x-geoip-proxy-token'] = invalid;
+    expect(connectionIp(req)).toBeUndefined();
+  }
+  req.headers['x-geoip-proxy-token'] = key;
+  expect(connectionIp(req)).toBe('192.0.2.1');
+  expect(geoCountry('10.0.0.3', key).connectionIp(req)).toBe('10.0.0.2');
+  req.headers['x-geoip-proxy-token'] = 'CHANGE_ME';
+  expect(geoCountry('10.0.0.2', 'CHANGE_ME').connectionIp(req)).toBeUndefined();
+});
+
+it('проверяет внешний nginx за меняющимися адресами без доверия подсети подов', () => {
+  const key = randomBytes(32).toString('hex');
+  const { connectionIp } = geoCountry('', key);
+  const direct = geoCountry();
+  for (const peer of ['10.0.0.1', '::ffff:10.0.0.2', '2001:db8::1']) {
+    const req = request(peer, '192.0.2.1');
+    expect(connectionIp(req)).toBeUndefined();
+    req.headers['x-geoip-proxy-token'] = key;
+    expect(connectionIp(req)).toBe('192.0.2.1');
+    expect(direct.connectionIp(req)).toBe(peer.replace(/^::ffff:/, ''));
+  }
 });
 
 it('перечитывает заменённый файл даже с прежней датой и после сбоя возвращает подсказку', async () => {
+  const { suggestedCountry } = geoCountry();
   const dir = await mkdtemp(join(tmpdir(), 'geo-country-'));
   const path = join(dir, 'country.mmdb');
   const req = request('192.0.2.1', '10.0.0.1');

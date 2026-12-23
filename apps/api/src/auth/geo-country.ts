@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { BlockList, isIP } from 'node:net';
 import { alpha2ToNumeric } from 'i18n-iso-countries';
@@ -20,13 +21,24 @@ function proxyList(cidrs: string): BlockList {
   return proxies;
 }
 
-const trusted = proxyList(process.env.GEOIP_TRUSTED_PROXIES ?? '');
+const addresses = process.env.GEOIP_TRUSTED_PROXIES?.trim();
+const proxies = addresses ? proxyList(addresses) : undefined;
+const expectedToken = process.env.GEOIP_PROXY_TOKEN;
+const tokenFormat = /^[a-f0-9]{64}$/;
 
 // На обоих путях edge перезаписывает X-Real-IP. В X-Forwarded-For остаётся клиентский ввод.
-export function connectionIp(req: Pick<Request, 'headers' | 'socket'>, proxies = trusted): string | undefined {
+export function connectionIp(req: Pick<Request, 'headers' | 'socket'>): string | undefined {
   const peer = req.socket?.remoteAddress?.replace(/^::ffff:/i, '');
   if (!peer || !isIP(peer)) return;
-  if (!proxies.check(peer, isIP(peer) === 4 ? 'ipv4' : 'ipv6')) return peer;
+  if (!proxies && !expectedToken) return peer;
+  if (proxies && !proxies.check(peer, isIP(peer) === 4 ? 'ipv4' : 'ipv6')) return peer;
+  // За NodePort и сменяемыми подами nginx подтверждает источник запроса.
+  // Если ограничены и адреса, и ключ, должны совпасть оба.
+  if (expectedToken) {
+    const token = req.headers['x-geoip-proxy-token'];
+    if (!tokenFormat.test(expectedToken) || typeof token !== 'string' || !tokenFormat.test(token) ||
+      !timingSafeEqual(Buffer.from(expectedToken), Buffer.from(token))) return;
+  }
   const real = req.headers['x-real-ip'];
   return typeof real === 'string' && isIP(real) ? real : undefined;
 }
