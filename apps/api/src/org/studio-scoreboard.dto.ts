@@ -64,6 +64,9 @@ export class StudioBoutDto extends ScoreboardBoutDto {
   @ApiProperty()
   canUndo: boolean;
 
+  @ApiPropertyOptional({ description: 'В расписании Arena ещё нет обоих участников. Старт и запись итога недоступны.' })
+  waitingForArena?: boolean;
+
   @ApiProperty({
     enum: CLIP_STATUSES,
     description: 'До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. '

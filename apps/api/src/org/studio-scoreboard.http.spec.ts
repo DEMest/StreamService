@@ -258,6 +258,34 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(await prisma.boutScoreAction.count({ where: { boutId } })).toBe(0);
   });
 
+  it('разрешает ручной старт и итог пары Arena только после появления обоих участников', async () => {
+    expect(await studioBout()).not.toHaveProperty('waitingForArena');
+    const [red, blue] = await Promise.all(['Громов', 'Ветров'].map(lastName => {
+      const athlete = { lastName, firstName: 'Антон' };
+      return prisma.athlete.create({ data: { orgId, ...athlete, identityKey: athleteIdentityKey(athlete) } });
+    }));
+    await prisma.bout.update({
+      where: { id: boutId }, data: { externalId: 'uww:cup:final', arenaNumber: 24, redAthleteId: red.id },
+    });
+    const score = { redScore: 2, blueScore: 0 };
+    for (const response of [await apply('start', 0), await apply('finish', 0, score)]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: 'INVALID_SCORE_ACTION', message: expect.stringContaining('Arena'),
+      });
+    }
+    expect(await studioBout()).toMatchObject({
+      status: 'waiting', revision: 0, redScore: 0, canUndo: false, waitingForArena: true,
+    });
+
+    await prisma.bout.update({
+      where: { id: boutId }, data: { blueAthleteId: blue.id, scoreboardRevision: { increment: 1 } },
+    });
+    expect(await studioBout()).not.toHaveProperty('waitingForArena');
+    expect((await apply('start', 1)).status).toBe(200);
+    expect((await apply('finish', 2, score)).status).toBe(200);
+  });
+
   it('при одновременном старте на одном ковре записывает только одну схватку', async () => {
     const other = await prisma.bout.create({ data: { eventId, venueId } });
     const responses = await Promise.all([apply('start', 0), apply('start', 0, { id: other.id })]);

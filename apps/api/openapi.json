@@ -11083,6 +11083,10 @@
           "canUndo": {
             "type": "boolean"
           },
+          "waitingForArena": {
+            "type": "boolean",
+            "description": "В расписании Arena ещё нет обоих участников. Старт и запись итога недоступны."
+          },
           "clipStatus": {
             "type": "string",
             "enum": [
@@ -15196,6 +15200,15 @@
                 "$ref": "#/components/schemas/StudioAthleteDto"
               }
             ]
+          },
+          "pendingArenaRound": {
+            "type": "string",
+            "enum": [
+              "semifinal",
+              "bronze",
+              "final"
+            ],
+            "description": "Раунд Arena, который можно опубликовать до определения обоих участников."
           },
           "quickStart": {
             "type": "boolean",

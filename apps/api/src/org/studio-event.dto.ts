@@ -384,6 +384,11 @@ export class StudioScheduledBoutDto extends StudioSavedDto {
   @ApiProperty({ type: String, nullable: true }) weightClass: string | null;
   @ApiProperty({ type: StudioAthleteDto, nullable: true }) red: StudioAthleteDto | null;
   @ApiProperty({ type: StudioAthleteDto, nullable: true }) blue: StudioAthleteDto | null;
+  @ApiPropertyOptional({
+    enum: ['semifinal', 'bronze', 'final'],
+    description: 'Раунд Arena, который можно опубликовать до определения обоих участников.',
+  })
+  pendingArenaRound?: 'semifinal' | 'bronze' | 'final';
   @ApiPropertyOptional({ description: 'Схватка запущена на ковре без расписания.' }) quickStart?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true }) redLabel?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) blueLabel?: string | null;
