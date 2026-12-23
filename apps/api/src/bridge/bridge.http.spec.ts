@@ -305,12 +305,75 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect((await read()).startedAt).toBeNull();
   });
 
-  it('обновляет сокет, принимает исправление, не пишет тики и сохраняет запись при смене пары', async () => {
-    await connect();
-    const stream = await db.stream.create({ data: { slug: 'mat', orgId, isLive: true, recordingEnabled: true, ingestKey: randomUUID() } });
+  async function startRecording() {
+    const stream = await db.stream.create({ data: {
+      slug: venueId, orgId, isLive: true, recordingEnabled: true, ingestKey: randomUUID(),
+    } });
     const broadcast = await db.broadcast.create({ data: { streamId: stream.id, title: 'Ковёр', startedAt: new Date() } });
     await db.stream.update({ where: { id: stream.id }, data: { currentBroadcastId: broadcast.id } });
     await db.venue.update({ where: { id: venueId }, data: { streamId: stream.id } });
+    return broadcast;
+  }
+
+  it('показывает готовую пару на видео, а турнир и схватку начинает по первым запущенным часам', async () => {
+    await connect();
+    const ready = state(0);
+    ready.clock.running = false;
+    await sync({ states: [ready] });
+    const before = await current();
+    expect(before.items[0]).toMatchObject({ status: 'waiting', startedAt: null });
+    expect(before.timing.at(-1)).toMatchObject({
+      boutId: before.items[0].id, redLastName: 'Первый', blueLastName: 'Второй', clock: { running: false },
+    });
+    const desk = () => get('/org/scoreboard/events/' + eventId);
+    expect((await desk()).status).toBe('waiting');
+
+    await startRecording();
+    const start = state(0);
+    await sync({ states: [start] });
+    const live = await desk();
+    expect(live.status).toBe('live');
+    expect(live.venues[0].bouts[0].clipStatus).toBe('linked');
+    await sync({ states: [{ ...state(0), clock: { ...ready.clock, remainingMs: 0 } }] });
+    await sync({ states: [{ ...state(0), break: true }] });
+    await sync({ states: [{ ...state(2), period: 2 }] });
+    expect((await current()).items[0]).toMatchObject({
+      status: 'live', startedAt: new Date(start.capturedAt).toISOString(), endedAt: null, redScore: 2,
+    });
+    const finish = { ...state(2), winner: 'red', clock: ready.clock };
+    await sync({ states: [finish] });
+    expect((await desk()).venues[0].bouts[0]).toMatchObject({
+      status: 'finished', startedAt: new Date(start.capturedAt).toISOString(),
+      endedAt: new Date(finish.capturedAt).toISOString(), winner: 'red', clipStatus: 'processing',
+    });
+  });
+
+  it('игнорирует служебные часы и истёкший отсчёт, принимает старт прямого отсчёта с нуля', async () => {
+    await connect();
+    await sync({ states: [{ ...state(), clock: undefined }] });
+    await sync({ states: [{ ...state(), break: true }] });
+    await sync({ states: [{ ...state(), overtime: true }] });
+    const zero = { ...state().clock, remainingMs: 0 };
+    await sync({ states: [{ ...state(), clock: zero }] });
+    expect((await current()).items[0]).toMatchObject({ status: 'waiting', redScore: 0 });
+    await sync({ states: [{ ...state(0), clock: { ...zero, mode: 'countup' } }] });
+    expect((await current()).items[0].status).toBe('live');
+  });
+
+  it('сохраняет победу без выхода на ковёр без фиктивного старта и клипа', async () => {
+    await connect();
+    const result = { ...state(0), winner: 'blue', clock: undefined };
+    await sync({ states: [result] });
+    const desk = await get('/org/scoreboard/events/' + eventId);
+    expect(desk.venues[0].bouts[0]).toMatchObject({
+      status: 'finished', startedAt: null, endedAt: new Date(result.capturedAt).toISOString(),
+      winner: 'blue', clipStatus: 'no_start',
+    });
+  });
+
+  it('обновляет сокет, принимает исправление, не пишет тики и сохраняет запись при смене пары', async () => {
+    await connect();
+    const broadcast = await startRecording();
     socket = io((await app.getUrl()) + '/scoreboard', { transports: ['websocket'] });
     await new Promise<void>(resolve => socket.once('connect', resolve));
     expect(await socket.emitWithAck('join', { eventId })).toEqual({ ok: true });
@@ -328,15 +391,17 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect(duplicate).not.toHaveBeenCalled();
     expect(await read()).toMatchObject({ redScore: 2, endedAt: null, scoreboardRevision: 2 });
     const next = { ...fight, id: 'next', sequence: 2 };
-    await sync({ fights: [next], states: [{ ...state(0), fightId: next.id }] });
+    const ready = { ...state(0), fightId: next.id, clock: { ...state().clock, running: false } };
+    await sync({ fights: [next], states: [ready] });
     const previous = await read();
-    expect(previous.endedAt).toBeInstanceOf(Date);
+    expect(previous.endedAt).toEqual(new Date(ready.capturedAt));
+    expect((await current()).items[1]).toMatchObject({ status: 'waiting', startedAt: null });
     expect(await db.boutRecording.findFirst({ where: { boutId: previous.id } })).toMatchObject({
       broadcastId: broadcast.id, startedAt: previous.startedAt, endedAt: previous.endedAt,
     });
     const result = { redScore: 3, blueScore: 1, winner: 'red', victoryMethod: 'points' };
     await sync({ fights: [{ ...fight, result }], states: [state(0)] });
-    expect(await read()).toMatchObject(result);
+    expect(await read()).toMatchObject({ ...result, endedAt: previous.endedAt });
     expect((await current()).timing.at(-1).redScore).toBe(0);
     expect(await db.event.findUnique({ where: { id: eventId } })).toMatchObject({ endedAt: null });
     expect(await db.boutScoreAction.count({ where: { boutId: previous.id, kind: 'score' } })).toBe(0);

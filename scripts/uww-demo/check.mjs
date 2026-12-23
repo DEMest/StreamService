@@ -32,8 +32,9 @@ const mat = async () => (await read(studio, { cookie })).venues.find(v => v.matI
 const live = async () => (await read(board)).items.find(v => v.venueNumber === 4 && v.status === 'live');
 const initial = await mat();
 assert.equal(initial.source, 'uww');
-assert.equal((await live()).redScore, 0, 'Проверьте на свежем стенде с нулевым счётом ковра D');
-assert.equal((await read(board)).items.filter(b => b.status === 'live').length, 4);
+const ready = await read(board);
+assert.equal(new Set(ready.timing.filter(point => point.boutId).map(point => point.venueId)).size, 4);
+assert.equal(await live(), undefined, 'Проверьте на свежем стенде до запуска часов ковра D');
 assert.equal((await fetch(studio)).status, 401);
 
 async function command(op, value) {
@@ -55,6 +56,10 @@ async function source(venue, target, status = 200, origin = web) {
   assert.equal(res.status, status, target);
 }
 
+await command('clock');
+await until('Старт по часам', async () => (await live())?.redScore === 0);
+await command('clock');
+await until('Пауза', async () => (await mat()).preview?.clock?.running === false);
 await source(initial, 'manual', 403, 'https://other.invalid');
 await source(initial, 'manual');
 await source(initial, 'uww', 409);

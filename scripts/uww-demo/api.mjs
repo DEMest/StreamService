@@ -70,7 +70,7 @@ export async function startApi({ api, web, mediaDir, code }) {
         text-align:left;padding:14px 18px;font:inherit;color:white;text-decoration:none;background:#253046;border:0;border-radius:12px}
         a:hover,button:hover{background:#36476a}strong{color:#fda98e}</style>
         <strong>ЛИГА ЛАЙВ · ЛОКАЛЬНЫЙ СТЕНД</strong><h1>Кубок четырёх ковров</h1>
-        <p>Откройте панели в соседних вкладках. Начислите два балла красному на ковре A. На видео счёт появится с задержкой.</p>
+        <p>На ковре A нажмите «Старт» в симуляторе и дайте два балла красному. На видео счёт появится с задержкой.</p>
         <a target="_blank" rel="noopener" href="http://127.0.0.1:17891/">Симулятор UWWTiming</a>
         <a target="_blank" rel="noopener" href="http://127.0.0.1:17890/">Liga Live Bridge</a>
         <form method="post" target="_blank" rel="noopener" action="/studio"><button>Студия · войти от имени тестового организатора</button></form>

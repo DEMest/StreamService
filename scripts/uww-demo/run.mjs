@@ -151,9 +151,10 @@ try {
     waitFor('Bridge', () => ready(bridge)),
     waitFor('плейлиста HLS', () => existsSync(join(mediaDir, 'master.m3u8'))),
     waitFor('Next.js', async () => (await fetch(web + '/events/demo-uww?feed=1', { signal: AbortSignal.timeout(60000) })).ok, 8),
-    waitFor('четырёх активных схваток', async () => {
-      const result = await fetch(api + '/v1/public/events/demo-uww/scoreboard');
-      return (await result.json()).items.filter(b => b.status === 'live').length === 4;
+    waitFor('четырёх табло с загруженными парами', async () => {
+      const result = await fetch(api + '/v1/public/events/demo-uww/scoreboard/current');
+      const { timing } = await result.json();
+      return new Set(timing.filter(point => point.boutId).map(point => point.venueId)).size === 4;
     }),
   ]);
   console.log(`\nСтенд готов. Откройте ${api}/\nCtrl+C остановит стенд и удалит его временные данные.\n`);

@@ -15,16 +15,24 @@ describe('нарезка схватки из текущего эфира', () =>
   const times = { startedAt: new Date(base + 30_000), endedAt: new Date(base + 40_000) };
   const job = {
     id: 'job', boutId: 'bout', broadcastId: 'live', nextAttemptAt: times.endedAt, ...times,
-    bout: { ...times, eventId: 'event', event: { orgId: 'club' } },
+    bout: { ...times, eventId: 'event', venueId: 'mat', event: { orgId: 'club' }, scoreActions: [] },
     broadcast: {
       id: 'live', streamId: 'mat', startedAt: new Date(base + 1050), endedAt: null, recordings: [],
       stream: { orgId: 'club', slug: 'mat', org: { slug: 'club' } },
+    },
+  };
+  const uww = {
+    ...job,
+    bout: {
+      ...job.bout, winner: 'red',
+      scoreActions: [{ kind: 'snapshot', source: 'uwwTiming', createdAt: times.startedAt }],
     },
   };
   const updateMany = jest.fn().mockResolvedValue({ count: 1 });
   const findFirst = jest.fn();
   const prisma = {
     boutRecording: { findMany: jest.fn().mockResolvedValue([job]), updateMany },
+    bout: { findMany: jest.fn().mockResolvedValue([]) },
     broadcast: { findFirst },
   };
   const uploadFiles = jest.fn();
@@ -33,14 +41,24 @@ describe('нарезка схватки из текущего эфира', () =>
     prisma as unknown as PrismaService, { uploadFiles, getPresignedUrl } as unknown as S3Service,
   );
 
+  function clipTimes() {
+    const [, args] = (execFile as unknown as jest.Mock).mock.calls.find(([cmd]) => cmd === 'ffmpeg');
+    return { start: args[args.indexOf('-ss') + 1], duration: args[args.indexOf('-t') + 1] };
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Date, 'now').mockReturnValue(base + 60_000);
     findFirst.mockResolvedValue(null);
     (readdir as jest.Mock).mockResolvedValue([segment]);
     (execFile as unknown as jest.Mock).mockImplementation((cmd, args, _options, done) => {
+      if (cmd === 'ffprobe' && args.includes('-read_intervals')) {
+        const from = args[args.indexOf('-read_intervals') + 1].split('%')[0];
+        return done(null, { stdout: from + ',K__\n' });
+      }
       if (cmd === 'ffprobe') return done(null, { stdout: '57.000' });
-      void writeFile(args[args.length - 1], makeFmp4(5)).then(() => done(null), done);
+      const seconds = Number(args[args.indexOf('-t') + 1]);
+      void writeFile(args[args.length - 1], makeFmp4(Math.ceil(seconds / 2))).then(() => done(null), done);
     });
   });
   afterEach(() => jest.restoreAllMocks());
@@ -56,6 +74,70 @@ describe('нарезка схватки из текущего эфира', () =>
     expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
       data: { nextAttemptAt: null, manifestPath: `${uploadFiles.mock.calls[0][2]}/vod.m3u8` },
     }));
+  });
+
+  it('для старта UWWTiming оставляет по десять секунд до запуска часов и после победы', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([uww]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '20.000', duration: '30.000' });
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('начинает клип архива с первого ключевого кадра в запасе, сохраняя конец записи', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{
+      ...uww,
+      broadcast: {
+        ...job.broadcast, endedAt: new Date(base + 60_000),
+        recordings: [{ manifestPath: 'archive/master.m3u8', sourceTimeline: [
+          { startMs: base, offsetSeconds: 0, durationSeconds: 60 },
+        ] }],
+      },
+    }]);
+    (execFile as unknown as jest.Mock).mockImplementationOnce((_cmd, _args, _options, done) => {
+      done(null, { stdout: '18.800000,K__\n20.000000,___\n20.800000,K__\n22.800000,K__\n' });
+    });
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '20.800', duration: '29.200' });
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('ограничивает запас концом прошлой и началом следующей схватки на этом ковре', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([uww]);
+    prisma.bout.findMany.mockResolvedValueOnce([
+      { startedAt: new Date(base), endedAt: new Date(base + 28_000) },
+      { startedAt: new Date(base + 43_000), endedAt: null },
+    ]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '28.000', duration: '15.000' });
+  });
+
+  it('при завершении сменой пары не добавляет видео новой пары', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{ ...uww, bout: { ...uww.bout, winner: null } }]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '20.000', duration: '20.000' });
+  });
+
+  it('не продлевает запись за смену пары после позднего подтверждения победителя в Arena', async () => {
+    const scoreActions = [...uww.bout.scoreActions, { kind: 'snapshot', source: 'change', createdAt: times.endedAt }];
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{ ...uww, bout: { ...uww.bout, scoreActions } }]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '20.000', duration: '20.000' });
+  });
+
+  it('после перехода к ручному вводу не сдвигает лучшие моменты относительно старта', async () => {
+    const manual = { kind: 'score', source: 'studio', createdAt: new Date(base + 35_000) };
+    const scoreActions = [...uww.bout.scoreActions, manual];
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{ ...uww, bout: { ...uww.bout, scoreActions } }]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '30.000', duration: '20.000' });
+  });
+
+  it('сохраняет границы ручного старта, даже если позже пришли данные UWWTiming', async () => {
+    const scoreActions = [{ kind: 'snapshot', source: 'uwwTiming', createdAt: new Date(base + 32_000) }];
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{ ...uww, bout: { ...uww.bout, scoreActions } }]);
+    await service.processDue();
+    expect(clipTimes()).toEqual({ start: '30.000', duration: '10.000' });
+    expect(prisma.bout.findMany).not.toHaveBeenCalled();
   });
 
   it.each([0, 1050])('ждёт архив при пересечении с другим эфиром потока (задержка %i мс)', async (delay) => {
