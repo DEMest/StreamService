@@ -12,6 +12,7 @@ import { AccountSessionsService } from './account-sessions.service';
 import { AccountService } from './account.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { PublicAccountController } from './public-account.controller';
 
 @Global()
 @Module({
@@ -27,7 +28,7 @@ import { AuthService } from './auth.service';
       }),
     }),
   ],
-  controllers: [AuthController, AccountAuthController, AccountProfileController],
+  controllers: [AuthController, AccountAuthController, AccountProfileController, PublicAccountController],
   providers: [
     AuthService, AccountService, AccountSessionsService, AccountProfileService,
     {

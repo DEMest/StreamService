@@ -8,7 +8,7 @@ import { confirmedLink, linkId, saveLink, StoredLink } from '../catalog/catalog-
 import { UwwSource } from '../catalog/uww.source';
 import { multiviewLayout, MultiviewLayoutDto } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
-import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
+import { decodeCursor, toCursorPage } from '../common/api/cursor';
 import { calendarSelect, eventCalendar } from '../event/event-calendar';
 import { boutStatus } from '../event/bout-status';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
@@ -21,7 +21,7 @@ import { S3Service } from '../storage/s3.service';
 import { secretaryEnabled, secretarySelect } from './secretary-access-policy';
 import {
   StudioAssistantInputDto, StudioAthleteInputDto, StudioBoutInputDto, StudioCornerInputDto, StudioTournamentDto, StudioEventInputDto,
-  StudioEventPageDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
+  StudioEventPageDto, StudioEventsQueryDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
 import { assistantStatus, requireAssistant } from './studio-assistant.config';
@@ -91,7 +91,7 @@ export class StudioEventService {
     @Optional() private readonly uww?: UwwSource,
   ) {}
 
-  async list(scope: StudioScope, query: CursorQueryDto): Promise<StudioEventPageDto> {
+  async list(scope: StudioScope, query: StudioEventsQueryDto): Promise<StudioEventPageDto> {
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, (value): value is { id: string } =>
       !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' && EVENT_ID_PATTERN.test(value.id),
     );
@@ -99,7 +99,7 @@ export class StudioEventService {
     const rows = await this.prisma.event.findMany({
       where: {
         ...(delegated ? executorFilter(scope.executorAccountId) : scope),
-        org: { isActive: true }, id: after && { lt: after.id },
+        org: { isActive: true, id: query.orgId }, id: after && { lt: after.id },
       },
       select: {
         ...eventSummarySelect, sport: true, discipline: true, posterPath: true,

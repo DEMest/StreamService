@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client';
+import { AccountPublicIdIssuer } from '../../apps/api/src/auth/account-public-id-issuer';
 
 const prisma = new PrismaClient();
+const issuer = new AccountPublicIdIssuer(prisma);
 const LEGACY_DOMAIN = '@legacy.local';
 
 async function backfill(): Promise<void> {
@@ -10,22 +12,25 @@ async function backfill(): Promise<void> {
   });
   let linked = 0;
   for (const { id } of orgs) {
-    await prisma.$transaction(async (tx) => {
+    const createdAt = new Date();
+    const created = await issuer.issue('000', createdAt, publicId => prisma.$transaction(async (tx) => {
       const [org] = await tx.$queryRaw<{ slug: string; name: string; passwordHash: string }[]>`
         SELECT "slug", "name", "passwordHash" FROM "Organization"
         WHERE id = ${id} AND "ownerAccountId" IS NULL FOR UPDATE
       `;
-      if (!org) return;
+      if (!org) return false;
       const owner = await tx.account.create({
         data: {
           email: `${org.slug.toLowerCase()}${LEGACY_DOMAIN}`,
           displayName: org.name,
           passwordHash: org.passwordHash,
+          createdAt, publicId,
         },
       });
       await tx.organization.update({ where: { id }, data: { ownerAccountId: owner.id } });
-      linked++;
-    });
+      return true;
+    }));
+    if (created) linked++;
   }
   console.log(`Организации с добавленным владельцем: ${linked}`);
 }

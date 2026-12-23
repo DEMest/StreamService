@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
   ApiAcceptedResponse, ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth,
   ApiForbiddenResponse, ApiHeader, ApiNotFoundResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
@@ -7,10 +7,12 @@ import {
 import { Response } from 'express';
 import { ApiErrorDto } from '../common/api/api-error';
 import { APP_CLIENT_HEADER, APP_CLIENT_VALUE, bearerFromAuthorization } from './access-token';
-import { requireAccountSession, type AccountRequest } from './account-identity';
+import { requireAccountSession, verifiedAccount, type AccountRequest } from './account-identity';
+import { accountIdOptions } from './account-id-options';
+import { suggestedCountry } from './geo-country';
 import {
-  AccountConsentDto, AccountContextDto, AccountEmailDto, AccountPasswordLinkDto, AccountRegistrationDto,
-  AccountStateDto,
+  AccountConsentDto, AccountContextDto, AccountEmailDto, AccountIdOptionsDto, AccountIdResultDto,
+  AccountIdSelectionDto, AccountPasswordLinkDto, AccountRegistrationDto, AccountStateDto, AccountVerificationDto,
 } from './account.dto';
 import { AccountService } from './account.service';
 import { AccountSessionsService } from './account-sessions.service';
@@ -37,14 +39,38 @@ export class AccountAuthController {
     return { ok: true };
   }
 
+  @Get('id-countries')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: AccountIdOptionsDto })
+  async idCountries(@Req() req: AccountRequest): Promise<AccountIdOptionsDto> {
+    return accountIdOptions(await suggestedCountry(req));
+  }
+
+  @Post('public-id')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth('accessCookie')
+  @ApiOkResponse({ type: AccountIdResultDto })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiConflictResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  async assignId(@Req() req: AccountRequest, @Body() input: AccountIdSelectionDto): Promise<AccountIdResultDto> {
+    return this.accounts.assignId(verifiedAccount(req), input);
+  }
+
   @Post('verify-email')
   @HttpCode(200)
   @ApiHeader({ name: APP_CLIENT_HEADER, required: false, schema: { type: 'string', enum: [APP_CLIENT_VALUE] } })
   @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
   @ApiOkResponse({ type: SessionDto, description: 'Подтверждает ссылку с паролем регистрации и открывает сессию.' })
   async verifyEmail(
     @Req() req: AccountRequest,
-    @Body() body: AccountPasswordLinkDto,
+    @Body() body: AccountVerificationDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionDto> {
     return sessionBody(res, await this.accounts.verifyEmail(body), wantsBodyTokens(req));

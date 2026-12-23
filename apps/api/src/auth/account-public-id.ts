@@ -17,11 +17,19 @@ function checkDigit(body: string): string {
   return state;
 }
 
-/** При переносе используем заранее сохранённую случайную часть. Уникальность проверяет БД. */
-export function generateAccountPublicId(country: string, createdAt: Date, serial = randomInt(SERIAL_COUNT)): string {
+export function isAccountCountry(country: string): boolean {
   // В справочнике библиотеки есть дополнительный код 983 (XK) вне M49.
-  if (typeof country !== 'string' || !/^\d{3}$/.test(country) ||
-      (country !== '000' && (!numericToAlpha2(country) || country === '983'))) {
+  return typeof country === 'string' && /^\d{3}$/.test(country) &&
+    (country === '000' || (country !== '983' && !!numericToAlpha2(country)));
+}
+
+export function accountIdSerial(): number {
+  return randomInt(SERIAL_COUNT);
+}
+
+/** При переносе используем заранее сохранённую случайную часть. Уникальность проверяет БД. */
+export function generateAccountPublicId(country: string, createdAt: Date, serial = accountIdSerial()): string {
+  if (!isAccountCountry(country)) {
     throw new RangeError('Ожидается трёхзначный код страны или 000');
   }
   const year = createdAt.getUTCFullYear();

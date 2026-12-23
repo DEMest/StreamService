@@ -5,6 +5,8 @@ import { version } from '../common/legal-version.json';
 import type { AccountSessionRecord } from './account-sessions.service';
 import type { JwtPayload } from './auth.service';
 
+export const LEGACY_ACCOUNT_DOMAIN = '@legacy.local';
+
 export interface AccountRequest extends Request {
   user?: JwtPayload;
   accountSession?: AccountSessionRecord;
@@ -33,7 +35,7 @@ export function requireAccountSession(req: AccountRequest): AccountSessionRecord
 export function verifiedAccount(req: AccountRequest) {
   const { account } = requireAccountSession(req);
   assertCurrentConsent(account);
-  if (!account.emailVerifiedAt) {
+  if (!account.emailVerifiedAt || account.email.toLowerCase().endsWith(LEGACY_ACCOUNT_DOMAIN)) {
     throw new ApiException(HttpStatus.FORBIDDEN, 'EMAIL_VERIFICATION_REQUIRED', 'Подтвердите адрес электронной почты');
   }
   return account;

@@ -50,6 +50,48 @@ export class AccountPasswordLinkDto {
   password: string;
 }
 
+export class AccountVerificationDto extends AccountPasswordLinkDto {
+  @ApiPropertyOptional({ pattern: '^[0-9]{3}$', description: 'Код страны M49. По умолчанию 000 — не указывать.' })
+  @ValidateIf((_body, code) => code !== undefined)
+  @Matches(/^[0-9]{3}$/)
+  countryCode?: string;
+}
+
+export class AccountIdSelectionDto {
+  @ApiProperty({ description: 'Аккаунт, для которого открыта форма выбора страны.' })
+  @IsString()
+  @Length(1, 64)
+  accountId: string;
+
+  @ApiProperty({ pattern: '^[0-9]{3}$', description: 'Код страны M49 или 000 — не указывать.' })
+  @Matches(/^[0-9]{3}$/)
+  countryCode: string;
+}
+
+export class AccountCountryDto {
+  @ApiProperty()
+  code: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+export class AccountIdOptionsDto {
+  @ApiProperty({ type: [AccountCountryDto] })
+  countries: AccountCountryDto[];
+
+  @ApiPropertyOptional({ description: 'Подсказка по IP, которую можно заменить или пропустить.' })
+  suggestedCountry?: string;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Дата завершения переноса старых аккаунтов.' })
+  deadline?: string;
+}
+
+export class AccountIdResultDto {
+  @ApiProperty({ pattern: '^[0-9]{15}$' })
+  publicId: string;
+}
+
 export class AccountContextDto {
   @ApiProperty({ type: String, nullable: true, description: 'ID организации или null для личного контекста.' })
   @ValidateIf((_body, orgId) => orgId !== null)
@@ -71,6 +113,12 @@ export class AccountOrganizationDto {
 }
 
 export class AccountStateDto {
+  @ApiPropertyOptional({ description: 'Технический владелец организации без личной почты.' })
+  technical?: boolean;
+
+  @ApiPropertyOptional({ description: 'Владельцу подтверждённого аккаунта предлагается выбрать страну для ID.' })
+  needsPublicId?: boolean;
+
   @ApiPropertyOptional()
   hasDelegatedEvents?: boolean;
 
@@ -102,6 +150,12 @@ export class AccountProfileUpdateDto {
 }
 
 export class AccountProfileDto {
+  @ApiProperty({ type: String, nullable: true })
+  publicId: string | null;
+
+  @ApiProperty()
+  publicProfile: boolean;
+
   @ApiProperty()
   id: string;
 

@@ -16,38 +16,53 @@ export class AccountPublicIdIssuer {
   private readonly collisions: Counter;
   private readonly errors: Counter;
 
-  constructor(private readonly prisma: PrismaClient, registry: Registry) {
+  constructor(private readonly prisma: PrismaClient, registry = new Registry()) {
     this.collisions = counter(registry, 'account_public_id_collisions_total', 'Попытки выдать занятый номер.');
     this.errors = counter(registry, 'account_public_id_errors_total', 'Неудачные операции выдачи номера.');
   }
 
-  async ensure(accountId: string, country: string, preparedSerial?: number): Promise<string> {
-    try {
-      const account = await this.prisma.account.findUniqueOrThrow({
-        where: { id: accountId }, select: { createdAt: true, publicId: true },
-      });
-      if (account.publicId !== null) return account.publicId;
+  async collisionCount(): Promise<number> {
+    return (await this.collisions.get()).values[0].value;
+  }
 
+  async ensure(accountId: string, country: string, preparedSerial?: number): Promise<string> {
+    const account = await this.prisma.account.findUniqueOrThrow({
+      where: { id: accountId }, select: { createdAt: true, publicId: true, idBackfill: { select: { serial: true } } },
+    });
+    if (account.publicId !== null) return account.publicId;
+
+    const assigned = await this.issueIfMissing(accountId, country, account.createdAt, preparedSerial ?? account.idBackfill?.serial);
+    if (assigned) return assigned;
+
+    // Номер уже записал параллельный запрос.
+    const winner = await this.prisma.account.findFirstOrThrow({
+      where: { id: accountId, publicId: { not: null } }, select: { publicId: true },
+    });
+    return winner.publicId;
+  }
+
+  // Перенос считает только собственные записи, даже если одну партию взяли два процесса.
+  issueIfMissing(accountId: string, country: string, createdAt: Date, preparedSerial?: number): Promise<string | null> {
+    return this.issue(country, createdAt, async publicId => {
+      const result = await this.prisma.account.updateMany({
+        where: { id: accountId, publicId: null }, data: { publicId },
+      });
+      return result.count === 1 ? publicId : null;
+    }, preparedSerial);
+  }
+
+  // Запись и резерв в триггере атомарны. Каждая попытка начинает новую транзакцию.
+  async issue<T>(country: string, createdAt: Date, write: (publicId: string) => Promise<T>, preparedSerial?: number): Promise<T> {
+    try {
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         const serial = attempt === 0 ? preparedSerial : undefined;
-        const publicId = generateAccountPublicId(country, account.createdAt, serial);
-        // Каждый UPDATE и резерв в триггере атомарны. После конфликта повторяем в новой транзакции.
+        const publicId = generateAccountPublicId(country, createdAt, serial);
         try {
-          const result = await this.prisma.account.updateMany({
-            where: { id: accountId, publicId: null }, data: { publicId },
-          });
-          if (result.count === 1) return publicId;
+          return await write(publicId);
         } catch (error) {
           if (!isUniqueConflict(error, 'publicId')) throw error;
           this.collisions.inc();
-          continue;
         }
-
-        // Номер уже записал параллельный запрос.
-        const winner = await this.prisma.account.findFirstOrThrow({
-          where: { id: accountId, publicId: { not: null } }, select: { publicId: true },
-        });
-        return winner.publicId;
       }
       throw new ServiceUnavailableException('Не удалось выдать публичный ID. Попробуйте позже.');
     } catch (error) {

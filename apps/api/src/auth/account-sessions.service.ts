@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { version } from '../common/legal-version.json';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertCurrentConsent, needsConsent } from './account-identity';
+import { assertCurrentConsent, LEGACY_ACCOUNT_DOMAIN, needsConsent } from './account-identity';
 import type { AccountStateDto } from './account.dto';
 import type { JwtPayload } from './auth.service';
 
@@ -15,6 +15,7 @@ const REFRESH_MAX_AGE_MS = REFRESH_DAYS * 24 * 60 * 60 * 1000;
 
 const accountSelect = {
   id: true,
+  publicId: true,
   email: true,
   emailVerifiedAt: true,
   credentialVersion: true,
@@ -24,7 +25,7 @@ const accountSelect = {
   contextSelected: true,
   studioAccess: {
     where: { org: { isActive: true } },
-    select: { _count: { select: { events: true, streams: true } } },
+    select: { org: { select: { id: true, name: true, slug: true } }, _count: { select: { events: true, streams: true } } },
   },
   organizations: {
     where: { isActive: true },
@@ -37,12 +38,13 @@ type SessionAccount = Prisma.AccountGetPayload<{ select: typeof accountSelect }>
 const sessionInclude = { account: { select: accountSelect } } satisfies Prisma.AccountSessionInclude;
 export type AccountSessionRecord = Prisma.AccountSessionGetPayload<{ include: typeof sessionInclude }>;
 
-export const LEGACY_ACCOUNT_DOMAIN = '@legacy.local';
-
 export function accountState(account: SessionAccount): AccountStateDto {
   const preferred = account.preferredOrgId;
+  const technical = account.email.toLowerCase().endsWith(LEGACY_ACCOUNT_DOMAIN);
   return {
     id: account.id,
+    ...(technical && { technical: true }),
+    ...(account.emailVerifiedAt && !account.publicId && !technical && { needsPublicId: true }),
     ...(account.studioAccess.some(row => row._count.events) && { hasDelegatedEvents: true }),
     ...(account.studioAccess.some(row => row._count.streams) && { hasDelegatedStreams: true }),
     needsConsent: needsConsent(account),

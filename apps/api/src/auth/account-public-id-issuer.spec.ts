@@ -77,6 +77,27 @@ describePostgres('Выдача публичных ID в PostgreSQL', () => {
     expect(await metrics.metrics()).toContain('account_public_id_errors_total 0');
   });
 
+  it('при параллельном заполнении только один процесс учитывает выдачу в отчёте', async () => {
+    const { id } = await account();
+    const attempts = await Promise.all(Array.from({ length: 8 }, (_, serial) =>
+      issuer.issueIfMissing(id, '000', createdAt, serial)));
+    const stored = await prisma.account.findUniqueOrThrow({ where: { id } });
+    expect(attempts.filter(Boolean)).toEqual([stored.publicId]);
+    expect(await issuer.issueIfMissing(id, '000', createdAt, 10)).toBeNull();
+    expect(await issuer.ensure(id, '051')).toBe(stored.publicId);
+  });
+
+  it('при одновременном переносе и выборе страны сохраняет заготовку и резервирует только победителя', async () => {
+    const { id } = await account();
+    const serial = 1379246;
+    await prisma.accountIdBackfill.create({ data: { accountId: id, serial } });
+    const before = await prisma.accountPublicIdReservation.count();
+    const [chosen, backfilled] = await Promise.all([issuer.ensure(id, '051'), issuer.ensure(id, '000', serial)]);
+    expect(chosen).toBe(backfilled);
+    expect(['051', '000'].map(code => ids.generateAccountPublicId(code, createdAt, serial))).toContain(chosen);
+    expect(await prisma.accountPublicIdReservation.count()).toBe(before + 1);
+  });
+
   it('после удаления аккаунта отклоняет старый номер и сохраняет резерв без владельца', async () => {
     const publicId = '000112648271939';
     const first = await account(publicId);

@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import * as cookieParser from 'cookie-parser';
 import { AuthModule } from '../auth/auth.module';
+import { generateAccountPublicId } from '../auth/account-public-id';
 import { configureApi } from '../common/api/configure-api';
 import { version as consentVersion } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
@@ -110,6 +111,16 @@ describePostgres('Назначения секретарей через HTTP и P
     return { id, email, token: await login(email, pass) };
   }
 
+  let serial = 0;
+  async function profileAccount(displayName: string) {
+    const user = await createAccount(displayName);
+    const publicId = generateAccountPublicId('643', date, ++serial);
+    await prisma.account.update({
+      where: { id: user.id }, data: { publicId, publicProfile: true, createdAt: date },
+    });
+    return { ...user, publicId };
+  }
+
   beforeEach(async () => {
     links.clear();
     mail.sendTo.mockClear();
@@ -127,6 +138,19 @@ describePostgres('Назначения секретарей через HTTP и P
 
   const roster = () => request(url + '/secretaries', organizer).then(response => response.json());
   const assignments = (token: string) => request('/me/secretary-events', token).then(response => response.json());
+  const inbox = (token: string) => request('/me/secretary-invitations', token).then(response => response.json());
+  const respond = (token: string, id: string, action = 'accept') =>
+    request('/me/secretary-invitations/' + id + '/' + action, token, 'POST');
+  const apply = (account: string, token: string) => request('/me/secretary-invitations/apply', account, 'POST', { token });
+  const approve = (id: string, actor = organizer, pass = password) =>
+    request(url + '/secretary-invitations/' + id + '/approve', actor, 'POST', { password: pass });
+  async function link(venueIds = [first]) {
+    const result = await request(url + '/secretary-invitations/link', organizer, 'POST', { venueIds, password });
+    expect(result.status).toBe(201);
+    const uri = new URL((await result.json()).link);
+    expect(uri.search).toBe('');
+    return new URLSearchParams(uri.hash.slice(1)).get('secretaryApplication')!;
+  }
   const setProfile = (profile: string | null) => request(url + '/secretary-profile', organizer, 'PUT', { profile });
   const accept = (user: string, token: string) => request('/me/secretary-invitations/accept', user, 'POST', { token });
   const send = (email: string, venueIds: string[], user = organizer, pass = password) =>
@@ -238,6 +262,9 @@ describePostgres('Назначения секретарей через HTTP и P
     expect((await request(profileUrl, executor.token, 'PUT', { profile: null })).status).toBe(404);
     expect((await send(invited.email, [second], executor.token, accountPassword)).status).toBe(404);
     expect((await roster()).invitations).toHaveLength(1);
+    const directed = (await inbox(invited.token)).items[0];
+    expect((await respond(invited.token, directed.id)).status).toBe(404);
+    expect((await assignments(invited.token)).items).toEqual([]);
     expect(mail.sendTo).toHaveBeenCalledTimes(1);
   });
 
@@ -368,7 +395,12 @@ describePostgres('Назначения секретарей через HTTP и P
 
   it('не оставляет действующих ссылок при сбое почты и отключении профиля', async () => {
     const user = await createAccount('Секретарь');
-    mail.sendTo.mockResolvedValueOnce(false);
+    mail.sendTo.mockImplementationOnce(async () => {
+      expect((await inbox(user.token)).items).toEqual([]);
+      const { id } = await prisma.secretaryInvitation.findFirstOrThrow({ where: { eventId } });
+      expect((await respond(user.token, id)).status).toBe(404);
+      return false;
+    });
     expect((await send(user.email, [first])).status).toBe(503);
     expect((await roster()).invitations).toEqual([]);
     const token = await invite(user.email, [first]);
@@ -379,5 +411,153 @@ describePostgres('Назначения секретарей через HTTP и P
     expect((await accept(user.token, pending)).status).toBe(404);
     expect((await assignments(user.token)).items).toEqual([]);
     expect(await roster()).toMatchObject({ invitations: [], secretaries: [] });
+  });
+
+  it('направляет приглашение точному ID без раскрытия почты и защищает версию ковра', async () => {
+    const user = await profileAccount('Секретарь');
+    const other = await profileAccount('Другой');
+    const to = (fields: object) => request(url + '/secretary-invitations', organizer, 'POST', {
+      venueIds: [first], password, ...fields,
+    });
+    expect((await to({})).status).toBe(400);
+    expect((await to({ publicId: '000000000000000' })).status).toBe(400);
+    expect((await to({ publicId: user.publicId, email: other.email })).status).toBe(400);
+    expect((await to({ publicId: user.publicId, assignmentVersions: [1] })).status).toBe(409);
+    expect((await to({ publicId: user.publicId, assignmentVersions: [] })).status).toBe(400);
+    await prisma.account.update({ where: { id: user.id }, data: { publicProfile: false } });
+    expect((await to({ publicId: user.publicId })).status).toBe(404);
+    await prisma.account.update({ where: { id: user.id }, data: { publicProfile: true } });
+    expect((await to({ publicId: user.publicId.replace(/^643/, '643 '), assignmentVersions: [0] })).status).toBe(204);
+    expect(mail.sendTo).not.toHaveBeenCalled();
+    expect(await roster()).toMatchObject({ invitations: [{ email: null, displayName: 'Секретарь', publicId: user.publicId }] });
+    expect(JSON.stringify(await roster())).not.toContain(user.email);
+    expect((await inbox(other.token)).items).toEqual([]);
+    const invite = (await inbox(user.token)).items[0];
+    expect(invite).toMatchObject({ title: event.title, venueNumbers: [1], publicId: user.publicId, awaitingApproval: false });
+    expect((await respond(other.token, invite.id)).status).toBe(404);
+    expect((await respond(other.token, invite.id, 'decline')).status).toBe(404);
+    expect((await approve(invite.id)).status).toBe(404);
+    await prisma.account.update({ where: { id: user.id }, data: { publicProfile: false } });
+    expect((await respond(user.token, invite.id)).status).toBe(200);
+    expect((await respond(user.token, invite.id)).status).toBe(404);
+    expect((await inbox(user.token)).items).toEqual([]);
+    expect(await roster()).toMatchObject({
+      secretaries: [{ accountId: user.id, publicId: user.publicId }], venues: [{ secretaryAccountId: user.id }, {}],
+    });
+    expect(JSON.stringify(await roster())).not.toContain(user.email);
+    await link([second]);
+    expect((await send(user.email, [second])).status).toBe(204);
+    expect((await request(url + '/secretaries/' + user.id, organizer, 'DELETE')).status).toBe(204);
+    expect((await inbox(user.token)).items).toEqual([]);
+    expect((await roster()).invitations).toMatchObject([{ email: null, venueIds: [second] }]);
+  });
+
+  it('позволяет получателю отклонить письмо в профиле, после чего токен не действует', async () => {
+    const user = await createAccount('Анна');
+    const token = await invite(user.email, [first]);
+    const invitation = (await inbox(user.token)).items[0];
+    expect((await respond(user.token, invitation.id, 'decline')).status).toBe(204);
+    expect((await accept(user.token, token)).status).toBe(404);
+    expect((await roster()).invitations).toEqual([]);
+    await invite(user.email, [second]);
+    expect((await respond(user.token, (await inbox(user.token)).items[0].id)).status).toBe(200);
+  });
+
+  it('даёт отправить ровно одну заявку без доступа к черновику, требует подтверждения полномочным лицом', async () => {
+    const a = await profileAccount('Анна');
+    const b = await profileAccount('Борис');
+    const token = await link([first, second]);
+    const row = await prisma.secretaryInvitation.findFirstOrThrow({ where: { eventId } });
+    expect(row.tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
+    const preview = await request('/me/secretary-invitations/preview', a.token, 'POST', { token });
+    expect(await preview.json()).toEqual({
+      orgName: expect.any(String), displayName: 'Анна', publicId: a.publicId, expiresAt: row.expiresAt.toISOString(),
+    });
+    expect((await inbox(a.token)).items).toEqual([]);
+    expect((await accept(a.token, token)).status).toBe(404);
+    expect((await approve(row.id)).status).toBe(404);
+    const results = await Promise.all([apply(a.token, token), apply(b.token, token)]);
+    expect(results.map(r => r.status).sort()).toEqual([204, 404]);
+    const applicant = results[0].ok ? a : b;
+    expect((await assignments(applicant.token)).items).toEqual([]);
+    expect((await respond(applicant.token, row.id)).status).toBe(404);
+    expect((await inbox(applicant.token)).items).toMatchObject([{
+      id: row.id, title: '', venueNumbers: [], awaitingApproval: true, expiresAt: row.expiresAt.toISOString(),
+    }]);
+    expect((await roster()).invitations).toMatchObject([{ id: row.id, applicant: true, publicId: applicant.publicId }]);
+    const all = await (await request('/org/secretary-requests', organizer)).json();
+    expect(all.items).toMatchObject([{ eventId, publicId: applicant.publicId, venueNumbers: [1, 2] }]);
+    expect(JSON.stringify(all)).not.toContain(applicant.email);
+    const slug = randomUUID();
+    await prisma.organization.create({ data: { name: slug, slug, passwordHash: orgHash, secretaryUntil: future } });
+    const outsider = await login(slug, password);
+    expect(await (await request('/org/secretary-requests', outsider)).json()).toEqual({ items: [] });
+    expect((await approve(row.id, outsider)).status).toBe(404);
+    expect((await approve(row.id, applicant.token, accountPassword)).status).toBe(404);
+    expect((await approve(row.id, organizer, accountPassword)).status).toBe(403);
+    await prisma.account.update({ where: { id: applicant.id }, data: { consentVersion: 'old' } });
+    expect((await approve(row.id)).status).toBe(404);
+    await prisma.account.update({ where: { id: applicant.id }, data: { consentVersion } });
+    const approvals = await Promise.all([approve(row.id), approve(row.id)]);
+    expect(approvals.map(r => r.status).sort()).toEqual([204, 404]);
+    expect((await roster()).venues.map(v => v.secretaryAccountId)).toEqual([applicant.id, applicant.id]);
+    expect((await inbox(applicant.token)).items).toEqual([]);
+  });
+
+  it('перевыпуск, отзыв, отказ и истечение закрывают ссылки, право подтверждения делегируется на конкретный турнир', async () => {
+    const applicant = await profileAccount('Секретарь');
+    const executor = await createAccount('Исполнитель');
+    await prisma.studioExecutor.create({
+      data: { orgId, accountId: executor.id, nickname: 'Исполнитель', events: { create: { eventId, canAssignSecretaries: true } } },
+    });
+    const firstLink = await link();
+    expect((await apply(applicant.token, firstLink)).status).toBe(204);
+    const old = (await inbox(applicant.token)).items[0];
+    const replacement = await link();
+    expect((await approve(old.id)).status).toBe(404);
+    expect((await apply(applicant.token, replacement)).status).toBe(204);
+    expect((await respond(applicant.token, (await inbox(applicant.token)).items[0].id, 'decline')).status).toBe(204);
+    expect((await apply(applicant.token, replacement)).status).toBe(404);
+    const rejected = await link();
+    expect((await apply(applicant.token, rejected)).status).toBe(204);
+    const id = (await inbox(applicant.token)).items[0].id;
+    expect((await request(url + '/secretary-invitations/' + id, executor.token, 'DELETE')).status).toBe(204);
+    expect((await apply(applicant.token, rejected)).status).toBe(404);
+    const expired = await link();
+    await prisma.secretaryInvitation.updateMany({ where: { eventId }, data: { expiresAt: past } });
+    expect((await apply(applicant.token, expired)).status).toBe(404);
+    expect((await apply(applicant.token, await link())).status).toBe(204);
+    const current = (await inbox(applicant.token)).items[0];
+    expect((await approve(current.id, executor.token, password)).status).toBe(403);
+    expect((await approve(current.id, executor.token, accountPassword)).status).toBe(204);
+    expect((await roster()).venues[0].secretaryAccountId).toBe(applicant.id);
+  });
+
+  it('сохраняет пульт при запросе замены и не передаёт ковры по устаревшей заявке', async () => {
+    const applicant = await profileAccount('Секретарь');
+    const user = await createAccount('Судья');
+    expect((await apply(applicant.token, await link([first, second]))).status).toBe(204);
+    const old = (await inbox(applicant.token)).items[0];
+    expect((await accept(user.token, await invite(user.email, [first]))).status).toBe(200);
+    expect((await approve(old.id)).status).toBe(409);
+    const ask = (token: string, assignmentVersion: number) => request(
+      '/me/secretary-events/' + eventId + '/venues/' + first + '/replacement', token, 'POST', { assignmentVersion },
+    );
+    expect((await ask(user.token, 1)).status).toBe(404);
+    await prisma.event.update({ where: { id: eventId }, data: { publishedAt: date, startedAt: date } });
+    expect((await ask(applicant.token, 1)).status).toBe(404);
+    expect((await ask(user.token, 0)).status).toBe(409);
+    expect((await ask(user.token, 1)).status).toBe(404);
+    await prisma.bout.create({ data: { eventId, venueId: first, startedAt: date } });
+    expect((await ask(user.token, 1)).status).toBe(204);
+    expect((await ask(user.token, 1)).status).toBe(204);
+    expect(await prisma.secretaryAudit.count({ where: { eventId, kind: 'replacement_requested' } })).toBe(1);
+    expect((await roster()).venues).toMatchObject([
+      { secretaryAccountId: user.id, assignmentVersion: 1, replacementRequested: true },
+      { secretaryAccountId: null, assignmentVersion: 0 },
+    ]);
+    expect((await transfer(first, null, 1)).status).toBe(204);
+    expect((await roster()).venues[0].replacementRequested).toBe(false);
+    expect((await ask(user.token, 1)).status).toBe(404);
   });
 });
