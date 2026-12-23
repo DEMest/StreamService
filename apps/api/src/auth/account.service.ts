@@ -1,7 +1,6 @@
 import {
   BadRequestException, HttpStatus, Injectable, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { ApiException } from '../common/api/api-error';
@@ -9,6 +8,7 @@ import { ConsentInput, requireConsent } from '../common/consent';
 import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isUniqueConflict } from '../prisma/unique-conflict';
 import { accountState, AccountSessionsService, LEGACY_ACCOUNT_DOMAIN } from './account-sessions.service';
 import type { AccountSessionRecord } from './account-sessions.service';
 import type { AccountPasswordLinkDto, AccountRegistrationDto } from './account.dto';
@@ -63,7 +63,7 @@ export class AccountService {
     try {
       await this.prisma.account.create({ data: { email, ...data } });
     } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+      if (!isUniqueConflict(error, 'email')) throw error;
       const renewed = await this.prisma.account.updateMany({
         where: {
           email,

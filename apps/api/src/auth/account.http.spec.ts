@@ -12,6 +12,7 @@ import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
 import { CurrentAccountId, AccountGuard } from './account-identity';
+import { AccountPublicIdIssuer } from './account-public-id-issuer';
 import { SessionDto } from './auth.dto';
 import { AuthModule } from './auth.module';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -266,8 +267,14 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
     });
     expect((await post('verify-email', { token, password })).status).toBe(400);
 
+    const publicId = await app.get(AccountPublicIdIssuer).ensure(persisted.id, '051');
+    expect((await register()).status).toBe(202);
+    expect(await prisma.account.findUnique({ where: { email } })).toMatchObject({ id: persisted.id, publicId });
     const reopened = await fetch(base + '/v1/auth/me', { headers: { cookie: cookies(verify) } });
-    await expect(reopened.json()).resolves.toMatchObject({ sub: persisted.id, accountId: persisted.id });
+    const me = await reopened.json();
+    expect(me).toMatchObject({ sub: persisted.id, accountId: persisted.id });
+    expect(me).not.toHaveProperty('publicId');
+    expect(me).not.toHaveProperty('account.publicId');
     const refreshed = await post('refresh', {}, { cookie: cookies(verify) });
     expect(refreshed.status).toBe(200);
     expect((await post('refresh', {}, { cookie: cookies(verify) })).status).toBe(401);

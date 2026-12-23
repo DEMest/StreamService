@@ -42,6 +42,7 @@ model PanelTicket {
 
 model Account {
   id                String           @id @default(cuid())
+  publicId          String?          @unique
   email             String           @unique
   passwordHash      String
   displayName       String
@@ -64,6 +65,11 @@ model Account {
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
   studioAccess      StudioExecutor[]
+}
+
+/// Триггер на Account навсегда резервирует выданный номер без данных владельца.
+model AccountPublicIdReservation {
+  publicId String @id
 }
 
 model AccountSession {
