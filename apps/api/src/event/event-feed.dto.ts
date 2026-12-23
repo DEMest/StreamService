@@ -325,6 +325,9 @@ export class BoutRecordingDto {
 }
 
 export class BoutCardDto extends BoutScoreDto {
+  @ApiPropertyOptional({ description: 'Стадия схватки из расписания UWW Arena, если она известна.' })
+  stage?: string;
+
   @ApiProperty({ description: 'Поставил ли текущий аккаунт лайк. Для гостя false.' })
   liked: boolean;
 

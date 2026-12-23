@@ -217,7 +217,7 @@ it('по ссылке на второй поток открывает его к�
   const root = render(<WatchView orgSlug="club" streamSlug="two" phone />);
   const chat = root.findByProps({ eventId: 'cup', streamSlug: 'two' });
   expect(root.findByType('video').props.streamUrl).toBe(venues[1].hlsUrl);
-  act(() => root.findByProps({ 'aria-label': 'Камера · Ковёр 1' }).props.onClick());
+  act(() => root.findByProps({ 'aria-label': 'Камера 1' }).props.onClick());
   expect(root.findByType('video').props.streamUrl).toBe(venues[0].hlsUrl);
   act(() => root.findByProps({ 'aria-label': 'Все ковры' }).props.onClick());
   expect(root.findAllByType('video')).toHaveLength(2);
@@ -237,13 +237,13 @@ it('на прямой ссылке общего потока показывае�
   const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
   const video = root.findByType('video');
   expect(video.props.viewMode).toBe('multicam');
-  act(() => root.findByProps({ 'aria-label': 'Камера · Ковёр 3' }).props.onClick());
+  act(() => root.findByProps({ 'aria-label': 'Камера 3' }).props.onClick());
   expect(root.findByType('video')).toBe(video);
   expect(video.props.viewMode).toBe('cam3');
   expect(root.findAllByProps({ 'aria-label': 'Позиция в эфире' })).toHaveLength(1);
 });
 
-it('на одном канале при смене турнира закрывает старую запись и не смешивает две ленты', async () => {
+it('на одном канале при смене турнира заменяет ссылки на записи и не смешивает две ленты', async () => {
   jest.useFakeTimers();
   environmentManager.setIsServer(() => false);
   const url = '/v1/public/orgs/club/streams/mat';
@@ -269,14 +269,13 @@ it('на одном канале при смене турнира закрыва
     await tick(100);
     const live = root.findByType('video');
     const feed = () => root.findByProps({ 'aria-label': 'Записи схваток' });
-    act(() => feed().findByType('button').props.onClick());
-    expect(feed().findByType('video').props.streamUrl).toBe('/first.m3u8');
-    expect(live.props.volume).toBe(0);
+    expect(feed().findByType('a').props.href).toContain('/events/first?boutId=bout-first');
+    expect(feed().findAllByType('video')).toHaveLength(0);
     eventId = 'second';
     await tick(60_000);
     expect(root.findByType('video')).toBe(live);
     expect(live.props.volume).toBe(1);
-    expect(feed().findByType('button').props['aria-label']).toContain('second');
+    expect(feed().findByType('a').props.href).toContain('/events/second?boutId=bout-second');
     expect(JSON.stringify(tree.toJSON())).not.toContain('first');
     eventId = undefined;
     await tick(60_000);
@@ -327,6 +326,7 @@ it('не создаёт второй плеер при повороте, выб�
     currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 390 }) }, clientX: 315,
   }));
   expect(player.props.viewMode).toBe('cam1');
+  expect(root.findByProps({ 'aria-label': 'Камера 2' }).children.join('')).toBe('Камера 2');
   act(() => root.findByProps({ 'aria-label': 'Камера 2' }).props.onClick());
   expect(player.props.viewMode).toBe('cam2');
   act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
@@ -359,8 +359,10 @@ it('двигает окно перемотки вместе с эфиром и �
   act(() => player.props.onTimeUpdate(440, 500, true, 400));
   expect(live()).toHaveLength(1);
   const range = root.findByProps({ 'aria-label': 'Позиция в эфире' });
-  expect(range.props).toMatchObject({ min: 400, max: 500, value: 440 });
+  expect(range.props).toMatchObject({ min: 400, max: 500, value: 440, 'aria-valuetext': '0:40 из 1:40' });
   act(() => player.props.onTimeUpdate(503, 505, true, 405));
   expect(live()).toHaveLength(0);
-  expect(range.props).toMatchObject({ min: 405, max: 505, value: 503 });
+  expect(range.props).toMatchObject({ min: 405, max: 505, value: 503, 'aria-valuetext': '1:38 из 1:40' });
+  act(() => player.props.onTimeUpdate(503, 505, true, 505));
+  expect(range.props.disabled).toBe(true);
 });

@@ -10,7 +10,7 @@ type BoutCard = ApiSchemas['BoutCardDto'];
 export type BoutSection = 'matches' | 'schedule' | 'recordings' | 'results';
 
 export function useBoutSection(eventId: string, section: BoutSection, { mat, weight, live, limit }: {
-  mat: string; weight?: string; live: boolean; limit?: number;
+  mat?: string; weight?: string; live: boolean; limit?: number;
 }) {
   return useInfiniteQuery({
     queryKey: ['public-bouts', eventId, 'catalog', section, mat, weight, limit],
@@ -27,7 +27,7 @@ export function useBoutSection(eventId: string, section: BoutSection, { mat, wei
   });
 }
 
-export async function loadBoutCard(eventId: string, id: string, signal: AbortSignal) {
+async function loadBoutCard(eventId: string, id: string, signal: AbortSignal) {
   const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(id)}&limit=1`;
   const { items: [card] } = await api.get<ApiSchemas['BoutFeedPageDto']>(url, { signal });
   return card?.id === id ? card : null;

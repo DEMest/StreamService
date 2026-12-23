@@ -68,7 +68,6 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
   const [viewMode, setViewMode] = useState<PlayerViewMode>('multicam');
   const [chatOpen, setChatOpen] = useState(true);
-  const [replay, setReplay] = useState<string>();
   const [overlayChat, setOverlayChat] = useState(false);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
   const [viewerCount, setViewerCount] = useState<number | null>(null);
@@ -135,8 +134,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   const compositeUrl = checkingCameras ? undefined : stream?.hlsUrl;
   // В сетке каждая камера передаёт собственные метрики через VenueVideo.
   const qoe = useQoeBeacon({ orgSlug, streamSlug, enabled: !showTournament });
-  const screen = usePlayerScreen(!showTournament && !!compositeUrl && !desktop && !replay);
-  const playback = usePlayback(compositeUrl, screen.full, !desktop, replay ? () => setReplay(undefined) : undefined);
+  const screen = usePlayerScreen(!showTournament && !!compositeUrl && !desktop);
+  const playback = usePlayback(compositeUrl, screen.full, !desktop);
   const showChat = screen.full ? overlayChat : chatOpen;
 
   useEffect(() => { if (!screen.full) setOverlayChat(false); }, [screen.full]);
@@ -268,8 +267,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
       </div>}
     </div>
     {replayEventId && !checkingCameras && !screen.full && <div className="watch-replays">
-      <BoutReplays key={replayEventId} eventId={replayEventId} live={screen.frame}
-        selectedId={replay} onSelect={setReplay} />
+      <BoutReplays key={replayEventId} eventId={replayEventId} venues={event?.venues} from="multiview" />
     </div>}
   </div>;
 }

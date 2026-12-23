@@ -272,7 +272,7 @@ export class EventFeedService {
       const bouts = await db.bout.findMany({
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
-          ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
+          ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true, arenaStage: true,
           scoreActions: recentScoreActions, recordings: readyBoutRecordings,
           venue: { select: venueSelect },
           _count: { select: { likes: true } },
@@ -287,6 +287,7 @@ export class EventFeedService {
         scheduledAt: bout.scheduledAt,
         sequence: bout.sequence,
         weightClass: bout.weightClass,
+        stage: bout.arenaStage ?? undefined,
         venueNumber: bout.venue.number,
         recording: recordingMedia(bout, event),
         ...venueMedia(bout.venue, event),

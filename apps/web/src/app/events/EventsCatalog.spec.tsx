@@ -171,6 +171,40 @@ it('не запрашивает состав, записи или протоко
   expect(tree.root.findAllByType('video')).toHaveLength(0);
 });
 
+async function renderRecordings(recording: { hlsUrl: string; previewUrl: string } | null) {
+  mockParams.set('tab', 'recordings');
+  const venues = [{ id: 'm', number: 2, name: 'Ковёр Б' }];
+  get.mockImplementation(async path => {
+    if (path === '/v1/public/events/cup?catalog=world') {
+      return { ...card, venues, catalog: { ...card.catalog, recordingCount: 1 } };
+    }
+    if (path.endsWith('/bout-filters')) return { weightClasses: ['74 кг'] };
+    if (path.endsWith('/bouts?section=recordings')) return {
+      items: [{
+        id: 'first', status: 'finished', redScore: 4, blueScore: 2, venueNumber: 2, stage: 'Final 1-2', recording,
+      }],
+      nextCursor: null,
+    };
+    throw new Error(path);
+  });
+  await render(<TournamentPage eventId="cup" />);
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+}
+
+it('в записях турнира показывает те же превью со ссылками на схватки без фильтра по ковру', async () => {
+  await renderRecordings({ hlsUrl: '/first.m3u8', previewUrl: '/first.jpg' });
+  expect(hrefs()).toContain('/events/cup?boutId=first&from=recordings');
+  expect(tree.root.findAllByProps({ 'aria-label': 'Ковёр' })).toHaveLength(0);
+  expect(text()).toContain('Финал · Ковёр Б');
+  expect(tree.root.findByProps({ 'aria-label': 'Вес' })).toBeDefined();
+});
+
+it('показывает пустое состояние, если запись больше не доступна зрителю', async () => {
+  await renderRecordings(null);
+  expect(hrefs()).not.toContain('/events/cup?boutId=first&from=recordings');
+  expect(text()).toContain('Здесь появятся записи завершённых схваток турнира.');
+});
+
 it('в разделе трансляций меняет табло вместе с плеером ковра', async () => {
   Object.assign(globalThis, { document: new EventTarget() });
   mockParams.set('tab', 'broadcasts');
@@ -180,8 +214,8 @@ it('в разделе трансляций меняет табло вместе 
   await render(<TournamentPage eventId="cup" />);
   expect(get).toHaveBeenCalledWith('/v1/public/events/cup/bouts?section=recordings&limit=12', expect.anything());
   expect(hrefs()).toContain('/events/cup?feed=score');
-  for (const { id, name, hlsUrl } of venues) {
-    act(() => button(name).props.onClick());
+  for (const { id, number, hlsUrl } of venues) {
+    act(() => button(`Камера ${number}`).props.onClick());
     const video = tree.root.findByType(VenueVideo);
     const overlay = tree.root.findByType(TimingOverlay);
     expect(video.props.src).toBe(hlsUrl);

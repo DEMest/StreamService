@@ -29,10 +29,7 @@ type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 const unavailable = (error: unknown) => error instanceof ApiRequestError && error.status === 404;
 const channel = (venue: Venue) => JSON.stringify([venue.id, venue.hlsUrl, venue.quad]);
 const venueName = (venue: Venue) => venue.name || `Ковёр ${venue.number}`;
-function shortName(venue: Venue) {
-  const label = venueName(venue).replace(/^ков[её]р\s+/i, '');
-  return label.length <= 2 ? label : venue.number;
-}
+const cameraName = (venue: Venue) => `Камера ${venue.number}`;
 
 function videoSources(venues: Venue[]) {
   // Четверти одного кадра используют один декодер, одну шкалу и один звук.
@@ -125,7 +122,6 @@ export function TournamentPlayer({
   const [camera, setCamera] = useState(() => cameras.find(v => v.number === initial)?.id);
   const [audioUrl, setAudioUrl] = useState<string>();
   const [lastChannel, setLastChannel] = useState<string>();
-  const [replay, setReplay] = useState<string>();
   const [chatOpen, setChatOpen] = useState<boolean>();
   const [viewers, setViewers] = useState<number>();
   const [fullChat, setFullChat] = useState(false);
@@ -136,9 +132,8 @@ export function TournamentPlayer({
   const sources = videoSources(focus ? [focus] : mini && active ? [active] : cameras);
   const urls = Array.from(sources.keys());
   const lead = active?.hlsUrl ?? undefined;
-  const screen = usePlayerScreen(!desktop && !mini && !replay && !!lead);
-  const { playback, controlsFor } = useTournamentPlayback(urls, lead, screen.full, !desktop,
-    replay ? () => setReplay(undefined) : undefined);
+  const screen = usePlayerScreen(!desktop && !mini && !!lead);
+  const { playback, controlsFor } = useTournamentPlayback(urls, lead, screen.full, !desktop);
   const lostAudio = !!audioUrl && !cameras.some(v => v.hlsUrl === audioUrl);
   const ended = !lead || activeChannel !== lastChannel;
   // Точка входа в комнату не зависит от того, какую камеру смотрит зритель.
@@ -174,7 +169,6 @@ export function TournamentPlayer({
 
   function select(id?: string) {
     const next = cameras.find(v => v.id === id);
-    setReplay(undefined);
     setCamera(next?.id);
     if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
     if (scheduled && next) setSchedule(next.id);
@@ -268,7 +262,7 @@ export function TournamentPlayer({
                 <SquaresFour />
                 <select aria-label="Выбор камеры" value={focus?.id ?? ''} onChange={e => select(e.target.value)}>
                   <option value="">Все ковры</option>
-                  {cameras.map(v => <option key={v.id} value={v.id}>{venueName(v)}</option>)}
+                  {cameras.map(v => <option key={v.id} value={v.id}>{cameraName(v)}</option>)}
                 </select>
               </label>}
               {screen.full && chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
@@ -281,18 +275,18 @@ export function TournamentPlayer({
                 <button aria-label="Все ковры" aria-pressed={!focus} onClick={() => select()}>
                   <SquaresFour weight="fill" />{desktop && 'Все ковры'}
                 </button>
-                {cameras.map(v => <button key={v.id} aria-label={`Камера · ${venueName(v)}`}
+                {cameras.map(v => <button key={v.id} aria-label={cameraName(v)}
                   title={venueName(v)} aria-pressed={focus === v} onClick={() => select(v.id)}>
-                  {desktop ? venueName(v) : shortName(v)}
+                  {cameraName(v)}
                 </button>)}
               </>}
             </div>
             <button aria-label="Расписание" aria-expanded={!!scheduled}
               onClick={() => setSchedule(scheduled ? undefined : active?.id)}>
-              <CalendarDots size={20} />{desktop && 'Расписание'}
+              <CalendarDots size={20} />Расписание
             </button>
             {chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
-              aria-expanded={showChat} onClick={toggleChat}><ChatCircle size={20} />{desktop && 'Чат'}</button>}
+              aria-expanded={showChat} onClick={toggleChat}><ChatCircle size={20} />Чат</button>}
           </div>}
           {!mini && chat && <aside aria-label="Чат турнира" className={styles.chat} hidden={!showChat}>
             <div className={styles.chatHeader}>
@@ -335,8 +329,8 @@ export function TournamentPlayer({
             </Link>
           </li>) : <li>Следующих схваток пока нет.</li>}</ul>
         </section>}
-        {!mini && lead && <BoutReplays key={event.id} eventId={event.id} venues={venues} live={screen.frame}
-          selectedId={replay} onSelect={setReplay} />}
+        {!mini && lead && <BoutReplays key={event.id} eventId={event.id} venues={venues}
+          from={standalone || watch ? 'multiview' : 'broadcasts'} />}
       </div>
     </div>
   );

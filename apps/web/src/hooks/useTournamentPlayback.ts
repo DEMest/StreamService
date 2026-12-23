@@ -9,9 +9,9 @@ function source() {
 }
 
 export function useTournamentPlayback(
-  sources: string[], lead: string | undefined, full: boolean, compact: boolean, resumeAudio?: () => void,
+  sources: string[], lead: string | undefined, full: boolean, compact: boolean,
 ) {
-  const playback = usePlayback(sources.length ? 'live' : undefined, full, compact, resumeAudio, 0);
+  const playback = usePlayback(sources.length ? 'live' : undefined, full, compact, 0);
   const delay = useRef(0);
   const pausedAt = useRef<number>();
   const currentDelay = () => delay.current +

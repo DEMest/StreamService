@@ -23,6 +23,19 @@ export const catalogRouteId = (segment: string) => segment.replace(/%3A/gi, ':')
 export const eventPath = (id: string) => `/events/${encodeURIComponent(id)}`;
 export const athletePath = (id: string) => `/athletes/${encodeURIComponent(id)}`;
 
+const rounds: Record<string, string> = {
+  'Final 1-2': 'Финал', 'Final 3-5': 'За бронзу', Repechage: 'Утешительные схватки',
+  'Qualif.': 'Квалификация', '1/2 Final': 'Полуфинал', '1/4 Final': 'Четвертьфинал',
+  '1/8 Final': '1/8 финала', '1/16 Final': '1/16 финала', '1/32 Final': '1/32 финала',
+};
+
+export function stageLabel(stage?: string, compact = false) {
+  if (!stage) return;
+  const fraction = compact && /^(1\/\d+) Final$/.exec(stage);
+  if (fraction) return `${fraction[1]} финала`;
+  return Object.hasOwn(rounds, stage) ? rounds[stage] : stage;
+}
+
 export function flag(code?: string) {
   return code && /^[A-Z]{2}$/.test(code)
     ? String.fromCodePoint(...Array.from(code, c => 0x1f1e6 + c.charCodeAt(0) - 65)) : '';

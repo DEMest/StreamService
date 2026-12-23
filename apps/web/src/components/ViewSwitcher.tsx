@@ -53,7 +53,8 @@ export default function ViewSwitcher({ mode, onChange, feedMode = 'composite', c
             ) : (
               <VideoCamera size={16} weight={active ? 'fill' : 'regular'} />
             ))}
-            {compact ? (m.key === 'multicam' ? 'Все' : m.key.slice(-1)) : m.key === 'multicam' && feedMode === 'single' ? 'Весь кадр' : m.label}
+            {compact && m.key === 'multicam' ? <GridFour size={19} weight="fill" />
+              : m.key === 'multicam' && feedMode === 'single' ? 'Весь кадр' : m.label}
           </button>
         );
       })}

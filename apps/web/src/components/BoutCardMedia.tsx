@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import type { ApiSchemas } from '@/lib/api';
@@ -124,6 +124,7 @@ type BoutCardMediaProps = {
   playback?: 'active' | 'preload' | 'idle';
   volume?: number;
   playerRef?: Ref<MatPlayerHandle>;
+  controls?: ComponentProps<typeof VenueVideo>['playback'];
   pending?: ReactNode;
   onMutedFallback?: () => void;
   renderFrame?: RenderFrame;
@@ -131,7 +132,7 @@ type BoutCardMediaProps = {
 
 export function BoutCardMedia({
   eventId, bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
-  onStall, timeline,
+  onStall, timeline, controls,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
@@ -150,6 +151,7 @@ export function BoutCardMedia({
       fallback={fallback}
       pending={pending}
       playerRef={playerRef}
+      playback={controls}
       volume={volume}
       onMutedFallback={onMutedFallback}
       renderFrame={renderFrame}

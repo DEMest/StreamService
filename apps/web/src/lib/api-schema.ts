@@ -2949,6 +2949,8 @@ export interface components {
             redLabel?: string | null;
             /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
             blueLabel?: string | null;
+            /** @description Стадия схватки из расписания UWW Arena, если она известна. */
+            stage?: string;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;

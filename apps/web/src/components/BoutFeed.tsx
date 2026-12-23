@@ -119,8 +119,15 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const params = new URLSearchParams(incomingQuery);
   const boutId = params.get('boutId');
   const singleBout = boutId && /^[A-Za-z0-9_-]{1,128}$/.test(boutId) ? boutId : undefined;
-  const fromPosters = params.get('from') === 'posters';
-  const backLabel = singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
+  const from = params.get('from');
+  const fromPosters = from === 'posters';
+  const replaySource = singleBout && (from === 'multiview' || from === 'broadcasts' || from === 'recordings')
+    ? from : null;
+  const backLabel = replaySource === 'recordings' ? 'К записям' : replaySource ? 'К эфиру'
+    : singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
+  const backHref = replaySource === 'multiview' ? `/events/${id}/multiview`
+    : replaySource ? `/events/${id}?tab=${replaySource}`
+    : singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`;
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
@@ -188,7 +195,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const [sound, setSound] = useState(returnPoint?.sound ?? false);
   const [visible, setVisible] = useState(true);
   const display = useBoutDisplay();
-  const { mode, select, onStall, suggest } = useFeedMode(incomingQuery);
+  const { mode, select, onStall, suggest } = useFeedMode(incomingQuery, !!replaySource);
   const video = mode === 'video';
 
   useEffect(() => {
@@ -364,7 +371,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
-            href={singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`}
+            href={backHref}
             aria-label={backLabel}
             onClick={() => {
               if (!fromPosters || singleBout || missing || !event.data) return;
@@ -468,6 +475,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                   <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
                     <BoutCard
                       {...display}
+                      single={!!singleBout}
                       sidePanel={sidePanel}
                       eventId={eventId}
                       partner={event.data?.partner}

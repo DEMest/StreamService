@@ -114,6 +114,9 @@ function showComposite() {
 
 it('показывает весь составной поток с одной дорожкой и перемоткой, четверть только по выбору', () => {
   const video = showComposite();
+  const strip = tree.root.findByProps({ 'aria-label': 'Камеры' });
+  const expected = ['Камера 1', 'Камера 2', 'Камера 3', 'Камера 4'];
+  expect(strip.findAllByType('button').slice(1).map(item => item.children.join(''))).toEqual(expected);
   video.readyState = 2;
   video.currentTime = 115;
   video.seekable = { length: 1, start: () => 50, end: () => 120 };
@@ -123,7 +126,7 @@ it('показывает весь составной поток с одной д
   expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1280, 720, 0, 0, 640, 360);
   click('Включить звук');
   expect(video.muted).toBe(false);
-  click('Камера · Ковёр 4');
+  click('Камера 4');
   advance(40);
   expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 0, 640, 360);
   const slider = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
@@ -133,6 +136,26 @@ it('показывает весь составной поток с одной д
   expect(video.muted).toBe(false);
   expect(video.load).not.toHaveBeenCalled();
   expect(tree.root.findAllByType('canvas')).toHaveLength(1);
+});
+
+it('после скрытия кнопок по-прежнему даёт тянуть шкалу, не сдвигая точку фоновым обновлением', () => {
+  const video = showComposite();
+  video.readyState = 2;
+  video.seekable = { length: 1, start: () => 50, end: () => 120 };
+  video.currentTime = 113;
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  advance(3600);
+  expect(tree.root.findByProps({ className: 'player-controls' }).props['data-visible']).toBe(false);
+  const position = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
+  act(() => position.props.onPointerDown());
+  act(() => position.props.onChange({ target: { valueAsNumber: 75 } }));
+  video.currentTime = 114;
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  expect(position.props.value).toBe(75);
+  act(() => position.props.onPointerUp());
+  act(() => position.props.onChange({ target: { valueAsNumber: position.props.value } }));
+  expect(video.currentTime).toBe(75);
+  expect(tree.root.findByProps({ 'aria-label': 'Вернуться в эфир' })).toBeDefined();
 });
 
 it('перематывает независимые потоки относительно их живого края и не перезапускает паузу', () => {
@@ -168,7 +191,7 @@ it('при смене камеры на паузе не теряет кадр, �
   const slider = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
   act(() => slider.props.onChange({ target: { valueAsNumber: 75 } }));
   click('Пауза');
-  click('Камера · Ковёр 2');
+  click('Камера 2');
   drawImage.mockClear();
   advance(5000);
   expect(drawImage).toHaveBeenCalledWith(b, 640, 0, 640, 360, 0, 0, 640, 360);
@@ -299,7 +322,7 @@ it('увеличивает каждую четверть CDN-потока без
   video.readyState = 2;
   click('Включить звук');
   [[0, 0], [640, 0], [0, 360], [640, 360]].forEach(([x, y], i) => {
-    click(`Камера · Ковёр ${i + 1}`);
+    click(`Камера ${i + 1}`);
     drawImage.mockClear();
     advance(16);
     expect(drawImage).toHaveBeenCalledTimes(1);
@@ -345,7 +368,8 @@ it('различает полные URL, сохраняет порядок ко�
   expect(tree.root.findAllByType('video')).toHaveLength(2);
   expect(tree.root.findAllByType('section').map(s => s.props['aria-label'])).toEqual(['Ковёр 1, Ковёр 3', 'Ковёр 2']);
   const strip = tree.root.findByProps({ 'aria-label': 'Камеры' });
-  expect(strip.findAllByType('button').slice(1, 4).map(b => b.children[0])).toEqual(['Ковёр 1', 'Ковёр 2', 'Ковёр 3']);
+  const labels = strip.findAllByType('button').slice(1, 4).map(b => b.children[0]);
+  expect(labels).toEqual(['Камера 1', 'Камера 2', 'Камера 3']);
   const shared = videos.find(v => v.src === mockFirstUrl)!;
   click('Включить звук · Ковёр 1, Ковёр 3');
   expect(shared.muted).toBe(false);
@@ -361,11 +385,12 @@ it('показывает видео только после первого ка�
   const [, second] = videos;
   expect(second.src).toBe('/b.m3u8');
   expect(second.play).toHaveBeenCalled();
-  expect(tree.root.findAllByProps({ 'aria-hidden': true })).toHaveLength(2);
+  const hiddenVideos = () => tree.root.findAllByProps({ 'aria-hidden': true }).flatMap(el => el.findAllByType('video'));
+  expect(hiddenVideos()).toHaveLength(2);
   second.readyState = 2;
   advance(16);
   expect(drawImage).toHaveBeenCalledWith(second, 640, 0, 640, 360, 0, 0, 640, 360);
-  expect(tree.root.findAllByProps({ 'aria-hidden': false })).toHaveLength(1);
+  expect(hiddenVideos()).toHaveLength(1);
 });
 
 it('переносит звук между коврами без переподключения и разворачивает выбранный ковёр', () => {
@@ -374,7 +399,7 @@ it('переносит звук между коврами без перепод�
   expect(videos.map(v => v.muted)).toEqual([false, true]);
   click('Включить звук · Ковёр 2');
   expect(videos.map(v => v.muted)).toEqual([true, false]);
-  click('Камера · Ковёр 2');
+  click('Камера 2');
   expect(tree.root.findAllByType('video')).toHaveLength(1);
   expect(videos[0].removeAttribute).toHaveBeenCalledWith('src');
   expect(videos[1].load).not.toHaveBeenCalled();
@@ -442,7 +467,7 @@ it('сохраняет общий чат турнира при смене кам
   const chat = tree.root.findByProps({ streamSlug: 'three' });
   expect(chat.props.orgSlug).toBe('club');
   expect(chat.props.eventId).toBe('cup');
-  click('Камера · Ковёр 1');
+  click('Камера 1');
   click('Показать схватки · Ковёр 4');
   expect(tree.root.findByProps({ streamSlug: 'three' })).toBe(chat);
   expect(tree.root.findByProps({ 'aria-label': 'Чат турнира' }).props.hidden).toBe(false);

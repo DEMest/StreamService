@@ -1,6 +1,7 @@
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { MiniPlayerContext } from '@/hooks/useFeedMode';
 import { BoutFeed } from './BoutFeed';
 import type { Timeline, Timing } from '@/lib/timing';
 
@@ -35,6 +36,7 @@ const lookup = url + '/bouts?boutId=one&limit=1';
 class Video extends EventTarget {
   src = '';
   currentTime = 0;
+  duration = 120;
   seekable = { length: 0 };
   muted = false;
   readyState = 2;
@@ -63,8 +65,13 @@ const loadCard = jest.fn();
 const loadNext = jest.fn();
 const loadMoments = jest.fn();
 const partner = { text: 'Школа борьбы', link: 'https://club.example/', logoUrl: '/api/v1/public/events/cup/partner/logo' };
+const closeMini = jest.fn();
 const page = (incomingQuery = '') => (
-  <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery={incomingQuery} /></QueryClientProvider>
+  <QueryClientProvider client={client}>
+    <MiniPlayerContext.Provider value={closeMini}>
+      <BoutFeed eventId="cup" incomingQuery={incomingQuery} />
+    </MiniPlayerContext.Provider>
+  </QueryClientProvider>
 );
 
 async function advance(ms = 20) {
@@ -75,24 +82,28 @@ function mount(...items: Bout[]) {
   return mountPage(items, null);
 }
 
-async function mountPage(items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto']) {
+async function mountPage(
+  items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto'], query = '',
+) {
   jest.spyOn(api, 'get').mockImplementation(async (path, options) => {
     if (path === url) return { partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
-    if (path === url + '/bouts') return { items, nextCursor };
+    if (path === url + (query ? '/bouts?boutId=one' : '/bouts')) return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === url + '/bouts/one/highlights') return loadMoments();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
   });
   act(() => {
-    tree = create(page(), {
+    tree = create(page(query), {
       createNodeMock({ type, props }) {
         if (type === 'video') {
           const video = new Video();
           videos.push(video);
           return video;
         }
-        if (type === 'canvas') return { width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage }) };
+        if (type === 'canvas') return {
+          width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage, fillRect: jest.fn() }),
+        };
         if (props.role === 'region') return viewport;
         return null;
       },
@@ -156,6 +167,7 @@ beforeEach(() => {
   });
   client = new QueryClient();
   videos = [];
+  closeMini.mockClear();
   drawImage.mockClear();
   loadCard.mockReset();
   loadNext.mockReset();
@@ -526,6 +538,53 @@ it('из ленты можно вернуться к обзору турнира
   } finally {
     Reflect.deleteProperty(globalThis, 'sessionStorage');
   }
+});
+
+it.each([
+  ['multiview', '/events/cup/multiview', 'К эфиру'],
+  ['broadcasts', '/events/cup?tab=broadcasts', 'К эфиру'],
+  ['recordings', '/events/cup?tab=recordings', 'К записям'],
+])('из %s открывает видео конкретной схватки и даёт вернуться к списку', async (from, href, label) => {
+  Object.assign(globalThis, { localStorage: { getItem: () => 'score', setItem: jest.fn() } });
+  try {
+    await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=' + from);
+    expect(current().findByType('video')).toBeDefined();
+    expect(closeMini).toHaveBeenCalledWith(undefined);
+    expect(tree.root.findByProps({ href }).props['aria-label']).toBe(label);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+it('на странице записи открывает обе стороны, стадию и перемотку, сохраняет паузу в полном экране', async () => {
+  const bout = { ...finished, recording: clip, stage: '1/4 Final', redAthlete: athlete,
+    blueAthlete: { ...athlete, id: 'blue', firstName: 'Олег', lastName: 'Петров' } };
+  await mountPage([bout], null, undefined, 'boutId=one&from=multiview');
+  const video = videos[0];
+  video.currentTime = 36;
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  const slider = () => current().findByProps({ 'aria-label': 'Позиция в записи' });
+  expect(slider().props['aria-valuetext']).toBe('0:36 из 2:00');
+  for (const id of ['red', 'blue']) expect(current().findByProps({ href: '/events/cup/athletes/' + id })).toBeDefined();
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('1/4 финала · Ковёр 1');
+  expect(text).toContain('Олег Петров');
+  click('Пауза');
+  act(() => slider().props.onChange({ target: { valueAsNumber: 70 } }));
+  expect(video.currentTime).toBe(70);
+  canvasHeight = 840;
+  click('На весь экран');
+  await advance(50);
+  expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 240, 640, 360);
+  expect(slider()).toBeDefined();
+  expect(current().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+  click('Продолжить');
+  expect(videos).toHaveLength(1);
+});
+
+it('сохраняет мини-плеер при обычном переходе в ленту турнира', async () => {
+  await mount(live);
+  expect(closeMini).not.toHaveBeenCalled();
 });
 
 it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {

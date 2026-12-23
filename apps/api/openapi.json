@@ -15998,6 +15998,10 @@
             "nullable": true,
             "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
+          "stage": {
+            "type": "string",
+            "description": "Стадия схватки из расписания UWW Arena, если она известна."
+          },
           "liked": {
             "type": "boolean",
             "description": "Поставил ли текущий аккаунт лайк. Для гостя false."

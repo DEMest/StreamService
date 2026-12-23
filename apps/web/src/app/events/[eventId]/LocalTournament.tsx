@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Play } from '@phosphor-icons/react';
 import { BoutResult, boutLastNames, boutScoreText } from '@/components/BoutResult';
+import { ReplayGrid } from '@/components/BoutReplays';
 import { BoutLike } from '@/components/BoutLike';
 import { AthleteCards } from '@/components/catalog/AthleteCards';
 import { CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
@@ -58,11 +59,9 @@ function scheduled(bout: Bout, zone: string | null) {
   catch { return time.toLocaleString('ru-RU', { ...options, timeZone: 'UTC' }); }
 }
 
-export function Bouts({ event, section, initialMat }: {
-  initialMat?: number;
-  event: Detail; section: BoutSection;
-}) {
-  const [mat, setMat] = useState(initialMat ? String(initialMat) : '');
+export function Bouts({ event, section }: { event: Detail; section: BoutSection }) {
+  const recordings = section === 'recordings';
+  const [mat, setMat] = useState('');
   const [weight, setWeight] = useState('');
   const path = eventPath(event.id);
   const options = useQuery({
@@ -78,10 +77,11 @@ export function Bouts({ event, section, initialMat }: {
       <h2>{section === 'schedule' ? 'Ближайшие схватки' : section === 'recordings' ? 'Записи схваток'
         : section === 'results' ? 'Завершённые схватки' : 'Все схватки'}</h2>
       <div className="catalog-buttons">
-        <select className="catalog-select" aria-label="Ковёр" value={mat} onChange={e => setMat(e.target.value)}>
+        {!recordings && <select className="catalog-select" aria-label="Ковёр" value={mat}
+          onChange={e => setMat(e.target.value)}>
           <option value="">Все ковры</option>
           {event.venues.map(v => <option key={v.id} value={v.number}>{v.name || `Ковёр ${v.number}`}</option>)}
-        </select>
+        </select>}
         {!!options.data?.weightClasses.length && <select className="catalog-select" aria-label="Вес" value={weight} onChange={e => setWeight(e.target.value)}>
           <option value="">Все веса</option>
           {options.data.weightClasses.map(w => <option value={w} key={w}>{w}</option>)}
@@ -91,8 +91,12 @@ export function Bouts({ event, section, initialMat }: {
     </div>
     {section === 'schedule' && <p className="catalog-coverage">Время по месту проведения · {event.timeZone || 'UTC'}</p>}
     {data.isPending ? <CatalogLoading compact label="Загружаем схватки…" /> : data.isError && !bouts.length
-      ? <CatalogError retry={() => void data.refetch()} /> : !bouts.length && <p role="status" className="catalog-note">Схваток пока нет.</p>}
-    {!!bouts.length && <div className="catalog-bout-list">
+      ? <CatalogError retry={() => void data.refetch()} />
+      : !recordings && !bouts.length && <p role="status" className="catalog-note">Схваток пока нет.</p>}
+    {recordings && (data.isSuccess || !!bouts.length) && (
+      <ReplayGrid eventId={event.id} venues={event.venues} from="recordings" bouts={bouts} />
+    )}
+    {!!bouts.length && !recordings && <div className="catalog-bout-list">
       {bouts.map(bout => <div key={bout.id} className="catalog-bout-row">
         <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}`}>
           <div>

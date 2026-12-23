@@ -150,6 +150,7 @@
   grid-column: 1;
 }
 .cameras {
+  flex: 1;
   gap: .55em;
   min-width: 0;
   overflow-x: auto;
@@ -171,6 +172,7 @@
   color: var(--ink);
   background: var(--wash);
 }
+.cameras button:not(:first-child) { flex: 1 0 auto; }
 .switcher button:hover { background: var(--line); }
 .switcher button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .switcher button[aria-expanded=true] { color: var(--blue); }
@@ -237,16 +239,26 @@
   .toolbar h1 { font-size: 1.17em; }
   .toolbar a:first-child { width: 44px; margin-left: -.9em; }
   .toolbar a:last-child { display: none; }
-  .stage { border-radius: 0; --controls-height: 88px; }
+  .stage { border-radius: 0; --controls-height: 76px; }
   .screen .frame:not([data-player-full]) .stage,
   .embedded .frame:not([data-player-full]) .stage {
     margin-inline: calc(-1 * var(--gutter));
     width: calc(100% + 2 * var(--gutter));
   }
-  .switcher { padding-top: .6em; gap: 5px; }
-  .cameras { gap: 5px; margin-right: auto; }
-  .switcher button { font-size: 1rem; min-height: 44px; min-width: 44px; padding-inline: .25em; }
+  .switcher { padding-top: .6em; flex-wrap: wrap; gap: .5em; }
+  .cameras { flex-basis: 100%; gap: clamp(2px, 1vw, 8px); }
+  .switcher button {
+    font-size: clamp(12px, 3.42vw, 16px);
+    min-height: 44px;
+    min-width: 44px;
+    letter-spacing: -.025em;
+    padding-inline: .15em;
+  }
+  .switcher > button { padding-inline: 1em; }
   .switcher > button:last-child { margin-left: 0; }
+  .cameras button:first-child { width: 44px; font-size: 1.15rem; }
+  .cameras button:not(:first-child) { flex: 1 0 max-content; }
+  .cameras button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
   .switcher > button[aria-expanded=true] { color: white; background: var(--blue); }
   .frame:not([data-player-full]) .chat { margin-top: .65em; height: clamp(225px, 38dvh, 500px); }
   .frame[data-player-full] .chat {
@@ -265,8 +277,8 @@
 }
 @media (width < 380px) {
   .switcher { margin-inline: -6px; }
-  .switcher, .cameras { gap: 3px; }
-  .switcher button { min-width: clamp(40px, 11.6vw, 44px); }
+  .cameras { gap: 2px; }
+  .cameras button { padding-inline: 1px; }
 }
 @container (width < 380px) {
   .audio span { display: none; }

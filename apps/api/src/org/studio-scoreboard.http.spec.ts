@@ -191,7 +191,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(await prisma.boutRecording.count({ where: { boutId } })).toBe(0);
   });
 
-  it('показывает новые записи первыми и разделяет турниры даже на общем канале и ковре №1', async () => {
+  it('собирает записи всех ковров от новых к старым, сохраняя стадию и границы турнира', async () => {
     const stream = await attachStream('shared', true);
     const broadcast = await prisma.broadcast.create({
       data: { streamId: stream.id, title: 'Ковёр', startedAt: date },
@@ -200,22 +200,25 @@ describePostgres('ручной ввод счёта через HTTP и доста
       data: { orgId, title: 'Другой турнир', level: 'local', sport: 'Борьба', publishedAt: date,
         venues: { create: { number: 1, streamId: stream.id } } }, include: { venues: true },
     });
-    async function record(venue: { id: string; eventId: string }, sequence: number) {
+    async function record(venue: { id: string; eventId: string }, sequence: number, arenaStage?: string) {
       const startedAt = new Date(date.getTime() + sequence * 600_000);
       const endedAt = new Date(startedAt.getTime() + 180_000);
       return prisma.bout.create({ data: {
-        eventId: venue.eventId, venueId: venue.id, sequence, startedAt, endedAt, redScore: sequence, blueScore: 0,
+        eventId: venue.eventId, venueId: venue.id, sequence, arenaStage, startedAt, endedAt,
+        redScore: sequence, blueScore: 0,
         recordings: { create: { broadcastId: broadcast.id, startedAt, endedAt, manifestPath: 'clip/vod.m3u8' } },
       } });
     }
     const first = await record({ id: venueId, eventId }, 1);
-    const last = await record({ id: venueId, eventId }, 2);
+    const matB = await prisma.venue.create({ data: { eventId, number: 2, name: 'Ковёр Б' } });
+    const last = await record(matB, 2, '1/4 Final');
     const other = await record(second.venues[0], 3);
     const url = `${publicUrl()}/bouts?section=recordings&limit=1`;
     const page = await (await fetch(url)).json();
-    expect(page.items.map(b => b.id)).toEqual([last.id]);
+    expect(page.items).toMatchObject([{ id: last.id, stage: '1/4 Final', venueNumber: 2 }]);
     const next = await (await fetch(`${url}&cursor=${encodeURIComponent(page.nextCursor)}`)).json();
     expect(next.items.map(b => b.id)).toEqual([first.id]);
+    expect(next.items[0].stage).toBeUndefined();
     expect(next.nextCursor).toBeNull();
     const wrong = `${publicUrl()}/bouts/${other.id}/recording/${other.endedAt!.getTime()}`;
     expect((await fetch(`${wrong}/vod.m3u8`)).status).toBe(404);
