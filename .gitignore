@@ -53,6 +53,7 @@ yarn.lock
 # URL приходит через NEXT_PUBLIC_DEMO_VIDEO_URL (см. .env.example).
 *.mp4
 *.mmdb
+*.mmdb.gz
 AGENTS.md
 # Состояние выкатки: какой SHA реально крутится в контейнерах.
 # Пишется deploy.sh на сервере, в репозитории ему делать нечего.

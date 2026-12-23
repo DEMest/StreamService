@@ -341,16 +341,20 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
   });
 
   it('даёт изменить подсказку по IP и отклоняет неверную страну без погашения ссылки', async () => {
-    const suggestion = jest.spyOn(geo, 'suggestedCountry').mockResolvedValueOnce('643').mockResolvedValueOnce(undefined);
+    const suggestion = jest.spyOn(geo, 'suggestedCountry')
+      .mockResolvedValueOnce({ suggestedCountry: '643', countrySource: 'db-ip' }).mockResolvedValueOnce(undefined);
     try {
       const options = await fetch(base + '/v1/auth/id-countries');
       expect(options.headers.get('cache-control')).toContain('no-store');
-      const { countries, suggestedCountry } = await options.json();
+      const { countries, suggestedCountry, countrySource } = await options.json();
       expect(countries).toContainEqual({ code: '051', name: 'Армения' });
       expect(countries).not.toContainEqual(expect.objectContaining({ code: '983' }));
       expect(suggestedCountry).toBe('643');
+      expect(countrySource).toBe('db-ip');
       const unavailable = await fetch(base + '/v1/auth/id-countries');
-      expect(await unavailable.json()).not.toHaveProperty('suggestedCountry');
+      const fallback = await unavailable.json();
+      expect(fallback).not.toHaveProperty('suggestedCountry');
+      expect(fallback).not.toHaveProperty('countrySource');
     } finally {
       suggestion.mockRestore();
     }

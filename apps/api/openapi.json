@@ -12912,6 +12912,13 @@
             "type": "string",
             "description": "Подсказка по IP, которую можно заменить или пропустить."
           },
+          "countrySource": {
+            "type": "string",
+            "enum": [
+              "db-ip"
+            ],
+            "description": "Поставщик данных для указания источника рядом с подсказкой."
+          },
           "deadline": {
             "type": "string",
             "format": "date-time",

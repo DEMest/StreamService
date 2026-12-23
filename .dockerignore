@@ -11,6 +11,7 @@ docs/knowledge-base/*
 !docs/knowledge-base/*.md
 *.log
 **/*.mmdb
+**/*.mmdb.gz
 pnpm-debug.log*
 .claude
 AGENTS.md

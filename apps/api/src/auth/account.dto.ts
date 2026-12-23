@@ -83,6 +83,9 @@ export class AccountIdOptionsDto {
   @ApiPropertyOptional({ description: 'Подсказка по IP, которую можно заменить или пропустить.' })
   suggestedCountry?: string;
 
+  @ApiPropertyOptional({ enum: ['db-ip'], description: 'Поставщик данных для указания источника рядом с подсказкой.' })
+  countrySource?: 'db-ip';
+
   @ApiPropertyOptional({ format: 'date-time', description: 'Дата завершения переноса старых аккаунтов.' })
   deadline?: string;
 }

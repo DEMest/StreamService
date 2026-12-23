@@ -12,12 +12,18 @@ function useCountries() {
   });
 }
 
+function CountrySource({ data }: { data?: ApiSchemas['AccountIdOptionsDto'] }) {
+  if (!data?.suggestedCountry || data.countrySource !== 'db-ip') return null;
+  return <> Данные о стране — <a href="https://db-ip.com/" rel="noreferrer" className="underline">DB-IP</a>.</>;
+}
+
 export function RegistrationCountryHint() {
   const { data } = useCountries();
   const suggested = data?.countries.find(item => item.code === data.suggestedCountry);
   return <p className="text-sm">
     {suggested && `По вашему подключению определили страну — ${suggested.name}. `}
     При подтверждении почты можно выбрать страну для номера профиля или не указывать её.
+    <CountrySource data={data} />
   </p>;
 }
 
@@ -43,7 +49,7 @@ export function AccountCountryField({ transfer = false }: { transfer?: boolean }
       <button type="button" className="min-h-11 underline" onClick={() => void refetch()}>Повторить</button>
     </p>}
     {!expired && data?.suggestedCountry && selected === undefined &&
-      <p>Проверьте подсказку по IP. В поездке или с VPN страна может отличаться.</p>}
+      <p>Проверьте подсказку по IP. В поездке или с VPN страна может отличаться.<CountrySource data={data} /></p>}
     <p>Код страны и год регистрации будут видны в ссылке на профиль. После выдачи изменить номер нельзя.</p>
   </div>;
 }

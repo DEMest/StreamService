@@ -1,6 +1,7 @@
 import { getNumericCodes } from 'i18n-iso-countries';
 import type { AccountIdOptionsDto } from './account.dto';
 import { isAccountCountry } from './account-public-id';
+import type { CountryHint } from './geo-country';
 
 const regions = new Intl.DisplayNames('ru', { type: 'region' });
 const countries = Object.entries(getNumericCodes())
@@ -22,10 +23,10 @@ export function accountIdDeadline(): string | undefined {
   return idMigrationDate(process.env.ACCOUNT_ID_DEADLINE);
 }
 
-export function accountIdOptions(suggestedCountry?: string): AccountIdOptionsDto {
+export function accountIdOptions(hint?: CountryHint): AccountIdOptionsDto {
   return {
     countries,
-    suggestedCountry: isAccountCountry(suggestedCountry) ? suggestedCountry : undefined,
+    ...hint,
     deadline: accountIdDeadline(),
   };
 }

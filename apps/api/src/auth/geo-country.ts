@@ -31,18 +31,19 @@ export function connectionIp(req: Pick<Request, 'headers' | 'socket'>, proxies =
   return typeof real === 'string' && isIP(real) ? real : undefined;
 }
 
-type CountryDb = { reader: Reader<CountryResponse>; modified: number };
+export type CountryHint = { suggestedCountry: string; countrySource?: 'db-ip' };
+type CountryDb = { reader: Reader<CountryResponse>; modified: number; inode: number };
 let database: Promise<CountryDb | undefined> | undefined;
 let checkAfter = 0;
 
 async function load(path: string, previous?: Promise<CountryDb | undefined>): Promise<CountryDb | undefined> {
   const current = await previous;
-  const { mtimeMs } = await stat(path);
-  if (current?.modified === mtimeMs) return current;
-  return { reader: new Reader<CountryResponse>(await readFile(path)), modified: mtimeMs };
+  const { mtimeMs, ino } = await stat(path);
+  if (current?.modified === mtimeMs && current.inode === ino) return current;
+  return { reader: new Reader<CountryResponse>(await readFile(path)), modified: mtimeMs, inode: ino };
 }
 
-export async function suggestedCountry(req: Request): Promise<string | undefined> {
+export async function suggestedCountry(req: Request): Promise<CountryHint | undefined> {
   const path = process.env.GEOIP_COUNTRY_DB;
   const ip = connectionIp(req);
   if (!path || !ip) return;
@@ -51,9 +52,15 @@ export async function suggestedCountry(req: Request): Promise<string | undefined
       checkAfter = Date.now() + 60_000;
       database = load(path, database).catch(() => undefined);
     }
-    const alpha2 = (await database)?.reader.get(ip)?.country?.iso_code;
+    const db = await database;
+    if (!db) return;
+    const alpha2 = db.reader.get(ip)?.country?.iso_code;
     const code = alpha2 && alpha2ToNumeric(alpha2);
-    return code && isAccountCountry(code) ? code : undefined;
+    if (!code || !isAccountCountry(code)) return;
+    return {
+      suggestedCountry: code,
+      countrySource: db.reader.metadata.databaseType === 'DBIP-Country-Lite' ? 'db-ip' : undefined,
+    };
   } catch {
     return undefined;
   }

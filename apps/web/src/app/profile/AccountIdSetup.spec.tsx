@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api } from '@/lib/api';
 import { AccountAccess } from './AccountAccess';
+import { RegistrationCountryHint } from './AccountCountryField';
 import { AccountIdSetup } from './AccountIdSetup';
 
 const countries = [{ name: 'Россия', code: '643' }, { name: 'Армения', code: '051' }];
@@ -43,6 +44,20 @@ async function submit() {
     mock.mockRestore();
   }
 }
+
+it.each([<RegistrationCountryHint key="signup" />, <AccountIdSetup key="transfer" accountId="viewer" />])(
+  'показывает источник DB-IP только при подсказке из этой базы %#', async field => {
+    get.mockResolvedValueOnce({ countries, suggestedCountry: '051', countrySource: 'db-ip' });
+    await render(field);
+    const source = tree.root.findByProps({ href: 'https://db-ip.com/' });
+    expect(source.props.rel).toContain('noreferrer');
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['account-id-countries'] });
+      await jest.advanceTimersByTimeAsync(10);
+    });
+    expect(tree.root.findAllByProps({ href: 'https://db-ip.com/' })).toHaveLength(0);
+  },
+);
 
 it('показывает подсказку и даёт заменить страну при подтверждении почты', async () => {
   const send = jest.fn();

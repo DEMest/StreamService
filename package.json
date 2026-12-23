@@ -8,6 +8,7 @@
     "dev:api": "pnpm --filter api dev",
     "build:web": "pnpm --filter web build",
     "build:api": "pnpm --filter api build",
+    "geoip:install": "node scripts/geoip/install.mjs",
     "check:api": "pnpm --filter api exec prisma generate && pnpm build:api && pnpm --filter api test --runInBand",
     "check:web": "pnpm --filter web test && pnpm --filter web exec tsc --noEmit && pnpm build:web",
     "api:contract": "pnpm --filter api openapi && pnpm --filter web api-types"

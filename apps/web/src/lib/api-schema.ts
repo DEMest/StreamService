@@ -2108,6 +2108,11 @@ export interface components {
             /** @description Подсказка по IP, которую можно заменить или пропустить. */
             suggestedCountry?: string;
             /**
+             * @description Поставщик данных для указания источника рядом с подсказкой.
+             * @enum {string}
+             */
+            countrySource?: "db-ip";
+            /**
              * Format: date-time
              * @description Дата завершения переноса старых аккаунтов.
              */
