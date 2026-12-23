@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Quick reference: [StreamService wiki for Codex and Claude Code](docs/llm-wiki.md).
+
 ## Stack
 
 - **Monorepo**: pnpm workspaces (`pnpm-workspace.yaml` → `apps/*`)
