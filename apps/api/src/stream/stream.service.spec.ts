@@ -46,7 +46,10 @@ const mockRecording = {
 const mockChatService = { clearMessagesByStream: jest.fn() };
 const mockImages = { upload: jest.fn(), delete: jest.fn(), serve: jest.fn() };
 const mockStats = { getSnapshot: jest.fn() };
-const mockChatGateway = { getViewers: jest.fn().mockReturnValue(0), accessChanged: jest.fn() };
+const mockChatGateway = {
+  getViewers: jest.fn().mockReturnValue(0), accessChanged: jest.fn(),
+  broadcastChatCleared: jest.fn(), broadcastEventChatCleared: jest.fn(),
+};
 const mockSeoPing = { streamStateChanged: jest.fn() };
 const mockLiveAccess = { invalidate: jest.fn() };
 
@@ -977,6 +980,16 @@ describe('StreamService', () => {
       const r = await service.clearChatForOrg('org-1', 'st-1');
 
       expect(mockChatService.clearMessagesByStream).toHaveBeenCalledWith('st-1');
+      expect(mockChatGateway.broadcastChatCleared).toHaveBeenCalledWith('club', 'st-1');
+      expect(r).toEqual({ deleted: 3 });
+    });
+
+    it('уведомляет только зрителей турнира об очистке его общего чата', async () => {
+      mockPrisma.stream.findFirst.mockResolvedValue({ id: 'st-1', orgId: 'org-1', org: { slug: 'club' } });
+      mockChatService.clearMessagesByStream.mockResolvedValue({ deleted: 3, eventId: 'cup' });
+      const r = await service.clearChatForOrg('org-1', 'st-1');
+      expect(mockChatGateway.broadcastEventChatCleared).toHaveBeenCalledWith('cup');
+      expect(mockChatGateway.broadcastChatCleared).not.toHaveBeenCalled();
       expect(r).toEqual({ deleted: 3 });
     });
   });

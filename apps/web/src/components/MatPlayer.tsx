@@ -1,5 +1,5 @@
 'use client';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import Hls from 'hls.js';
 import type { PlayerViewMode } from './ViewSwitcher';
 import type { FrameTime } from '@/lib/timing';
@@ -10,6 +10,7 @@ interface PropsBase {
   volume?: number;
   isArchive?: boolean;
   paused?: boolean;
+  dvr?: boolean;
   onFirstFrame?: () => void;
   onEnded?: () => void;
   onPlaybackError?: () => void;
@@ -186,14 +187,19 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const primaryHlsRef   = useRef<Hls | null>(null);
   const pausedLoader = useRef<Hls | null>(null);
   const canvasRef = useMatCanvas({
-    getVideo: getActiveVideo, viewMode, cover: props.cover, paused, onFirstFrame, source: streamUrls[0],
+    getVideo: getActiveVideo, viewMode, cover: props.cover, paused: paused && !props.dvr,
+    onFirstFrame, source: streamUrls[0],
   });
 
   const pausedRef = useRef(paused);
   const onMutedFallbackRef = useRef(onMutedFallback);
+  const onQualityChangeRef = useRef(onQualityChange);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
 
   pausedRef.current = paused;
   onMutedFallbackRef.current = onMutedFallback;
+  onQualityChangeRef.current = onQualityChange;
+  onTimeUpdateRef.current = onTimeUpdate;
 
   const playWhenActive = useCallback(() => {
     const video = primaryVideoRef.current;
@@ -250,7 +256,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       // hls.js продолжает сдвигать currentTime за пределом liveMaxLatencyDuration
       // даже на паузе. Удерживаем вместе последний кадр и привязанный к нему счёт.
-      if (!isArchive && hls && video && video.readyState >= 2 && !pausedLoader.current) {
+      if (!props.dvr && !isArchive && hls && video && video.readyState >= 2 && !pausedLoader.current) {
         pausedLoader.current = hls;
         hls.stopLoad();
       }
@@ -310,7 +316,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       return hls ? hls.currentLevel : -1;
     },
-  }), [isArchive]);
+  }), [isArchive, props.dvr]);
 
   // ─── Composite media setup ────────────────────────────────────────────
   useEffect(() => {
@@ -322,7 +328,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     let hls: Hls | null = null;
     let nativeCleanup: (() => void) | null = null;
 
-    const cardBuffer = pausedRef.current !== undefined
+    const cardBuffer = pausedRef.current !== undefined && !props.dvr
       ? { maxBufferLength: 4, maxMaxBufferLength: 8, backBufferLength: 4 } : {};
     if (isArchive) {
       if (Hls.isSupported()) {
@@ -335,7 +341,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
           if (data.fatal) onPlaybackError?.();
         });
         hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-          onQualityChange?.(data.level);
+          onQualityChangeRef.current?.(data.level);
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = compositeUrl;
@@ -346,11 +352,11 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         liveDurationInfinity: true,
         lowLatencyMode: false,
         liveSyncDuration: 20,
-        // Отстали больше ~40c (≈ окну сегментов на сервере) → догоняем эфир,
-        // а не ждём уже удалённый сегмент (иначе стоп-кадр в бесконечность).
-        liveMaxLatencyDuration: 40,
+        // В режиме перемотки остаёмся на выбранном кадре, пока он есть в окне HLS.
+        // Остальные плееры автоматически догоняют эфир при большом отставании.
+        liveMaxLatencyDuration: props.dvr ? Infinity : 40,
         // Плавный догон ускорением до 1.5x вместо резкого прыжка, когда отставание умеренное.
-        maxLiveSyncPlaybackRate: 1.5,
+        maxLiveSyncPlaybackRate: props.dvr ? 1 : 1.5,
         maxBufferLength: 45,
         maxMaxBufferLength: 60,
         // Перепрыгивать дыры до 1c (пропущенные/битые сегменты), а не вставать на них.
@@ -364,7 +370,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-        onQualityChange?.(data.level);
+        onQualityChangeRef.current?.(data.level);
         onRendition?.(renditionOf(hls?.levels?.[data.level]?.url?.[0]));
       });
       hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
@@ -403,6 +409,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         // Застревание буфера у hls.js — НЕ фатально, но на живом стриме требует
         // прыжка к эфиру, иначе плеер молча стоит на месте.
         if (!isArchive && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+          if (props.dvr && (video.seeking || video.paused)) return;
           onStall?.();
           seekToLive();
           return;
@@ -453,11 +460,12 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streamUrls[0], isArchive]);
+  }, [streamUrls[0], isArchive, props.dvr]);
 
   // ─── Time-update wiring ───────────────────────────────────────────────
+  const trackTime = !!onTimeUpdate;
   useEffect(() => {
-    if (!onTimeUpdate) return;
+    if (!trackTime) return;
     const video = getActiveVideo();
     if (!video) return;
 
@@ -469,13 +477,19 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const start = !isArchive && ranges?.length ? ranges.start(0) : 0;
       const edge = ranges?.length ? ranges.end(ranges.length - 1) : video.duration;
       const end = isArchive ? video.duration : hls?.liveSyncPosition ?? edge;
-      onTimeUpdate(video.currentTime, Number.isFinite(end) ? end : start, !isArchive, start);
+      onTimeUpdateRef.current?.(video.currentTime, Number.isFinite(end) ? end : start, !isArchive, start);
     };
 
     video.addEventListener('timeupdate', handler);
-    return () => video.removeEventListener('timeupdate', handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onTimeUpdate, isArchive, streamUrls.length]);
+    if (props.dvr) video.addEventListener('loadeddata', handler);
+    // На паузе видео не шлёт timeupdate, но окно перемотки продолжает двигаться.
+    const timer = props.dvr && paused ? setInterval(handler, 1000) : undefined;
+    return () => {
+      clearInterval(timer);
+      video.removeEventListener('timeupdate', handler);
+      video.removeEventListener('loadeddata', handler);
+    };
+  }, [trackTime, isArchive, streamUrls.length, props.dvr, paused]);
 
   // ─── Volume routing ───────────────────────────────────────────────────
   useEffect(() => {
@@ -537,7 +551,6 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' | 'onFirstFrame'> & {
   getVideo: () => HTMLVideoElement | null;
   source?: string;
-  onDetached?: () => void;
 }) {
   const { paused, source, cover } = options;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -550,8 +563,10 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const ro = new ResizeObserver(() => {
-      canvas.width  = Math.round(canvas.offsetWidth  * dpr);
-      canvas.height = Math.round(canvas.offsetHeight * dpr);
+      const width = Math.round(canvas.offsetWidth * dpr);
+      const height = Math.round(canvas.offsetHeight * dpr);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
     });
     ro.observe(canvas);
     return () => ro.disconnect();
@@ -563,16 +578,12 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
     if (!canvas || paused) return;
     let animId: number;
     let hasDrawnFrame = false;
+    let held: { time: number; width: number; height: number; mode: PlayerViewMode } | undefined;
 
     const draw = () => {
       animId = requestAnimationFrame(draw);
       const video = latest.current.getVideo();
-      if (!video) {
-        if (hasDrawnFrame) latest.current.onDetached?.();
-        hasDrawnFrame = false;
-        return;
-      }
-      if (video.readyState < 2 || !video.videoWidth) return;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const cw = canvas.width;
@@ -581,6 +592,15 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
       const mv = latest.current.viewMode;
       const vw = video.videoWidth;
       const vh = video.videoHeight;
+
+      // На паузе перерисовываем только после перемотки, смены камеры или поворота экрана.
+      if (video.paused) {
+        if (video.seeking) return;
+        if (held && held.time === video.currentTime && held.width === cw && held.height === ch && held.mode === mv) {
+          return;
+        }
+        held = { time: video.currentTime, width: cw, height: ch, mode: mv };
+      } else held = undefined;
 
       if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
@@ -599,27 +619,6 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
   }, [source, paused, cover]);
 
   return canvasRef;
-}
-
-/** Ещё один ракурс того же видео. Подключение HLS, звук и повторы остаются у исходного плеера. */
-export function MatMirror({ player, viewMode, fallback }: {
-  player: RefObject<MatPlayerHandle>;
-  viewMode: PlayerViewMode;
-  fallback: ReactNode;
-}) {
-  const [ready, setReady] = useState(false);
-  const canvasRef = useMatCanvas({
-    getVideo: () => player.current?.getVideoElement() ?? null,
-    viewMode,
-    onFirstFrame: () => setReady(true),
-    onDetached: () => setReady(false),
-  });
-  return (
-    <>
-      {!ready && fallback}
-      <canvas ref={canvasRef} aria-hidden={!ready} className={`absolute inset-0 h-full w-full ${ready ? '' : 'opacity-0'}`} />
-    </>
-  );
 }
 
 MatPlayer.displayName = 'MatPlayer';

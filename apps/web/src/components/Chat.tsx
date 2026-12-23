@@ -9,6 +9,7 @@ interface Message { id: string; nickname: string; content: string; createdAt: st
 
 interface Props {
   orgSlug: string;
+  eventId?: string;
   /** Для старых трансляций без slug сервер принимает пустую строку. */
   streamSlug?: string;
   /** Ключ приватной ссылки (`?key=`): без него сервер не пустит в комнату закрытого стрима. */
@@ -26,7 +27,7 @@ interface Props {
 export function Chat(props: Props) {
   // История и отложенная отправка из окна никнейма принадлежат только этому сеансу.
   const [revision, setRevision] = useState(0);
-  const key = JSON.stringify([props.orgSlug, props.streamSlug, props.previewKey, revision]);
+  const key = JSON.stringify([props.orgSlug, props.streamSlug, props.eventId, props.previewKey, revision]);
   function renewAccess() {
     setRevision((value) => value + 1);
     props.onAccessChanged?.();
@@ -34,7 +35,7 @@ export function Chat(props: Props) {
   return <RoomChat key={key} {...props} onAccessChanged={renewAccess} />;
 }
 
-function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessChanged, authorName }: Props) {
+function RoomChat({ orgSlug, streamSlug, eventId, previewKey, onViewersChange, onAccessChanged, authorName }: Props) {
   const [joinedSocket, setJoinedSocket] = useState<Socket | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [nickname, setNickname] = useState<string | null>(null);
@@ -66,7 +67,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
 
     socket.on('connect', () => {
       setUnavailable(false);
-      socket.emit('join', { orgSlug, streamSlug: streamSlug ?? '', key: previewKey });
+      socket.emit('join', { orgSlug, streamSlug: streamSlug ?? '', key: previewKey, eventId });
     });
     socket.on('disconnect', () => {
       setJoinedSocket(null);
@@ -104,7 +105,7 @@ function RoomChat({ orgSlug, streamSlug, previewKey, onViewersChange, onAccessCh
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [orgSlug, streamSlug, previewKey]);
+  }, [orgSlug, streamSlug, eventId, previewKey]);
 
   // scrollIntoView сдвигает и страницу с плеером в низком альбомном окне.
   useEffect(() => {

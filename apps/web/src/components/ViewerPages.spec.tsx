@@ -30,7 +30,7 @@ beforeEach(() => {
   mockParams.delete('broadcast');
   Object.assign(globalThis, {
     document: new EventTarget(),
-    window: Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800 }),
+    window: Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800, setInterval, clearInterval }),
   });
 });
 afterEach(() => {
@@ -201,6 +201,46 @@ it('в открытом эфире показывает, переносит и �
     jest.restoreAllMocks();
     jest.useRealTimers();
   }
+});
+
+it('по ссылке на второй поток открывает его камеру и оставляет один чат при смене ковра', () => {
+  const venues = ['one', 'two'].map((id, i) => ({
+    id, number: i + 1, hlsUrl: `/api/v1/public/orgs/club/streams/${id}/live/hls/master.m3u8`, quad: null,
+  }));
+  client.setQueryData(['watch', 'club', 'two', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'two', undefined, true], {
+    hlsUrl: venues[1].hlsUrl, feedMode: 'single', replayEventId: 'cup',
+  });
+  client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
+  const root = render(<WatchView orgSlug="club" streamSlug="two" phone />);
+  const chat = root.findByProps({ eventId: 'cup', streamSlug: 'two' });
+  expect(root.findByType('video').props.streamUrl).toBe(venues[1].hlsUrl);
+  act(() => root.findByProps({ 'aria-label': 'Камера · Ковёр 1' }).props.onClick());
+  expect(root.findByType('video').props.streamUrl).toBe(venues[0].hlsUrl);
+  act(() => root.findByProps({ 'aria-label': 'Все ковры' }).props.onClick());
+  expect(root.findAllByType('video')).toHaveLength(2);
+  expect(root.findByProps({ eventId: 'cup', streamSlug: 'two' })).toBe(chat);
+});
+
+it('на прямой ссылке общего потока показывает весь кадр и увеличивает только выбранную четверть', () => {
+  const hlsUrl = '/api/v1/public/orgs/club/streams/mat/live/hls/master.m3u8';
+  const venues = [1, 2, 3, 4].map(number => ({ id: String(number), number, hlsUrl, quad: number }));
+  client.setQueryData(['watch', 'club', 'mat', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'mat', undefined, true], {
+    hlsUrl, feedMode: 'composite', replayEventId: 'cup',
+  });
+  client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+  const video = root.findByType('video');
+  expect(video.props.viewMode).toBe('multicam');
+  act(() => root.findByProps({ 'aria-label': 'Камера · Ковёр 3' }).props.onClick());
+  expect(root.findByType('video')).toBe(video);
+  expect(video.props.viewMode).toBe('cam3');
+  expect(root.findAllByProps({ 'aria-label': 'Позиция в эфире' })).toHaveLength(1);
 });
 
 it('на одном канале при смене турнира закрывает старую запись и не смешивает две ленты', async () => {

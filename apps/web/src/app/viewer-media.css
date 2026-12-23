@@ -302,7 +302,6 @@ html:has([data-player-full]) { overflow: hidden; }
   left: auto;
   right: .5rem;
 }
-.catalog-player > [data-board-position="bottom-right"] { bottom: max(64px, env(safe-area-inset-bottom)); }
 .watch-timing:has([data-board-position="top-right"]) + .watch-count {
   right: auto;
   left: max(8px, env(safe-area-inset-left));

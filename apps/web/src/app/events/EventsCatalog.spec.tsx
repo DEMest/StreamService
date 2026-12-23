@@ -21,7 +21,9 @@ jest.mock('@/components/catalog/useCatalog', () => ({
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'svg' }));
 jest.mock('@/components/TournamentSubscription', () => ({ TournamentSubscription: () => <button>Подписаться</button> }));
 jest.mock('@/components/VenueVideo', () => ({ VenueVideo: () => <video /> }));
-jest.mock('@/hooks/usePublicScoreboard', () => ({ usePublicScoreboard: () => ({ bouts: new Map(), timelines: mockTimelines }) }));
+jest.mock('@/hooks/usePublicScoreboard', () => ({
+  usePublicScoreboard: () => ({ bouts: new Map(), timelines: mockTimelines, snapshot: {} }),
+}));
 
 const card = {
   id: 'cup', title: 'Кубок Сибири', level: 'regional', city: 'Омск', sport: 'Борьба', regionCode: null,

@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { CaretLeft, CaretRight, ChatCircle, Eye, X } from '@phosphor-icons/react';
-import { api } from '@/lib/api';
+import { api, type ApiSchemas } from '@/lib/api';
+import { liveChat } from '@/lib/bout-media';
 import { useQoeBeacon } from '@/hooks/useQoeBeacon';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import MatPlayer from './MatPlayer';
@@ -15,6 +16,7 @@ import { WatchBar, WatchIdle } from './WatchPanels';
 import { Header } from './Header';
 import { AdBanner } from './AdBanner';
 import { BoutReplays } from './BoutReplays';
+import { TournamentPlayer } from './TournamentMultiview';
 import { PlayerControls, usePlayback } from './PlayerControls';
 
 interface Me { sub: string; role: string; orgSlug?: string }
@@ -72,11 +74,6 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   const [viewerCount, setViewerCount] = useState<number | null>(null);
   const touchStart = useRef<number>();
 
-  // Телеметрия ёмкости: сколько плееров реально тянут эфир и не рвётся ли у
-  // них воспроизведение. Только для живого просмотра — архив раздаётся из S3
-  // и на канал сервера не влияет.
-  const qoe = useQoeBeacon({ orgSlug, streamSlug: streamSlug ?? '', enabled: true });
-
   const apiUrl = previewKey
     ? `${apiBasePath}?key=${previewKey}`
     : apiBasePath;
@@ -119,17 +116,33 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
   // ── Derived state ───────────────────────────────────────────────────────
   const stream = canWatch ? streamData : undefined;
-  const compositeUrl = stream?.hlsUrl;
-
-  const replayEventId = org?.streamIsPublic && !streamFailed && compositeUrl ? stream?.replayEventId : undefined;
-  const screen = usePlayerScreen(!!compositeUrl && !desktop && !replay);
+  const eventId = org?.streamIsPublic && !streamFailed && stream?.hlsUrl ? stream.replayEventId : undefined;
+  const withCameras = !!eventId && !!liveChat(stream?.hlsUrl ?? null);
+  const tournament = useQuery({
+    queryKey: ['public-event', eventId],
+    queryFn: ({ signal }) => api.get<ApiSchemas['EventDetailDto']>(
+      `/v1/public/events/${encodeURIComponent(eventId!)}`, { signal }),
+    enabled: withCameras,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const event = withCameras && tournament.data?.id === eventId && tournament.data?.isLive
+    ? tournament.data : undefined;
+  const linked = event?.venues.filter(v => v.hlsUrl === stream?.hlsUrl) ?? [];
+  const showTournament = event && linked.length > 0 && event.venues.filter(v => v.hlsUrl).length > 1;
+  const checkingCameras = withCameras && tournament.isPending;
+  const replayEventId = withCameras && tournament.data && !linked.length ? undefined : eventId;
+  const compositeUrl = checkingCameras ? undefined : stream?.hlsUrl;
+  // В сетке каждая камера передаёт собственные метрики через VenueVideo.
+  const qoe = useQoeBeacon({ orgSlug, streamSlug, enabled: !showTournament });
+  const screen = usePlayerScreen(!showTournament && !!compositeUrl && !desktop && !replay);
   const playback = usePlayback(compositeUrl, screen.full, !desktop, replay ? () => setReplay(undefined) : undefined);
   const showChat = screen.full ? overlayChat : chatOpen;
 
   useEffect(() => { if (!screen.full) setOverlayChat(false); }, [screen.full]);
   useEffect(() => {
-    if (!compositeUrl && screen.full) screen.close();
-  }, [compositeUrl, screen.full]);
+    if ((!compositeUrl || showTournament) && screen.full) screen.close();
+  }, [compositeUrl, screen.full, showTournament]);
 
   function handleVideoClick(e: React.MouseEvent<HTMLDivElement>) {
     if (!desktop) {
@@ -167,6 +180,19 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   const retry = !org && orgFailed ? () => void reloadOrg()
     : org?.isLive && streamFailed ? () => void reloadStream() : undefined;
   const composite = stream?.feedMode === 'composite';
+  if (showTournament && event) {
+    return <div className="viewer-page viewer-watch flex flex-col" data-replays="">
+      <Header />
+      <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
+        hasImage={org?.hasImage} streamTitle={event.title} live archive={archiveLink} chatOpen={false} />
+      <div className="watch-replays">
+        <TournamentPlayer key={event.id} event={event} phone={phone}
+          initial={linked.length === 1 ? linked[0].number : undefined}
+          watch={{ orgSlug, streamSlug, authorName: isOwner ? org?.name : undefined, authLoading: meLoading }}
+          refresh={() => { handleAccessChanged(); void tournament.refetch(); }} />
+      </div>
+    </div>;
+  }
   // Один экземпляр MatPlayer на весь эфир, в том числе при смене ориентации.
   return <div className="viewer-page viewer-watch flex flex-col" data-expanded={screen.full || undefined}
     data-replays={!!replayEventId && !screen.full || undefined}>
@@ -190,9 +216,10 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
               touchStart.current = undefined;
             }}>
             <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? viewMode : 'multicam'}
+              dvr={!!replayEventId}
               onStall={qoe.onStall} onFragLoad={qoe.onFragLoad} onAlive={qoe.onAlive} onRendition={qoe.onQuality} />
           </div>
-          {!!stream.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
+          {!!stream?.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
             player={playback.player} composite={composite} viewMode={viewMode}
             inset={!desktop && screen.full && playback.visible} />}
           {viewerCount !== null && <div className="watch-count">
@@ -204,7 +231,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
         </> : <WatchIdle denied={accessDenied} pending={!org || org.isLive} retry={retry}
           archive={org && !accessDenied ? archiveLink : undefined} />}
         {desktop && <AdBanner isFullscreen={screen.full} />}
-        {desktop && !screen.full && compositeUrl && <>
+        {desktop && !screen.full && compositeUrl && composite && <>
           <button type="button" aria-label="Выбор камеры" aria-expanded={viewPanelOpen}
             onClick={() => setViewPanelOpen(v => !v)}
             className="camera-toggle absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 rounded-r-lg transition-all text-white"
@@ -233,13 +260,14 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
           <X aria-hidden />Скрыть чат
         </button>}
         <div className="h-full" style={{ width: 300 }}>
-          {org && <Chat orgSlug={orgSlug} streamSlug={streamSlug} previewKey={previewKey}
+          {org && !checkingCameras && (!canWatch || stream) && <Chat orgSlug={orgSlug} streamSlug={streamSlug}
+            eventId={replayEventId} previewKey={previewKey}
             onViewersChange={setViewerCount} onAccessChanged={handleAccessChanged}
             authorName={isOwner ? (org.name ?? 'Автор') : undefined} authLoading={meLoading} />}
         </div>
       </div>}
     </div>
-    {replayEventId && !screen.full && <div className="watch-replays">
+    {replayEventId && !checkingCameras && !screen.full && <div className="watch-replays">
       <BoutReplays key={replayEventId} eventId={replayEventId} live={screen.frame}
         selectedId={replay} onSelect={setReplay} />
     </div>}

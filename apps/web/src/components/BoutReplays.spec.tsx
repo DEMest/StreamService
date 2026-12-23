@@ -149,7 +149,7 @@ it('в мультивью сохраняет выбранный ковёр, от
   const root = await show(<TournamentMultiview eventId="cup" />);
   await advance();
   const live = root.findByType('video');
-  act(() => root.findByProps({ 'aria-label': 'Включить звук · Ковёр 1' }).props.onClick());
+  act(() => root.findByProps({ 'aria-label': 'Включить звук' }).props.onClick());
   expect(live.props.volume).toBe(1);
   const feed = root.findByProps({ 'aria-label': 'Записи схваток' });
   act(() => feed.findByType('button').props.onClick());

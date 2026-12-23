@@ -270,7 +270,7 @@ export function BoutCard({
           flex flex-col gap-2 [@media(max-height:280px)]:flex-row`
         : 'bout-actions flex justify-center gap-2.5'} aria-label="Действия со схваткой">
         <BoutLike eventId={eventId} bout={bout} active={active} />
-        <Action label="Чат ковра" onClick={active && chat ? () => {
+        <Action label="Чат турнира" onClick={active && chat ? () => {
           chatDialog.current?.showModal();
           setChatOpen(true);
         } : undefined}><ChatCircle size={20} /></Action>
@@ -310,16 +310,16 @@ export function BoutCard({
         className={`viewer-page bout-chat max-h-none max-w-none backdrop:bg-black/70 ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
           : 'w-[min(calc(100%-2rem),30rem)] rounded-3xl'}`}
-        aria-label="Чат ковра"
+        aria-label="Чат турнира"
         onClose={() => setChatOpen(false)}
       >
         <div className={`flex flex-col ${expanded ? 'h-full' : 'h-[min(65dvh,28rem)]'}`}>
           <div className="flex items-center justify-between border-b px-3 py-1.5">
-            <span className="font-semibold">Чат · ковёр {bout.venueNumber}</span>
+            <span className="font-semibold">Чат турнира</span>
             <Action label="Закрыть чат" onClick={() => chatDialog.current?.close()}><X size={19} /></Action>
           </div>
           <div className="min-h-0 flex-1">
-            {chatOpen && chat && active && <Chat {...chat} onAccessChanged={onAccessChanged} />}
+            {chatOpen && chat && active && <Chat {...chat} eventId={eventId} onAccessChanged={onAccessChanged} />}
           </div>
         </div>
       </dialog>

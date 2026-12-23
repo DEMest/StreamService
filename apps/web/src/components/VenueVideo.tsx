@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useQoeBeacon } from '@/hooks/useQoeBeacon';
+import { liveChat } from '@/lib/bout-media';
 import MatPlayer, { type MatPlayerHandle } from './MatPlayer';
 import type { PlayerViewMode } from './ViewSwitcher';
 
@@ -10,13 +12,18 @@ const VIDEO_RETRY_MS = 3_000;
 
 export function VenueVideo({
   src, viewMode, active, fallback, pending, playerRef, volume, onMutedFallback, renderFrame, isArchive = false,
-  cover, onReady, onStall,
+  cover, onReady, onStall, playback,
 }: {
   src: string;
   isArchive?: boolean;
   cover?: boolean;
   onReady?: () => void;
   onStall?: () => void;
+  playback?: {
+    paused: boolean;
+    onTimeUpdate: (position: number, end: number, live: boolean, start: number) => void;
+    onQualityChange?: (index: number) => void;
+  };
   viewMode: PlayerViewMode;
   active: boolean;
   fallback: ReactNode;
@@ -29,13 +36,17 @@ export function VenueVideo({
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable' | 'ended'>('loading');
   const progress = useRef({ at: 0, time: -1 });
+  const channel = playback && liveChat(src);
+  const qoe = useQoeBeacon({
+    orgSlug: channel?.orgSlug ?? '', streamSlug: channel?.streamSlug ?? '', enabled: !!channel && active,
+  });
 
   useEffect(() => {
     if (active && state === 'ready') onReady?.();
   }, [active, state, onReady]);
 
   useEffect(() => {
-    if (!active || state === 'ended') return;
+    if (!active || playback?.paused || state === 'ended') return;
     if (state === 'unavailable') {
       if (isArchive) return;
       const retry = window.setTimeout(() => {
@@ -54,7 +65,7 @@ export function VenueVideo({
       }
     }, 1_000);
     return () => window.clearInterval(watchdog);
-  }, [active, state, isArchive, onStall]);
+  }, [active, state, isArchive, onStall, playback?.paused]);
 
   const showingPoster = state === 'loading' && attempt === 0 && pending != null;
   const media = (
@@ -80,14 +91,21 @@ export function VenueVideo({
             viewMode={viewMode}
             streamUrl={src}
             isArchive={isArchive}
-            paused={!active}
+            paused={!active || !!playback?.paused}
+            dvr={!!playback}
+            onStall={channel ? qoe.onStall : undefined}
+            onFragLoad={channel ? qoe.onFragLoad : undefined}
+            onAlive={channel ? qoe.onAlive : undefined}
+            onRendition={channel ? qoe.onQuality : undefined}
+            onQualityChange={playback?.onQualityChange}
             volume={active ? volume : 0}
             onMutedFallback={onMutedFallback}
             onFirstFrame={() => setState('ready')}
             onEnded={isArchive ? () => setState('ended') : undefined}
             onPlaybackError={() => setState('unavailable')}
-            onTimeUpdate={(time) => {
+            onTimeUpdate={(time, end, live, start) => {
               if (time !== progress.current.time) progress.current = { at: performance.now(), time };
+              playback?.onTimeUpdate(time, end, live, start);
             }}
           />
         </div>

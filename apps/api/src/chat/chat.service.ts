@@ -5,19 +5,11 @@ import { canView } from '../stream/stream-access';
 
 export const DEFAULT_CHAT_TTL_MINUTES = 180;
 export const ALLOWED_CHAT_TTL_MINUTES = [5, 30, 60, 180, 300] as const;
+const liveEvent = { publishedAt: { not: null }, startedAt: { not: null }, endedAt: null };
 
 /**
- * Chat привязан к Stream'у: одна комната на Stream, `stream:<streamId>`.
- *
- * Persistence:
- *   - ChatMessage сохраняется со streamId.
- *   - Поле orgId оставлено nullable для backward-compat: existing сообщения,
- *     созданные до Step 5 data-migration, имеют orgId != null и streamId == null.
- *     Для default Stream'а орги мы дополнительно показываем их через OR-фильтр.
- *
- * TTL/cleanup — пока остаётся org-level настройкой (Organization.chatTtlMinutes).
- * Cleanup проходит по всем сообщениям орги (включая stream-scoped),
- * связь "сообщение → org" восстанавливается через Stream.orgId.
+ * У канала вне турнира своя комната. В турнире история принадлежит Event,
+ * даже если исходный поток позже переключат на другой ковёр.
  */
 export function chatRoomKey(streamId: string): string {
   return `stream:${streamId}`;
@@ -36,10 +28,18 @@ export class ChatService {
    * приватный, а `key` не совпал: чат закрытой трансляции — такая же её часть,
    * как и плеер (история сообщений, счётчик зрителей).
    */
-  async resolveStreamId(orgSlug: string, streamSlug?: string | null, key?: string | null): Promise<string | null> {
+  async resolveStreamId(orgSlug: string, streamSlug?: string | null, key?: string | null, eventId?: string) {
     const sSlug = streamSlug && streamSlug.length > 0 ? streamSlug : '';
     const stream = await this.prisma.stream.findFirst({
-      where: { slug: sSlug, org: { slug: orgSlug, isActive: true } },
+      where: {
+        slug: sSlug, org: { slug: orgSlug, isActive: true },
+        ...(eventId && {
+          isPublic: true, isLive: true,
+          venues: { some: { event: {
+            ...liveEvent, id: eventId, org: { slug: orgSlug },
+          } } },
+        }),
+      },
       select: { id: true, isPublic: true, previewKey: true },
     });
     if (!stream || !canView(stream, key)) return null;
@@ -47,18 +47,19 @@ export class ChatService {
   }
 
   /**
-   * Записывает сообщение в room стрима. Уважает org.chatEnabled.
+   * Для общего чата повторно проверяем связь ковра, владельца и статус турнира.
    * Возвращает null если org не найдена или chat выключен.
    */
   async writeMessage(
     streamId: string,
     nickname: string,
     content: string,
+    eventId?: string,
   ): Promise<{ id: string; nickname: string; content: string; createdAt: Date } | null> {
-    const enabled = await this.isChatEnabledForStream(streamId);
-    if (!enabled) return null;
+    const meta = await this.getOrgMetaForStream(streamId, eventId);
+    if (!meta || meta.chatEnabled === false) return null;
     return this.prisma.chatMessage.create({
-      data: { streamId, nickname, content: content.slice(0, 500) },
+      data: { ...(eventId ? { eventId } : { streamId }), nickname, content: content.slice(0, 500) },
       select: { id: true, nickname: true, content: true, createdAt: true },
     });
   }
@@ -72,31 +73,30 @@ export class ChatService {
    */
   async listMessages(
     streamId: string,
+    eventId?: string,
     limit = 50,
   ): Promise<{
     messages: { id: string; nickname: string; content: string; createdAt: Date }[];
     ttlMinutes: number;
     chatEnabled: boolean;
   }> {
-    const orgMeta = await this.getOrgMetaForStream(streamId);
+    const orgMeta = await this.getOrgMetaForStream(streamId, eventId);
     const ttlMinutes = orgMeta?.chatTtlMinutes ?? DEFAULT_CHAT_TTL_MINUTES;
     const chatEnabled = orgMeta?.chatEnabled !== false;
     const cutoff = new Date(Date.now() - ttlMinutes * 60 * 1000);
 
-    const streamMeta = await this.prisma.stream.findUnique({
-      where: { id: streamId },
-      select: { orgId: true, slug: true },
-    });
-
+    if (eventId && !orgMeta) return { messages: [], ttlMinutes, chatEnabled: false };
     let where: import('@prisma/client').Prisma.ChatMessageWhereInput;
-    if (streamMeta && streamMeta.slug === '') {
+    if (eventId) {
+      where = { eventId, createdAt: { gte: cutoff } };
+    } else if (orgMeta?.slug === '') {
       where = {
         AND: [
           { createdAt: { gte: cutoff } },
           {
             OR: [
               { streamId },
-              { orgId: streamMeta.orgId, streamId: null },
+              { orgId: orgMeta.orgId, streamId: null },
             ],
           },
         ],
@@ -115,14 +115,27 @@ export class ChatService {
   }
 
   /**
-   * Очищает все сообщения этого стрима.
+   * Для канала, однозначно связанного с идущим турниром, очищается общий чат.
    * Для default Stream'а — также чистит legacy orgId-сообщения.
    */
-  async clearMessagesByStream(streamId: string): Promise<{ deleted: number }> {
+  async clearMessagesByStream(streamId: string): Promise<{ deleted: number; eventId?: string }> {
     const streamMeta = await this.prisma.stream.findUnique({
       where: { id: streamId },
-      select: { orgId: true, slug: true },
+      select: {
+        orgId: true, slug: true, isPublic: true, isLive: true,
+        venues: { where: { event: liveEvent }, select: { eventId: true, event: { select: { orgId: true } } } },
+      },
     });
+    if (streamMeta?.isPublic && streamMeta.isLive) {
+      const events = new Set(streamMeta.venues.filter(v => v.event.orgId === streamMeta.orgId).map(v => v.eventId));
+      if (events.size === 1) {
+        const [eventId] = events;
+        const { count } = await this.prisma.chatMessage.deleteMany({ where: {
+          eventId, event: { ...liveEvent, orgId: streamMeta.orgId, venues: { some: { streamId } } },
+        } });
+        return { deleted: count, eventId };
+      }
+    }
     if (streamMeta && streamMeta.slug === '') {
       const { count } = await this.prisma.chatMessage.deleteMany({
         where: {
@@ -138,25 +151,29 @@ export class ChatService {
     return { deleted: count };
   }
 
-  private async isChatEnabledForStream(streamId: string): Promise<boolean> {
-    const meta = await this.getOrgMetaForStream(streamId);
-    if (!meta) return false;
-    return meta.chatEnabled !== false;
-  }
-
   private async getOrgMetaForStream(
     streamId: string,
-  ): Promise<{ orgId: string; chatTtlMinutes: number; chatEnabled: boolean } | null> {
+    eventId?: string,
+  ) {
     const stream = await this.prisma.stream.findUnique({
-      where: { id: streamId },
+      where: {
+        id: streamId,
+        ...(eventId && {
+          isPublic: true, isLive: true,
+          org: {
+            isActive: true,
+            events: { some: { ...liveEvent, id: eventId, venues: { some: { streamId } } } },
+          },
+        }),
+      },
       select: {
-        orgId: true,
+        orgId: true, slug: true,
         org: { select: { chatTtlMinutes: true, chatEnabled: true } },
       },
     });
     if (!stream) return null;
     return {
-      orgId: stream.orgId,
+      orgId: stream.orgId, slug: stream.slug,
       chatTtlMinutes: stream.org.chatTtlMinutes,
       chatEnabled: stream.org.chatEnabled,
     };
@@ -190,9 +207,7 @@ export class ChatService {
   /**
    * Удаляет старые сообщения по TTL для каждой орги.
    *
-   * Сообщения хранятся со streamId. Связь "сообщение → org" восстанавливается
-   * через Stream.orgId. Legacy сообщения (orgId != null, streamId == null)
-   * также чистим.
+   * Настройки общие для турниров, каналов и старых сообщений организации.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   async cleanupOldMessages() {
@@ -206,7 +221,7 @@ export class ChatService {
       const { count } = await this.prisma.chatMessage.deleteMany({
         where: {
           createdAt: { lt: cutoff },
-          OR: [{ orgId: org.id }, { stream: { orgId: org.id } }],
+          OR: [{ orgId: org.id }, { stream: { orgId: org.id } }, { event: { orgId: org.id } }],
         },
       });
       total += count;
@@ -221,6 +236,7 @@ export class ChatService {
       where: {
         orgId: null,
         streamId: null,
+        eventId: null,
         createdAt: { lt: orphanCutoff },
       },
     });

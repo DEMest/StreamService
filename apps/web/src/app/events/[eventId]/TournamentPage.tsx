@@ -166,7 +166,8 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
     {(info.unavailable || detail.isRefetchError) && <p className="catalog-notice" role="status">Часть данных турнира временно недоступна.</p>}
     <div className="catalog-tab-content" key={section}>
       {section === 'overview' && <Summary event={event} />}
-      {section === 'broadcasts' && <Broadcasts event={event} initial={venue} />}
+      {section === 'broadcasts' && <Broadcasts key={event.id} event={event} initial={venue}
+        refresh={() => void detail.refetch()} />}
       {section === 'participants' && local && <Participants eventId={event.id} />}
       {local && info.boutCount > 0 && (section === 'matches' || section === 'results' || section === 'recordings' || section === 'schedule')
         && <Bouts event={event} section={section} />}

@@ -5,10 +5,12 @@ import { CornersIn, CornersOut, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, S
 import { formatTime } from '@/lib/playback';
 import type { MatPlayerHandle } from './MatPlayer';
 
-export function usePlayback(url: string | null | undefined, full: boolean, compact: boolean, resumeAudio?: () => void) {
+export function usePlayback(
+  url: string | null | undefined, full: boolean, compact: boolean, resumeAudio?: () => void, initialVolume = 1,
+) {
   const player = useRef<MatPlayerHandle>(null);
   const previousVolume = useRef(1);
-  const [level, setLevel] = useState(1);
+  const [level, setLevel] = useState(initialVolume);
   const volume = resumeAudio ? 0 : level;
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -97,7 +99,11 @@ export function PlayerControls({ playback, toggleScreen, live, children }: {
       {paused ? <Play weight="fill" /> : <Pause weight="fill" />}
     </button>
     {live && !playback.atLive && <button type="button" className="player-live" aria-label="Вернуться в эфир"
-      onClick={() => { player.current?.seekToLive(); playback.setAtLive(true); }}>LIVE</button>}
+      onClick={() => {
+        player.current?.seekToLive();
+        if (paused) playback.togglePause();
+        playback.setAtLive(true);
+      }}>LIVE</button>}
     <div className="player-time">
       <span>{formatTime(Math.max(0, time.position - time.start))}</span>
       <input aria-label={live ? 'Позиция в эфире' : 'Позиция в записи'} type="range"

@@ -20,6 +20,8 @@ it('тап по двум плиткам меняет места, настрой�
   act(() => { tree = create(<LayoutEditor eventId="cup" items={items} refresh={refresh} />); });
   act(() => button('Мультивью и табло').props.onClick());
   const scoreSlots = tree.root.findAllByType('strong').map(n => n.children.join(''));
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Панель выбранного ковра');
+  expect(JSON.stringify(tree.toJSON())).toContain('Чат турнира');
   expect(scoreSlots).toContain('— : —');
   expect(scoreSlots.some(text => /\d\s*:\s*\d/.test(text))).toBe(false);
   act(() => select('Табло · А', 'overlayBottom'));

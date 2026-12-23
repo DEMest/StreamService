@@ -1015,8 +1015,11 @@ export class StreamService {
    * Очистить чат конкретного Stream'а. Cross-tenant → 404.
    */
   async clearChatForOrg(orgId: string, streamId: string) {
-    await this.loadForOrg(orgId, streamId);
-    return this.chatService.clearMessagesByStream(streamId);
+    const stream = await this.loadForOrg(orgId, streamId);
+    const { deleted, eventId } = await this.chatService.clearMessagesByStream(streamId);
+    if (eventId) this.chatGateway.broadcastEventChatCleared(eventId);
+    else this.chatGateway.broadcastChatCleared(stream.org.slug, streamId);
+    return { deleted };
   }
 
   /**

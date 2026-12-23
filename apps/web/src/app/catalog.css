@@ -355,7 +355,7 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-tabs button span { margin-left: .55em; padding: .15em .5em; background: var(--wash); border-radius: 999px; font-size: .82em; }
 .catalog-tab-content, .catalog-profile-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2em; margin-top: 1.8em; }
 .catalog-tab-content > .catalog-link { justify-self: start; }
-.catalog-summary, .catalog-tv { display: grid; gap: 4%; grid-template-columns: minmax(0, 51fr) minmax(0, 45fr); }
+.catalog-summary { display: grid; gap: 4%; grid-template-columns: minmax(0, 51fr) minmax(0, 45fr); }
 .catalog-summary .catalog-media::after { background: linear-gradient(transparent, #111b); }
 .catalog-facts { margin: .85em 0 1.4em; font-size: .94em; }
 .catalog-facts > div { display: grid; grid-template-columns: 25% 1fr; gap: .8em; padding-block: .58em; border-bottom: 1px solid var(--line); }
@@ -368,16 +368,8 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-docs .catalog-buttons { gap: 1.8em; }
 .catalog-partner { justify-content: flex-start; width: fit-content; }
 .catalog-partner img { max-width: 10em; max-height: 3.5em; }
-.catalog-tv { grid-template-columns: minmax(0, 3fr) minmax(15em, 1fr); }
-.catalog-player { aspect-ratio: 16/9; overflow: hidden; border-radius: 20px; position: relative; background: #101113; color: white; }
-.catalog-player p { display: grid; height: 100%; place-items: center; }
-.catalog-player > button { position: absolute; right: 1em; bottom: 1em; border-radius: 50%; padding: .75em; font-size: 1.3em; background: #101113cf; }
-.catalog-tv aside, .catalog-current-bout { display: flex; flex-direction: column; gap: .7em; }
-.catalog-tv aside button, .catalog-current-bout { padding: .86em 1em; border: 1px solid var(--line); border-radius: 20px; }
-.catalog-tv aside button { display: flex; align-items: center; gap: .6em; font-weight: 600; }
-.catalog-tv aside button[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-.catalog-tv aside button[aria-pressed=true] svg { color: #ee7b71; }
-.catalog-tv aside .catalog-link { margin-top: .65em; }
+.catalog-current-bout { display: flex; flex-direction: column; gap: .7em; }
+.catalog-current-bout { padding: .86em 1em; border: 1px solid var(--line); border-radius: 20px; }
 .catalog-current-bout { margin-top: .8em; }
 .catalog-current-bout:hover { border-color: var(--blue); }
 .catalog-current-bout > span { font-size: .85em; font-weight: 600; }

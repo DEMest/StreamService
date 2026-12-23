@@ -1,24 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePlayerScreen } from '@/hooks/usePlayerScreen';
-import { CornersIn, CornersOut, Play, SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
+import { Play } from '@phosphor-icons/react';
 import { BoutResult, boutLastNames, boutScoreText } from '@/components/BoutResult';
 import { BoutLike } from '@/components/BoutLike';
-import { BoutReplays } from '@/components/BoutReplays';
-import { VenueVideo } from '@/components/VenueVideo';
 import { AthleteCards } from '@/components/catalog/AthleteCards';
 import { CatalogError, CatalogLoading, MoreResults } from '@/components/catalog/CatalogStates';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { useBoutCards, useBoutSection, type BoutSection } from '@/hooks/useBoutCards';
-import { latestTiming } from '@/lib/timing';
-import type { MatPlayerHandle } from '@/components/MatPlayer';
-import { TimingOverlay } from '@/components/TimingOverlay';
 import { api, ApiRequestError, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { venueBout } from '@/lib/venue-bout';
-import { venueViewMode } from '@/lib/bout-media';
 import { eventPath, uniqueItems } from '@/lib/catalog';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 
@@ -120,57 +113,4 @@ export function Bouts({ event, section, initialMat }: {
   </section>;
 }
 
-export function Broadcasts({ event, initial }: { event: Detail; initial: number }) {
-  const { bouts, timelines } = usePublicScoreboard(event.id);
-  const player = useRef<MatPlayerHandle>(null);
-  const venues = event.venues.filter(v => v.hlsUrl);
-  const [selected, setSelected] = useState(initial);
-  const [sound, setSound] = useState(false);
-  const [replay, setReplay] = useState<string>();
-  const [schedule, setSchedule] = useState(false);
-  const screen = usePlayerScreen();
-  const venue = venues.find(v => v.number === selected) ?? venues[0];
-  if (!venue?.hlsUrl) return <p role="status">Эфир завершён.</p>;
-  const timeline = timelines?.get(venue.id);
-  const bout = venueBout(venue, Array.from(bouts.values()).filter(b => b.venueId
-    ? b.venueId === venue.id : b.venueNumber === venue.number));
-  const audible = sound && !replay;
-  return <><div className="catalog-tv">
-    <div>
-      <div className="catalog-player" ref={screen.frame} data-player-full={screen.full || undefined}>
-        <VenueVideo key={venue.id} playerRef={player} src={venue.hlsUrl} viewMode={venueViewMode(venue.quad)} active
-          pending={<p role="status">Загружаем эфир…</p>} fallback={<p role="status">Ждём видео с ковра…</p>}
-          volume={audible ? 1 : 0} onMutedFallback={() => setSound(false)} />
-        {timeline && <TimingOverlay key={`timing-${venue.id}`} timeline={timeline} player={player} venueName={venue.name} />}
-        <button type="button" className="venue-screen lg:hidden" onClick={screen.toggle}
-          aria-label={screen.full ? 'Выйти из полноэкранного режима' : 'На весь экран'}>
-          {screen.full ? <CornersIn aria-hidden /> : <CornersOut aria-hidden />}
-        </button>
-        <button type="button" aria-pressed={audible} onClick={() => { setReplay(undefined); setSound(!audible); }}
-          aria-label={audible ? 'Выключить звук' : 'Включить звук'}>
-          {audible ? <SpeakerHigh aria-hidden /> : <SpeakerSlash aria-hidden />}
-        </button>
-      </div>
-      {bout && !latestTiming(timeline) && <Link className="catalog-current-bout" href={`${eventPath(event.id)}?boutId=${encodeURIComponent(bout.id)}`}
-        prefetch={false}><Scoreline bout={bout} /></Link>}
-    </div>
-    <aside>
-      <h2>В эфире</h2>
-      <Link className="catalog-link" prefetch={false} href={`${eventPath(event.id)}?feed=score`}>Только счёт</Link>
-      {venues.map(v => <button key={v.id} type="button" aria-pressed={v.id === venue.id}
-        onClick={() => setSelected(v.number)}><Play weight="fill" aria-hidden />{v.name || `Ковёр ${v.number}`}</button>)}
-      <Link className="catalog-link" prefetch={false} href={`${eventPath(event.id)}/multiview`}>
-        <SquaresFour aria-hidden />Открыть плеер с чатом
-      </Link>
-    </aside>
-    {!!event.catalog?.boutCount && <div className="venue-schedule lg:hidden">
-      <button type="button" className="catalog-outline" aria-expanded={schedule} onClick={() => setSchedule(!schedule)}>
-        {schedule ? 'Скрыть расписание' : 'Расписание ковра'}
-      </button>
-      {schedule && <Bouts key={venue.id} event={event} section="schedule" initialMat={venue.number} />}
-    </div>}
-  </div>
-    <BoutReplays key={event.id} eventId={event.id} venues={event.venues} live={screen.frame}
-      selectedId={replay} onSelect={setReplay} />
-  </>;
-}
+export { TournamentPlayer as Broadcasts } from '@/components/TournamentMultiview';

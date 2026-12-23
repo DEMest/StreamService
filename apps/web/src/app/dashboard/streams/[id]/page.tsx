@@ -462,11 +462,15 @@ function StreamDetailView({ id, scope, delegated }: { id: string; scope: string;
               </div>
 
               {!delegated && <div className="studio-clear-chat">
-                <span className="text-xs text-studio-meta">Удалить все сообщения чата канала</span>
+                <span className="text-xs text-studio-meta">
+                  Удалить все сообщения чата. Во время турнира чат общий для всех его ковров.
+                </span>
                 <button
                   onClick={async () => {
                     if (clearChat.isPending || offline) return;
-                    if (await confirm('Удалить все сообщения чата канала? Действие необратимо.', 'Очистить чат')) {
+                    const warning = 'Удалить все сообщения? Если канал показывает один турнир, '
+                      + 'чат очистится на всех его коврах. Восстановить сообщения нельзя.';
+                    if (await confirm(warning, 'Очистить чат')) {
                       clearChat.mutate();
                     }
                   }}

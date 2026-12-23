@@ -657,7 +657,7 @@ it('сменяет эфир на итог и запись той же схват
   expect(videos[0].load).toHaveBeenCalled();
   expect(tree.root.findAllByType('video')).toHaveLength(0);
   expect(tree.root.findAllByType('img')).toHaveLength(0);
-  expect(tree.root.findByProps({ type: 'button', 'aria-label': 'Чат ковра' }).props.disabled).toBe(true);
+  expect(tree.root.findByProps({ type: 'button', 'aria-label': 'Чат турнира' }).props.disabled).toBe(true);
   expect(tree.root.findAllByType('span').map(node => node.children.join(''))).toEqual(expect.arrayContaining(['7', '2']));
   await advance(10_100);
   expect(videos).toHaveLength(1);
@@ -739,7 +739,7 @@ it('подгружает только следующую запись без з�
 
 it('сохраняет открытый чат с черновиком, когда зритель сворачивает вкладку', async () => {
   await mount(live);
-  act(() => tree.root.findByProps({ type: 'button', 'aria-label': 'Чат ковра' }).props.onClick());
+  act(() => tree.root.findByProps({ type: 'button', 'aria-label': 'Чат турнира' }).props.onClick());
   const input = tree.root.findByType('input');
   hideTab(true);
   expect(tree.root.findAllByType('video')).toHaveLength(0);

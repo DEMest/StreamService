@@ -1,7 +1,6 @@
 import type { ApiSchemas } from './api';
 
 export type Preset = ApiSchemas['OverviewLayoutDto']['preset'];
-export type Panel = ApiSchemas['MultiviewLayoutDto']['panel'];
 export type ScorePosition = ApiSchemas['VenueLayoutDto']['score'];
 
 // Новые камеры идут после расставленных вручную. Пропавшие не оставляют пустых мест.

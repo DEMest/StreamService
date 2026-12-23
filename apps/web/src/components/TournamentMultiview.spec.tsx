@@ -3,9 +3,9 @@ import { TournamentMultiview } from './TournamentMultiview';
 import type { Timeline } from '@/lib/timing';
 
 jest.mock('next/link', () => 'a');
-jest.mock('@phosphor-icons/react', () => ({
-  ChatCircle: 'svg', X: 'svg', ArrowsOut: 'svg', CaretLeft: 'svg', SpeakerHigh: 'svg', SpeakerSlash: 'svg', SquaresFour: 'svg',
-}));
+jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'svg' }));
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
+jest.mock('./BoutReplays', () => ({ BoutReplays: () => null }));
 let mockLayout: unknown;
 let mockFirstUrl: string | null;
 let mockFirstQuad: number | null;
@@ -17,6 +17,7 @@ jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: {
+      id: 'cup',
       multiviewLayout: mockLayout,
       venues: [
         { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: mockFirstQuad },
@@ -38,9 +39,10 @@ class Video extends EventTarget {
   readyState = 0;
   videoWidth = 1280;
   videoHeight = 720;
-  seekable = { length: 0, end: () => 0 };
+  seekable = { length: 0, start: () => 0, end: () => 0 };
   currentTime = 0;
   play = jest.fn(async () => {});
+  pause = jest.fn();
   canPlayType = () => 'probably';
   removeAttribute = jest.fn();
   load = jest.fn();
@@ -61,7 +63,10 @@ function click(label: string) {
 beforeEach(() => {
   jest.useFakeTimers();
   Object.assign(globalThis, {
-    window: globalThis,
+    document: new EventTarget(),
+    window: Object.assign(new EventTarget(), {
+      innerWidth: 390, innerHeight: 840, setTimeout, clearTimeout, setInterval, clearInterval,
+    }),
     ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame: (draw: () => void) => setTimeout(draw, 16),
     cancelAnimationFrame: clearTimeout,
@@ -106,6 +111,81 @@ function showComposite() {
   expect(streams).toHaveLength(1);
   return streams[0];
 }
+
+it('показывает весь составной поток с одной дорожкой и перемоткой, четверть только по выбору', () => {
+  const video = showComposite();
+  video.readyState = 2;
+  video.currentTime = 115;
+  video.seekable = { length: 1, start: () => 50, end: () => 120 };
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  advance(100);
+  expect(tree.root.findAllByType('canvas')).toHaveLength(1);
+  expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1280, 720, 0, 0, 640, 360);
+  click('Включить звук');
+  expect(video.muted).toBe(false);
+  click('Камера · Ковёр 4');
+  advance(40);
+  expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 0, 640, 360);
+  const slider = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
+  act(() => slider.props.onChange({ target: { valueAsNumber: 75 } }));
+  expect(video.currentTime).toBe(75);
+  click('Все ковры');
+  expect(video.muted).toBe(false);
+  expect(video.load).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType('canvas')).toHaveLength(1);
+});
+
+it('перематывает независимые потоки относительно их живого края и не перезапускает паузу', () => {
+  const [a, b] = videos;
+  videos.forEach((video, i) => {
+    video.readyState = 2;
+    video.currentTime = 110 + 500 * i;
+    video.seekable = { length: 1, start: () => 20 + i * 500, end: () => 120 + i * 500 };
+    act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  });
+  advance(20);
+  const slider = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
+  act(() => slider.props.onChange({ target: { valueAsNumber: 70 } }));
+  expect([a.currentTime, b.currentTime]).toEqual([70, 570]);
+  click('Пауза');
+  advance(12_000);
+  expect(videos).toHaveLength(2);
+  expect(a.load).not.toHaveBeenCalled();
+  expect(b.load).not.toHaveBeenCalled();
+  click('Продолжить');
+  click('Вернуться в эфир');
+  expect([a.currentTime, b.currentTime]).toEqual([120, 620]);
+});
+
+it('при смене камеры на паузе не теряет кадр, по возврате добавляет к задержке время паузы', () => {
+  const [a, b] = videos;
+  for (const video of videos) {
+    video.readyState = 2;
+    video.currentTime = 115;
+    video.seekable = { length: 1, start: () => 10, end: () => 120 };
+    act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  }
+  const slider = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
+  act(() => slider.props.onChange({ target: { valueAsNumber: 75 } }));
+  click('Пауза');
+  click('Камера · Ковёр 2');
+  drawImage.mockClear();
+  advance(5000);
+  expect(drawImage).toHaveBeenCalledWith(b, 640, 0, 640, 360, 0, 0, 640, 360);
+  click('Продолжить');
+  b.currentTime = 76;
+  b.seekable.end = () => 126;
+  act(() => { b.dispatchEvent(new Event('timeupdate')); });
+  expect(b.currentTime).toBe(76);
+  click('Все ковры');
+  const next = videos.at(-1)!;
+  expect(next).not.toBe(a);
+  next.readyState = 2;
+  next.seekable = { length: 1, start: () => 500, end: () => 620 };
+  act(() => { next.dispatchEvent(new Event('timeupdate')); });
+  expect(next.currentTime).toBe(570);
+  expect(b.load).not.toHaveBeenCalled();
+});
 
 it('показывает четыре табло с одного плеера, отключить отдельное табло может только Студия', () => {
   ['a', 'b', 'c', 'd'].forEach((venueId, index) => {
@@ -160,7 +240,7 @@ it('возвращает табло одного ковра после трёх�
   for (const video of [c, d]) {
     video.readyState = 4;
     video.currentTime = 8_000;
-    video.seekable = { length: 1, end: () => video.currentTime + 20 };
+    video.seekable = { length: 1, start: () => 0, end: () => video.currentTime + 20 };
   }
   advance(200);
   const boards = () => tree.root.findAll(node => node.props['aria-label']?.startsWith('Счёт на видео'))
@@ -189,7 +269,7 @@ it('возвращает табло одного ковра после трёх�
   expect(videos).toHaveLength(4);
 });
 
-it('панель позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {
+it('расписание позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {
   mockExtra.push({ id: 'c', number: 3, hlsUrl: null });
   mockBouts.push({ id: 'next/1', status: 'waiting', venueId: 'c', redLastName: 'Котов', blueLastName: 'Львов' },
     { id: 'foreign', status: 'waiting', venueId: 'b' });
@@ -204,39 +284,36 @@ it('панель позволяет выбрать ковёр без видео 
   expect(tree.root.findByProps({ href: '/events/cup?boutId=next%2F1' })).toBeDefined();
   expect(tree.root.findAllByProps({ href: '/events/cup?boutId=foreign' })).toHaveLength(0);
   expect(videos).toEqual(players);
-  click('Показать схватки · Ковёр 2');
-  click('Выбрать ковёр · Ковёр 2');
+  act(() => tree.root.findByProps({ 'aria-label': 'Ковёр' }).props.onChange({ target: { value: 'b' } }));
+  expect(tree.root.findByProps({ href: '/events/cup?boutId=foreign' })).toBeDefined();
+  click('Включить звук · Ковёр 2');
   expect(tree.root.findByProps({ 'aria-label': 'Выключить звук · Ковёр 2' })).toBeDefined();
   expect(tree.root.findAllByProps({ 'aria-label': 'Ковёр 1' })).toHaveLength(1);
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
-  expect(tree.root.findAllByProps({ 'aria-label': 'Показать схватки · Ковёр 3' })).toHaveLength(0);
+  expect(tree.root.findByProps({ 'aria-label': 'Ковёр' }).props.value).toBe('b');
 });
 
-it('рисует четыре квадранта одного CDN-потока без повторной загрузки при выборе, развороте и сворачивании', () => {
+it('увеличивает каждую четверть CDN-потока без повторной загрузки и сохраняет плеер в мини-режиме', () => {
   const video = showComposite();
   expect(tree.root.findByType('video').props.crossOrigin).toBe('anonymous');
   video.readyState = 2;
-  advance(16);
-  expect(drawImage).toHaveBeenCalledTimes(4);
-  for (const [x, y] of [[0, 0], [640, 0], [0, 360], [640, 360]]) {
+  click('Включить звук');
+  [[0, 0], [640, 0], [0, 360], [640, 360]].forEach(([x, y], i) => {
+    click(`Камера · Ковёр ${i + 1}`);
+    drawImage.mockClear();
+    advance(16);
+    expect(drawImage).toHaveBeenCalledTimes(1);
     expect(drawImage).toHaveBeenCalledWith(video, x, y, 640, 360, 0, 0, 640, 360);
-  }
-  click('Выбрать ковёр · Ковёр 4');
-  expect(video.muted).toBe(false);
-  expect(tree.root.findByProps({ 'aria-pressed': true }).props['aria-label']).toBe('Выключить звук · Ковёр 4');
-  click('Развернуть ковёр · Ковёр 4');
-  drawImage.mockClear();
-  advance(16);
-  expect(drawImage).toHaveBeenCalledTimes(1);
-  expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 0, 640, 360);
-  click('К сетке ковров · Ковёр 4');
+    expect(video.muted).toBe(false);
+  });
+  click('Все ковры');
   act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="posters" />));
   expect(tree.root.findAllByType('canvas')).toHaveLength(1);
   expect(video.muted).toBe(false);
   act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="bouts" />));
   expect(video.muted).toBe(true);
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
-  expect(tree.root.findAllByType('canvas')).toHaveLength(4);
+  expect(tree.root.findAllByType('canvas')).toHaveLength(1);
   expect(video.load).not.toHaveBeenCalled();
   expect(videos.filter(v => v.src === video.src)).toHaveLength(1);
 });
@@ -248,7 +325,7 @@ it('после ошибки скрывает все квадранты и дел
   act(() => tree.root.findByType('video').props.onError());
   advance(16);
   const waiting = () => tree.root.findAllByType('p').filter(p => p.children.includes('Ожидаем видео с ковра…'));
-  expect(waiting()).toHaveLength(4);
+  expect(waiting()).toHaveLength(1);
   advance(3000);
   const attempts = videos.filter(v => v.src === video.src);
   expect(attempts).toHaveLength(2);
@@ -256,7 +333,7 @@ it('после ошибки скрывает все квадранты и дел
   drawImage.mockClear();
   advance(16);
   expect(waiting()).toHaveLength(0);
-  expect(drawImage).toHaveBeenCalledTimes(4);
+  expect(drawImage).toHaveBeenCalledTimes(1);
   expect(drawImage.mock.calls.every(([v]) => v === attempts[1])).toBe(true);
 });
 
@@ -266,9 +343,11 @@ it('различает полные URL, сохраняет порядок ко�
   mockExtra.push({ id: 'c', number: 3, hlsUrl: mockFirstUrl, quad: 3 });
   act(() => tree.update(<TournamentMultiview eventId="cup" />));
   expect(tree.root.findAllByType('video')).toHaveLength(2);
-  expect(tree.root.findAllByType('section').slice(0, 3).map(s => s.props['aria-label'])).toEqual(['Ковёр 1', 'Ковёр 2', 'Ковёр 3']);
+  expect(tree.root.findAllByType('section').map(s => s.props['aria-label'])).toEqual(['Ковёр 1, Ковёр 3', 'Ковёр 2']);
+  const strip = tree.root.findByProps({ 'aria-label': 'Камеры' });
+  expect(strip.findAllByType('button').slice(1, 4).map(b => b.children[0])).toEqual(['Ковёр 1', 'Ковёр 2', 'Ковёр 3']);
   const shared = videos.find(v => v.src === mockFirstUrl)!;
-  click('Выбрать ковёр · Ковёр 3');
+  click('Включить звук · Ковёр 1, Ковёр 3');
   expect(shared.muted).toBe(false);
   expect(videos.find(v => v.src === mockSecondUrl)?.muted).toBe(true);
   mockFirstUrl = null;
@@ -291,11 +370,11 @@ it('показывает видео только после первого ка�
 
 it('переносит звук между коврами без переподключения и разворачивает выбранный ковёр', () => {
   expect(videos.map(v => v.muted)).toEqual([true, true]);
-  click('Выбрать ковёр · Ковёр 1');
+  click('Включить звук · Ковёр 1');
   expect(videos.map(v => v.muted)).toEqual([false, true]);
-  click('Выбрать ковёр · Ковёр 2');
+  click('Включить звук · Ковёр 2');
   expect(videos.map(v => v.muted)).toEqual([true, false]);
-  click('Развернуть ковёр · Ковёр 2');
+  click('Камера · Ковёр 2');
   expect(tree.root.findAllByType('video')).toHaveLength(1);
   expect(videos[0].removeAttribute).toHaveBeenCalledWith('src');
   expect(videos[1].load).not.toHaveBeenCalled();
@@ -333,7 +412,7 @@ it('перезапускает зависший поток, даже если п
 });
 
 it('при переходе в ленту оставляет только выбранное видео, возврат не перезагружает его', () => {
-  click('Выбрать ковёр · Ковёр 2');
+  click('Включить звук · Ковёр 2');
   const second = videos[1];
   act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" />));
   expect(tree.root.findAllByType('video')).toHaveLength(1);
@@ -351,20 +430,22 @@ it('при переходе в ленту оставляет только выб
   expect(videos).toHaveLength(3);
 });
 
-it('переключает чат по каналу и показывает табло без видео в сетке четырёх ковров', () => {
+it('сохраняет общий чат турнира при смене камеры и просмотре расписания ковра без видео', () => {
   const hls = '/api/v1/public/orgs/club/streams/three/live/hls/master.m3u8';
   mockExtra.push({ id: 'c', number: 3, hlsUrl: hls, quad: null }, { id: 'd', number: 4, hlsUrl: null });
   mockBouts.push({ id: 'fight', venueNumber: 4, status: 'live', redScore: 5, blueScore: 2 });
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
-  expect(tree.root.findByProps({ 'data-count': 4 })).toBeDefined();
-  click('Выбрать ковёр · Ковёр 3');
+  expect(tree.root.findByProps({ 'data-count': 3 })).toBeDefined();
+  click('Включить звук · Ковёр 3');
   expect(videos.map(v => v.muted)).toEqual([true, true, false]);
-  click('Чат · Ковёр 3');
-  expect(tree.root.findByProps({ streamSlug: 'three' }).props.orgSlug).toBe('club');
-  click('Выбрать ковёр · Ковёр 4');
-  expect(videos.every(v => v.muted)).toBe(true);
-  expect(tree.root.findAllByProps({ streamSlug: 'three' })).toHaveLength(0);
-  expect(tree.root.findByProps({ 'aria-label': 'Чат · Ковёр 4' }).props.disabled).toBe(true);
+  click('Открыть чат');
+  const chat = tree.root.findByProps({ streamSlug: 'three' });
+  expect(chat.props.orgSlug).toBe('club');
+  expect(chat.props.eventId).toBe('cup');
+  click('Камера · Ковёр 1');
+  click('Показать схватки · Ковёр 4');
+  expect(tree.root.findByProps({ streamSlug: 'three' })).toBe(chat);
+  expect(tree.root.findByProps({ 'aria-label': 'Чат турнира' }).props.hidden).toBe(false);
   expect(tree.root.findAllByProps({ 'aria-label': 'Счёт 5 : 2' }).length).toBeGreaterThan(0);
   expect(tree.root.findByProps({ href: '/events/cup?boutId=fight' })).toBeDefined();
 });
@@ -447,7 +528,7 @@ it('выбирает более свежую версию пары и не во�
 it('убирает мини-плеер после окончания выбранного канала, не включая чужой звук', () => {
   mockExtra.push({ id: 'c', number: 3, hlsUrl: '/c.m3u8' });
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
-  click('Выбрать ковёр · Ковёр 3');
+  click('Включить звук · Ковёр 3');
   const close = jest.fn();
   mockExtra.length = 0;
   act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" onClose={close} />));
@@ -456,7 +537,7 @@ it('убирает мини-плеер после окончания выбра�
 });
 
 it('не переносит звук на другой источник при замене канала того же ковра', () => {
-  click('Выбрать ковёр · Ковёр 1');
+  click('Включить звук · Ковёр 1');
   mockFirstUrl = '/new.m3u8';
   act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
   expect(videos.at(-1)?.src).toBe('/new.m3u8');
@@ -476,12 +557,15 @@ it.each([null, '/new.m3u8'])('не меняет источник мини-пле
 it('применяет порядок и табло на лету без потери звука и повторной загрузки камер', () => {
   click('Включить звук · Ковёр 1');
   const players = videos.slice();
+  mockBouts.push({ id: 'm1', venueNumber: 1, status: 'live', redScore: 1, blueScore: 2 },
+    { id: 'm2', venueNumber: 2, status: 'live', redScore: 7, blueScore: 3 });
   mockLayout = { preset: 'lead', panel: 'left', tiles: [{ id: 'b', score: 'hidden' }, { id: 'a', score: 'above' }] };
   act(() => tree.update(<TournamentMultiview eventId="cup" />));
   const grid = tree.root.findByProps({ 'data-preset': 'lead' });
-  expect(grid.findAllByType('section').map(tile => [tile.props['aria-label'], tile.props['data-score']]))
-    .toEqual([['Ковёр 2', 'hidden'], ['Ковёр 1', 'above']]);
-  expect(tree.root.findByProps({ 'data-panel': 'left' })).toBeDefined();
+  expect(grid.findAllByType('section').map(tile => tile.props['aria-label'])).toEqual(['Ковёр 2', 'Ковёр 1']);
+  expect(grid.findAllByProps({ 'aria-label': 'Счёт 7 : 3' })).toHaveLength(0);
+  expect(grid.findByProps({ 'data-score': 'above' }).findByProps({ 'aria-label': 'Счёт 1 : 2' })).toBeDefined();
+  expect(tree.root.findAllByProps({ 'aria-label': 'Выбранный ковёр' })).toHaveLength(0);
   expect(tree.root.findByProps({ 'aria-label': 'Выключить звук · Ковёр 1' })).toBeDefined();
   expect(videos).toEqual(players);
 });
