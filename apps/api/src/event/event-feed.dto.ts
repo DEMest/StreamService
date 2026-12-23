@@ -314,6 +314,9 @@ export class BoutRecordingDto {
   @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
   hlsUrl: string;
 
+  @ApiPropertyOptional({ description: 'Кадр из клипа. Если обложки нет, адрес вернёт 404.' })
+  previewUrl?: string;
+
   @ApiPropertyOptional({ description: 'В клипе сохранилось только начало схватки до обрыва записи.' })
   partial?: boolean;
 

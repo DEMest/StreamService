@@ -193,6 +193,9 @@
     overflow-wrap: anywhere;
   }
 
+  /* Панель ковра не должна оставаться поверх записей в следующей строке сетки. */
+  .content[data-split]:has(> [data-bout-replays]) .details { position: static; }
+
   .content[data-split] .picker {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -318,6 +321,8 @@
     gap: 4px;
     max-width: none;
   }
+
+  .phone .content:has([data-bout-replays]) .grid { flex: 1 0 calc(100dvh - 60px); }
 
   .phone .bar, .phone .score {
     position: absolute;

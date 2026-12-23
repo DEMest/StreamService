@@ -135,14 +135,14 @@ export class S3Service {
    * Одиночный маленький объект (картинки-превью, плейлисты). Для больших
    * файлов — uploadFiles (потоковый multipart).
    */
-  async putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  async putObject(key: string, body: Buffer, contentType: string, abortSignal?: AbortSignal): Promise<void> {
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
       Body: body,
       ContentType: contentType,
       CacheControl: 'public, max-age=300',
-    }));
+    }), { abortSignal });
   }
 
   /** Тело объекта как Buffer — для проксирования картинок через API. */

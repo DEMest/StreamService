@@ -5192,7 +5192,7 @@
     },
     "/v1/public/events/{eventId}/bouts": {
       "get": {
-        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.",
+        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. В разделе recordings сначала идут самые недавно завершённые схватки с доступной записью. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.",
         "operationId": "eventFeedListBouts",
         "parameters": [
           {
@@ -5418,7 +5418,8 @@
             "schema": {
               "enum": [
                 "vod.m3u8",
-                "download.mp4"
+                "download.mp4",
+                "preview.jpg"
               ],
               "type": "string"
             }
@@ -5439,6 +5440,12 @@
               "application/vnd.apple.mpegurl": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             },
@@ -5513,7 +5520,8 @@
             "schema": {
               "enum": [
                 "vod.m3u8",
-                "download.mp4"
+                "download.mp4",
+                "preview.jpg"
               ],
               "type": "string"
             }
@@ -5542,6 +5550,12 @@
               "application/vnd.apple.mpegurl": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             },
@@ -15849,6 +15863,10 @@
           "hlsUrl": {
             "type": "string",
             "description": "HLS-плейлист записи схватки."
+          },
+          "previewUrl": {
+            "type": "string",
+            "description": "Кадр из клипа. Если обложки нет, адрес вернёт 404."
           },
           "partial": {
             "type": "boolean",

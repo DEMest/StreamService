@@ -5,10 +5,11 @@ import { CornersIn, CornersOut, GearSix, Pause, Play, SpeakerHigh, SpeakerLow, S
 import { formatTime } from '@/lib/playback';
 import type { MatPlayerHandle } from './MatPlayer';
 
-export function usePlayback(url: string | null | undefined, full: boolean, compact: boolean) {
+export function usePlayback(url: string | null | undefined, full: boolean, compact: boolean, resumeAudio?: () => void) {
   const player = useRef<MatPlayerHandle>(null);
   const previousVolume = useRef(1);
-  const [volume, setVolume] = useState(1);
+  const [level, setLevel] = useState(1);
+  const volume = resumeAudio ? 0 : level;
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [time, setTime] = useState({ position: 0, end: 0, start: 0 });
@@ -46,8 +47,12 @@ export function usePlayback(url: string | null | undefined, full: boolean, compa
     if (live) setAtLive(end - position <= 10);
   }, []);
 
+  function setVolume(value: number) {
+    if (value > 0) resumeAudio?.();
+    setLevel(value);
+  }
   function toggleMute() {
-    if (volume === 0) setVolume(previousVolume.current || 1);
+    if (volume === 0) setVolume(level || previousVolume.current || 1);
     else {
       previousVolume.current = volume;
       setVolume(0);

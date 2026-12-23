@@ -61,6 +61,9 @@
   margin: 0 var(--gutter) var(--gutter);
   min-height: 0;
 }
+.viewer-watch[data-replays] { overflow-y: auto; }
+.viewer-watch[data-replays] .watch-stage { flex: 0 0 min(68dvh, 52vw); margin-bottom: 0; }
+.watch-replays { padding: 0 var(--gutter) calc(var(--gutter) + var(--mobile-bottom, 0px)); flex: none; }
 .watch-bar {
   display: flex;
   align-items: center;
@@ -422,6 +425,9 @@ html:has([data-player-full]) { overflow: hidden; }
   .viewer-watch .watch-chat[aria-hidden=true] { display: none; }
   .watch-stage:not([data-player-full]) .watch-chat { width: 100% !important; flex: 1 1 42%; }
   .watch-stage:not([data-player-full]):has(.watch-chat[aria-hidden=true]) .watch-video { flex: 1; max-height: none; }
+  .viewer-watch[data-replays] .watch-stage { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-video { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-chat { flex: 0 0 clamp(230px, 34dvh, 340px); }
   .viewer-watch [data-player-full] .watch-chat {
     display: flex;
     flex-direction: column;

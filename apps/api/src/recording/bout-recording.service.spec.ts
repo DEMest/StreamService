@@ -36,9 +36,12 @@ describe('нарезка схватки из текущего эфира', () =>
     broadcast: { findFirst },
   };
   const uploadFiles = jest.fn();
+  const putObject = jest.fn();
+  const deleteByPrefix = jest.fn();
   const getPresignedUrl = jest.fn().mockResolvedValue('https://storage.example.test/archive');
   const service = new BoutRecordingService(
-    prisma as unknown as PrismaService, { uploadFiles, getPresignedUrl } as unknown as S3Service,
+    prisma as unknown as PrismaService,
+    { uploadFiles, putObject, getPresignedUrl, deleteByPrefix } as unknown as S3Service,
   );
 
   function clipTimes() {
@@ -57,6 +60,7 @@ describe('нарезка схватки из текущего эфира', () =>
         return done(null, { stdout: from + ',K__\n' });
       }
       if (cmd === 'ffprobe') return done(null, { stdout: '57.000' });
+      if (args.includes('image2pipe')) return done(null, { stdout: Buffer.from('кадр') });
       const seconds = Number(args[args.indexOf('-t') + 1]);
       void writeFile(args[args.length - 1], makeFmp4(Math.ceil(seconds / 2))).then(() => done(null), done);
     });
@@ -74,6 +78,28 @@ describe('нарезка схватки из текущего эфира', () =>
     expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
       data: { nextAttemptAt: null, manifestPath: `${uploadFiles.mock.calls[0][2]}/vod.m3u8` },
     }));
+  });
+
+  it('сохраняет обложку из середины клипа с исходной четвертью ковра', async () => {
+    prisma.boutRecording.findMany.mockResolvedValueOnce([{ ...job, quad: 4 }]);
+    await service.processDue();
+    const [dir, , prefix] = uploadFiles.mock.calls[0];
+    expect(execFile).toHaveBeenCalledWith('ffmpeg', expect.arrayContaining([
+      '-ss', '5.000', '-i', join(dir, 'download.mp4'), expect.stringContaining('crop=iw/2:ih/2:iw/2:ih/2'),
+    ]), expect.anything(), expect.anything());
+    expect(putObject).toHaveBeenCalledWith(
+      `${prefix}/preview.jpg`, Buffer.from('кадр'), 'image/jpeg', expect.any(AbortSignal),
+    );
+  });
+
+  it('оставляет готовое видео доступным при сбое загрузки обложки', async () => {
+    putObject.mockRejectedValueOnce(new Error('Нет связи'));
+    deleteByPrefix.mockResolvedValue(undefined);
+    await service.processDue();
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { nextAttemptAt: null, manifestPath: `${uploadFiles.mock.calls[0][2]}/vod.m3u8` },
+    }));
+    expect(deleteByPrefix).not.toHaveBeenCalled();
   });
 
   it('для старта UWWTiming оставляет по десять секунд до запуска часов и после победы', async () => {

@@ -203,6 +203,51 @@ it('в открытом эфире показывает, переносит и �
   }
 });
 
+it('на одном канале при смене турнира закрывает старую запись и не смешивает две ленты', async () => {
+  jest.useFakeTimers();
+  environmentManager.setIsServer(() => false);
+  const url = '/v1/public/orgs/club/streams/mat';
+  let eventId: string | undefined = 'first';
+  jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
+    if (path === url + '/stream') return { hlsUrl: '/live.m3u8', feedMode: 'single', replayEventId: eventId };
+    for (const id of ['first', 'second']) {
+      if (path.startsWith(`/v1/public/events/${id}/bouts?`)) return { items: [{
+        id: 'bout-' + id, status: 'finished', venueNumber: 1, redLabel: id, redScore: 4, blueScore: 2,
+        recording: { quad: null, hlsUrl: `/${id}.m3u8` },
+      }], nextCursor: null };
+    }
+    throw new Error(path);
+  });
+  const tick = async (ms: number) => {
+    for (const delay of [ms, 100, 100]) {
+      await act(async () => { await jest.advanceTimersByTimeAsync(delay); });
+    }
+  };
+  try {
+    const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+    await tick(100);
+    const live = root.findByType('video');
+    const feed = () => root.findByProps({ 'aria-label': 'Записи схваток' });
+    act(() => feed().findByType('button').props.onClick());
+    expect(feed().findByType('video').props.streamUrl).toBe('/first.m3u8');
+    expect(live.props.volume).toBe(0);
+    eventId = 'second';
+    await tick(60_000);
+    expect(root.findByType('video')).toBe(live);
+    expect(live.props.volume).toBe(1);
+    expect(feed().findByType('button').props['aria-label']).toContain('second');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('first');
+    eventId = undefined;
+    await tick(60_000);
+    expect(root.findAllByProps({ 'aria-label': 'Записи схваток' })).toHaveLength(0);
+  } finally {
+    environmentManager.setIsServer(() => true);
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
+
 it('после завершения эфира скрывает закэшированный плеер и даёт ссылку на архив', async () => {
   const org = { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
   const key = ['watch', 'club', 'mat', undefined];

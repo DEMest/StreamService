@@ -14,6 +14,7 @@ import { useCatalogDesktop } from './catalog/useCatalog';
 import { WatchBar, WatchIdle } from './WatchPanels';
 import { Header } from './Header';
 import { AdBanner } from './AdBanner';
+import { BoutReplays } from './BoutReplays';
 import { PlayerControls, usePlayback } from './PlayerControls';
 
 interface Me { sub: string; role: string; orgSlug?: string }
@@ -33,6 +34,7 @@ interface OrgWatch {
 
 interface StreamInfo {
   hlsUrl: string;
+  replayEventId?: string;
   scoreboard?: WatchVenue[];
   feedMode: 'single' | 'composite';
 }
@@ -64,6 +66,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
   const [viewMode, setViewMode] = useState<PlayerViewMode>('multicam');
   const [chatOpen, setChatOpen] = useState(true);
+  const [replay, setReplay] = useState<string>();
   const [overlayChat, setOverlayChat] = useState(false);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
   const [viewerCount, setViewerCount] = useState<number | null>(null);
@@ -118,8 +121,9 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   const stream = canWatch ? streamData : undefined;
   const compositeUrl = stream?.hlsUrl;
 
-  const screen = usePlayerScreen(!!compositeUrl && !desktop);
-  const playback = usePlayback(compositeUrl, screen.full, !desktop);
+  const replayEventId = org?.streamIsPublic && !streamFailed && compositeUrl ? stream?.replayEventId : undefined;
+  const screen = usePlayerScreen(!!compositeUrl && !desktop && !replay);
+  const playback = usePlayback(compositeUrl, screen.full, !desktop, replay ? () => setReplay(undefined) : undefined);
   const showChat = screen.full ? overlayChat : chatOpen;
 
   useEffect(() => { if (!screen.full) setOverlayChat(false); }, [screen.full]);
@@ -164,7 +168,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     : org?.isLive && streamFailed ? () => void reloadStream() : undefined;
   const composite = stream?.feedMode === 'composite';
   // Один экземпляр MatPlayer на весь эфир, в том числе при смене ориентации.
-  return <div className="viewer-page viewer-watch flex flex-col" data-expanded={screen.full || undefined}>
+  return <div className="viewer-page viewer-watch flex flex-col" data-expanded={screen.full || undefined}
+    data-replays={!!replayEventId && !screen.full || undefined}>
     {!screen.full && <Header />}
     {!screen.full && <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
       hasImage={org?.hasImage} streamTitle={accessDenied ? '' : streamTitle}
@@ -234,5 +239,9 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
         </div>
       </div>}
     </div>
+    {replayEventId && !screen.full && <div className="watch-replays">
+      <BoutReplays key={replayEventId} eventId={replayEventId} live={screen.frame}
+        selectedId={replay} onSelect={setReplay} />
+    </div>}
   </div>;
 }

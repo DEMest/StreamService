@@ -40,6 +40,7 @@ function readLiveStreamPosition(raw: string, filtersKey?: string): LiveStreamPos
  * DTO `/v1/public/orgs/:orgSlug/streams/:streamSlug/stream` для viewer'а.
  */
 export interface PublicStreamDto {
+  replayEventId?: string;
   scoreboard?: { venueId: string; eventId: string; quad: number | null }[];
   hlsUrl: string;
   feedMode: 'single' | 'composite';
@@ -361,10 +362,9 @@ export class PublicService {
       select: {
         venues: {
           where: {
-            scoreSource: 'uww',
             event: { publishedAt: { not: null }, endedAt: null, org: { slug: orgSlug, isActive: true } },
           },
-          select: { id: true, eventId: true, quad: true },
+          select: { id: true, eventId: true, quad: true, scoreSource: true, event: { select: { startedAt: true } } },
         },
         isLive: true,
         isPublic: true,
@@ -377,11 +377,16 @@ export class PublicService {
       throw new NotFoundException('No live stream');
     }
 
+    // У прямой ссылки на канал нет контекста турнира. При нескольких турнирах
+    // зритель увидит записи только на странице выбранного турнира.
+    const venues = stream.venues ?? [];
+    const events = new Set(venues.filter(v => v.event.startedAt).map(v => v.eventId));
+    const scoreboard = venues.filter(v => v.scoreSource === 'uww')
+      .map(({ id, eventId, quad }) => ({ venueId: id, eventId, quad }));
     return {
       hlsUrl: liveHlsUrl(orgSlug, streamSlug, stream),
-      ...(stream.venues?.length && {
-        scoreboard: stream.venues.map(({ id, eventId, quad }) => ({ venueId: id, eventId, quad })),
-      }),
+      ...(stream.isPublic && events.size === 1 && { replayEventId: [...events][0] }),
+      ...(scoreboard.length > 0 && { scoreboard }),
       feedMode: stream.feedMode as 'single' | 'composite',
     };
   }

@@ -46,6 +46,24 @@ describe('PublicService', () => {
   describe('getStreamUrl', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    it('отдаёт ленту единственного начатого турнира на канале, включая ручные ковры', async () => {
+      const venue = { id: 'a', eventId: 'cup', event: { startedAt: new Date() }, quad: 1, scoreSource: 'manual' };
+      const stream = { isLive: true, isPublic: true, feedMode: 'composite', venues: [
+        venue, { ...venue, id: 'b', quad: 2, scoreSource: 'uww' },
+        { ...venue, id: 'c', eventId: 'future', event: { startedAt: null } },
+      ] };
+      mockPrisma.stream.findFirst.mockResolvedValueOnce(stream);
+      expect(await service.getStreamUrl('club', 'mat')).toMatchObject({
+        replayEventId: 'cup', scoreboard: [{ venueId: 'b', eventId: 'cup', quad: 2 }],
+      });
+      mockPrisma.stream.findFirst.mockResolvedValueOnce({
+        ...stream, venues: [...stream.venues, { ...venue, id: 'd', eventId: 'other' }],
+      });
+      expect(await service.getStreamUrl('club', 'mat')).not.toHaveProperty('replayEventId');
+      mockPrisma.stream.findFirst.mockResolvedValueOnce({ ...stream, isPublic: false, previewKey: 'key' });
+      expect(await service.getStreamUrl('club', 'mat', 'key')).not.toHaveProperty('replayEventId');
+    });
+
     const pilot = 'pilot/live, sports/court';
     const cdn = 'https://cdn.example.com';
     it.each([

@@ -1,6 +1,6 @@
 'use client';
 
-import { createRef, useEffect, useMemo, useState, type RefObject } from 'react';
+import { createRef, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { MobileSheet } from './MobileSheet';
@@ -12,6 +12,7 @@ import { venueBout } from '@/lib/venue-bout';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
 import { latestTiming } from '@/lib/timing';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
+import { BoutReplays } from './BoutReplays';
 import { Chat } from './Chat';
 import { MatMirror, type MatPlayerHandle } from './MatPlayer';
 import { VenueVideo } from './VenueVideo';
@@ -84,6 +85,8 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   const [selected, setSelected] = useState<string>();
   const [lastChannel, setLastChannel] = useState<string>();
   const [audible, setAudible] = useState<string>();
+  const [replay, setReplay] = useState<string>();
+  const grid = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [schedule, setSchedule] = useState(false);
@@ -135,6 +138,7 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
   }
 
   function select(venue: Venue) {
+    setReplay(undefined);
     if (canExpand(venue)) setExpanded(!focus);
     else {
       setSelected(venue.id);
@@ -185,13 +189,14 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
           : !event.data ? <p role="status">{event.isError ? 'Не удалось загрузить ковры. Пробуем снова…' : 'Загружаем ковры…'}</p>
           : !venues.length ? <p role="status">У турнира пока нет ковров.</p> : null}
         {!mini && !missing && (snapshot.isError || (event.isError && event.data)) && <p role="status" className="text-sm">Восстанавливаем связь с турниром…</p>}
-        <div className={styles.grid} data-count={visible.length} data-preset={visible.length > 1 ? layout?.preset : undefined}>
+        <div ref={grid} className={styles.grid} data-count={visible.length}
+          data-preset={visible.length > 1 ? layout?.preset : undefined}>
           {visible.map(venue => {
             const name = venueName(venue);
-            const sound = audible === channel(venue) && Boolean(venue.hlsUrl) && !silent;
+            const sound = audible === channel(venue) && Boolean(venue.hlsUrl) && !silent && !replay;
             const source = venue.hlsUrl ? sources.get(venue.hlsUrl) : undefined;
             const primary = source?.first === venue.id;
-            const playSound = !silent && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
+            const playSound = !silent && !replay && audible === activeChannel && active?.hlsUrl === venue.hlsUrl;
             const score = info(venue);
             const timeline = timelines?.get(venue.id);
             const position = positions.get(venue.id);
@@ -207,7 +212,11 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
                   onClick={() => setAtBottom(!atBottom)}>{name} {atBottom ? '↑' : '↓'}</button>
                   : <h2 className="mr-auto min-w-0 truncate pl-2 text-sm font-semibold">{name}</h2>}
                 {venue.hlsUrl && !silent && <button aria-label={`${sound ? 'Выключить' : 'Включить'} звук · ${name}`} aria-pressed={sound}
-                  className={control} onClick={() => { setSelected(venue.id); setAudible(sound ? undefined : channel(venue)); }}>
+                  className={control} onClick={() => {
+                    setReplay(undefined);
+                    setSelected(venue.id);
+                    setAudible(sound ? undefined : channel(venue));
+                  }}>
                   {sound ? <SpeakerHigh size={19} /> : <SpeakerSlash size={19} />}
                 </button>}
                 {mini ? <button className={control} aria-label="Закрыть мини-плеер" onClick={onClose}><X size={19} /></button>
@@ -263,6 +272,9 @@ export function TournamentMultiview({ eventId, phone, mini, onClose }: Props) {
               onClick={() => select(v)}>{venueName(v)} · {summary(v)}</button>)}
           </div>}
         </section>}
+        {!mini && !missing && event.data?.id === eventId && venues.some(v => v.hlsUrl) &&
+          <BoutReplays key={eventId} eventId={eventId} venues={venues} live={grid}
+            selectedId={replay} onSelect={setReplay} />}
       </div>
       {schedule && !mini && active && details && <MobileSheet title="На ковре" onClose={() => setSchedule(false)}>
         <div className={styles.schedule}>

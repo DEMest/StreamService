@@ -78,6 +78,7 @@ export class EventFeedController {
   @ApiOperation({
     summary: 'Лента схваток турнира',
     description: 'Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. '
+      + 'В разделе recordings сначала идут самые недавно завершённые схватки с доступной записью. '
       + 'Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.',
   })
   @ApiOkResponse({ type: BoutFeedPageDto })
@@ -95,8 +96,11 @@ export class EventFeedController {
   @Get(':eventId/bouts/:boutId/recording/:endMs/:file')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Запись схватки с открытого потока' })
-  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
-  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4', 'preview.jpg'] })
+  @ApiOkResponse({ content: {
+    'application/vnd.apple.mpegurl': { schema: { type: 'string' } },
+    'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+  } })
   @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   serveBoutRecording(@Param() params: BoutRecordingParamsDto, @Param('file') file: string, @Res() res: Response) {
@@ -106,9 +110,12 @@ export class EventFeedController {
   @Get(':eventId/bouts/:boutId/recording/private/:key/:endMs/:file')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Запись схватки с закрытого потока по ключу предпросмотра' })
-  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4'] })
+  @ApiParam({ name: 'file', enum: ['vod.m3u8', 'download.mp4', 'preview.jpg'] })
   @ApiParam({ name: 'key', type: String })
-  @ApiOkResponse({ content: { 'application/vnd.apple.mpegurl': { schema: { type: 'string' } } } })
+  @ApiOkResponse({ content: {
+    'application/vnd.apple.mpegurl': { schema: { type: 'string' } },
+    'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+  } })
   @ApiResponse({ status: 302, description: 'Подписанная ссылка на MP4.' })
   @ApiNotFoundResponse({ type: ApiErrorDto })
   servePrivateBoutRecording(
@@ -120,6 +127,7 @@ export class EventFeedController {
   private async serveRecording(params: BoutRecordingParamsDto, file: string, res: Response, key?: string) {
     const result = await this.feed.getBoutRecording(params.eventId, params.boutId, params.endMs, file, key);
     if (result.redirect) res.redirect(302, result.redirect);
+    else if (result.preview) res.type('image/jpeg').send(result.preview);
     else res.type('application/vnd.apple.mpegurl').send(result.playlist);
   }
 

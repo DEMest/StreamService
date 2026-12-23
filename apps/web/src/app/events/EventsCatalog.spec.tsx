@@ -174,8 +174,9 @@ it('в разделе трансляций меняет табло вместе 
   mockParams.set('tab', 'broadcasts');
   const venues = ['A', 'B'].map((id, i) => ({ id, name: `Ковёр ${id}`, number: i + 1, hlsUrl: `/${id}.m3u8` }));
   for (const { id } of venues) mockTimelines.set(id, { offsetMs: 0, history: [] });
-  get.mockResolvedValueOnce({ ...card, venues });
+  get.mockResolvedValueOnce({ ...card, venues }).mockResolvedValueOnce({ items: [], nextCursor: null });
   await render(<TournamentPage eventId="cup" />);
+  expect(get).toHaveBeenCalledWith('/v1/public/events/cup/bouts?section=recordings&limit=12', expect.anything());
   expect(hrefs()).toContain('/events/cup?feed=score');
   for (const { id, name, hlsUrl } of venues) {
     act(() => button(name).props.onClick());

@@ -8,7 +8,7 @@ import { CursorQueryDto, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
-import { boutInterruption } from '../recording/bout-recording-path';
+import { BOUT_PREVIEW, boutInterruption } from '../recording/bout-recording-path';
 import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
 import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
@@ -95,8 +95,11 @@ function availableRecording(bout: RecordedBout, orgId: string, key?: string) {
 function recordingMedia(bout: RecordedBout & { id: string }, event: EventIdentity): BoutRecordingDto | null {
   const recording = availableRecording(bout, event.orgId);
   if (!recording?.endedAt || !recording.manifestPath) return null;
-  const hlsUrl = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}/${VOD_PLAYLIST}`;
-  return { hlsUrl, quad: recording.quad, ...(boutInterruption(recording.manifestPath) && { partial: true }) };
+  const base = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}`;
+  return {
+    hlsUrl: `${base}/${VOD_PLAYLIST}`, previewUrl: `${base}/${BOUT_PREVIEW}`, quad: recording.quad,
+    ...(boutInterruption(recording.manifestPath) && { partial: true }),
+  };
 }
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
@@ -258,7 +261,7 @@ export class EventFeedService {
       if (!event) throw eventNotFound();
 
       const [{ revision, rows }] = await db.$queryRaw<BoutFeedPage[]>(
-        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor, boutFeedFiltersSql(query, event.orgId)),
+        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor, boutFeedFiltersSql(query, event.orgId), query.section),
       );
       if (cursor && cursor.revision !== revision) {
         throw new ApiException(HttpStatus.CONFLICT, 'BOUT_FEED_CHANGED', 'Расписание изменилось. Обновите ленту с первой страницы.');
@@ -295,7 +298,7 @@ export class EventFeedService {
 
   async getBoutRecording(eventId: string, boutId: string, endMs: string, file: string, key?: string) {
     const missing = () => new ApiException(HttpStatus.NOT_FOUND, 'RECORDING_NOT_FOUND', 'Запись схватки не найдена');
-    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE) throw missing();
+    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE && file !== BOUT_PREVIEW) throw missing();
     const bout = await this.prisma.bout.findFirst({
       where: { id: boutId, eventId, event: publicEventWhere, endedAt: new Date(Number(endMs)) },
       select: {
@@ -308,7 +311,12 @@ export class EventFeedService {
     if (file === VOD_PLAYLIST) {
       return { playlist: await this.s3.getObjectText(recording.manifestPath) };
     }
-    const mediaPath = posix.join(posix.dirname(recording.manifestPath), DOWNLOAD_FILE);
+    const mediaPath = posix.join(posix.dirname(recording.manifestPath), file);
+    if (file === BOUT_PREVIEW) {
+      const preview = await this.images.serve(mediaPath);
+      if (!preview) throw missing();
+      return { preview };
+    }
     return { redirect: await this.s3.getPresignedUrl(mediaPath, {
       expiresInSeconds: 30,
       responseCacheControl: 'private, no-store',

@@ -880,7 +880,7 @@ export interface paths {
         };
         /**
          * Лента схваток турнира
-         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.
+         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. В разделе recordings сначала идут самые недавно завершённые схватки с доступной записью. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.
          */
         get: operations["eventFeedListBouts"];
         put?: never;
@@ -2907,6 +2907,8 @@ export interface components {
         BoutRecordingDto: {
             /** @description HLS-плейлист записи схватки. */
             hlsUrl: string;
+            /** @description Кадр из клипа. Если обложки нет, адрес вернёт 404. */
+            previewUrl?: string;
             /** @description В клипе сохранилось только начало схватки до обрыва записи. */
             partial?: boolean;
             quad: number | null;
@@ -7062,7 +7064,7 @@ export interface operations {
                 boutId: string;
                 /** @description Время окончания схватки в миллисекундах Unix. */
                 endMs: string;
-                file: "vod.m3u8" | "download.mp4";
+                file: "vod.m3u8" | "download.mp4" | "preview.jpg";
             };
             cookie?: never;
         };
@@ -7074,6 +7076,7 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.apple.mpegurl": string;
+                    "image/jpeg": string;
                 };
             };
             /** @description Подписанная ссылка на MP4. */
@@ -7113,7 +7116,7 @@ export interface operations {
                 boutId: string;
                 /** @description Время окончания схватки в миллисекундах Unix. */
                 endMs: string;
-                file: "vod.m3u8" | "download.mp4";
+                file: "vod.m3u8" | "download.mp4" | "preview.jpg";
                 key: string;
             };
             cookie?: never;
@@ -7126,6 +7129,7 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.apple.mpegurl": string;
+                    "image/jpeg": string;
                 };
             };
             /** @description Подписанная ссылка на MP4. */

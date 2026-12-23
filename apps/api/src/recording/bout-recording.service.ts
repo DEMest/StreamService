@@ -9,7 +9,8 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
-import { boutPlaylist, boutRecordingPrefix } from './bout-recording-path';
+import { CROP_FILTERS } from '../thumbnail/thumbnail.service';
+import { BOUT_PREVIEW, boutPlaylist, boutRecordingPrefix } from './bout-recording-path';
 import { fileByteSource, indexFmp4 } from './fmp4-index';
 import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments } from './hls-vod';
 import { RECORDINGS_ROOT } from './recording.service';
@@ -96,7 +97,8 @@ export class BoutRecordingService {
 
       dir = await mkdtemp(path.join(tmpdir(), 'bout-recording-'));
       const playlist = boutPlaylist(source.interruptedAtMs);
-      if (!await this.buildClip(source, dir, playlist)) return;
+      const duration = await this.buildClip(source, dir, playlist);
+      if (!duration) return;
       prefix = boutRecordingPrefix(job.bout.eventId, job.boutId, job.broadcastId) + randomUUID();
       const controller = new AbortController();
       const uploadTimer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
@@ -105,6 +107,9 @@ export class BoutRecordingService {
       } finally {
         clearTimeout(uploadTimer);
       }
+      await this.preview(dir, prefix, duration, job.quad).catch(() => {
+        this.logger.warn(`Не удалось сохранить обложку схватки ${job.boutId}`);
+      });
       manifestPath = `${prefix}/${playlist}`;
       nextAttemptAt = null;
     } catch (error) {
@@ -115,6 +120,18 @@ export class BoutRecordingService {
       if (prefix && (!saved.count || !manifestPath)) {
         await this.s3.deleteByPrefix(`${prefix}/`).catch(() => this.logger.warn(`Не очищена запись схватки ${job.boutId}`));
       }
+    }
+  }
+
+  private async preview(dir: string, prefix: string, duration: number, quad: number | null) {
+    const crop = quad ? CROP_FILTERS[`cam${quad}`] : null;
+    const filters = [crop, 'scale=640:360:force_original_aspect_ratio=increase', 'crop=640:360'].filter(Boolean);
+    const { stdout } = await run('ffmpeg', [
+      '-nostdin', '-loglevel', 'error', '-ss', (duration / 2).toFixed(3), '-i', path.join(dir, DOWNLOAD_FILE),
+      '-frames:v', '1', '-vf', filters.join(','), '-q:v', '5', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1',
+    ], { encoding: 'buffer', timeout: 10_000, killSignal: 'SIGKILL' });
+    if (stdout.length) {
+      await this.s3.putObject(`${prefix}/${BOUT_PREVIEW}`, stdout, 'image/jpeg', AbortSignal.timeout(10_000));
     }
   }
 
@@ -225,7 +242,7 @@ export class BoutRecordingService {
     }
   }
 
-  private async buildClip(source: Window & { input: string }, dir: string, playlist: string): Promise<boolean> {
+  private async buildClip(source: Window & { input: string }, dir: string, playlist: string) {
     const file = path.join(dir, DOWNLOAD_FILE);
     const keyframe = await this.firstKeyframe(source);
     const offset = keyframe ?? source.offsetSeconds;
@@ -235,7 +252,7 @@ export class BoutRecordingService {
     const length = source.interruptedAtMs === undefined
       ? durationSeconds
       : (Math.floor(durationSeconds * 1000) - 1) / 1000;
-    if (length <= 0) return false;
+    if (length <= 0) return;
     await run('ffmpeg', [
       '-nostdin', '-nostats', '-loglevel', 'error',
       '-ss', offset.toFixed(3), '-i', source.input,
@@ -251,9 +268,9 @@ export class BoutRecordingService {
       const index = await indexFmp4(bytes);
       const chunks = groupFragments(index.fragments);
       const duration = chunks.reduce((seconds, chunk) => seconds + chunk.duration, 0);
-      if (duration <= 0 || duration < durationSeconds - 0.5) return false;
+      if (duration <= 0 || duration < durationSeconds - 0.5) return;
       await writeFile(path.join(dir, playlist), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
-      return true;
+      return duration;
     } finally {
       await bytes.close();
     }
