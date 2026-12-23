@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDots, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
+import { CalendarDots, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { useTournamentPlayback } from '@/hooks/useTournamentPlayback';
@@ -12,12 +12,14 @@ import { ordered } from '@/lib/viewer-layout';
 import { venueBout } from '@/lib/venue-bout';
 import { liveChat, venueViewMode } from '@/lib/bout-media';
 import { latestTiming } from '@/lib/timing';
+import { returnFromReplay } from '@/lib/replay-navigation';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 import { BoutReplays } from './BoutReplays';
 import { Chat } from './Chat';
 import { AdBanner } from './AdBanner';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { PlayerControls } from './PlayerControls';
+import { useTournamentMenu } from './TournamentMenu';
 import { VenueVideo } from './VenueVideo';
 import { OfficialsClock, TimingOverlay } from './TimingOverlay';
 import { TimingFrame, TimingRegion } from './WatchTiming';
@@ -133,6 +135,7 @@ export function TournamentPlayer({
   const urls = Array.from(sources.keys());
   const lead = active?.hlsUrl ?? undefined;
   const screen = usePlayerScreen(!desktop && !mini && !!lead);
+  const menu = useTournamentMenu(event, !!standalone && !mini && (!screen.full || !desktop), desktop);
   const { playback, controlsFor } = useTournamentPlayback(urls, lead, screen.full, !desktop);
   const lostAudio = !!audioUrl && !cameras.some(v => v.hlsUrl === audioUrl);
   const ended = !lead || activeChannel !== lastChannel;
@@ -151,6 +154,12 @@ export function TournamentPlayer({
   });
   const info = (venue: Venue) => venueInfo(venue, byVenue.get(venue.id) ?? []);
 
+  useEffect(() => {
+    if (standalone && !mini) {
+      setCamera(undefined);
+      setSchedule(undefined);
+    }
+  }, [standalone, mini]);
   useEffect(() => {
     if (!mini) setLastChannel(activeChannel);
     if (mini && ended) onClose?.();
@@ -186,14 +195,8 @@ export function TournamentPlayer({
     <div role={mini ? 'complementary' : standalone ? 'main' : 'region'}
       aria-label={mini ? 'Мини-плеер эфира' : 'Мультивью'} data-multiview={!mini && phone ? '' : undefined}
       data-mini-view={mini} data-bottom={mini && atBottom ? '' : undefined} className={rootClass}>
-      <div className={styles.content}>
-        {standalone && !mini && <nav aria-label="Разделы турнира" className={styles.toolbar}>
-          <Link prefetch={false} href={parent} aria-label="К турниру"><CaretLeft size={20} /></Link>
-          <h1>{event.title}</h1>
-          <Link prefetch={false} href={`${parent}?feed=1`}>Схватки</Link>
-          <Link prefetch={false} href={`${parent}/scoreboard`}>Табло</Link>
-          <Link prefetch={false} href={`${parent}?feed=score`}>Только счёт</Link>
-        </nav>}
+      <div className={styles.content} {...menu.gestures}>
+        {!screen.full && menu.toolbar}
         {!mini && (snapshot.isError || error) && <p role="status">Восстанавливаем связь с турниром…</p>}
         {mini && active && <div className={styles.bar}>
           <button aria-label={atBottom ? 'Перенести мини-плеер вверх' : 'Перенести мини-плеер вниз'}
@@ -204,7 +207,7 @@ export function TournamentPlayer({
         </div>}
         {lead ? <div ref={screen.frame} className={styles.frame} data-player-full={screen.full || undefined}
           data-chat={showChat || undefined}>
-          <div className={styles.stage} {...playback.surface} onClick={mini ? undefined : playback.onVideoClick}>
+          <div className={styles.stage} data-menu-swipe="" {...playback.surface} onClick={mini ? undefined : playback.onVideoClick}>
             <div className={styles.grid} data-count={urls.length}
               data-preset={urls.length > 1 ? layout?.preset : undefined}>
               {urls.map(url => {
@@ -218,7 +221,8 @@ export function TournamentPlayer({
                   <VenueVideo {...binding} src={url} viewMode={split ? 'multicam' : venueViewMode(first.quad)}
                     active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
                     fallback={<p className={styles.waiting}>Ожидаем видео с ковра…</p>} />
-                  {mini && <Link prefetch={false} href={`${parent}/multiview`} className={styles.back}>
+                  {mini && <Link prefetch={false} href={`${parent}/multiview`} replace={mini === 'bouts'}
+                    onClick={mini === 'bouts' ? returnFromReplay : undefined} className={styles.back}>
                     Вернуться в эфир
                   </Link>}
                   <TimingFrame player={binding.playerRef} split={split}>
@@ -292,7 +296,11 @@ export function TournamentPlayer({
               <Chat {...chat} eventId={event.id} onAccessChanged={refresh} onViewersChange={setViewers} />
             </div>
           </aside>}
-        </div> : <p role="status">{event.isLive ? 'Ожидаем начало трансляции…' : 'Эфир завершён.'}</p>}
+          {menu.drawer}
+        </div> : <>
+          <p role="status">{event.isLive ? 'Ожидаем начало трансляции…' : 'Эфир завершён.'}</p>
+          {menu.drawer}
+        </>}
         {!mini && venues.some(v => !v.hlsUrl) && <div className={styles.offline}>
           {venues.filter(v => !v.hlsUrl).map(v => {
             const score = info(v);
@@ -313,7 +321,7 @@ export function TournamentPlayer({
             Карточка схватки
           </Link>}
           <Link prefetch={false} href={`${parent}?venueNumber=${scheduled.number}`}>Схватки этого ковра</Link>
-          <Link prefetch={false} href={`${parent}?tab=schedule`}>Всё расписание</Link>
+          <Link prefetch={false} replace href={`${parent}?tab=schedule`}>Всё расписание</Link>
           <button aria-label="Закрыть расписание" onClick={() => setSchedule(undefined)}><X size={18} /></button>
           <ul>{details.waiting.length ? details.waiting.map(bout => <li key={bout.id}>
             <Link prefetch={false} href={`${parent}?boutId=${encodeURIComponent(bout.id)}`}>
@@ -321,8 +329,7 @@ export function TournamentPlayer({
             </Link>
           </li>) : <li>Следующих схваток пока нет.</li>}</ul>
         </section>}
-        {!mini && lead && <BoutReplays key={event.id} eventId={event.id} venues={venues}
-          from={standalone || watch ? 'multiview' : 'broadcasts'} />}
+        {!mini && lead && <BoutReplays key={event.id} eventId={event.id} venues={venues} from="multiview" />}
       </div>
     </div>
   );

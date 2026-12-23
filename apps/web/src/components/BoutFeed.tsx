@@ -13,6 +13,7 @@ import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/l
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { boutMedia } from '@/lib/bout-media';
 import { isPhoneBrowser } from '@/lib/phone';
+import { markReplayEntry, returnFromReplay } from '@/lib/replay-navigation';
 import { TournamentSubscription } from './TournamentSubscription';
 import { BoutCard, BoutVideoScore } from './BoutCard';
 import { BoutList } from './BoutList';
@@ -123,10 +124,13 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const fromPosters = from === 'posters';
   const replaySource = singleBout && (from === 'multiview' || from === 'broadcasts' || from === 'recordings')
     ? from : null;
+  useEffect(() => {
+    if (replaySource) markReplayEntry();
+  }, [eventId, singleBout, replaySource]);
   const backLabel = replaySource === 'recordings' ? 'К записям' : replaySource ? 'К эфиру'
     : singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
-  const backHref = replaySource === 'multiview' ? `/events/${id}/multiview`
-    : replaySource ? `/events/${id}?tab=${replaySource}`
+  const backHref = replaySource === 'recordings' ? `/events/${id}?tab=recordings`
+    : replaySource ? `/events/${id}/multiview`
     : singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`;
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
@@ -371,9 +375,11 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
           <Link
             prefetch={false}
+            replace={!!replaySource}
             href={backHref}
             aria-label={backLabel}
-            onClick={() => {
+            onClick={click => {
+              if (replaySource) return returnFromReplay(click);
               if (!fromPosters || singleBout || missing || !event.data) return;
               try {
                 sessionStorage.setItem('tournament-feed:selected-event', eventId);
@@ -389,7 +395,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
           <h1 className="min-w-0 flex-1 font-semibold max-sm:line-clamp-2 sm:truncate sm:text-lg">
             {!missing && (event.data?.title || initialTitle) || 'Схватки турнира'}
           </h1>
-          {!missing && event.data && <>
+          {!missing && event.data && !replaySource && <>
             <TournamentSubscription eventId={eventId} subscribed={event.data.subscribed} compact />
             <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
               className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold">
@@ -401,7 +407,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             </Link>}
           </>}
         </div>
-        <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
+        {(!replaySource || !video) && <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
           {!missing && <div className="flex flex-wrap items-center gap-2 px-3 pb-2 sm:max-w-[40%] sm:self-start">
             <div className="bout-mode inline-flex gap-1 whitespace-nowrap text-sm font-semibold" role="group" aria-label="Режим просмотра">
               <button type="button" className="min-h-11 rounded-full px-3"
@@ -424,7 +430,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             onChange={changeFilters}
             onShowResults={() => setShowResults(true)}
           />}
-        </div>
+        </div>}
       </header>
 
       {missing ? (
@@ -472,7 +478,8 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                     ? 'overflow-hidden'
                     : 'flex flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [container-type:size]'}`}
                 >
-                  <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
+                  <div className={display.expanded ? 'h-full' :
+                    `flex w-full max-w-3xl justify-center lg:max-w-[1600px] ${replaySource ? '' : 'my-auto'}`}>
                     <BoutCard
                       {...display}
                       single={!!singleBout}

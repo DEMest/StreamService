@@ -220,7 +220,12 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   useImperativeHandle(ref, () => ({
     seekTo(time: number) {
       const video = primaryVideoRef.current;
-      if (video) video.currentTime = time;
+      if (!video) return;
+      video.currentTime = time;
+      // WebKit может прислать endstreaming на паузе. Без возобновления
+      // загрузки переход за границу буфера ждёт нажатия «Продолжить».
+      const hls = primaryHlsRef.current;
+      if (isArchive && hls?.bufferingEnabled === false) hls.resumeBuffering();
     },
     seekToLive() {
       const video = primaryVideoRef.current;

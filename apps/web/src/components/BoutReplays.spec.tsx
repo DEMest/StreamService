@@ -1,9 +1,8 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Broadcasts } from '@/app/events/[eventId]/LocalTournament';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { BoutReplays } from './BoutReplays';
-import { TournamentMultiview } from './TournamentMultiview';
+import { TournamentMultiview, TournamentPlayer } from './TournamentMultiview';
 
 jest.mock('next/link', () => 'a');
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
@@ -64,7 +63,7 @@ it('добавляет запись в общую ленту турнира, в�
       || url.searchParams.has('venueNumber')) throw new Error(path);
     return { items: ready ? [bout] : [], nextCursor: null };
   });
-  const root = await show(<Broadcasts event={event} initial={1} />);
+  const root = await show(<TournamentPlayer event={event} initial={1} />);
   const live = root.findByType('video');
   act(() => live.props.onFirstFrame());
   const frames = setInterval(() => live.props.onTimeUpdate(Date.now()), 1_000);
@@ -73,7 +72,7 @@ it('добавляет запись в общую ленту турнира, в�
   await advance(15_100);
   const feed = root.findByProps({ 'aria-label': 'Записи схваток' });
   expect(feed.findAllByType('select')).toHaveLength(0);
-  const link = feed.findByProps({ href: '/events/cup?boutId=f1&from=broadcasts' });
+  const link = feed.findByProps({ href: '/events/cup?boutId=f1&from=multiview' });
   expect(link.props['aria-label']).toMatch(/Иван Иванов.*5 : 2.*Пётр Петров.*1\/4 финала · Ковёр Б/);
   expect(link.findByType('img').props.src).toBe('/one.jpg');
   const red = feed.findByProps({ href: '/events/cup/athletes/red' });
@@ -117,9 +116,9 @@ it('переворачивает только выбранное превью и
 
 it('смахивает превью в обе стороны без перехода, оставляя тап, прокрутку и отмену жеста браузеру', async () => {
   jest.spyOn(api, 'get').mockResolvedValue({ items: [bout], nextCursor: null });
-  const root = await show(<BoutReplays eventId="cup" from="broadcasts" />);
+  const root = await show(<BoutReplays eventId="cup" from="multiview" />);
   const flip = root.findByType('button');
-  const link = root.findByProps({ href: '/events/cup?boutId=f1&from=broadcasts' });
+  const link = root.findByProps({ href: '/events/cup?boutId=f1&from=multiview' });
   const start = { clientX: 120, clientY: 100 };
   const preventDefault = jest.fn();
   function swipe(x: number, y: number, interrupt?: 'cancel' | 'pinch') {
@@ -154,7 +153,7 @@ it('убирает отозванную запись и не придумыва�
     recording: { quad: null, hlsUrl: '/quick.m3u8', partial: true },
   };
   jest.spyOn(api, 'get').mockImplementation(async () => ({ items: available ? [quick] : [], nextCursor: null }));
-  const root = await show(<Broadcasts event={event} />);
+  const root = await show(<TournamentPlayer event={event} />);
   const feed = root.findByProps({ 'aria-label': 'Записи схваток' });
   const link = feed.findByType('a');
   expect(link.props['aria-label']).toMatch(/Запись до обрыва.*Краснов.*Белов.*Ковёр Б/);
@@ -174,7 +173,7 @@ it('после ошибки загружает продолжение без д�
     }
     return { items: [bout], nextCursor: 'older' };
   });
-  const root = await show(<Broadcasts event={event} initial={1} />);
+  const root = await show(<TournamentPlayer event={event} initial={1} />);
   const feed = root.findByProps({ 'aria-label': 'Записи схваток' });
   expect(feed.findByType('button').children).toContain('Повторить');
   fail = false;
@@ -184,7 +183,7 @@ it('после ошибки загружает продолжение без д�
   await advance();
   const links = feed.findAllByType('a').filter(a => a.props.href.includes('?boutId='));
   expect(links.map(a => a.props.href)).toEqual([
-    '/events/cup?boutId=f1&from=broadcasts', '/events/cup?boutId=old&from=broadcasts',
+    '/events/cup?boutId=f1&from=multiview', '/events/cup?boutId=old&from=multiview',
   ]);
   expect(links[1].props['aria-label']).toContain('Ковёр 1');
 });

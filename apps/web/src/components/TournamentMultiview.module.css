@@ -15,39 +15,27 @@
 /* На iPhone весь плеер должен быть поверх шапки и нижних вкладок даже без Fullscreen API. */
 .phone:has([data-player-full]) { z-index: 80; }
 .embedded, .content { min-width: 0; width: 100%; }
+.screen:has(.frame:not([data-player-full])) {
+  container-type: size;
+  --menu-height: 56px;
+}
 .screen .content {
   padding: 0 var(--gutter) 2rem;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
-.toolbar, .switcher, .cameras, .bar, .chatHeader, .queue {
+.switcher, .cameras, .bar, .chatHeader, .queue {
   display: flex;
   align-items: center;
 }
-.toolbar {
-  gap: 1.35em;
-  min-height: 3.75em;
-  font-size: .94rem;
-  font-weight: 600;
-}
-.toolbar h1 {
-  margin-right: auto;
-  font-weight: 720;
-  line-height: 1.22;
-  font-size: 1.38em;
-  letter-spacing: -.035em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.toolbar a, .queue a, .queue button, .chatHeader button, .bar button {
+.queue a, .queue button, .chatHeader button, .bar button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
   min-height: 44px;
   flex: none;
 }
-.toolbar a:hover, .queue a:hover { color: var(--blue); }
+.queue a:hover { color: var(--blue); }
 .content :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .frame {
   min-width: 0;
@@ -67,6 +55,9 @@
   container-type: size;
   overflow: hidden;
   border-radius: var(--cover-radius, 14px);
+}
+.screen .frame:not([data-player-full]) .stage {
+  max-height: max(120px, calc(100cqh - var(--menu-height) - 66px));
 }
 .stage :focus-visible { outline-color: white; }
 .grid {
@@ -217,10 +208,7 @@
 .queue ul { width: 100%; border-top: 1px solid var(--line); padding-block: .5em; overflow-wrap: anywhere; }
 @media (width < 1024px) {
   .screen { --gutter: clamp(14px, 4vw, 32px); }
-  .toolbar { min-height: 48px; gap: .75em; font-size: .85rem; }
-  .toolbar h1 { font-size: 1.17em; }
-  .toolbar a:first-child { width: 44px; margin-left: -.9em; }
-  .toolbar a:last-child { display: none; }
+  .screen:has(.frame:not([data-player-full])) { --menu-height: 48px; }
   .stage { border-radius: 0; --controls-height: 88px; }
   .screen .frame:not([data-player-full]) .stage,
   .embedded .frame:not([data-player-full]) .stage {

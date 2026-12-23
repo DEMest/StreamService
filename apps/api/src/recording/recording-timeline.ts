@@ -16,6 +16,22 @@ export function recordingStartMs(name: string): number | undefined {
 
 // Имена округлены вниз до секунды, длительность измеряется по дорожкам.
 const MAX_CLOCK_GAP_MS = 1_000;
+export const UWW_PADDING_MS = 10_000;
+
+// Safari с нативным HLS не даёт hls.playingDate. Вычисляем одну шкалу
+// для всех плееров, включая снятые до появления метки первого кадра клипы.
+export function boutPlaybackWindow(playlist: string, startMs: number, endMs: number, paddedFinish: boolean) {
+  const firstFrame = Date.parse(/^#EXT-X-PROGRAM-DATE-TIME:(.+)$/m.exec(playlist)?.[1] ?? '');
+  let durationMs = 0;
+  for (const [, seconds] of playlist.matchAll(/^#EXTINF:(\d+(?:\.\d+)?),/gm)) {
+    durationMs += Math.round(Number(seconds) * 1000);
+  }
+  // В старом файле известна только длительность. При смене пары и обрыве
+  // последний кадр совпадает с концом, при победе оцениваем запас после него.
+  const estimatedEnd = endMs + (paddedFinish ? UWW_PADDING_MS : 0);
+  const videoStartMs = Number.isFinite(firstFrame) ? firstFrame : Math.min(startMs, estimatedEnd - durationMs);
+  return { videoStartMs, videoEndMs: durationMs ? videoStartMs + durationMs : endMs };
+}
 
 export type ClipPadding = { beforeMs: number; afterMs: number };
 type RecordingWindow = {

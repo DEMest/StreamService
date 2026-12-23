@@ -268,6 +268,32 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(playlist.status).toBe(200);
     expect(playlist.headers.get('cache-control')).toBe('no-store');
     expect(await playlist.text()).toBe('#EXTM3U');
+    const start = job.startedAt.getTime();
+    const timing = { venueId, boutId, venueNumber: 1, redScore: 0, blueScore: 0, redWarnings: 0,
+      blueWarnings: 0, delayMs: 8_000, overlay: true };
+    await prisma.venue.update({ where: { id: venueId }, data: { overlayEnabled: true } });
+    await prisma.timingPoint.createMany({ data: [
+      { venueId, boutId, at: new Date(start - 90_000), state: { ...timing, at: start - 90_000 } },
+      { venueId, boutId, at: job.startedAt, state: { ...timing, at: start, redScore: 2 } },
+      { venueId, boutId: null, at: job.startedAt, state: { ...timing, at: start, boutId: null, redScore: 9 } },
+      { venueId, boutId, at: job.endedAt!, state: { ...timing, at: endMs, redScore: 4, winner: 'red' } },
+      { venueId, boutId, at: new Date(endMs + 100), state: { ...timing, at: endMs + 100, winner: 'red', redScore: 5 } },
+      { venueId, boutId, at: new Date(endMs + 2500), state: { ...timing, at: endMs + 2500, winner: 'red', redScore: 6 } },
+    ] });
+    expect((await card()).recording).toMatchObject({ hasTiming: true });
+    const firstFrame = start - 8_200;
+    const duration = (endMs - firstFrame + 2000) / 1000;
+    s3.getObjectText.mockResolvedValueOnce(`#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:${new Date(firstFrame).toISOString()}\n#EXTINF:${duration},\n`);
+    const board = await get('timing');
+    expect(board.status).toBe(200);
+    expect(board.headers.get('cache-control')).toBe('no-store');
+    expect(await board.json()).toMatchObject({
+      videoStartMs: firstFrame, settings: { venueId, overlay: true },
+      points: [{ redScore: 0, boutId }, { redScore: 2, boutId }, { redScore: 4, winner: 'red', boutId },
+        { redScore: 5, winner: 'red', boutId }],
+    });
+    expect((await fetch(`${media}/${endMs + 1}/timing`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/v1/public/events/other/bouts/${boutId}/recording/${endMs}/timing`)).status).toBe(404);
     const download = await get('download.mp4');
     expect(download.status).toBe(302);
     expect(download.headers.get('location')).toBe('https://media.example/download.mp4');
@@ -277,6 +303,10 @@ describePostgres('ручной ввод счёта через HTTP и доста
     });
     expect(await studioBout()).toMatchObject({ clipStatus: 'partial' });
     expect((await card()).recording).toMatchObject({ partial: true, quad: 4 });
+    s3.getObjectText.mockResolvedValueOnce(`#EXTM3U\n#EXTINF:${(endMs - 1 - firstFrame) / 1000},\n`);
+    const partial = await (await get('timing')).json();
+    expect(partial.videoStartMs).toBe(firstFrame);
+    expect(partial.points.some((point: { winner?: string }) => point.winner)).toBe(false);
     expect((await get('vod.m3u8')).status).toBe(200);
 
     await prisma.stream.update({
@@ -284,6 +314,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     });
     expect((await card()).recording).toBeNull();
     expect((await get('vod.m3u8?key=current-key')).status).toBe(404);
+    expect((await get('timing')).status).toBe(404);
     expect((await get('download.mp4')).status).toBe(404);
     expect((await get('preview.jpg')).status).toBe(404);
     expect((await get('download.mp4', 'old-key')).status).toBe(404);
@@ -294,6 +325,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     expect(await studioBout()).toMatchObject({ clipStatus: 'linked' });
     expect(await card()).toMatchObject({ status: 'live', recording: null });
     expect((await get('vod.m3u8', 'current-key')).status).toBe(404);
+    expect((await get('timing')).status).toBe(404);
     expect((await get('preview.jpg', 'current-key')).status).toBe(404);
   });
 

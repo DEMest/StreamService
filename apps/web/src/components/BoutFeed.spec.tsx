@@ -30,6 +30,8 @@ const finished: Bout = {
   ...live, status: 'finished', revision: 2, endedAt: '2026-12-14T04:02:00Z', redScore: 7, blueScore: 2,
 };
 const clip = { hlsUrl: '/one/vod.m3u8', quad: 4 };
+const timingUrl = `/v1/public/events/cup/bouts/one/recording/${Date.parse(finished.endedAt!)}/timing`;
+const loadTiming = jest.fn();
 const url = '/v1/public/events/cup';
 const lookup = url + '/bouts?boutId=one&limit=1';
 
@@ -90,6 +92,7 @@ async function mountPage(
     if (path === url + (query ? '/bouts?boutId=one' : '/bouts')) return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === url + '/bouts/one/highlights') return loadMoments();
+    if (path === timingUrl) return loadTiming();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
   });
@@ -131,6 +134,7 @@ function rotate(type: string) {
 }
 
 beforeEach(() => {
+  loadTiming.mockReset();
   mockPath = '/events/cup';
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
@@ -542,7 +546,7 @@ it('из ленты можно вернуться к обзору турнира
 
 it.each([
   ['multiview', '/events/cup/multiview', 'К эфиру'],
-  ['broadcasts', '/events/cup?tab=broadcasts', 'К эфиру'],
+  ['broadcasts', '/events/cup/multiview', 'К эфиру'],
   ['recordings', '/events/cup?tab=recordings', 'К записям'],
 ])('из %s открывает видео конкретной схватки и даёт вернуться к списку', async (from, href, label) => {
   Object.assign(globalThis, { localStorage: { getItem: () => 'score', setItem: jest.fn() } });
@@ -550,16 +554,62 @@ it.each([
     await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=' + from);
     expect(current().findByType('video')).toBeDefined();
     expect(closeMini).toHaveBeenCalledWith(undefined);
-    expect(tree.root.findByProps({ href }).props['aria-label']).toBe(label);
+    expect(tree.root.findByProps({ href }).props).toMatchObject({ 'aria-label': label, replace: true });
+    expect(tree.root.findAllByProps({ 'aria-label': 'Мультивью' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ 'aria-label': 'Режим просмотра' })).toHaveLength(0);
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage');
   }
+});
+
+it('показывает табло по времени записи с запасом, паузой, обратной перемоткой и без часов текущего эфира', async () => {
+  const start = Date.parse(finished.startedAt!);
+  const opening = { ...official(), at: start, delayMs: 8_000 };
+  const paused = { ...opening, at: start + 40_000, clock: { ...opening.clock!, running: false, remainingMs: 50_000 } };
+  const points = [opening, { ...paused, redScore: 2 },
+    { ...paused, at: start + 99_000, redScore: 7, blueScore: 2, winner: 'red' }];
+  loadTiming.mockResolvedValue({ videoStartMs: start - 8_000, settings: { venueId: 'mat', overlay: true }, points });
+  mockTimelines.set('mat', { history: [{ ...official(), boutId: 'next', redScore: 10 }], offsetMs: 0 });
+  await mountPage([{ ...finished, recording: { ...clip, hasTiming: true } }], null, undefined, 'boutId=one&from=multiview');
+  await advance();
+  const board = () => current().findAll(n => n.props['aria-label']?.startsWith('Счёт на видео'))[0];
+  const seek = (valueAsNumber: number) => act(() =>
+    current().findByProps({ 'aria-label': 'Позиция в записи' }).props.onChange({ target: { valueAsNumber } }));
+  expect(loadTiming).toHaveBeenCalledTimes(1);
+  expect(board()).toBeUndefined();
+  seek(38);
+  expect(board().props['aria-label']).toBe('Счёт на видео 0 : 0');
+  expect(board().findByType('time').children).toEqual(['01:00']);
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Обновления задерживаются');
+  seek(93);
+  expect(board().props['aria-label']).toBe('Счёт на видео 2 : 0');
+  expect(board().findByType('time').children).toEqual(['00:50']);
+  seek(110);
+  expect(board().props['aria-label']).toBe('Счёт на видео 7 : 2');
+  click('Пауза');
+  seek(13);
+  await advance(1_000);
+  expect(board().findByType('time').children).toEqual(['01:25']);
+  expect(board().props['aria-label']).toBe('Счёт на видео 0 : 0');
+  click('На весь экран');
+  expect(current().findAllByProps({ 'aria-label': 'Счёт 7 : 2' })).toHaveLength(0);
+  expect(loadTiming).toHaveBeenCalledTimes(1);
+});
+
+it('продолжает показ записи при недоступности истории табло', async () => {
+  loadTiming.mockRejectedValue(new Error('Нет доступа'));
+  await mountPage([{ ...finished, recording: { ...clip, hasTiming: true } }], null, undefined, 'boutId=one&from=multiview');
+  await advance();
+  expect(loadTiming).toHaveBeenCalled();
+  expect(current().findByType('video')).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Счёт на видео');
 });
 
 it('на странице записи открывает обе стороны, стадию и перемотку, сохраняет паузу в полном экране', async () => {
   const bout = { ...finished, recording: clip, stage: '1/4 Final', redAthlete: athlete,
     blueAthlete: { ...athlete, id: 'blue', firstName: 'Олег', lastName: 'Петров' } };
   await mountPage([bout], null, undefined, 'boutId=one&from=multiview');
+  expect(loadTiming).not.toHaveBeenCalled();
   const video = videos[0];
   video.currentTime = 36;
   act(() => { video.dispatchEvent(new Event('timeupdate')); });

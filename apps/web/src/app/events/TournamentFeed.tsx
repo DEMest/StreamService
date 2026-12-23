@@ -221,6 +221,7 @@ export function TournamentFeed({ phone, initialLive, initialUpcoming, fetchedAt 
               key={event.id}
               phone={phone}
               event={event}
+              filtered={!!(filters.weightClass || filters.birthYear || filters.lastName)}
               href={`/events/${encodeURIComponent(event.id)}${boutQuery}`}
               onOpen={() => saveFeed(settings, event.id)}
             />

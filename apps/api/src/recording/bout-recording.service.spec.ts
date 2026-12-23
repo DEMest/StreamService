@@ -104,12 +104,15 @@ describe('нарезка схватки из текущего эфира', () =>
 
   it('для старта UWWTiming оставляет по десять секунд до запуска часов и после победы', async () => {
     prisma.boutRecording.findMany.mockResolvedValueOnce([uww]);
+    uploadFiles.mockImplementationOnce((dir: string) => readFile(join(dir, 'vod.m3u8'), 'utf8'));
     await service.processDue();
     expect(clipTimes()).toEqual({ start: '20.000', duration: '30.000' });
+    expect(await uploadFiles.mock.results[0].value).toContain('#EXT-X-PROGRAM-DATE-TIME:2026-12-10T10:00:20.000Z\n#EXTINF:');
     expect(uploadFiles).toHaveBeenCalledTimes(1);
   });
 
   it('начинает клип архива с первого ключевого кадра в запасе, сохраняя конец записи', async () => {
+    uploadFiles.mockImplementationOnce((dir: string) => readFile(join(dir, 'vod.m3u8'), 'utf8'));
     prisma.boutRecording.findMany.mockResolvedValueOnce([{
       ...uww,
       broadcast: {
@@ -124,6 +127,7 @@ describe('нарезка схватки из текущего эфира', () =>
     });
     await service.processDue();
     expect(clipTimes()).toEqual({ start: '20.800', duration: '29.200' });
+    expect(await uploadFiles.mock.results[0].value).toContain('#EXT-X-PROGRAM-DATE-TIME:2026-12-10T10:00:20.800Z');
     expect(uploadFiles).toHaveBeenCalledTimes(1);
   });
 

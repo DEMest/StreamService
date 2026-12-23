@@ -297,6 +297,9 @@ export class EventCardDto {
 }
 
 export class EventFeedCardDto extends EventCardDto {
+  @ApiPropertyOptional({ description: 'На турнире есть хотя бы одна открытая камера в эфире.' })
+  hasLiveVideo?: boolean;
+
   @ApiProperty({ type: [EventVenueSummaryDto], description: 'Ковры и текущие схватки идущего турнира.' })
   venues: EventVenueSummaryDto[];
 }
@@ -316,6 +319,9 @@ export class BoutRecordingDto {
 
   @ApiPropertyOptional({ description: 'Кадр из клипа. Если обложки нет, адрес вернёт 404.' })
   previewUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Для записи есть история судейского табло.' })
+  hasTiming?: boolean;
 
   @ApiPropertyOptional({ description: 'В клипе сохранилось только начало схватки до обрыва записи.' })
   partial?: boolean;

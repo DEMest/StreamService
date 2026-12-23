@@ -9,6 +9,7 @@ import { CatalogEventParamsDto, CatalogOptInDto, CatalogProtocolDto, CatalogProt
 import { CatalogService } from '../catalog/catalog.service';
 import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
+import { BoutRecordingTimingDto } from './bout-recording-timing.dto';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutFeedPageDto,
   BoutFeedQueryDto, BoutFilterOptionsDto,
@@ -91,6 +92,15 @@ export class EventFeedController {
     @Param() params: EventParamsDto, @Query() query: BoutFeedQueryDto, @Req() req: AccountRequest,
   ): Promise<BoutFeedPageDto> {
     return this.feed.listBouts(params.eventId, query, req.accountSession?.accountId);
+  }
+
+  @Get(':eventId/bouts/:boutId/recording/:endMs/timing')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'История табло для просмотра записи схватки с открытого потока' })
+  @ApiOkResponse({ type: BoutRecordingTimingDto })
+  @ApiNotFoundResponse({ type: ApiErrorDto })
+  getBoutRecordingTiming(@Param() params: BoutRecordingParamsDto): Promise<BoutRecordingTimingDto> {
+    return this.feed.getBoutRecordingTiming(params.eventId, params.boutId, params.endMs);
   }
 
   @Get(':eventId/bouts/:boutId/recording/:endMs/:file')

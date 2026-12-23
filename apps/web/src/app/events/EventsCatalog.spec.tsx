@@ -5,6 +5,7 @@ import { catalogParams, mapLink } from '@/lib/catalog';
 import { quickFilter } from '@/components/catalog/CatalogFilters';
 import { TimingOverlay } from '@/components/TimingOverlay';
 import { VenueVideo } from '@/components/VenueVideo';
+import { TournamentMultiview } from '@/components/TournamentMultiview';
 import type { Timeline } from '@/lib/timing';
 import { mapResults, markerTitle, pinType, mapPointLabel, focusZoom } from '../map/world-marker';
 import { EventsCatalog, Headliner } from './EventsCatalog';
@@ -67,12 +68,15 @@ async function render(child: React.ReactElement) {
   await act(async () => { await jest.advanceTimersByTimeAsync(10); });
 }
 
-it('сразу открывает эфир с указанного ковра, не повторяет главный турнир и раскрывает сетку', async () => {
+it('ведёт с обложки и одной кнопки «Смотреть эфир» на все камеры и раскрывает каталог', async () => {
   const page = { items: Array.from({ length: 7 }, (_, i) => ({ ...card, id: 'c' + i })), nextCursor: null };
   await render(<EventsCatalog initial={page} fetchedAt={Date.now()} />);
   expect(get).not.toHaveBeenCalled();
-  expect(hrefs()).toContain('/events/c0?tab=broadcasts&venueNumber=2');
-  expect(hrefs()).toContain('/events/c0/multiview');
+  expect(hrefs().filter(href => href === '/events/c0/multiview')).toHaveLength(2);
+  expect(hrefs().some(href => href?.includes('tab=broadcasts'))).toBe(false);
+  expect(tree.root.findByProps({ className: 'catalog-action' }).props.href).toBe('/events/c0/multiview');
+  expect(text()).not.toContain('Мультивью');
+  expect(text()).not.toContain('Подписаться');
   expect(tree.root.findAllByProps({ className: 'catalog-poster' })).toHaveLength(3);
   act(() => button('Все турниры').props.onClick());
   expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/events?all=1');
@@ -164,8 +168,12 @@ it('не запрашивает состав, записи или протоко
   await render(<TournamentPage eventId="cup" />);
   expect(get).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledWith('/v1/public/events/cup?catalog=world', expect.anything());
-  expect(button('Трансляции')).toBeDefined();
+  const live = tree.root.findByProps({ 'aria-label': 'Разделы турнира' }).findByType('a');
+  expect(live.props).toMatchObject({ href: '/events/cup/multiview', replace: true });
+  expect(text()).not.toMatch(/Только счёт|Мультивью|Табло|Подписаться/);
   expect(button('Участники')).toBeDefined();
+  act(() => button('Участники').props.onClick());
+  expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/events/cup?tab=participants');
   expect(button('Записи')).toBeUndefined();
   expect(button('Медальный зачёт')).toBeUndefined();
   expect(tree.root.findAllByType('video')).toHaveLength(0);
@@ -205,15 +213,28 @@ it('показывает пустое состояние, если запись 
   expect(text()).toContain('Здесь появятся записи завершённых схваток турнира.');
 });
 
-it('в разделе трансляций меняет табло вместе с плеером ковра', async () => {
+it('сразу открывает все ковры, запрашивает разделы по клику и переключает табло без навигации', async () => {
   Object.assign(globalThis, { document: new EventTarget() });
-  mockParams.set('tab', 'broadcasts');
   const venues = ['A', 'B'].map((id, i) => ({ id, name: `Ковёр ${id}`, number: i + 1, hlsUrl: `/${id}.m3u8` }));
   for (const { id } of venues) mockTimelines.set(id, { offsetMs: 0, history: [] });
-  get.mockResolvedValueOnce({ ...card, venues }).mockResolvedValueOnce({ items: [], nextCursor: null });
-  await render(<TournamentPage eventId="cup" />);
+  get.mockResolvedValueOnce({ ...card, catalog: undefined, venues }).mockResolvedValueOnce({ items: [], nextCursor: null })
+    .mockResolvedValueOnce({ ...card, venues, catalog: { ...card.catalog, liveCount: 2, recordingCount: 8, boutCount: 10, finishedCount: 8 } });
+  await render(<TournamentMultiview eventId="cup" />);
   expect(get).toHaveBeenCalledWith('/v1/public/events/cup/bouts?section=recordings&limit=12', expect.anything());
-  expect(hrefs()).toContain('/events/cup?feed=score');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(tree.root.findAllByType(VenueVideo)).toHaveLength(2);
+  expect(text()).not.toMatch(/Только счёт|Табло|Подписаться|Участники/);
+  const toggle = tree.root.findByProps({ 'aria-label': 'Разделы турнира', 'aria-expanded': false });
+  act(() => toggle.props.onClick());
+  await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+  const nav = tree.root.findByType('nav');
+  expect(nav.findAllByType('a').map(link => link.props.href)).toEqual([
+    '/events/cup', '/events/cup?tab=schedule', '/events/cup?tab=participants',
+    '/events/cup?tab=matches', '/events/cup?tab=results', '/events/cup?tab=recordings',
+  ]);
+  expect(nav.findAllByType('a').every(link => link.props.replace)).toBe(true);
+  expect(nav.findByProps({ 'aria-current': 'page' }).children).toContain('Трансляции');
+  act(() => toggle.props.onClick());
   for (const { id, number, hlsUrl } of venues) {
     act(() => button(`Камера ${number}`).props.onClick());
     const video = tree.root.findByType(VenueVideo);
@@ -222,6 +243,7 @@ it('в разделе трансляций меняет табло вместе 
     expect(overlay.props.timeline).toBe(mockTimelines.get(id));
     expect(overlay.props.player).toBe(video.props.playerRef);
   }
+  expect(window.history.replaceState).not.toHaveBeenCalled();
 });
 
 it('для сетки читает только нужный вес, сохраняет нулевой счёт, победителя и фактическое покрытие', async () => {

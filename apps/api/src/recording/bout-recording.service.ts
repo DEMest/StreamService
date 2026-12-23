@@ -14,14 +14,13 @@ import { BOUT_PREVIEW, boutPlaylist, boutRecordingPrefix } from './bout-recordin
 import { fileByteSource, indexFmp4 } from './fmp4-index';
 import { buildByteRangeVodPlaylist, DOWNLOAD_FILE, groupFragments } from './hls-vod';
 import { RECORDINGS_ROOT } from './recording.service';
-import { ClipPadding, recordingStartMs, RecordingSourceTime, recordingWindow } from './recording-timeline';
+import { ClipPadding, recordingStartMs, RecordingSourceTime, recordingWindow, UWW_PADDING_MS } from './recording-timeline';
 
 const run = promisify(execFile);
 const RETRY_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 90_000;
 const LEASE_MS = 5 * 60_000;
 const RETENTION_MS = 48 * 60 * 60_000;
-const UWW_PADDING_MS = 10_000;
 const jobInclude = {
   bout: { select: {
     eventId: true, venueId: true, startedAt: true, endedAt: true, winner: true, event: { select: { orgId: true } },
@@ -97,7 +96,7 @@ export class BoutRecordingService {
 
       dir = await mkdtemp(path.join(tmpdir(), 'bout-recording-'));
       const playlist = boutPlaylist(source.interruptedAtMs);
-      const duration = await this.buildClip(source, dir, playlist);
+      const duration = await this.buildClip(source, dir, playlist, start);
       if (!duration) return;
       prefix = boutRecordingPrefix(job.bout.eventId, job.boutId, job.broadcastId) + randomUUID();
       const controller = new AbortController();
@@ -242,7 +241,7 @@ export class BoutRecordingService {
     }
   }
 
-  private async buildClip(source: Window & { input: string }, dir: string, playlist: string) {
+  private async buildClip(source: Window & { input: string }, dir: string, playlist: string, startMs: number) {
     const file = path.join(dir, DOWNLOAD_FILE);
     const keyframe = await this.firstKeyframe(source);
     const offset = keyframe ?? source.offsetSeconds;
@@ -269,7 +268,12 @@ export class BoutRecordingService {
       const chunks = groupFragments(index.fragments);
       const duration = chunks.reduce((seconds, chunk) => seconds + chunk.duration, 0);
       if (duration <= 0 || duration < durationSeconds - 0.5) return;
-      await writeFile(path.join(dir, playlist), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks));
+      // Нулевой кадр VOD может предшествовать запуску часов. Без точного ключевого
+      // кадра входной -ss при копировании сохраняет ещё и начало предыдущего GOP.
+      const before = (source.boutOffsetSeconds ?? source.offsetSeconds) - offset;
+      const extra = keyframe == null && offset > 0 ? Math.max(0, duration - length) : 0;
+      const videoStartMs = startMs - Math.round((before + extra) * 1000);
+      await writeFile(path.join(dir, playlist), buildByteRangeVodPlaylist(DOWNLOAD_FILE, index.initLength, chunks, videoStartMs));
       return duration;
     } finally {
       await bytes.close();

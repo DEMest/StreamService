@@ -4,6 +4,7 @@ import MatPlayer, { type MatPlayerHandle } from './MatPlayer';
 
 const mockStart = jest.fn();
 const mockStop = jest.fn();
+const mockResume = jest.fn();
 jest.mock('hls.js', () => class {
   static isSupported() { return true; }
   static Events: Record<string, string> = {};
@@ -15,6 +16,8 @@ jest.mock('hls.js', () => class {
   latency = 190;
   startLoad = mockStart;
   stopLoad = mockStop;
+  bufferingEnabled = false;
+  resumeBuffering = mockResume;
 });
 
 it('после скачка видео измеряет отставание от последнего сегмента по текущему кадру', () => {
@@ -43,6 +46,7 @@ it.each([false, true])('на ручной паузе не даёт HLS сдви�
   let tree!: ReactTestRenderer;
   mockStart.mockClear();
   mockStop.mockClear();
+  mockResume.mockClear();
   try {
     act(() => {
       tree = create(<MatPlayer ref={ref} streamUrl="/test.m3u8" viewMode="multicam" isArchive={isArchive} />, {
@@ -53,6 +57,9 @@ it.each([false, true])('на ручной паузе не даёт HLS сдви�
     expect(video.pause).toHaveBeenCalledTimes(1);
     expect(mockStop).toHaveBeenCalledTimes(isArchive ? 0 : 1);
     ref.current!.seekTo(13);
+    // В WebKit ManagedMediaSource может остановить загрузку, пока запись на паузе.
+    expect(mockResume).toHaveBeenCalledTimes(isArchive ? 1 : 0);
+    expect(video.play).not.toHaveBeenCalled();
     ref.current!.play();
     expect(video.play).toHaveBeenCalledTimes(1);
     if (isArchive) expect(mockStart).not.toHaveBeenCalled();

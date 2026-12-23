@@ -352,7 +352,7 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-tabs :is(button, a):focus-visible { outline-offset: -3px; }
 .catalog-tabs :is(button, a)[aria-current] { border-color: var(--ink); color: var(--ink); }
 .catalog-tabs :is(button, a):hover { color: var(--blue); }
-.catalog-tabs button span { margin-left: .55em; padding: .15em .5em; background: var(--wash); border-radius: 999px; font-size: .82em; }
+.catalog-tabs :is(button, a) span { margin-left: .55em; padding: .15em .5em; background: var(--wash); border-radius: 999px; font-size: .82em; }
 .catalog-tab-content, .catalog-profile-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2em; margin-top: 1.8em; }
 .catalog-tab-content > .catalog-link { justify-self: start; }
 .catalog-summary { display: grid; gap: 4%; grid-template-columns: minmax(0, 51fr) minmax(0, 45fr); }

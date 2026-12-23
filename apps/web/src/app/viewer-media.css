@@ -332,7 +332,20 @@ html:has([data-player-full]) { overflow: hidden; }
   top: calc(3.5rem + env(safe-area-inset-top));
   right: max(4rem, env(safe-area-inset-right));
 }
-[data-bout-media] > [data-board-position="top-left"] ~ .bout-partner {
+[data-bout-recording] .bout-overlay-header:has(> button:only-child) {
+  right: auto;
+  background: none;
+  z-index: 2;
+}
+/* В портрете пустые поля вокруг кадра уже оставляют место для выхода и шкалы. */
+[data-bout-media="full"] .watch-timing [data-board-position] {
+  top: max(0px, calc(3.25rem + env(safe-area-inset-top) - (100dvh - 100%) / 2));
+  right: max(4rem, env(safe-area-inset-right));
+}
+[data-bout-recording] .watch-timing [data-board-position^="bottom"] {
+  bottom: calc(44px + env(safe-area-inset-bottom));
+}
+[data-bout-media]:has([data-board-position="top-left"]) .bout-partner {
   left: auto;
   right: .5rem;
 }

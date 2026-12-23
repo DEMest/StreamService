@@ -21,7 +21,7 @@ jest.mock('framer-motion', () => ({ motion: { section: 'section', div: 'div' } }
 jest.mock('@phosphor-icons/react', () => ({
   Gauge: 'svg', Bell: 'svg', ArrowLeft: 'svg', MagnifyingGlass: 'svg', SlidersHorizontal: 'svg', CalendarBlank: 'svg', ArrowUpRight: 'svg',
   Broadcast: 'svg', Play: 'svg', ArrowRight: 'svg', MapTrifold: 'svg', Archive: 'svg',
-  UsersThree: 'svg', VideoCamera: 'svg',
+  UsersThree: 'svg', VideoCamera: 'svg', X: 'svg',
 }));
 
 const cup = { id: 'cup', title: 'Кубок', startsOn: '2026-12-14', endsOn: '2026-12-14' };
@@ -64,6 +64,38 @@ it.each([
   expect(fetchMock).toHaveBeenCalledWith(
     expect.stringMatching(/events\?mode=live$/), expect.objectContaining({ cache: 'no-store', headers: undefined }),
   );
+});
+
+it('с афиши идущего турнира с коврами сразу открывает общий плеер', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ items: [{ ...cup, isLive: true, hasLiveVideo: true, venues: [
+    { id: 'm', number: 1, name: 'Ковёр 1', liveBout: null },
+  ] }], nextCursor: null }));
+  const root = await renderPage(() => EventsPage({ searchParams: { feed: '1' } }));
+  const poster = root.findByProps({ 'aria-label': 'Лента турниров' });
+  expect(poster.findByType('a').props.href).toBe('/events/cup/multiview');
+  expect(poster.findAllByType('span').some(el => el.children.includes('Смотреть эфир'))).toBe(true);
+});
+
+it.each([
+  [false, {}, '/events/cup?feed=1&from=posters'],
+  [true, { lastName: 'Titov' }, '/events/cup?feed=1&from=posters&q=Titov'],
+])('оставляет переход к схваткам без видео или при фильтре по участнику (%j, %j)', async (hasLiveVideo, filters, href) => {
+  const saved = JSON.stringify({ mode: 'live', q: '', filters });
+  jest.useFakeTimers();
+  Object.assign(globalThis, { sessionStorage: {
+    getItem: (key: string) => key === 'tournament-feed:settings' ? saved : null,
+    setItem: jest.fn(), removeItem: jest.fn(),
+  } });
+  try {
+    const event = { ...cup, isLive: true, hasLiveVideo, venues: [{ id: 'm', number: 1 }] };
+    fetchMock.mockImplementation(async () => Response.json({ items: [event], nextCursor: null }));
+    const root = await renderPage(() => EventsPage({ searchParams: { feed: '1' } }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(1); });
+    expect(root.findByProps({ 'aria-label': 'Лента турниров' }).findByType('a').props.href).toBe(href);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+    jest.useRealTimers();
+  }
 });
 
 it.each([

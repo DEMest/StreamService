@@ -112,6 +112,28 @@ function showComposite() {
   return streams[0];
 }
 
+it('в альбомном режиме открывает разделы от края видео, не перехватывая перемотку и прокрутку', () => {
+  const video = showComposite();
+  Object.assign(window, { innerWidth: 844, innerHeight: 390 });
+  act(() => { window.dispatchEvent(new Event('resize')); });
+  const frame = tree.root.findByProps({ 'data-player-full': true });
+  const surface = frame.parent!;
+  function swipe(x: number, dx: number, dy = 0, control = false) {
+    const target = { closest: (selector: string) => selector === '[data-menu-swipe]' || control };
+    act(() => surface.props.onTouchStart({ target, touches: [{ clientX: x, clientY: 100 }] }));
+    act(() => surface.props.onTouchEnd({ touches: [], changedTouches: [{ clientX: x + dx, clientY: 100 + dy }] }));
+  }
+  swipe(35, 92, 0, true);
+  swipe(35, 92, 110);
+  swipe(220, 92);
+  expect(frame.findAllByType('dialog')).toHaveLength(0);
+  swipe(35, 92);
+  expect(frame.findByType('dialog').props['aria-label']).toBe('Разделы турнира');
+  swipe(220, -102);
+  expect(frame.findAllByType('dialog')).toHaveLength(0);
+  expect(video.load).not.toHaveBeenCalled();
+});
+
 it('показывает весь составной поток с одной дорожкой и перемоткой, четверть только по выбору', () => {
   const video = showComposite();
   expect(tree.root.findAllByProps({ 'aria-label': 'Включить звук' })).toHaveLength(1);
@@ -510,6 +532,7 @@ it('при переходе в ленту оставляет только выб
   act(() => tree.update(<TournamentMultiview eventId="cup" mini="posters" />));
   expect(tree.root.findAllByType('video')).toHaveLength(1);
   expect(tree.root.findByType('a').props.href).toBe('/events/cup/multiview');
+  expect(tree.root.findByType('a').props.replace).toBeFalsy();
   click('Перенести мини-плеер вниз');
   expect(tree.root.findByProps({ role: 'complementary' }).props['data-bottom']).toBe('');
   click('Перенести мини-плеер вверх');
@@ -518,10 +541,20 @@ it('при переходе в ленту оставляет только выб
   act(() => tree.update(<TournamentMultiview eventId="cup" mini="bouts" />));
   expect(second.muted).toBe(true);
   act(() => tree.update(<TournamentMultiview eventId="cup" />));
-  click('Все ковры');
+  expect(tree.root.findByProps({ 'aria-label': 'Все ковры' }).props['aria-pressed']).toBe(true);
   expect(tree.root.findAllByType('video')).toHaveLength(2);
   expect(second.load).not.toHaveBeenCalled();
   expect(videos).toHaveLength(3);
+});
+
+it('после мини-плеера показывает все четверти, сохраняя один декодер', () => {
+  const video = showComposite();
+  click('Камера 3');
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone mini="posters" />));
+  expect(tree.root.findByProps({ role: 'complementary' }).findByType('section').props['aria-label']).toBe('Ковёр 3');
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(tree.root.findByProps({ 'aria-label': 'Все ковры' }).props['aria-pressed']).toBe(true);
+  expect(video.load).not.toHaveBeenCalled();
 });
 
 it('сохраняет общий чат турнира при смене камеры и просмотре расписания ковра без видео', () => {

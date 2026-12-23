@@ -52,7 +52,7 @@ export function noun(n: number, forms: [string, string, string]) {
 
 export function videoLink(event: CatalogEvent) {
   const path = eventPath(event.id);
-  if (event.catalog?.liveCount) return `${path}?tab=broadcasts&venueNumber=${event.catalog.firstLiveVenue}`;
+  if (event.catalog?.liveCount) return `${path}/multiview`;
   if (event.catalog?.firstRecordingBoutId) return `${path}?boutId=${encodeURIComponent(event.catalog.firstRecordingBoutId)}`;
 }
 

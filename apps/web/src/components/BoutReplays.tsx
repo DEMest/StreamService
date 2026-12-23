@@ -6,6 +6,7 @@ import { ArrowsClockwise, Clock, Play, Trophy } from '@phosphor-icons/react';
 import { useBoutSection } from '@/hooks/useBoutCards';
 import { ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { eventPath, stageLabel, uniqueItems } from '@/lib/catalog';
+import { rememberReplay } from '@/lib/replay-navigation';
 import { VICTORY_METHOD_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
 import { BoutElapsedTime } from './BoutCardMedia';
@@ -20,7 +21,7 @@ type Venue = Pick<ApiSchemas['EventVenueDto'], 'number' | 'name'>;
 type Props = {
   eventId: string;
   venues?: Venue[];
-  from: 'multiview' | 'broadcasts' | 'recordings';
+  from: 'multiview' | 'recordings';
 };
 
 function participant(bout: Bout, side: 'red' | 'blue') {
@@ -61,7 +62,7 @@ function ReplayCard({ bout, eventId, venues, from }: Props & { bout: RecordedBou
 
   return <article className={styles.card}>
     <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}&from=${from}`}
-      className={styles.open}
+      className={styles.open} onClick={rememberReplay}
       onTouchStart={event => { swipe.current = event.touches.length === 1 ? event.touches[0] : undefined; }}
       onTouchCancel={() => { swipe.current = undefined; }}
       onTouchEnd={endSwipe}

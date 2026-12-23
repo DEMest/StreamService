@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, Pause, Play, SpeakerHigh, SpeakerSlash, X,
 } from '@phosphor-icons/react';
-import type { ApiSchemas } from '@/lib/api';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { stageLabel } from '@/lib/catalog';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
-import { latestTiming, type Timeline, type Timing } from '@/lib/timing';
+import { latestTiming, recordingTimingAt, type Timeline, type Timing } from '@/lib/timing';
 import { PlayerProgress } from './PlayerControls';
-import { TimingOverlay } from './TimingOverlay';
+import { BroadcastBoard, TimingOverlay } from './TimingOverlay';
+import { TimingFrame } from './WatchTiming';
 import { AthleteFace } from './AthleteFace';
 import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
@@ -20,6 +22,25 @@ import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
 type Bout = ApiSchemas['BoutCardDto'];
+
+function RecordingOverlay({ eventId, bout, position, bottom }: {
+  eventId: string; bout: Bout; position: number; bottom: boolean;
+}) {
+  const { data } = useQuery({
+    queryKey: ['bout-recording-timing', eventId, bout.id, bout.endedAt],
+    queryFn: ({ signal }) => api.get<ApiSchemas['BoutRecordingTimingDto']>(
+      `/v1/public/events/${encodeURIComponent(eventId)}/bouts/${encodeURIComponent(bout.id)}/recording/${Date.parse(bout.endedAt!)}/timing`,
+      { signal },
+    ),
+    staleTime: 60_000, retry: retryRateLimitedRead,
+  });
+  if (!data) return null;
+  const point = recordingTimingAt(data, bout.id, position);
+  if (!point) return null;
+  const settings = data.settings;
+  return <BroadcastBoard point={point} time={point.at} venueName={settings.name} bottom={bottom}
+    design={settings.overlayStyle} logo={settings.logoUrl} background={settings.backgroundUrl} />;
+}
 
 function Action({ label, children, onClick, pressed }: {
   label: string;
@@ -127,6 +148,7 @@ export function BoutCard({
   const { hlsUrl, thumbnailUrl, viewMode, chat } = boutMedia(bout);
   const player = useRef<MatPlayerHandle>(null);
   const recordingPage = !!single && bout.status === 'finished' && !!bout.recording;
+  const recordedTiming = bout.status === 'finished' && !!bout.endedAt && bout.recording?.hasTiming;
   const [paused, setPaused] = useState(false);
   const [time, setTime] = useState({ position: 0, start: 0, end: 0 });
   const timed = bout.status === 'live' ? latestTiming(timeline, bout.id) : undefined;
@@ -173,7 +195,7 @@ export function BoutCard({
     }
     const video = player.current?.getVideoElement();
     if (!video) return;
-    const seek = () => { video.currentTime = replay.start; };
+    const seek = () => player.current?.seekTo(replay.start);
     if (video.readyState >= 1) seek();
     else video.addEventListener('loadedmetadata', seek, { once: true });
     const checkEnd = () => {
@@ -256,6 +278,9 @@ export function BoutCard({
           {showVideo && active && timed && timeline && <TimingOverlay
             timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
             venueName={venueName} onPosition={onPosition} />}
+          {showVideo && active && !back && recordedTiming && <TimingFrame player={player} split={recordingPage}>
+            <RecordingOverlay eventId={eventId} bout={bout} position={time.position} bottom={!!partner} />
+          </TimingFrame>}
           {!back && partner && (active || warm) && (
             <div className={`bout-partner absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
               <PartnerLogo partner={partner} />
@@ -284,7 +309,7 @@ export function BoutCard({
           pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]
           pt-[max(0.25rem,env(safe-area-inset-top))]">
           <Action label="Закрыть полноэкранный режим" onClick={active ? collapse : undefined}><CaretLeft size={22} /></Action>
-          {showVideo && !timed && <div className="min-w-0 flex-1">
+          {showVideo && !timed && !recordedTiming && <div className="min-w-0 flex-1">
             <VideoScore bout={bout} active={active} venueName={venueName} />
             <BoutResult bout={bout} />
           </div>}
@@ -326,7 +351,7 @@ export function BoutCard({
         onStall={onStall}
         timeline={timeline}
         playback={playback}
-        controls={recordingPage ? {
+        controls={recordingPage || (active && recordedTiming) ? {
           paused, onTimeUpdate: (position, end) => setTime({ position, start: 0, end }),
         } : undefined}
         volume={muted ? 0 : 1}

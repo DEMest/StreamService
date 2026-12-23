@@ -891,6 +891,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** История табло для просмотра записи схватки с открытого потока */
+        get: operations["eventFeedGetBoutRecordingTiming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/{file}": {
         parameters: {
             query?: never;
@@ -2779,6 +2796,8 @@ export interface components {
             status: components["schemas"]["EventStatus"];
             /** @description Подписан ли текущий аккаунт. Для гостя false. */
             subscribed: boolean;
+            /** @description На турнире есть хотя бы одна открытая камера в эфире. */
+            hasLiveVideo?: boolean;
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
@@ -2909,6 +2928,8 @@ export interface components {
             hlsUrl: string;
             /** @description Кадр из клипа. Если обложки нет, адрес вернёт 404. */
             previewUrl?: string;
+            /** @description Для записи есть история судейского табло. */
+            hasTiming?: boolean;
             /** @description В клипе сохранилось только начало схватки до обрыва записи. */
             partial?: boolean;
             quad: number | null;
@@ -2972,6 +2993,13 @@ export interface components {
             items: components["schemas"]["BoutCardDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+        };
+        BoutRecordingTimingDto: {
+            /** @description Время начала видео в миллисекундах Unix, включая запас до старта. */
+            videoStartMs: number;
+            settings: components["schemas"]["VenueOverlayDto"];
+            /** @description Снимки табло этой схватки в порядке показа. */
+            points: components["schemas"]["TimingDto"][];
         };
         BoutFilterOptionsDto: {
             weightClasses: string[];
@@ -7045,6 +7073,49 @@ export interface operations {
             };
             /** @description BOUT_FEED_CHANGED: порядок ленты изменился. Запросите первую страницу без cursor. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    eventFeedGetBoutRecordingTiming: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+                /** @description Время окончания схватки в миллисекундах Unix. */
+                endMs: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutRecordingTimingDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

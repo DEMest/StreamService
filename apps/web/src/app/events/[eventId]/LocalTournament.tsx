@@ -116,5 +116,3 @@ export function Bouts({ event, section }: { event: Detail; section: BoutSection 
         next={() => void data.fetchNextPage()} />}
   </section>;
 }
-
-export { TournamentPlayer as Broadcasts } from '@/components/TournamentMultiview';
