@@ -565,6 +565,8 @@ it('на странице записи открывает обе стороны,
   act(() => { video.dispatchEvent(new Event('timeupdate')); });
   const slider = () => current().findByProps({ 'aria-label': 'Позиция в записи' });
   expect(slider().props['aria-valuetext']).toBe('0:36 из 2:00');
+  const times = () => current().findByProps({ className: 'player-time' }).findAllByType('span');
+  expect(times().map(span => span.children[0])).toEqual(['0:36', '2:00']);
   for (const id of ['red', 'blue']) expect(current().findByProps({ href: '/events/cup/athletes/' + id })).toBeDefined();
   const text = JSON.stringify(tree.toJSON());
   expect(text).toContain('1/4 финала · Ковёр 1');
@@ -572,6 +574,7 @@ it('на странице записи открывает обе стороны,
   click('Пауза');
   act(() => slider().props.onChange({ target: { valueAsNumber: 70 } }));
   expect(video.currentTime).toBe(70);
+  expect(times().map(span => span.children[0])).toEqual(['1:10', '2:00']);
   canvasHeight = 840;
   click('На весь экран');
   await advance(50);

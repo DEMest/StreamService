@@ -138,7 +138,7 @@ it('показывает весь составной поток с одной д
   expect(tree.root.findAllByType('canvas')).toHaveLength(1);
 });
 
-it('после скрытия кнопок по-прежнему даёт тянуть шкалу, не сдвигая точку фоновым обновлением', () => {
+it('показывает время по краям шкалы и сохраняет выбранную точку при обновлении эфира', () => {
   const video = showComposite();
   video.readyState = 2;
   video.seekable = { length: 1, start: () => 50, end: () => 120 };
@@ -146,12 +146,16 @@ it('после скрытия кнопок по-прежнему даёт тян
   act(() => { video.dispatchEvent(new Event('timeupdate')); });
   advance(3600);
   expect(tree.root.findByProps({ className: 'player-controls' }).props['data-visible']).toBe(false);
-  const position = tree.root.findByProps({ 'aria-label': 'Позиция в эфире' });
+  const scale = tree.root.findByProps({ className: 'player-time' });
+  const position = scale.findByProps({ 'aria-label': 'Позиция в эфире' });
+  const times = () => scale.findAllByType('span').map(span => span.children.join(''));
+  expect(times()).toEqual(['1:03', '1:10']);
   act(() => position.props.onPointerDown());
   act(() => position.props.onChange({ target: { valueAsNumber: 75 } }));
   video.currentTime = 114;
   act(() => { video.dispatchEvent(new Event('timeupdate')); });
   expect(position.props.value).toBe(75);
+  expect(times()).toEqual(['0:25', '1:10']);
   act(() => position.props.onPointerUp());
   act(() => position.props.onChange({ target: { valueAsNumber: position.props.value } }));
   expect(video.currentTime).toBe(75);

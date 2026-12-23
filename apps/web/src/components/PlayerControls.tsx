@@ -97,21 +97,24 @@ export function PlayerProgress({ time, live, seek, show }: {
     if (time.end > time.start) seek(Math.min(time.end, Math.max(time.start, drag.position)));
     setDrag(undefined);
   }
-  return <div className="player-seek" style={style} data-dragging={!!drag || undefined}
-    onClick={event => event.stopPropagation()}>
-    <input aria-label={live ? 'Позиция в эфире' : 'Позиция в записи'} type="range"
-      min={start} max={Math.max(start, end)} step={.1} value={start + elapsed} disabled={!length}
-      aria-valuetext={`${formatTime(elapsed)} из ${formatTime(length)}`}
-      onPointerDown={() => { show?.(); setDrag(time); }}
-      onPointerUp={release} onLostPointerCapture={release}
-      onPointerCancel={() => setDrag(undefined)} onBlur={() => setDrag(undefined)}
-      onChange={event => {
-        const value = event.target.valueAsNumber;
-        if (drag) setDrag({ ...drag, position: value });
-        else if (Math.abs(value - position) >= .05) seek(value);
-        show?.();
-      }} />
-    {drag && <output aria-hidden>{formatTime(elapsed)}</output>}
+  return <div className="player-time" onClick={event => event.stopPropagation()}>
+    <span>{formatTime(elapsed)}</span>
+    <div className="player-seek" style={style} data-dragging={!!drag || undefined}>
+      <input aria-label={live ? 'Позиция в эфире' : 'Позиция в записи'} type="range"
+        min={start} max={Math.max(start, end)} step={.1} value={start + elapsed} disabled={!length}
+        aria-valuetext={`${formatTime(elapsed)} из ${formatTime(length)}`}
+        onPointerDown={() => { show?.(); setDrag(time); }}
+        onPointerUp={release} onLostPointerCapture={release}
+        onPointerCancel={() => setDrag(undefined)} onBlur={() => setDrag(undefined)}
+        onChange={event => {
+          const value = event.target.valueAsNumber;
+          if (drag) setDrag({ ...drag, position: value });
+          else if (Math.abs(value - position) >= .05) seek(value);
+          show?.();
+        }} />
+      {drag && <output aria-hidden>{formatTime(elapsed)}</output>}
+    </div>
+    <span>{formatTime(length)}</span>
   </div>;
 }
 
@@ -123,52 +126,45 @@ export function PlayerControls({ playback, toggleScreen, live, children }: {
   const label = quality === -1 ? levels[active] ? `Авто (${levels[active].name})` : 'Авто' : levels[quality]?.name;
   const VolumeIcon = volume === 0 ? SpeakerSlash : volume <= .5 ? SpeakerLow : SpeakerHigh;
   const options = [{ index: -1, name: 'Авто' }, ...levels];
-  return <>
+  return <div className="player-controls" data-visible={visible} onPointerDown={show}
+    onFocus={show} onClick={event => event.stopPropagation()}>
+    <button type="button" aria-label={paused ? 'Продолжить' : 'Пауза'} onClick={playback.togglePause}>
+      {paused ? <Play weight="fill" /> : <Pause weight="fill" />}
+    </button>
+    {live && !playback.atLive && <button type="button" className="player-live" aria-label="Вернуться в эфир"
+      onClick={() => {
+        player.current?.seekToLive();
+        if (paused) playback.togglePause();
+        playback.setAtLive(true);
+      }}>LIVE</button>}
     <PlayerProgress time={time} live={live} show={show} seek={position => {
       player.current?.seekTo(position);
       playback.media.onTimeUpdate(position, time.end, !!live, time.start);
     }} />
-    <div className="player-controls" data-visible={visible} onPointerDown={show}
-      onFocus={show} onClick={event => event.stopPropagation()}>
-      <button type="button" aria-label={paused ? 'Продолжить' : 'Пауза'} onClick={playback.togglePause}>
-        {paused ? <Play weight="fill" /> : <Pause weight="fill" />}
+    <input aria-label="Громкость" type="range" min={0} max={1} step={.01} value={volume}
+      onChange={event => playback.setVolume(event.target.valueAsNumber)} />
+    <button type="button" aria-label={volume ? 'Выключить звук' : 'Включить звук'} onClick={playback.toggleMute}>
+      <VolumeIcon />
+    </button>
+    {children}
+    {levels.length > 1 && (compact ? <label className="player-setting">
+      <GearSix aria-hidden />
+      <select aria-label="Качество видео" value={quality}
+        onChange={event => playback.changeQuality(Number(event.target.value))}>
+        {options.map(q => <option key={q.index} value={q.index}>{q.name}</option>)}
+      </select>
+    </label> : <div className="relative shrink-0">
+      <button type="button" className="player-quality" aria-expanded={menu} onClick={() => playback.setMenu(!menu)}>
+        <GearSix size={16} /><span>{label}</span>
       </button>
-      {live && !playback.atLive && <button type="button" className="player-live" aria-label="Вернуться в эфир"
-        onClick={() => {
-          player.current?.seekToLive();
-          if (paused) playback.togglePause();
-          playback.setAtLive(true);
-        }}>LIVE</button>}
-      <div className="player-time">
-        <span>{formatTime(Math.max(0, time.position - time.start))}</span>
-        <span aria-hidden>/</span>
-        <span>{formatTime(Math.max(0, time.end - time.start))}</span>
-      </div>
-      <input aria-label="Громкость" type="range" min={0} max={1} step={.01} value={volume}
-        onChange={event => playback.setVolume(event.target.valueAsNumber)} />
-      <button type="button" aria-label={volume ? 'Выключить звук' : 'Включить звук'} onClick={playback.toggleMute}>
-        <VolumeIcon />
-      </button>
-      {children}
-      {levels.length > 1 && (compact ? <label className="player-setting">
-        <GearSix aria-hidden />
-        <select aria-label="Качество видео" value={quality}
-          onChange={event => playback.changeQuality(Number(event.target.value))}>
-          {options.map(q => <option key={q.index} value={q.index}>{q.name}</option>)}
-        </select>
-      </label> : <div className="relative shrink-0">
-        <button type="button" className="player-quality" aria-expanded={menu} onClick={() => playback.setMenu(!menu)}>
-          <GearSix size={16} /><span>{label}</span>
-        </button>
-        {menu && <div className="quality-options">
-          {options.map(q => <button key={q.index} type="button" aria-pressed={quality === q.index}
-            onClick={() => playback.changeQuality(q.index)}>{q.name}</button>)}
-        </div>}
-      </div>)}
-      <button type="button" aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'}
-        onClick={toggleScreen}>
-        {full ? <CornersIn /> : <CornersOut />}
-      </button>
-    </div>
-  </>;
+      {menu && <div className="quality-options">
+        {options.map(q => <button key={q.index} type="button" aria-pressed={quality === q.index}
+          onClick={() => playback.changeQuality(q.index)}>{q.name}</button>)}
+      </div>}
+    </div>)}
+    <button type="button" aria-label={full ? 'Выйти из полноэкранного режима' : 'На весь экран'}
+      onClick={toggleScreen}>
+      {full ? <CornersIn /> : <CornersOut />}
+    </button>
+  </div>;
 }

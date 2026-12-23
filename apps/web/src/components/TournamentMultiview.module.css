@@ -139,9 +139,17 @@
 .score strong { font-size: 1.08em; }
 .corner { display: none; }
 .score:is([data-score="overlayBottom"], [data-score="below"]) { top: auto; bottom: .75em; }
-.stage:has(:global(.player-controls[data-visible=true]))
-  :not([data-quad="1"], [data-quad="2"]) > :is([data-board-position^="bottom"], .score[data-score="below"], .score[data-score="overlayBottom"]) {
-  bottom: min(var(--controls-height, 56px), 60%);
+.stage:has(:global(.player-controls[data-visible=true])) {
+  --board-offset: min(var(--controls-height, 56px) - var(--seek-space, 0px), 60%);
+}
+.frame:not([data-player-full]) .stage:has(:global(.player-controls[data-visible=false])) {
+  --board-offset: calc(44px - var(--seek-space, 0px));
+}
+.stage :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: var(--board-offset, 0px);
+}
+.stage :not([data-quad="1"], [data-quad="2"]) > .score:is([data-score="overlayBottom"], [data-score="below"]) {
+  bottom: var(--board-offset, .75em);
 }
 .switcher {
   min-width: 0;
@@ -239,12 +247,17 @@
   .toolbar h1 { font-size: 1.17em; }
   .toolbar a:first-child { width: 44px; margin-left: -.9em; }
   .toolbar a:last-child { display: none; }
-  .stage { border-radius: 0; --controls-height: 76px; }
+  .stage { border-radius: 0; --controls-height: 88px; }
   .screen .frame:not([data-player-full]) .stage,
   .embedded .frame:not([data-player-full]) .stage {
+    /* В нижней половине кадра 16:9 оставляем место кнопке звука ковра и двум рядам управления. */
+    --seek-space: clamp(0px, var(--controls-height) + 44px - 100vw * 9 / 32, 44px);
+    box-sizing: content-box;
+    padding-bottom: var(--seek-space);
     margin-inline: calc(-1 * var(--gutter));
     width: calc(100% + 2 * var(--gutter));
   }
+  .grid { bottom: var(--seek-space, 0px); }
   .switcher { padding-top: .6em; flex-wrap: wrap; gap: .5em; }
   .cameras { flex-basis: 100%; gap: clamp(2px, 1vw, 8px); }
   .switcher button {

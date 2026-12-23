@@ -221,8 +221,8 @@
 .bout-recording-frame .bout-summary { padding-block: .7rem; }
 .bout-recording-frame .bout-summary > .grid { max-width: 46rem; margin-inline: auto; }
 .bout-recording-frame .bout-summary a:hover { color: var(--blue); }
-[data-bout-recording] .bout-overlay-actions { bottom: max(2.5rem, env(safe-area-inset-bottom)); }
-[data-bout-recording] [data-bout-media] > span { bottom: max(2rem, env(safe-area-inset-bottom)); }
+[data-bout-recording] .bout-overlay-actions,
+[data-bout-recording] [data-bout-media] > span { bottom: calc(44px + env(safe-area-inset-bottom)); }
 @media (min-width: 768px) {
   .bout-recording-frame .bout-summary > .grid > :first-child { flex-direction: row; gap: .85rem; }
   .bout-recording-frame .bout-summary > .grid > :last-child { flex-direction: row-reverse; gap: .85rem; }
@@ -340,8 +340,14 @@ html:has([data-player-full]) { overflow: hidden; }
   right: auto;
   left: max(8px, env(safe-area-inset-left));
 }
-.watch-video:has(.player-controls[data-visible=true]) .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
-  bottom: min(var(--controls-height, 56px), 65%);
+.watch-video:has(.player-controls[data-visible=true]) {
+  --board-offset: min(var(--controls-height, 56px), 65%);
+}
+.watch-stage:not([data-player-full]) .watch-video:has(.player-controls[data-visible=false]) {
+  --board-offset: 44px;
+}
+.watch-video .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: var(--board-offset, 0px);
 }
 .watch-count {
   position: absolute;
@@ -364,13 +370,15 @@ html:has([data-player-full]) { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px 24px;
+  padding: 14px 12px 3px;
   color: #fff;
   background: linear-gradient(transparent, #000d);
   transition: opacity .18s;
 }
-.player-controls[data-visible=false]:not(:focus-within),
-.player-controls[data-visible=false]:has(:focus:not(:focus-visible)) { opacity: 0; pointer-events: none; }
+.player-controls[data-visible=false]:not(:has(:focus-visible, [data-dragging])) {
+  pointer-events: none;
+  opacity: 0;
+}
 .player-controls :is(button, .player-setting) {
   display: inline-flex;
   align-items: center;
@@ -399,70 +407,49 @@ html:has([data-player-full]) { overflow: hidden; }
   gap: 8px;
   min-width: 0;
   flex: 1;
-  font: 12px/1.3 var(--font-geist-mono), monospace;
-  overflow: hidden;
-  white-space: nowrap;
-}
-/* Узкая видимая шкала остаётся доступной и после скрытия панели. */
-.player-seek {
-  --seek-color: #ff273d;
-  --seek-height: 3px;
-  --seek-bottom: 0px;
-  position: absolute;
-  z-index: 21;
-  inset: auto 0 0;
-  height: 24px;
   color: white;
-  touch-action: none;
+  font: 12px/1.3 var(--font-geist-mono), monospace;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+}
+.player-time:has(input:disabled) { visibility: hidden; }
+[data-bout-media] > .player-time {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  padding: 8px 14px 0;
+  background: linear-gradient(transparent, #000d);
+}
+[data-bout-media="full"] > .player-time { padding-bottom: env(safe-area-inset-bottom); }
+.player-seek {
+  position: relative;
+  min-width: 0;
+  flex: 1;
 }
 .player-seek input[type=range] {
-  position: absolute;
-  inset: 0;
+  --range-track: linear-gradient(to right, #fffe var(--played), #fff7 var(--played));
+  --range-thumb: white;
+  display: block;
   width: 100%;
-  height: 100%;
-  opacity: 0;
+  height: 36px;
   margin: 0;
   touch-action: none;
 }
-.player-seek:has(input:disabled) { visibility: hidden; }
-.player-seek::before, .player-seek::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  transition: height .12s, transform .12s, bottom .12s;
+.player-seek input[type=range]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  box-shadow: 0 1px 4px #0009;
 }
-.player-seek::before {
-  inset: auto 0 var(--seek-bottom);
-  height: var(--seek-height);
-  background: linear-gradient(to right, var(--seek-color) var(--played), #ffffff70 var(--played));
+.player-seek input[type=range]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 4px #0009;
 }
-.player-seek::after {
-  left: clamp(7px, var(--played), 100% - 7px);
-  bottom: calc(var(--seek-bottom) + var(--seek-height) / 2);
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--seek-color);
-  box-shadow: 0 0 0 1px #0001, 0 1px 5px #0006;
-  transform: translate(-50%, 50%) scale(var(--thumb-scale, 0));
-}
-@media (hover: hover) {
-  .player-seek:hover {
-    --seek-height: 5px;
-    --seek-bottom: 6px;
-    --thumb-scale: 1;
-  }
-}
-.player-seek:is([data-dragging], :has(:focus-visible)) {
-  --thumb-scale: 1;
-  --seek-height: 5px;
-  --seek-bottom: 6px;
-}
-.player-seek:has(:focus-visible)::after { outline: 2px solid white; }
 .player-seek output {
   position: absolute;
   pointer-events: none;
-  bottom: calc(100% + 6px);
+  bottom: 100%;
   left: clamp(3em, var(--played), 100% - 3em);
   transform: translateX(-50%);
   border-radius: 6px;
@@ -493,7 +480,7 @@ html:has([data-player-full]) { overflow: hidden; }
 .recording-title > div:last-child { color: #ddd; }
 
 @media (width < 1024px) {
-  .watch-video { --controls-height: 76px; }
+  .watch-video { --controls-height: 88px; }
   .watch-timing:has([data-quad] [data-board-position]) + .watch-count { display: none; }
   .viewer-watch {
     --gutter: clamp(12px, 3.8vw, 26px);
@@ -591,20 +578,28 @@ html:has([data-player-full]) { overflow: hidden; }
   }
   .player-controls {
     gap: 0;
-    padding: 0 6px 32px;
+    padding: 0 6px;
+    flex-wrap: wrap;
     justify-content: space-between;
     background: linear-gradient(transparent, #0009 42%, #000c);
   }
   [data-player-full] .player-controls {
-    padding: 0 max(6px, env(safe-area-inset-right))
-      calc(32px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
   }
   .player-controls :is(button,.player-setting) { width: 44px; height: 44px; font-size: 20px; }
   .player-controls .player-live { font-size: 12px; height: 44px; background: transparent; color: white; }
+  .player-controls > button:first-child { margin-right: auto; }
   .player-controls > input { display: none; }
-  .player-time { gap: 4px; padding-inline: 3px; font-size: 11px; }
-  .player-seek { height: 32px; }
-  [data-player-full] .player-seek, [data-bout-media="full"] .player-seek { bottom: env(safe-area-inset-bottom); }
+  .player-controls .player-time { order: 1; flex-basis: 100%; padding-inline: 6px; }
+  .player-seek input[type=range] { height: 44px; }
+  /* В обычном режиме можно перемотать одним касанием даже после скрытия кнопок. */
+  .player-controls[data-visible=false]:not([data-player-full] *):not(:has(:focus-visible, [data-dragging])) {
+    --button-opacity: 0;
+    opacity: 1;
+    background: linear-gradient(transparent 45%, #000b);
+  }
+  .player-controls > :not(.player-time) { opacity: var(--button-opacity, 1); }
+  .player-controls:not([data-player-full] *) .player-time { pointer-events: auto; }
   [data-keyboard] .viewer-watch .watch-bar, [data-keyboard] .viewer-watch header,
   [data-keyboard] .viewer-watch .player-cameras { display: none; }
   [data-keyboard] .watch-stage:not([data-player-full]) .watch-video { max-height: 46%; }
