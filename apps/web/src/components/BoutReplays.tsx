@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { Play } from '@phosphor-icons/react';
+import { useId, useRef, useState, type TouchEvent } from 'react';
+import { ArrowsClockwise, Clock, Play, Trophy } from '@phosphor-icons/react';
 import { useBoutSection } from '@/hooks/useBoutCards';
 import { ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { eventPath, stageLabel, uniqueItems } from '@/lib/catalog';
+import { VICTORY_METHOD_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
+import { BoutElapsedTime } from './BoutCardMedia';
 import { BoutLike } from './BoutLike';
 import { boutScoreText } from './BoutResult';
 import { MoreResults } from './catalog/CatalogStates';
@@ -30,26 +32,72 @@ function participant(bout: Bout, side: 'red' | 'blue') {
 
 function ReplayCard({ bout, eventId, venues, from }: Props & { bout: RecordedBout }) {
   const [failedPreview, setFailedPreview] = useState<string>();
+  const [turns, setTurns] = useState(0);
+  const back = turns % 2 !== 0;
+  const infoId = useId();
+  const swipe = useRef<{ clientX: number; clientY: number }>();
   const { previewUrl, partial } = bout.recording;
   const path = eventPath(eventId);
   const corners = { red: participant(bout, 'red'), blue: participant(bout, 'blue') };
+  const winner = bout.winner && corners[bout.winner];
+  const method = bout.victoryMethod && VICTORY_METHOD_LABELS[bout.victoryMethod];
+  const detail = [method, winner?.athlete?.school].filter(Boolean).join(' · ');
   const score = boutScoreText(bout);
   const venue = venues?.find(v => v.number === bout.venueNumber)?.name || `Ковёр ${bout.venueNumber}`;
   const meta = [stageLabel(bout.stage, true), venue].filter(Boolean).join(' · ');
   const status = partial ? 'Запись до обрыва' : 'Запись';
 
+  function endSwipe(event: TouchEvent) {
+    const start = swipe.current;
+    swipe.current = undefined;
+    if (!start || event.touches.length) return;
+    const point = event.changedTouches[0];
+    const dx = point.clientX - start.clientX;
+    const dy = point.clientY - start.clientY;
+    if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    event.preventDefault();
+    setTurns(value => value + Math.sign(dx));
+  }
+
   return <article className={styles.card}>
     <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}&from=${from}`}
       className={styles.open}
+      onTouchStart={event => { swipe.current = event.touches.length === 1 ? event.touches[0] : undefined; }}
+      onTouchCancel={() => { swipe.current = undefined; }}
+      onTouchEnd={endSwipe}
+      aria-describedby={back ? infoId : undefined}
       aria-label={`${status} · ${corners.red.name} · ${score} · ${corners.blue.name} · ${meta}`}>
-      <span className={styles.cover}>
-        {previewUrl && previewUrl !== failedPreview && (
-          <img src={previewUrl} loading="lazy" decoding="async" alt="" onError={() => setFailedPreview(previewUrl)} />
-        )}
-        <span className={styles.play}><Play weight="fill" aria-hidden /></span>
-        {partial && <span className={styles.badge}>{status}</span>}
+      <span className={styles.turn} style={{ transform: `perspective(900px) rotateY(${turns * 180}deg)` }}>
+        <span className={styles.cover} aria-hidden={back}>
+          {previewUrl && previewUrl !== failedPreview && (
+            <img src={previewUrl} loading="lazy" decoding="async" alt="" onError={() => setFailedPreview(previewUrl)} />
+          )}
+          <span className={styles.play}><Play weight="fill" aria-hidden /></span>
+          {partial && <span className={styles.badge}>{status}</span>}
+        </span>
+        <span className={styles.info} id={infoId} aria-hidden={!back} data-winner={bout.winner}>
+          <span className={styles.label}>
+            {winner && <Trophy weight="fill" aria-hidden />}
+            {winner ? 'Победитель' : 'Итог схватки'}
+          </span>
+          <strong title={winner?.name}>{winner?.name || score}</strong>
+          {detail && <span className={styles.detail} title={detail}>{detail}</span>}
+          <span className={styles.facts}>
+            {bout.weightClass && <span className={styles.weight} title={bout.weightClass}>{bout.weightClass}</span>}
+            {bout.startedAt && bout.endedAt && <span>
+              <Clock aria-hidden /><BoutElapsedTime {...bout} />
+            </span>}
+            {partial && <span>{status}</span>}
+          </span>
+        </span>
       </span>
     </Link>
+    <button type="button" className={styles.flip} aria-expanded={back} aria-controls={infoId}
+      aria-label={`${back ? 'К превью' : 'Перевернуть карточку'} · ${corners.red.name} — ${corners.blue.name}`}
+      aria-describedby={back ? infoId : undefined}
+      onClick={() => setTurns(value => value + (back ? -1 : 1))}>
+      <span><ArrowsClockwise weight="bold" aria-hidden /><span>{back ? 'К превью' : 'Перевернуть'}</span></span>
+    </button>
     <div className={styles.pair}>
       {(['red', 'blue'] as const).map(side => {
         const { athlete, name } = corners[side];

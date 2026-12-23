@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Broadcasts } from '@/app/events/[eventId]/LocalTournament';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { BoutReplays } from './BoutReplays';
 import { TournamentMultiview } from './TournamentMultiview';
 
 jest.mock('next/link', () => 'a');
@@ -82,6 +83,68 @@ it('добавляет запись в общую ленту турнира, в�
   expect(blue.findByProps({ 'aria-hidden': true }).children).toContain('ПП');
   clearInterval(frames);
   expect(root.findByType('video')).toBe(live);
+});
+
+it('переворачивает только выбранное превью и берёт победителя из протокола даже при меньшем счёте', async () => {
+  const fall = {
+    ...bout, winner: 'blue', victoryMethod: 'fall', blueAthlete: { ...bout.blueAthlete, school: 'Вымпел' },
+    startedAt: '2026-12-23T12:00:00Z', endedAt: '2026-12-23T12:03:15Z',
+  };
+  const get = jest.spyOn(api, 'get').mockResolvedValue({ items: [fall, { ...bout, id: 'f2' }], nextCursor: null });
+  const root = await show(<BoutReplays eventId="cup" from="multiview" />);
+  const [first, second] = root.findAllByType('article');
+  const flip = first.findByType('button');
+  expect(flip.props['aria-label']).toMatch(/Перевернуть.*Иван Иванов.*Пётр Петров/);
+  act(() => flip.props.onClick());
+  expect(flip.props['aria-expanded']).toBe(true);
+  expect(second.findByType('button').props['aria-expanded']).toBe(false);
+  const info = first.findByProps({ id: flip.props['aria-controls'] });
+  expect(info.props['aria-hidden']).toBe(false);
+  expect(info.findByType('strong').children).toContain('Пётр Петров');
+  expect(info.findByType('time').children).toEqual(['03:15']);
+  expect(info.findByProps({ children: '74 кг' })).toBeDefined();
+  expect(info.findByProps({ children: 'Туше · Вымпел' })).toBeDefined();
+  expect(get).toHaveBeenCalledTimes(1);
+  get.mockResolvedValue({ items: [{ ...bout, id: 'new' }, fall], nextCursor: null });
+  await advance(15_100);
+  const [added, previous] = root.findAllByType('article');
+  expect(added.findByType('button').props['aria-expanded']).toBe(false);
+  expect(previous.findByType('button').props['aria-expanded']).toBe(true);
+  act(() => flip.props.onClick());
+  expect(flip.props['aria-expanded']).toBe(false);
+  expect(first.findByProps({ href: '/events/cup?boutId=f1&from=multiview' })).toBeDefined();
+});
+
+it('смахивает превью в обе стороны без перехода, оставляя тап, прокрутку и отмену жеста браузеру', async () => {
+  jest.spyOn(api, 'get').mockResolvedValue({ items: [bout], nextCursor: null });
+  const root = await show(<BoutReplays eventId="cup" from="broadcasts" />);
+  const flip = root.findByType('button');
+  const link = root.findByProps({ href: '/events/cup?boutId=f1&from=broadcasts' });
+  const start = { clientX: 120, clientY: 100 };
+  const preventDefault = jest.fn();
+  function swipe(x: number, y: number, interrupt?: 'cancel' | 'pinch') {
+    act(() => {
+      link.props.onTouchStart({ touches: [start] });
+      if (interrupt === 'cancel') link.props.onTouchCancel();
+      if (interrupt === 'pinch') link.props.onTouchStart({ touches: [start, start] });
+      link.props.onTouchEnd({ touches: [], changedTouches: [{ clientX: x, clientY: y }], preventDefault });
+    });
+  }
+  swipe(121, 102);
+  swipe(50, 220);
+  swipe(10, 100, 'cancel');
+  swipe(10, 100, 'pinch');
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(flip.props['aria-expanded']).toBe(false);
+  swipe(30, 94);
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(flip.props['aria-expanded']).toBe(true);
+  const back = root.findByProps({ id: flip.props['aria-controls'] });
+  expect(back.findByType('strong').children).toEqual(['5 : 2']);
+  expect(back.findAllByType('time')).toHaveLength(0);
+  swipe(220, 100);
+  expect(flip.props['aria-expanded']).toBe(false);
+  expect(preventDefault).toHaveBeenCalledTimes(2);
 });
 
 it('убирает отозванную запись и не придумывает профиль или стадию для быстрой схватки', async () => {

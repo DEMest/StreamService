@@ -27,15 +27,33 @@
   isolation: isolate;
   container-type: inline-size;
 }
-.open, .cover { display: grid; border-radius: var(--cover-radius, 14px); }
+.open {
+  display: grid;
+  border-radius: var(--cover-radius, 14px);
+  touch-action: pan-y pinch-zoom;
+}
 .open::after { content: ''; position: absolute; inset: 0; z-index: 1; }
-.cover {
+.turn {
   position: relative;
-  place-items: center;
-  overflow: hidden;
+  transform-style: preserve-3d;
   aspect-ratio: 16 / 9;
   width: 100%;
+  transition: transform .36s ease-in-out;
+}
+.cover, .info {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--cover-radius, 14px);
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transition: visibility 0s .18s;
   color: white;
+}
+.turn > [aria-hidden=true] { visibility: hidden; }
+.cover {
+  display: grid;
+  place-items: center;
   background: linear-gradient(115deg, #842033, #241f39 45%, #152450 65%, #1854a2);
 }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -53,15 +71,97 @@
 }
 .badge {
   position: absolute;
-  top: .8em;
-  left: .8em;
+  top: 10px;
+  left: 10px;
   border-radius: .6em;
-  padding: .3em .65em;
-  font-size: .79em;
+  padding: .3em .5em;
+  font-size: 12px;
+  max-width: calc(100% - 75px);
+  line-height: 1.15;
   font-weight: 600;
 }
+.info {
+  transform: rotateY(180deg);
+  background: radial-gradient(ellipse at 100% 100%, var(--corner, #2c3040), transparent 80%), #12141b;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0 5.5cqw max(30px, 11.5cqw);
+  font-size: clamp(12px, 4.1cqw, 16px);
+  line-height: 1.25;
+}
+.info[data-winner=red] { --corner: #712634; }
+.info[data-winner=blue] { --corner: #153f86; }
+.label, .facts, .facts > span {
+  display: flex;
+  align-items: center;
+  gap: .42em;
+  font-weight: 570;
+}
+.label { flex: none; height: 52px; color: #d6dae5; }
+.label svg { color: #ffcd53; font-size: 1.27em; }
+.info strong {
+  margin: auto 0 1.2cqw;
+  font-size: 7cqw;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.info strong, .detail, .facts .weight {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail { color: #d6dae5; }
+.facts { gap: 4cqw; margin-top: auto; font-variant-numeric: tabular-nums; }
+.facts:not(:empty) {
+  padding-top: 2.5cqw;
+  border-top: 1px solid #ffffff30;
+}
+.facts > span { flex: none; }
+.facts .weight { flex: initial; }
+.facts svg { font-size: 1.15em; }
+.flip {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 24px;
+  color: white;
+}
+.card:has(.like) .flip { right: 56px; }
+.flip > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 20px;
+  background: #101113cf;
+  font-size: 12px;
+  font-weight: 630;
+}
+.flip[aria-expanded=true] > span { background: #ffffff24; }
+.flip svg { font-size: 18px; }
+.flip > span > span { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .flip { right: 10px; transition: opacity .16s; }
+  .card:not(:hover, :focus-within) .flip[aria-expanded=false] { opacity: 0; pointer-events: none; }
+  .flip > span { gap: 5px; padding-inline: 10px; }
+  .flip > span > span { display: inline; }
+  .flip:is(:hover, :focus-visible) > span { color: var(--ink); background: white; }
+  .badge { max-width: calc(100% - 150px); }
+  .card:has(.like) .badge { max-width: calc(100% - 192px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn, .cover, .info, .flip { transition: none; }
+}
 .open:is(:hover, :focus-visible) .play { background: var(--blue); }
-.open:focus-visible, .corner a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.open:focus-visible, .corner a:focus-visible, .flip:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -119,8 +219,8 @@
 .like {
   position: absolute;
   z-index: 2;
-  right: .6em;
-  top: .6em;
+  right: 6px;
+  top: 4px;
   border-radius: 50%;
   background: var(--paper);
 }
