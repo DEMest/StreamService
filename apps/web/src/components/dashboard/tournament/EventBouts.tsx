@@ -231,6 +231,7 @@ function ImportForm({ event, refresh }: { event: StudioEvent; refresh: () => Pro
 }
 
 const athleteName = (athlete: Athlete | null) => athlete ? `${athlete.lastName} ${athlete.firstName}` : 'Участник не указан';
+const arenaRoundName = { semifinal: 'Полуфинал', bronze: 'За бронзу', final: 'Финал' };
 
 function EmptySchedule({ event }: { event: StudioEvent }) {
   if (event.endedAt) return <p className="text-sm text-studio-muted">Схваток нет.</p>;
@@ -312,6 +313,9 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
         <ul className="divide-y divide-studio-line">
           {bouts.map((bout) => <li key={bout.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
             <div className="min-w-0 break-words">
+              {bout.pendingArenaRound && <p className="text-sm text-studio-label">
+                {arenaRoundName[bout.pendingArenaRound]} · Ждём участников из Arena
+              </p>}
               <p className="text-studio-title">{bout.quickStart
                 ? `${bout.redLabel || cornerLabel.red} — ${bout.blueLabel || cornerLabel.blue}`
                 : <>
@@ -328,7 +332,9 @@ export function EventBouts({ event, refresh }: { event: StudioEvent; refresh: ()
             <div className="flex flex-wrap gap-2">
               {bout.quickStart
                 ? <Link className={buttonClass} href={secretaryUrl(event.id)}>На пульт «Секретарь»</Link>
-                : <button type="button" className={buttonClass} aria-label={`Изменить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
+                : !bout.pendingArenaRound && <button type="button" className={buttonClass}
+                  aria-label={`Изменить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`}
+                  onClick={() => setEditing(bout.id)} disabled={editing !== undefined || busy}>Изменить</button>}
               {!bout.quickStart && bout.status === 'waiting' && <button type="button" className={`${buttonClass} studio-remove`}
                 aria-label={`Удалить схватку ${bout.sequence ?? ''} на ковре ${venue.number}`} disabled={editing !== undefined || busy}
                 onClick={() => void remove(bout)}>Удалить</button>}

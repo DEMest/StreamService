@@ -34,6 +34,25 @@ import { inStudioOrg } from './studio-transaction';
 
 const STUDIO_URL = '/api/v1/org/events';
 const eventSummarySelect = { id: true, title: true, publishedAt: true, ...calendarSelect } as const;
+const premiereBoutSelect = {
+  venueId: true, startedAt: true, endedAt: true, arenaNumber: true, arenaStage: true, arenaRosterConflict: true,
+  redAthlete: { select: { id: true, orgId: true } }, blueAthlete: { select: { id: true, orgId: true } },
+} satisfies Prisma.BoutSelect;
+type PremiereBout = Prisma.BoutGetPayload<{ select: typeof premiereBoutSelect }>;
+
+function pendingArenaRound(bout: PremiereBout, orgId: string) {
+  const { redAthlete, blueAthlete } = bout;
+  if (bout.arenaNumber === null || bout.arenaRosterConflict || boutStatus(bout) !== 'waiting') return;
+  if (redAthlete && blueAthlete) return;
+  const known = redAthlete ?? blueAthlete;
+  if (known && known.orgId !== orgId) return;
+  // Arena передаёт roundFriendlyName. «1/4 Final» тоже содержит Final, поэтому сравниваем целиком.
+  switch (bout.arenaStage) {
+    case '1/2 Final': return 'semifinal';
+    case 'Final 3-5': return 'bronze';
+    case 'Final 1-2': return 'final';
+  }
+}
 
 function eventNotFound() {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
@@ -179,6 +198,7 @@ export class StudioEventService {
         localTime: bout.scheduledAt ? toLocalTime(bout.scheduledAt, formatter) : null,
         red: bout.redAthlete?.orgId === orgId ? toAthlete(bout.redAthlete, delegated ? eventId : undefined) : null,
         blue: bout.blueAthlete?.orgId === orgId ? toAthlete(bout.blueAthlete, delegated ? eventId : undefined) : null,
+        pendingArenaRound: pendingArenaRound(bout, orgId),
         ...(bout.quickStart && { quickStart: true }),
         ...((bout.quickStart || bout.redLabel || bout.blueLabel) && { redLabel: bout.redLabel, blueLabel: bout.blueLabel }),
         status: boutStatus(bout),
@@ -249,14 +269,15 @@ export class StudioEventService {
       if (!venues.length || venues.some(({ stream }) => stream && stream.orgId !== orgId)) {
         throw new ConflictException('Настройте ковры турнира перед публикацией');
       }
-      const bouts = await tx.bout.findMany({
-        where: { eventId }, select: { venueId: true, redAthlete: { select: { id: true, orgId: true } }, blueAthlete: { select: { id: true, orgId: true } } },
-      });
+      const bouts = await tx.bout.findMany({ where: { eventId }, select: premiereBoutSelect });
       const venueIds = new Set(venues.map(({ id }) => id));
-      if (bouts.some(({ venueId, redAthlete, blueAthlete }) =>
-        !venueIds.has(venueId) || redAthlete?.orgId !== orgId || blueAthlete?.orgId !== orgId || redAthlete.id === blueAthlete.id,
-      )) {
-        throw new ConflictException('Укажите двух спортсменов для каждой схватки в расписании');
+      for (const bout of bouts) {
+        const { venueId, redAthlete, blueAthlete } = bout;
+        if (!venueIds.has(venueId)) throw new ConflictException('Проверьте ковры схваток в расписании');
+        if (pendingArenaRound(bout, orgId)) continue;
+        if (redAthlete?.orgId !== orgId || blueAthlete?.orgId !== orgId || redAthlete.id === blueAthlete.id) {
+          throw new ConflictException('Проверьте состав пар. Без обоих участников доступны только ожидающие полуфиналы и медальные схватки из Arena.');
+        }
       }
       // Пока ждали блокировку турнира, организатор мог отключить профиль.
       // Проверяем его в обновлённой строке до фиксации публикации.

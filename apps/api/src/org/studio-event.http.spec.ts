@@ -1010,6 +1010,50 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     expect(await prisma.bout.count({ where: { eventId: id } })).toBe(10);
   });
 
+  it('публикует сетку Arena до определения одного или обоих участников полуфиналов и медальных схваток', async () => {
+    const eventId = await create(studioUrl, input);
+    const studio = `${studioUrl}/${eventId}`;
+    const venueId = await create(studio + '/venues', { number: 1 });
+    const first = await create(studio + '/bouts', { venueId, red, blue });
+    const { redAthleteId } = await prisma.bout.findUniqueOrThrow({ where: { id: first } });
+    const rounds = ['1/2 Final', 'Final 3-5', 'Final 1-2'];
+    await prisma.bout.createMany({ data: rounds.map((arenaStage, i) => ({
+      eventId, venueId, arenaStage, sequence: i + 2, arenaNumber: i + 2, externalId: `uww:cup:f${i}`,
+      redAthleteId: i === 0 ? redAthleteId : null,
+    })) });
+
+    const draft = await send(studio, 'GET').then(r => r.json());
+    expect(draft.bouts.map(b => b.pendingArenaRound)).toEqual([undefined, 'semifinal', 'bronze', 'final']);
+    expect((await send(studio + '/publish', 'POST')).status).toBe(200);
+    const visible = await fetch(`${base}${publicUrl}/${eventId}/bouts`).then(r => r.json());
+    expect(visible.items).toHaveLength(4);
+    expect(visible.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: draft.bouts[1].id, status: 'waiting', redAthlete: expect.any(Object), blueAthlete: null }),
+      expect.objectContaining({ id: draft.bouts[3].id, status: 'waiting', redAthlete: null, blueAthlete: null }),
+    ]));
+  });
+
+  it('не пропускает неполные пары вне сетки финалов Arena, конфликт и чужого спортсмена', async () => {
+    const eventId = await create(studioUrl, input);
+    const studio = `${studioUrl}/${eventId}`;
+    const venueId = await create(studio + '/venues', { number: 1 });
+    const foreign = await prisma.athlete.create({ data: {
+      orgId: outsiderOrgId, identityKey: randomUUID(), lastName: 'Чужой', firstName: 'Участник',
+    } });
+    const final = { eventId, venueId, arenaStage: 'Final 1-2', arenaNumber: 8, externalId: 'uww:cup:f8' };
+    for (const invalid of [
+      { arenaNumber: null, externalId: null }, { arenaStage: '1/4 Final' }, { arenaStage: null },
+      { arenaRosterConflict: true }, { startedAt: new Date() }, { blueAthleteId: foreign.id },
+    ]) {
+      const { id } = await prisma.bout.create({ data: { ...final, ...invalid } });
+      const draft = await send(studio, 'GET').then(r => r.json());
+      expect(draft.bouts[0].pendingArenaRound).toBeUndefined();
+      expect((await send(studio + '/publish', 'POST')).status).toBe(409);
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).publishedAt).toBeNull();
+      await prisma.bout.delete({ where: { id } });
+    }
+  });
+
   it('публикует пустое расписание только с активным «Секретарём» и ковром, сохраняя проверку пар', async () => {
     const eventId = await create(studioUrl, input);
     const studio = `${studioUrl}/${eventId}`;

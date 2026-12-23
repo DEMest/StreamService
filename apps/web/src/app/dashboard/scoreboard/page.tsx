@@ -104,6 +104,9 @@ function ScoreEditor({ bout, canStart, busy, offline, error, onAction }: {
     { red: String(bout.redScore), blue: String(bout.blueScore) };
   const score = { redScore: Number(red), blueScore: Number(blue) };
   const hint = useId();
+  if (bout.waitingForArena) return <p role="status" className="text-sm text-studio-label">
+    Ждём состав пары из Arena. Когда появятся оба участника, можно будет начать схватку или записать итог.
+  </p>;
   const validRed = isValidScore(red);
   const validBlue = isValidScore(blue);
   const valid = validRed && validBlue;

@@ -89,6 +89,37 @@ it('показывает очередь только выбранного ков
   expect(rows()).toHaveLength(1);
 });
 
+it('показывает действия ручного табло, когда Arena передала обоих участников', async () => {
+  const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'live' };
+  const bout = {
+    id: 'final', status: 'waiting', clipStatus: 'no_stream', redScore: 0, blueScore: 0, redLastName: 'Громов',
+  };
+  let ready = false;
+  get.mockImplementation(async path => path.endsWith('/cup') ? {
+    ...event, venues: [{ id: 'mat', number: 1, bouts: [
+      ready ? { ...bout, blueLastName: 'Ветров', revision: 1 } : { ...bout, waitingForArena: true, revision: 0 },
+    ] }],
+  } : { items: [event], nextCursor: null });
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}>
+      <StudioScoreboardPage searchParams={{ eventId: 'cup' }} />
+    </QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  const buttons = () => tree.root.findAllByType('button').map(button => button.children[0]);
+  expect(JSON.stringify(tree.toJSON())).toContain('Ждём состав пары из Arena');
+  expect(buttons()).not.toContain('Начать схватку');
+  expect(buttons()).not.toContain('Записать итог');
+
+  ready = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['studio-scoreboard', 'cup'] });
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Ждём состав пары из Arena');
+  expect(buttons()).toEqual(expect.arrayContaining(['Начать схватку', 'Записать итог']));
+});
+
 it('в завершённой схватке объясняет, почему запись обрывается', async () => {
   const event = { id: 'cup', title: 'Кубок', isPublished: true, status: 'finished' };
   const bout = { id: 'one', status: 'finished', clipStatus: 'partial', redScore: 5, blueScore: 2, revision: 3 };
