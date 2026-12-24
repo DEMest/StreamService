@@ -80,15 +80,17 @@
   line-height: 1.15;
   font-weight: 600;
 }
-.info {
-  transform: rotateY(180deg);
-  background: radial-gradient(ellipse at 100% 100%, var(--corner, #2c3040), transparent 80%), #12141b;
+.info, .recap {
   display: flex;
   flex-direction: column;
   text-align: left;
+  line-height: 1.25;
+}
+.info {
+  transform: rotateY(180deg);
+  background: radial-gradient(ellipse at 100% 100%, var(--corner, #2c3040), transparent 80%), #12141b;
   padding: 0 5.5cqw max(30px, 11.5cqw);
   font-size: clamp(12px, 4.1cqw, 16px);
-  line-height: 1.25;
 }
 .info[data-winner=red] { --corner: #712634; }
 .info[data-winner=blue] { --corner: #153f86; }
@@ -121,6 +123,31 @@
 .facts > span { flex: none; }
 .facts .weight { flex: initial; }
 .facts svg { font-size: 1.15em; }
+.recap {
+  min-width: 0;
+  gap: .45em;
+  font-size: clamp(14px, 2cqw, 19px);
+}
+.recap .label { height: auto; }
+.recap strong {
+  font-size: clamp(24px, 4.4cqw, 46px);
+  font-weight: 720;
+  line-height: 1.1;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.recap .detail { white-space: normal; }
+.recap .facts {
+  margin: .55em 0 1.1em;
+  padding-top: .9em;
+  gap: 1.2em;
+  flex-wrap: wrap;
+}
+@container (height < 285px) {
+  .recap { font-size: 13px; gap: .2em; }
+  .recap .label { min-height: 34px; }
+  .recap .facts { margin: .3em 0 .6em; padding-top: .5em; gap: .8em; }
+}
 .flip {
   position: absolute;
   z-index: 2;

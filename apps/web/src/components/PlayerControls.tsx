@@ -98,7 +98,7 @@ export function usePlayback(
     player, compact, full, visible, show, buffering, time, atLive, volume, paused,
     surface: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: leave },
     onVideoClick,
-    setVolume, toggleMute, togglePause, setAtLive, quality, active, changeQuality, menu, setMenu,
+    setVolume, toggleMute, togglePause, setPaused, setAtLive, quality, active, changeQuality, menu, setMenu,
     media: { ref: player, volume, onTimeUpdate: update, onQualityChange: setActive,
       onBuffering: setBuffering, onMutedFallback: () => setVolume(0) },
   };
@@ -142,8 +142,9 @@ export function PlayerProgress({ time, live, seek, show }: {
   </div>;
 }
 
-export function PlayerControls({ playback, toggleScreen, live, children }: {
+export function PlayerControls({ playback, toggleScreen, live, children, onSeek }: {
   playback: ReturnType<typeof usePlayback>; toggleScreen: () => void; live?: boolean; children?: ReactNode;
+  onSeek?: () => void;
 }) {
   const { player, compact, full, paused, volume, quality, active, menu, time, visible, show } = playback;
   const levels = player.current?.getQualityLevels() ?? [];
@@ -162,6 +163,7 @@ export function PlayerControls({ playback, toggleScreen, live, children }: {
         playback.setAtLive(true);
       }}>LIVE</button>}
     <PlayerProgress time={time} live={live} show={show} seek={position => {
+      onSeek?.();
       player.current?.seekTo(position);
       playback.media.onTimeUpdate(position, time.end, !!live, time.start);
     }} />

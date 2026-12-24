@@ -70,6 +70,7 @@ model Account {
   organizations     Organization[]
   sessions          AccountSession[]
   boutLikes         BoutLike[]
+  boutComments      BoutComment[]
   tournamentSubscriptions TournamentSubscription[]
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
@@ -792,6 +793,7 @@ model Bout {
   timing        TimingPoint[]
   scoreActions  BoutScoreAction[]
   likes         BoutLike[]
+  comments      BoutComment[]
   recordings    BoutRecording[]
 
   @@unique([eventId, externalId])
@@ -851,6 +853,20 @@ model BoutLike {
 
   @@id([accountId, boutId])
   @@index([boutId])
+}
+
+/// Обсуждение записи остаётся у схватки после завершения эфира.
+model BoutComment {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  boutId    String
+  bout      Bout     @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  text      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  @@index([boutId, createdAt, id])
+  @@index([accountId])
 }
 
 model TournamentSubscription {

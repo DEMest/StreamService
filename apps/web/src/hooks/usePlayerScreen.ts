@@ -1,25 +1,32 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-// В Safari на iPhone Fullscreen API для контейнера доступен не всегда.
-// Растягиваем тот же контейнер, чтобы не потерять кадрирование, звук и позицию.
-export function usePlayerScreen(autoLandscape = false) {
+// На iPhone системный полноэкранный режим для контейнера доступен не всегда.
+// Тогда остаёмся в том же плеере на всю видимую область, с кадрированием и табло.
+export function useFullscreenFrame(full: boolean, close: () => void) {
   const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!full) {
+      if (frame.current && document.fullscreenElement === frame.current) void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    const changed = () => { if (!document.fullscreenElement) close(); };
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, [full, close]);
+  function request() {
+    if (document.fullscreenEnabled && frame.current?.requestFullscreen) {
+      void frame.current.requestFullscreen().catch(() => {});
+    }
+  }
+  return { frame, request };
+}
+
+export function usePlayerScreen(autoLandscape = false) {
   const [expanded, setExpanded] = useState(false);
   const [landscape, setLandscape] = useState(false);
   const [minimized, setMinimized] = useState(false);
-
-  useEffect(() => {
-    const changed = () => {
-      if (!document.fullscreenElement) {
-        setExpanded(false);
-        setMinimized(landscape);
-      }
-    };
-    document.addEventListener('fullscreenchange', changed);
-    return () => document.removeEventListener('fullscreenchange', changed);
-  }, [landscape]);
 
   useEffect(() => {
     if (!autoLandscape) return;
@@ -36,25 +43,22 @@ export function usePlayerScreen(autoLandscape = false) {
 
   // Выход из ручного полноэкранного режима в портрете не отменяет следующий поворот.
   const full = expanded || (autoLandscape && landscape && !minimized);
-  function close() {
-    if (frame.current && document.fullscreenElement === frame.current) void document.exitFullscreen().catch(() => {});
+  const close = useCallback(() => {
     setExpanded(false);
     setMinimized(landscape);
-  }
+  }, [landscape]);
+  const { frame, request } = useFullscreenFrame(full, close);
   useEffect(() => {
     if (!full) return;
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [full, landscape]);
+  }, [full, close]);
 
   function toggle() {
     if (full) return close();
     setExpanded(true);
-    if (document.fullscreenEnabled && frame.current?.requestFullscreen) {
-      // Если браузер отказал, остаёмся в режиме на всю видимую область.
-      void frame.current.requestFullscreen().catch(() => {});
-    }
+    request();
   }
 
   return { frame, full, toggle, close };

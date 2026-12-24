@@ -135,7 +135,9 @@ export function TournamentPlayer({
   const urls = Array.from(sources.keys());
   const lead = active?.hlsUrl ?? undefined;
   const screen = usePlayerScreen(!desktop && !mini && !!lead);
-  const menu = useTournamentMenu(event, !!standalone && !mini && (!screen.full || !desktop), desktop);
+  const menu = useTournamentMenu(event, {
+    desktop, enabled: !!standalone && !mini && (!screen.full || !desktop), section: 'broadcasts',
+  });
   const { playback, controlsFor } = useTournamentPlayback(urls, lead, screen.full, !desktop);
   const lostAudio = !!audioUrl && !cameras.some(v => v.hlsUrl === audioUrl);
   const ended = !lead || activeChannel !== lastChannel;
@@ -206,7 +208,8 @@ export function TournamentPlayer({
           <button aria-label="Закрыть мини-плеер" onClick={onClose}><X /></button>
         </div>}
         {lead ? <div ref={screen.frame} className={styles.frame} data-player-full={screen.full || undefined}
-          data-chat={showChat || undefined}>
+          data-chat={showChat || undefined} data-sections={!!menu.sidebar || undefined}>
+          {menu.sidebar}
           <div className={styles.stage} data-menu-swipe="" {...playback.surface} onClick={mini ? undefined : playback.onVideoClick}>
             <div className={styles.grid} data-count={urls.length}
               data-preset={urls.length > 1 ? layout?.preset : undefined}>
@@ -297,10 +300,11 @@ export function TournamentPlayer({
             </div>
           </aside>}
           {menu.drawer}
-        </div> : <>
+        </div> : <div className={styles.ended}>
+          {menu.sidebar}
           <p role="status">{event.isLive ? 'Ожидаем начало трансляции…' : 'Эфир завершён.'}</p>
           {menu.drawer}
-        </>}
+        </div>}
         {!mini && venues.some(v => !v.hlsUrl) && <div className={styles.offline}>
           {venues.filter(v => !v.hlsUrl).map(v => {
             const score = info(v);

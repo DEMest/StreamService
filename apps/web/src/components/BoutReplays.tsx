@@ -1,16 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useRef, useState, type TouchEvent } from 'react';
-import { ArrowsClockwise, Clock, Play, Trophy } from '@phosphor-icons/react';
+import { useId, useState } from 'react';
+import { ArrowsClockwise, Play } from '@phosphor-icons/react';
+import { useSwipeTurn } from '@/hooks/useSwipeTurn';
 import { useBoutSection } from '@/hooks/useBoutCards';
 import { ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { eventPath, stageLabel, uniqueItems } from '@/lib/catalog';
 import { rememberReplay } from '@/lib/replay-navigation';
-import { VICTORY_METHOD_LABELS } from '@/lib/scoreboard';
 import { AthleteAvatar } from './AthleteFace';
-import { BoutElapsedTime } from './BoutCardMedia';
 import { BoutLike } from './BoutLike';
+import { BoutReplayInfo, replayCorner } from './BoutReplayInfo';
 import { boutScoreText } from './BoutResult';
 import { MoreResults } from './catalog/CatalogStates';
 import styles from './BoutReplays.module.css';
@@ -24,48 +24,24 @@ type Props = {
   from: 'multiview' | 'recordings';
 };
 
-function participant(bout: Bout, side: 'red' | 'blue') {
-  const athlete = side === 'red' ? bout.redAthlete : bout.blueAthlete;
-  const label = side === 'red' ? bout.redLabel : bout.blueLabel;
-  const name = athlete && [athlete.firstName, athlete.lastName].filter(Boolean).join(' ');
-  return { athlete, name: name || label || (side === 'red' ? 'Красный угол' : 'Синий угол') };
-}
-
 function ReplayCard({ bout, eventId, venues, from }: Props & { bout: RecordedBout }) {
   const [failedPreview, setFailedPreview] = useState<string>();
   const [turns, setTurns] = useState(0);
   const back = turns % 2 !== 0;
   const infoId = useId();
-  const swipe = useRef<{ clientX: number; clientY: number }>();
+  const swipe = useSwipeTurn(dx => setTurns(value => value + dx));
   const { previewUrl, partial } = bout.recording;
   const path = eventPath(eventId);
-  const corners = { red: participant(bout, 'red'), blue: participant(bout, 'blue') };
-  const winner = bout.winner && corners[bout.winner];
-  const method = bout.victoryMethod && VICTORY_METHOD_LABELS[bout.victoryMethod];
-  const detail = [method, winner?.athlete?.school].filter(Boolean).join(' · ');
+  const corners = { red: replayCorner(bout, 'red'), blue: replayCorner(bout, 'blue') };
   const score = boutScoreText(bout);
   const venue = venues?.find(v => v.number === bout.venueNumber)?.name || `Ковёр ${bout.venueNumber}`;
   const meta = [stageLabel(bout.stage, true), venue].filter(Boolean).join(' · ');
   const status = partial ? 'Запись до обрыва' : 'Запись';
 
-  function endSwipe(event: TouchEvent) {
-    const start = swipe.current;
-    swipe.current = undefined;
-    if (!start || event.touches.length) return;
-    const point = event.changedTouches[0];
-    const dx = point.clientX - start.clientX;
-    const dy = point.clientY - start.clientY;
-    if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
-    event.preventDefault();
-    setTurns(value => value + Math.sign(dx));
-  }
-
   return <article className={styles.card}>
     <Link prefetch={false} href={`${path}?boutId=${encodeURIComponent(bout.id)}&from=${from}`}
       className={styles.open} onClick={rememberReplay}
-      onTouchStart={event => { swipe.current = event.touches.length === 1 ? event.touches[0] : undefined; }}
-      onTouchCancel={() => { swipe.current = undefined; }}
-      onTouchEnd={endSwipe}
+      {...swipe}
       aria-describedby={back ? infoId : undefined}
       aria-label={`${status} · ${corners.red.name} · ${score} · ${corners.blue.name} · ${meta}`}>
       <span className={styles.turn} style={{ transform: `perspective(900px) rotateY(${turns * 180}deg)` }}>
@@ -76,21 +52,7 @@ function ReplayCard({ bout, eventId, venues, from }: Props & { bout: RecordedBou
           <span className={styles.play}><Play weight="fill" aria-hidden /></span>
           {partial && <span className={styles.badge}>{status}</span>}
         </span>
-        <span className={styles.info} id={infoId} aria-hidden={!back} data-winner={bout.winner}>
-          <span className={styles.label}>
-            {winner && <Trophy weight="fill" aria-hidden />}
-            {winner ? 'Победитель' : 'Итог схватки'}
-          </span>
-          <strong title={winner?.name}>{winner?.name || score}</strong>
-          {detail && <span className={styles.detail} title={detail}>{detail}</span>}
-          <span className={styles.facts}>
-            {bout.weightClass && <span className={styles.weight} title={bout.weightClass}>{bout.weightClass}</span>}
-            {bout.startedAt && bout.endedAt && <span>
-              <Clock aria-hidden /><BoutElapsedTime {...bout} />
-            </span>}
-            {partial && <span>{status}</span>}
-          </span>
-        </span>
+        <BoutReplayInfo bout={bout} preview={{ id: infoId, hidden: !back }} />
       </span>
     </Link>
     <button type="button" className={styles.flip} aria-expanded={back} aria-controls={infoId}

@@ -71,6 +71,7 @@ export function VenueVideo({
   const media = (
     <div className="relative h-full w-full">
       {state !== 'ready' && (showingPoster ? pending : fallback)}
+      {state === 'loading' && !showingPoster && fallback === null && <span role="status">Загружаем запись…</span>}
       {isArchive && active && (state === 'ended' || state === 'unavailable') && (
         <button
           type="button"

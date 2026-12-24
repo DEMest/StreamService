@@ -1,0 +1,45 @@
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+}
+.list article { padding-block: 10px 14px; border-bottom: 1px solid var(--line); }
+.list article > div { display: flex; align-items: center; gap: .55em; min-height: 28px; }
+.list article button { margin-left: auto; width: 36px; display: grid; place-items: center; }
+.list time { color: var(--low); white-space: nowrap; font-size: 12px; }
+.list article p { white-space: pre-wrap; }
+.state { padding: 1.5em 1em; margin: auto; text-align: center; color: var(--low); }
+.state button, .login a, .more { color: var(--blue); font-weight: 600; }
+.more { min-height: 44px; width: 100%; }
+.login, .form { padding: .8em; border-top: 1px solid var(--line); }
+.login { text-align: center; }
+.form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.form p { width: 100%; color: var(--ruby); }
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  resize: vertical;
+  padding: .65em;
+  font-size: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.form button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--ink);
+}
+.form button:disabled { opacity: .4; }
+@media (pointer: coarse) {
+  .list article button { min-width: 44px; min-height: 44px; }
+}

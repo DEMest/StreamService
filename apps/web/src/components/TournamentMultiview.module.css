@@ -43,6 +43,7 @@
   grid-template-columns: minmax(0, 1fr);
   column-gap: clamp(12px, 1.3vw, 26px);
 }
+.ended { display: flex; gap: 1rem; align-items: flex-start; }
 .stage {
   aspect-ratio: 16 / 9;
   width: 100%;
@@ -173,8 +174,23 @@
 @media (min-width: 1024px) {
   .frame[data-chat] { grid-template-columns: minmax(0, 1fr) clamp(285px, 23vw, 410px); }
   .chat { grid-row: 1; grid-column: 2; contain: size; }
+  .frame[data-sections] { grid-template-columns: auto minmax(0, 1fr); }
+  .frame[data-sections][data-chat] { grid-template-columns: auto minmax(0, 1fr) clamp(268px, 21vw, 380px); }
+  .frame [data-tournament-sidebar] { contain: size; grid-area: 1 / 1; }
+  .frame[data-sections] .stage { grid-area: 1 / 2; min-height: min(320px, max(120px, 100cqh - 122px)); }
+  .frame[data-sections] .switcher { grid-column: 2; container: cameras / inline-size; }
+  .frame[data-sections] .chat { grid-column: 3; }
   .frame[data-chat] .switcher > button:last-child { display: none; }
   .frame:not([data-chat]) .switcher > button { margin-left: 0; }
+}
+@container cameras (width < 890px) {
+  .switcher button { padding-inline: .62em; font-size: 14px; }
+  .cameras { gap: .35em; }
+}
+@container cameras (width < 700px) {
+  .switcher > button, .cameras button:first-child { font-size: 0; width: 44px; }
+  .switcher > button svg, .cameras button:first-child svg { font-size: 20px; }
+  .cameras button:not(:first-child) { padding-inline: .25em; font-size: 13px; }
 }
 .frame[data-player-full] { grid-template-rows: minmax(0, 1fr); gap: 0; }
 .frame[data-player-full] .stage { max-height: none; height: 100%; aspect-ratio: auto; }

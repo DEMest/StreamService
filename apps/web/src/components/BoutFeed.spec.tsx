@@ -32,6 +32,7 @@ const finished: Bout = {
 const clip = { hlsUrl: '/one/vod.m3u8', quad: 4 };
 const timingUrl = `/v1/public/events/cup/bouts/one/recording/${Date.parse(finished.endedAt!)}/timing`;
 const loadTiming = jest.fn();
+const loadComments = jest.fn();
 const url = '/v1/public/events/cup';
 const lookup = url + '/bouts?boutId=one&limit=1';
 
@@ -92,6 +93,7 @@ async function mountPage(
     if (path === url + (query ? '/bouts?boutId=one' : '/bouts')) return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === url + '/bouts/one/highlights') return loadMoments();
+    if (path.startsWith(url + '/bouts/one/comments')) return loadComments(path);
     if (path === timingUrl) return loadTiming();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
@@ -135,6 +137,7 @@ function rotate(type: string) {
 
 beforeEach(() => {
   loadTiming.mockReset();
+  loadComments.mockReset();
   mockPath = '/events/cup';
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
@@ -603,6 +606,128 @@ it('продолжает показ записи при недоступност
   expect(loadTiming).toHaveBeenCalled();
   expect(current().findByType('video')).toBeDefined();
   expect(JSON.stringify(tree.toJSON())).not.toContain('Счёт на видео');
+});
+
+it('встраивает управление в видео и переворачивает запись свайпом без потери позиции и паузы', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mountPage([{ ...finished, recording: clip, blueAthlete: athlete, winner: 'blue', victoryMethod: 'fall' }],
+    null, undefined, 'boutId=one&from=recordings');
+  const media = () => current().findByProps({ 'data-bout-media': 'inline' });
+  const controls = media().findByProps({ className: 'player-controls' });
+  for (const label of ['Пауза', 'На весь экран', 'Включить звук', 'Позиция в записи']) {
+    expect(controls.findByProps({ 'aria-label': label })).toBeDefined();
+  }
+  expect(current().findByProps({ 'aria-label': 'Комментарии' })).toBeDefined();
+  expect(current().findByProps({ 'aria-label': 'Поставить лайк' })).toBeDefined();
+  click('Пауза');
+  const video = videos[0];
+  video.currentTime = 31;
+  const slide = (dy: number, onSlider = false) => {
+    const target = { closest: () => onSlider };
+    act(() => media().props.onTouchStart({ target, touches: [{ clientX: 240, clientY: 100 }] }));
+    act(() => media().props.onTouchEnd({ touches: [], changedTouches: [{ clientX: 125, clientY: 100 + dy }],
+      preventDefault() {} }));
+  };
+  slide(0, true);
+  slide(170);
+  expect(loadMoments).not.toHaveBeenCalled();
+  slide(12);
+  expect(loadMoments).toHaveBeenCalledTimes(1);
+  expect(media().findByProps({ 'aria-label': 'К схватке' })).toBeDefined();
+  expect(media().findByProps({ children: 'Игорь Иванов' })).toBeDefined();
+  expect(media().findByProps({ children: 'Туше · Север' })).toBeDefined();
+  slide(0);
+  expect(media().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+  expect(videos).toHaveLength(1);
+  expect(video.currentTime).toBe(31);
+  click('О схватке');
+  click('К схватке');
+  expect(media().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+});
+
+it('при запуске с начала повторяет потерянный переход WebKit один раз и оставляет ручную перемотку', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  const video = videos[0];
+  video.currentTime = 21;
+  const replay = () => {
+    click('О схватке');
+    const button = current().findAllByType('button').find(node => node.children.includes('Смотреть запись целиком'))!;
+    act(() => button.props.onClick());
+  };
+  const seeked = (position: number) => act(() => {
+    video.currentTime = position;
+    video.dispatchEvent(new Event('seeked'));
+  });
+  replay();
+  expect(video.currentTime).toBe(0);
+  seeked(21);
+  expect(video.currentTime).toBe(0);
+  seeked(8);
+  expect(video.currentTime).toBe(8);
+  replay();
+  act(() => current().findByProps({ 'aria-label': 'Позиция в записи' }).props.onChange({ target: { valueAsNumber: 14 } }));
+  seeked(14);
+  expect(video.currentTime).toBe(14);
+});
+
+it('только по кнопке загружает обсуждение этой записи и даёт гостю листать его без остановки видео', async () => {
+  const path = url + '/bouts/one/comments';
+  const item = { id: 'a', text: 'Бросок', author: 'Зритель', createdAt: finished.endedAt, mine: false };
+  loadComments.mockResolvedValueOnce({ signedIn: false, items: [item], nextCursor: 'next' })
+    .mockResolvedValueOnce({ signedIn: false, items: [{ ...item, id: 'b', text: 'Мост' }], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  expect(loadComments).not.toHaveBeenCalled();
+  const video = current().findByType('video');
+  click('Комментарии');
+  await advance();
+  expect(loadComments).toHaveBeenCalledWith(path);
+  expect(current().findByProps({ href: '/profile' }).children).toContain('Войдите');
+  expect(current().findAllByType('textarea')).toHaveLength(0);
+  act(() => current().findByProps({ children: 'Показать ещё' }).props.onClick());
+  await advance();
+  expect(loadComments).toHaveBeenLastCalledWith(path + '?cursor=next');
+  const panel = current().findByProps({ 'aria-label': 'Обсуждение записи' });
+  expect(panel.findAllByType('p').map(p => p.children.join(''))).toEqual(['Бросок', 'Мост']);
+  click('Закрыть комментарии');
+  expect(current().findByType('video')).toBe(video);
+  expect(current().findByProps({ 'aria-label': 'Пауза' })).toBeDefined();
+});
+
+it('показывает отключённое организатором обсуждение без формы и не останавливает запись', async () => {
+  loadComments.mockRejectedValue(new ApiRequestError(403, 'COMMENTS_DISABLED', 'Нет доступа'));
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  click('Комментарии');
+  await advance();
+  expect(current().findByProps({ children: 'Обсуждение отключено организатором.' })).toBeDefined();
+  expect(current().findAllByType('textarea')).toHaveLength(0);
+  expect(current().findByProps({ 'aria-label': 'Пауза' })).toBeDefined();
+});
+
+it('добавляет и удаляет свой комментарий, оставляя несохранённый текст при сбое', async () => {
+  const path = url + '/bouts/one/comments';
+  loadComments.mockResolvedValue({ signedIn: true, items: [], nextCursor: null });
+  const post = jest.spyOn(api, 'post').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+    id: 'mine', text: 'Бросок', author: 'Зритель', mine: true, createdAt: finished.endedAt,
+  });
+  const remove = jest.spyOn(api, 'delete').mockResolvedValue(undefined);
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  click('Комментарии');
+  await advance();
+  const input = current().findByType('textarea');
+  const send = () => act(() => current().findByType('form').props.onSubmit({ preventDefault() {} }));
+  act(() => input.props.onChange({ target: { value: ' Бросок ' } }));
+  send();
+  await advance();
+  expect(input.props.value).toBe(' Бросок ');
+  expect(post).toHaveBeenCalledWith(path, { text: 'Бросок' });
+  send();
+  await advance();
+  expect(input.props.value).toBe('');
+  click('Удалить свой комментарий');
+  await advance();
+  expect(remove).toHaveBeenCalledWith(path + '/mine');
+  expect(current().findByProps({ children: 'Пока нет комментариев.' })).toBeDefined();
 });
 
 it('на странице записи открывает обе стороны, стадию и перемотку, сохраняет паузу в полном экране', async () => {

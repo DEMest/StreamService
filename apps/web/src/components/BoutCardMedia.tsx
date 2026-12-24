@@ -118,6 +118,7 @@ type BoutCardMediaProps = {
   eventId: string;
   bout: BoutCard;
   cover?: boolean;
+  standaloneRecording?: boolean;
   onReady?: () => void;
   onStall?: () => void;
   timeline?: Timeline;
@@ -132,11 +133,12 @@ type BoutCardMediaProps = {
 
 export function BoutCardMedia({
   eventId, bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
-  onStall, timeline, controls,
+  onStall, timeline, controls, standaloneRecording,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
-  const fallback = <BoutScoreboard eventId={eventId} bout={bout} playback={playback} timeline={timeline} />;
+  const fallback = standaloneRecording ? null :
+    <BoutScoreboard eventId={eventId} bout={bout} playback={playback} timeline={timeline} />;
   if (!hlsUrl || playback === 'idle') return renderFrame ? renderFrame(fallback, false) : fallback;
   return (
     <VenueVideo

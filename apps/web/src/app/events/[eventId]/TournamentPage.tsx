@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { CatalogBack } from '@/components/catalog/CatalogReturn';
 import { ArrowSquareOut, CalendarBlank, MapPin, MapTrifold, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { revealItem } from '@/components/catalog/revealItem';
+import { useTournamentMenu } from '@/components/TournamentMenu';
+import { useCatalogDesktop } from '@/components/catalog/useCatalog';
 import { useSearchParams } from 'next/navigation';
-import { labels, sectionHref, sections } from '@/lib/tournament-sections';
+import { sectionHref, sections } from '@/lib/tournament-sections';
 import { CatalogError, CatalogLoading } from '@/components/catalog/CatalogStates';
 import { EventStatus } from '@/components/catalog/CatalogStatus';
 import { EventCover } from '@/components/catalog/EventCover';
@@ -76,7 +77,6 @@ function Summary({ event }: { event: Detail }) {
 }
 
 function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?: string }) {
-  const params = useSearchParams();
   const detail = useQuery({
     queryKey: ['public-event', eventId, 'world'],
     queryFn: ({ signal }) => api.get<Detail>(`/v1/public${eventPath(eventId)}?catalog=world`, { signal }),
@@ -90,54 +90,52 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
   }
   const event = detail.data;
   if (!event?.catalog) return <>{back}<CatalogError retry={() => void detail.refetch()} /></>;
-  const info = event.catalog;
+  return <TournamentSections event={event} error={detail.isRefetchError} />;
+}
+
+function TournamentSections({ event, error }: { event: Detail; error: boolean }) {
+  const params = useSearchParams();
+  const info = event.catalog!;
   const local = info.source === 'local';
   const tabs = sections(info);
   const section = tabs.find(key => key !== 'broadcasts' && key === params.get('tab')) ?? 'overview';
   const category = params.get('category');
   const protocols = !!info.categories?.length || info.source === 'historical';
 
-  return <>
-    <div className="catalog-breadcrumb">{back}<EventStatus info={info} /></div>
-    <header className="catalog-heading">
-      <div>
-        <h1>{event.title}</h1>
+  const menu = useTournamentMenu(event, {
+    desktop: useCatalogDesktop(false), section,
+    back: <CatalogBack list="/events" />, status: <EventStatus info={info} />,
+    select: key => window.history.replaceState(null, '', sectionHref(event.id, key, category)),
+  });
+  return <div {...menu.gestures}>
+    {menu.toolbar}
+    <div className="catalog-tournament-body">
+      {menu.sidebar}
+      <div className="catalog-tab-content" key={section} data-menu-swipe="">
         <div className="catalog-meta">
           <span><CalendarBlank aria-hidden />{tournamentDates(event)}</span>
           {event.city && <span><MapPin aria-hidden />{event.city}</span>}
           {!!event.sport && <span>{event.sport}</span>}
         </div>
+        {(info.unavailable || error) && <p className="catalog-notice" role="status">Часть данных турнира временно недоступна.</p>}
+        {section === 'overview' && <Summary event={event} />}
+        {section === 'participants' && local && <Participants eventId={event.id} />}
+        {local && info.boutCount > 0 && (section === 'matches' || section === 'results' || section === 'recordings' || section === 'schedule')
+          && <Bouts event={event} section={section} />}
+        {protocols && section !== 'overview' && section !== 'recordings' && section !== 'broadcasts'
+          && <Protocol event={event} section={section} initial={category} />}
+        {section === 'schedule' && info.scheduleUrl && <a className="catalog-link" target="_blank" rel="noopener noreferrer"
+          href={info.scheduleUrl}>Официальное расписание<ArrowSquareOut aria-hidden /></a>}
+        {section === 'results' && info.resultsUrl && <a className="catalog-link" target="_blank" rel="noopener noreferrer"
+          href={info.resultsUrl}>Протокол результатов<ArrowSquareOut aria-hidden /></a>}
       </div>
-    </header>
-    <nav className="catalog-tabs" aria-label="Разделы турнира">
-      {tabs.map(key => key === 'broadcasts'
-        ? <Link key={key} replace prefetch={false} href={sectionHref(event.id, key)}>
-            {labels[key]}<span>{info.liveCount}</span>
-          </Link>
-        : <button key={key} type="button" ref={section === key ? revealItem : undefined}
-            aria-current={section === key ? 'page' : undefined}
-            onClick={() => window.history.replaceState(null, '', sectionHref(event.id, key, category))}>
-            {labels[key]}{key === 'recordings' && <span>{info.recordingCount}</span>}
-          </button>)}
-    </nav>
-    {(info.unavailable || detail.isRefetchError) && <p className="catalog-notice" role="status">Часть данных турнира временно недоступна.</p>}
-    <div className="catalog-tab-content" key={section}>
-      {section === 'overview' && <Summary event={event} />}
-      {section === 'participants' && local && <Participants eventId={event.id} />}
-      {local && info.boutCount > 0 && (section === 'matches' || section === 'results' || section === 'recordings' || section === 'schedule')
-        && <Bouts event={event} section={section} />}
-      {protocols && section !== 'overview' && section !== 'recordings' && section !== 'broadcasts'
-        && <Protocol event={event} section={section} initial={category} />}
-      {section === 'schedule' && info.scheduleUrl && <a className="catalog-link" target="_blank" rel="noopener noreferrer"
-        href={info.scheduleUrl}>Официальное расписание<ArrowSquareOut aria-hidden /></a>}
-      {section === 'results' && info.resultsUrl && <a className="catalog-link" target="_blank" rel="noopener noreferrer"
-        href={info.resultsUrl}>Протокол результатов<ArrowSquareOut aria-hidden /></a>}
     </div>
-  </>;
+    {menu.drawer}
+  </div>;
 }
 
 export function TournamentPage({ eventId, initialTitle }: { eventId: string; initialTitle?: string }) {
   return <main className="liga-catalog catalog-scroll">
-    <div className="catalog-main"><Tournament eventId={eventId} initialTitle={initialTitle} /></div>
+    <div className="catalog-main catalog-tournament"><Tournament eventId={eventId} initialTitle={initialTitle} /></div>
   </main>;
 }

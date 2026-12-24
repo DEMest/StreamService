@@ -355,6 +355,34 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-tabs :is(button, a) span { margin-left: .55em; padding: .15em .5em; background: var(--wash); border-radius: 999px; font-size: .82em; }
 .catalog-tab-content, .catalog-profile-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2em; margin-top: 1.8em; }
 .catalog-tab-content > .catalog-link { justify-self: start; }
+.catalog-main.catalog-tournament {
+  padding-top: 0;
+  padding-inline: clamp(16px, 2vw, 40px);
+  max-width: 1900px;
+}
+.catalog-tournament-body {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(16px, 2vw, 40px);
+}
+.catalog-tournament-body [data-tournament-sidebar] {
+  position: sticky;
+  top: 8px;
+  max-height: calc(100dvh - 126px);
+  flex: none;
+}
+.catalog-tournament-body .catalog-tab-content {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  gap: 1.15em;
+}
+.catalog-tournament .catalog-meta { font-size: .88em; }
+@media (width < 640px) {
+  .catalog-tournament header > .catalog-link { font-size: 0; gap: 0; min-width: 32px; }
+  .catalog-tournament header > .catalog-link svg { font-size: 18px; }
+  .catalog-tournament header > .catalog-status { font-size: 12px; }
+}
 .catalog-summary { display: grid; gap: 4%; grid-template-columns: minmax(0, 51fr) minmax(0, 45fr); }
 .catalog-summary .catalog-media::after { background: linear-gradient(transparent, #111b); }
 .catalog-facts { margin: .85em 0 1.4em; font-size: .94em; }

@@ -196,39 +196,6 @@
 :is(.bout-results, .bout-summary) .text-emerald-400 { color: #0c7150; }
 :is(.bout-results, .bout-summary, .bout-info, .bout-scores, .viewer-competitor) .text-rose-200 { color: var(--ruby); }
 :is(.bout-results, .bout-summary, .bout-info, .bout-scores, .viewer-competitor) .text-sky-200 { color: var(--blue); }
-.bout-recording, .bout-recording-frame {
-  display: flex;
-  flex-direction: column;
-  gap: .75rem;
-  width: 100%;
-}
-.bout-recording { max-width: min(100%, max(36rem, 177cqh - 22rem)); }
-.bout-recording-frame [data-bout-media] { order: -1; }
-/* После выхода из полного экрана в альбомной ориентации перемотка и пауза
-   остаются видны сразу. Результат и профили идут под записью. */
-@media (orientation: landscape) and (max-height: 540px) {
-  .bout-recording {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    max-width: min(100%, 177cqh + 3.5rem);
-    align-items: center;
-  }
-  .bout-recording-frame { display: contents; }
-  .bout-recording-frame [data-bout-media] { grid-area: 1 / 1; }
-  .bout-recording-frame .bout-summary { grid-area: 2 / 1 / 3 / -1; }
-  .bout-recording .bout-actions { flex-direction: column; gap: clamp(2px, 100cqh / 5 - 44px, 10px); }
-}
-.bout-recording-frame .bout-summary { padding-block: .7rem; }
-.bout-recording-frame .bout-summary > .grid { max-width: 46rem; margin-inline: auto; }
-.bout-recording-frame .bout-summary a:hover { color: var(--blue); }
-[data-bout-recording] .bout-overlay-actions,
-[data-bout-recording] [data-bout-media] > span { bottom: calc(44px + env(safe-area-inset-bottom)); }
-@media (min-width: 768px) {
-  .bout-recording-frame .bout-summary > .grid > :first-child { flex-direction: row; gap: .85rem; }
-  .bout-recording-frame .bout-summary > .grid > :last-child { flex-direction: row-reverse; gap: .85rem; }
-  .bout-recording-frame .bout-summary > .grid > :first-child span:last-child { text-align: left; }
-  .bout-recording-frame .bout-summary > .grid > :last-child span:last-child { text-align: right; }
-}
 .bout-action, .bout-like, .tournament-subscription {
   color: var(--ink);
   background: var(--wash);
@@ -332,18 +299,10 @@ html:has([data-player-full]) { overflow: hidden; }
   top: calc(3.5rem + env(safe-area-inset-top));
   right: max(4rem, env(safe-area-inset-right));
 }
-[data-bout-recording] .bout-overlay-header:has(> button:only-child) {
-  right: auto;
-  background: none;
-  z-index: 2;
-}
-/* В портрете пустые поля вокруг кадра уже оставляют место для выхода и шкалы. */
+/* В обычной ленте оставляем место для верхней строки и кнопок справа. */
 [data-bout-media="full"] .watch-timing [data-board-position] {
   top: max(0px, calc(3.25rem + env(safe-area-inset-top) - (100dvh - 100%) / 2));
   right: max(4rem, env(safe-area-inset-right));
-}
-[data-bout-recording] .watch-timing [data-board-position^="bottom"] {
-  bottom: calc(44px + env(safe-area-inset-bottom));
 }
 [data-bout-media]:has([data-board-position="top-left"]) .bout-partner {
   left: auto;
@@ -426,14 +385,6 @@ html:has([data-player-full]) { overflow: hidden; }
   text-shadow: 0 1px 3px #000;
 }
 .player-time:has(input:disabled) { visibility: hidden; }
-[data-bout-media] > .player-time {
-  position: absolute;
-  inset: auto 0 0;
-  z-index: 1;
-  padding: 8px 14px 0;
-  background: linear-gradient(transparent, #000d);
-}
-[data-bout-media="full"] > .player-time { padding-bottom: env(safe-area-inset-bottom); }
 .player-seek {
   position: relative;
   min-width: 0;
