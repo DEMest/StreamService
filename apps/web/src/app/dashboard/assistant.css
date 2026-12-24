@@ -1,3 +1,11 @@
+.studio-workspace { --chat-width: 24rem; }
+@media (width < 640px) {
+  .studio-workspace { --chat-width: 100vw; }
+}
+@media (min-width: 1280px) {
+  .studio-workspace[data-assistant-open] { padding-right: var(--chat-width); }
+}
+
 /* Кнопка в шапке не перекрывает управление записью и пульт. */
 .studio-workspace .studio-chat-toggle {
   position: absolute;
@@ -18,6 +26,7 @@
 .studio-workspace dialog[data-studio-chat] {
   --side-padding: 1.28rem;
   display: none;
+  max-width: var(--chat-width);
   color: var(--ink);
   font-family: var(--font);
   height: var(--visible-height, 100dvh);
@@ -138,9 +147,27 @@
   }
   .studio-chat-toggle svg { transition: transform .32s var(--curve); }
   .studio-chat-toggle:hover svg { transform: rotate(24deg) scale(1.1); }
-  .studio-workspace dialog[data-studio-chat][open] { animation: studio-assistant-in .32s var(--curve) backwards; }
+  .studio-workspace {
+    --chat-slide: .38s cubic-bezier(.22,.75,.22,1);
+    transition: padding-right var(--chat-slide);
+  }
+  /* В WebKit transform на отдельном слое может опередить изменение ширины страницы. */
+  .studio-workspace dialog[data-studio-chat][open] {
+    right: calc(-1 * var(--chat-width));
+    transition: right var(--chat-slide);
+  }
+  .studio-workspace[data-assistant-open] dialog[data-studio-chat][open] { right: 0; }
+  .studio-workspace dialog[data-studio-chat][open]::backdrop {
+    animation: none;
+    opacity: 0;
+    transition: opacity .24s ease;
+  }
+  .studio-workspace[data-assistant-open] dialog[data-studio-chat][open]::backdrop { opacity: 1; }
+  @starting-style {
+    .studio-workspace[data-assistant-open] dialog[data-studio-chat][open] { right: calc(-1 * var(--chat-width)); }
+    .studio-workspace[data-assistant-open] dialog[data-studio-chat][open]::backdrop { opacity: 0; }
+  }
   .studio-chat-body li:last-child { animation: af-section-in .26s var(--curve) backwards; }
   .studio-chat-wait { animation: studio-response 1.25s ease-in-out infinite alternate; }
-  @keyframes studio-assistant-in { from { opacity: 0; transform: translateX(30px); } }
   @keyframes studio-response { to { opacity: .6; } }
 }

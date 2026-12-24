@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUp, Broadcast, Chats, LinkSimple, Plus, Sparkle, Trophy, X } from '@phosphor-icons/react';
@@ -30,6 +30,8 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   const toggle = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [closing, setClosing] = useState(false);
+  const present = open || closing;
   const sessions = useStudioChat(orgId, open);
   const { chat, prompt, setPrompt, send, sending, blocked, target, link, dirty, confirmChanges, editor,
     error, failed, retry, mode, show, channel, deleting } = sessions;
@@ -51,13 +53,13 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
   }
 
   function changeOpen(next: boolean) {
+    setClosing(!next && !!dialog.current);
     onOpenChange(next);
-    if (!next) window.requestAnimationFrame?.(() => toggle.current?.focus({ preventScroll: true }));
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const panel = dialog.current;
-    if (!open || !panel) return;
+    if (!present || !panel) return;
     // На узком экране браузер сам ограничит фокус диалогом. На десктопе доступны обе колонки.
     const wide = window.matchMedia('(min-width: 1280px)');
     const previousOverflow = document.body.style.overflow;
@@ -75,8 +77,27 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
       wide.removeEventListener('change', display);
       panel.close();
       document.body.style.overflow = previousOverflow;
+      toggle.current?.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [present]);
+
+  // Оставляем нативный диалог до конца сворачивания. При уменьшении движения
+  // перехода нет, поэтому закрываем сразу, без ожидания таймера.
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    if (!closing || !panel) return;
+    panel.inert = true;
+    const slide = panel.getAnimations?.().find(animation =>
+      'transitionProperty' in animation && animation.transitionProperty === 'right');
+    let active = true;
+    const finish = () => { if (active) setClosing(false); };
+    if (slide) slide.finished.then(finish, finish);
+    else finish();
+    return () => {
+      active = false;
+      panel.inert = false;
+    };
+  }, [closing]);
 
   useEffect(() => {
     const panel = dialog.current;
@@ -100,11 +121,11 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
       className="studio-chat-toggle" title={title}>
       <Sparkle size={23} weight="fill" aria-hidden />
     </button>
-    {open && <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
+    {present && <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
       onCancel={event => { event.preventDefault(); changeOpen(false); }}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); changeOpen(false); } }}
       onClick={event => { if (event.target === event.currentTarget) changeOpen(false); }}
-      className="fixed inset-y-0 left-auto right-0 z-40 m-0 h-dvh max-h-none w-full max-w-none border-studio-line bg-studio-panel p-0 text-studio-title shadow-2xl backdrop:bg-black/60 sm:max-w-[24rem] sm:border-l xl:shadow-none">
+      className="fixed inset-y-0 left-auto right-0 z-[42] m-0 h-dvh max-h-none w-full border-studio-line bg-studio-panel p-0 text-studio-title shadow-2xl backdrop:bg-black/60 sm:border-l xl:shadow-none">
       <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <header className="flex shrink-0 items-center gap-1 border-b border-studio-line px-2 py-3">
           {conversation

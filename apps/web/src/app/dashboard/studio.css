@@ -109,10 +109,13 @@
   .studio-header .af-dock { position: static; flex: 1; }
   .studio-header .af-dock nav { gap: clamp(2px, .4cqi, 10px); }
   .studio-header .dock-tab { padding-inline: clamp(11px, 1.3cqi, 25px); }
-  .admin-header .topbar .identity, [data-assistant-open] .studio-header .topbar .identity { font-size: clamp(22px, 2.38cqi, 40px); }
+  .admin-header .topbar .identity { font-size: clamp(22px, 2.38cqi, 40px); }
   .studio-header .studio-tools { justify-content: flex-end; }
   /* Место под помощника не должно сдвигать центральное меню. */
   .studio-header .studio-tools:has(.studio-site) { min-width: 220px; }
+}
+@media (min-width: 1280px) {
+  .studio-header .topbar .identity { font-size: clamp(22px, 2.38cqi, 40px); }
 }
 @media (min-width: 760px) and (max-width: 1079px) {
   .studio-workspace { --studio-gutter: 3.3vw; }
