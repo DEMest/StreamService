@@ -1,5 +1,5 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { DockMotionProvider, useDockMotion } from './useDockMotion';
+import { DockMotionProvider, useDockMotion, useHeaderMotion } from './useDockMotion';
 
 function Menu({ path, group }: { path: string; group?: string }) {
   const { nav, selected, select } = useDockMotion(path, path, group);
@@ -118,4 +118,30 @@ it('при повороте сбрасывает старую геометрию
   Object.assign(window, { innerWidth: 844 });
   window.dispatchEvent(new Event('resize'));
   expect(marker.cancel).toHaveBeenCalledTimes(1);
+});
+
+function Header({ mode }: { mode: 'site' | 'studio' }) {
+  return <header id={mode} ref={useHeaderMotion(mode)} />;
+}
+
+it('продолжает движение от положения кнопки после появления помощника только при смене шапки', () => {
+  const view = (mode: 'site' | 'studio', key: number) =>
+    <DockMotionProvider><Header key={key} mode={mode} /></DockMotionProvider>;
+  let left = 210;
+  const page = create(view('studio', 1), { createNodeMock: element => ({
+    animate, querySelector: (selector: string) => selector === '[data-studio-switch]' ? {
+      animate, getBoundingClientRect: () => ({ left: element.props.id === 'site' ? 180 : left, width: 80 }),
+    } : null,
+    querySelectorAll: () => [],
+  }) });
+  left = 158;
+  act(() => page.update(view('site', 2)));
+  expect(animate).toHaveBeenCalledWith([
+    expect.objectContaining({ transform: 'translateX(-22px)' }), expect.anything(),
+  ], expect.anything());
+  act(() => page.update(view('site', 3)));
+  reduced = true;
+  act(() => page.update(view('studio', 4)));
+  expect(animate).toHaveBeenCalledTimes(1);
+  page.unmount();
 });

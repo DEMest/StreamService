@@ -14,7 +14,6 @@
   --studio-danger: #b62220;
   --studio-blue: #1c49be;
   --studio-gutter: max(4.65%, calc((100% - 1650px) / 2));
-  --studio-bar: clamp(72px, 6.05vw, 94px);
   --studio-gap: clamp(1.6rem, 4.5cqi, 5rem);
   --line: var(--studio-line);
   --low: var(--studio-low);
@@ -51,22 +50,8 @@
 .studio-page main > div:not(.fixed) { max-width: none; padding: 0; }
 /* На широком экране панель занимает место между знаком и профилем.
    Ни одна кнопка не уезжает под колонку помощника. */
-.studio-header { --bar: var(--studio-bar); }
 .studio-header .topbar { justify-content: space-between; gap: .5rem; }
 .studio-header .studio-tools { display: flex; align-items: center; gap: .6rem; }
-.studio-header .studio-site {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  border-radius: 99px;
-  padding-inline: 16px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -.025em;
-  background: var(--mist);
-}
-.studio-header .studio-site:hover { color: white; background: var(--ink); }
 .studio-account { position: relative; }
 .studio-header .studio-account > button { border-radius: 50%; width: 44px; }
 .studio-account > button:is(:hover, [aria-expanded=true]) { background: var(--mist); }
@@ -93,7 +78,7 @@
   transform-origin: bottom right;
 }
 .studio-account .studio-popup {
-  max-height: calc(100dvh - var(--studio-bar) - var(--top) - var(--mobile-bottom, 0px) - 1rem);
+  max-height: calc(100dvh - var(--bar) - var(--top) - var(--mobile-bottom, 0px) - 1rem);
 }
 .studio-account strong {
   display: block;
@@ -124,16 +109,22 @@
   .studio-header .af-dock { position: static; flex: 1; }
   .studio-header .af-dock nav { gap: clamp(2px, .4cqi, 10px); }
   .studio-header .dock-tab { padding-inline: clamp(11px, 1.3cqi, 25px); }
-  .studio-header .topbar .identity { font-size: clamp(22px, 2.38cqi, 40px); }
-  .studio-header .studio-tools { min-width: clamp(140px, 14cqi, 235px); justify-content: flex-end; }
+  .admin-header .topbar .identity, [data-assistant-open] .studio-header .topbar .identity { font-size: clamp(22px, 2.38cqi, 40px); }
+  .studio-header .studio-tools { justify-content: flex-end; }
+  /* Место под помощника не должно сдвигать центральное меню. */
+  .studio-header .studio-tools:has(.studio-site) { min-width: 220px; }
 }
-@container studio-bar (max-width: 990px) {
-  .studio-header .studio-tools { min-width: 0; }
-  .studio-header .studio-site { display: none; }
+@media (min-width: 760px) and (max-width: 1079px) {
+  .studio-workspace { --studio-gutter: 3.3vw; }
+}
+@media (min-width: 760px) and (max-width: 920px) {
+  .studio-header .studio-tools:has(.studio-site) { min-width: 180px; }
+}
+@media (max-width: 400px) {
+  .studio-header .topbar, .studio-header .studio-tools { gap: 4px; }
 }
 @media (max-width: 759px) {
-  .studio-header .studio-site { display: none; }
-  .studio-workspace { --studio-gutter: 20px; --studio-bar: 54px; }
+  .studio-workspace { --studio-gutter: 20px; }
   .studio-page main.studio-container { padding-block: 1.2rem 2.75rem; }
   .studio-header .af-dock {
     padding-inline: max(11px, env(safe-area-inset-left)) max(11px, env(safe-area-inset-right));
@@ -147,7 +138,7 @@
   .studio-header .af-dock .tab-icon svg { width: 21px; }
 }
 @media (max-width: 370px) {
-  .studio-workspace { --studio-gutter: 16px; --studio-bar: 50px; }
+  .studio-workspace { --studio-gutter: 16px; }
 }
 
 /* Текст и формы */

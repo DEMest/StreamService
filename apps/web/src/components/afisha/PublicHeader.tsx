@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMe } from '@/hooks/useMe';
 import { homeForRole, isAdminPath, panelHref } from '@/lib/sections';
 import { studioHref } from '../studioHref';
+import { useHeaderMotion } from './useDockMotion';
 import { Brand, repeatIntro } from './Brand';
 import { Icon } from './Icon';
 import { useSaved } from './saved';
@@ -26,13 +27,14 @@ function activeTab(path: string) {
 }
 
 export function PublicHeader({ pathname }: { pathname: string }) {
+  const header = useHeaderMotion('site');
   const active = activeTab(pathname);
   const me = useMe();
   const studio = studioHref(me);
   const admin = me && homeForRole(me.role);
   const saved = useSaved();
   return (
-    <header className="af af-header">
+    <header ref={header} className="af af-header">
       <div className="topbar">
         <Link
           href="/"
@@ -48,7 +50,7 @@ export function PublicHeader({ pathname }: { pathname: string }) {
         <div className="spacer" />
         <div className="af-actions">
           {studio ? (
-            <Link href={studio} prefetch={false} className="studio-access">
+            <Link href={studio} prefetch={false} className="studio-access" data-studio-switch>
               Студия
             </Link>
           ) : admin && isAdminPath(admin) ? (

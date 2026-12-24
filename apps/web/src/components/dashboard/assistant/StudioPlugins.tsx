@@ -35,7 +35,8 @@ export function StudioPlugins({ children }: { children: ReactNode }) {
   }
 
   return <StudioAssistantProvider>
-    <div className="studio-workspace" data-assistant-open={open || undefined}>
+    <div className="studio-workspace" data-assistant-open={open || undefined}
+      data-assistant-pending={orgId && status.isPending || undefined}>
       <StudioConfirmProvider>
         {children}
         {enabled && <StudioAssistant key={orgId} orgId={orgId} open={open} onOpenChange={changeOpen} />}

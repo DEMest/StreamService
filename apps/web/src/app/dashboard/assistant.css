@@ -1,7 +1,7 @@
 /* Кнопка в шапке не перекрывает управление записью и пульт. */
 .studio-workspace .studio-chat-toggle {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--studio-bar) / 2 - 22px);
+  top: calc(env(safe-area-inset-top) + var(--bar) / 2 - 22px);
   right: calc(max(var(--studio-gutter), env(safe-area-inset-right)) + 48px);
   z-index: 41;
   width: 44px;
@@ -12,6 +12,8 @@
 }
 .studio-chat-toggle svg { margin: auto; }
 .studio-chat-toggle:hover { background: var(--studio-primary-hover); }
+/* Пока проверяем доступ, «На сайт» остаётся рядом с прежним положением «Студии». */
+.studio-workspace[data-assistant-pending] .studio-account { margin-left: 32px; }
 .studio-workspace:has(.studio-chat-toggle:not([hidden])) .studio-account { margin-left: 52px; }
 .studio-workspace dialog[data-studio-chat] {
   --side-padding: 1.28rem;
@@ -32,7 +34,7 @@
   backdrop-filter: blur(5px);
 }
 [data-studio-chat] header {
-  min-height: var(--studio-bar);
+  min-height: var(--bar);
   max-height: 28%;
   overflow-y: auto;
   align-items: center;
@@ -129,6 +131,11 @@
 [data-keyboard] [data-studio-chat] form { padding-block: .45rem; }
 [data-keyboard] [data-studio-chat] form p { margin-top: .4rem; }
 @media (prefers-reduced-motion: no-preference) {
+  .studio-account { transition: margin-left .36s var(--curve); }
+  .studio-chat-toggle { animation: studio-spark-in .3s 80ms var(--curve) backwards; }
+  @keyframes studio-spark-in {
+    from { opacity: 0; pointer-events: none; transform: scale(.65) rotate(-18deg); }
+  }
   .studio-chat-toggle svg { transition: transform .32s var(--curve); }
   .studio-chat-toggle:hover svg { transform: rotate(24deg) scale(1.1); }
   .studio-workspace dialog[data-studio-chat][open] { animation: studio-assistant-in .32s var(--curve) backwards; }
