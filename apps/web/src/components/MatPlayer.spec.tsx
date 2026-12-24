@@ -9,6 +9,8 @@ let mockPlayer: {
   levels: { height: number }[];
   parsed: () => void;
   autoLevelCapping: number;
+  bandwidthEstimate: number;
+  abrEwmaDefaultEstimate: number;
   startLevel: number;
   nextLevel: number;
   nextAutoLevel: number;
@@ -19,6 +21,8 @@ jest.mock('hls.js', () => class {
   static Events: Record<string, string> = { MANIFEST_PARSED: 'parsed' };
   levels: { height: number }[] = [];
   autoLevelCapping = -1;
+  bandwidthEstimate = 250_000;
+  abrEwmaDefaultEstimate = 500_000;
   startLevel = -1;
   nextLevel = -1;
   nextAutoLevel = -1;
@@ -100,15 +104,19 @@ it('ограничивает первую загрузку сетки и пов�
     expect(mockStart).toHaveBeenCalledTimes(1);
     expect(hls.autoLevelCapping).toBe(1);
     expect(hls.startLevel).toBe(1);
+    expect(hls.bandwidthEstimate).toBe(250_000);
     act(() => tree.update(render(1080)));
     expect(mockPlayer).toBe(hls);
     expect(hls.autoLevelCapping).toBe(3);
     expect(hls.nextAutoLevel).toBe(3);
+    expect(hls.bandwidthEstimate).toBe(hls.abrEwmaDefaultEstimate);
+    hls.bandwidthEstimate = 8_000_000;
     hls.nextLevel = 3;
     act(() => tree.update(render(240)));
     expect(hls.nextLevel).toBe(-1);
     expect(hls.autoLevelCapping).toBe(0);
     expect(hls.nextAutoLevel).toBe(0);
+    expect(hls.bandwidthEstimate).toBe(8_000_000);
     expect(video.currentTime).toBe(19);
     expect(mockStart).toHaveBeenCalledTimes(1);
   } finally { act(() => tree?.unmount()); }

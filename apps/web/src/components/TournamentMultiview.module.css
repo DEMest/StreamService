@@ -183,7 +183,7 @@
 .viewers { font-size: .85em; font-weight: 500; color: var(--low); }
 @media (min-width: 1024px) {
   .switcher { container: cameras / inline-size; flex-wrap: wrap; }
-  .cameras[data-many] { align-items: flex-start; overflow: visible; }
+  .cameras[data-many] { container: camera-list / inline-size; align-items: flex-start; overflow: visible; }
   .cameras[data-many] .choices {
     display: grid;
     flex: 1;
@@ -226,8 +226,17 @@
   .switcher > button, .cameras > button { font-size: 0; width: 44px; }
   .switcher > button svg, .cameras > button svg { font-size: 20px; }
   .cameras[data-many]:has(~ .pages) { flex-basis: 100%; }
-  .cameras[data-many] .choices:has(:nth-child(13)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cameras[data-many] .choices button, .choices button { padding-inline: .25em; font-size: 13px; }
+}
+/* Оставляем место под значок сетки и делим длинный список на сопоставимые ряды. */
+@container camera-list (width < 1460px) {
+  .cameras[data-many] .choices:has(:nth-child(13)) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+@container camera-list (width < 740px) {
+  .cameras[data-many] .choices:has(:nth-child(9)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@container camera-list (width < 580px) {
+  .cameras[data-many] .choices:has(:nth-child(9)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .frame[data-player-full] { grid-template-rows: minmax(0, 1fr); gap: 0; }
 .frame[data-player-full] .stage { max-height: none; height: 100%; aspect-ratio: auto; }

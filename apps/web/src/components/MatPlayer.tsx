@@ -165,6 +165,11 @@ function setMultiviewQuality(hls: Hls, height: number, starting: boolean) {
   hls.levels.forEach((item, index) => {
     if (item.height > 0 && item.height <= height) level = index;
   });
+  if (!starting && height > 480 && hls.autoLevelCapping >= 0 && level > hls.autoLevelCapping) {
+    // В сетке канал делил соединение с другими камерами. Сеттер сбрасывает
+    // накопленную оценку скорости, дальше ABR измеряет её на одной камере.
+    hls.bandwidthEstimate = hls.abrEwmaDefaultEstimate;
+  }
   hls.autoLevelCapping = level;
   if (starting) {
     hls.startLevel = level;
