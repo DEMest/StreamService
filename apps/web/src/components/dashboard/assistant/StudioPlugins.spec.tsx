@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => tree.unmount());
   client.clear();
-  Reflect.deleteProperty(globalThis, 'window');
+  for (const key of ['window', 'document', 'HTMLElement']) Reflect.deleteProperty(globalThis, key);
   jest.useRealTimers();
 });
 afterAll(() => jest.restoreAllMocks());
@@ -97,6 +97,29 @@ it('после перехода закрытие панели возвращае
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
   expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-expanded']).toBe(false);
   expect(tree.root.findByProps({ 'aria-label': toggle }).props['aria-controls']).toBeUndefined();
+});
+
+it('не закрывает повторно открытый чат при завершении старого перехода', async () => {
+  Object.assign(globalThis, { document: { body: { style: {} } }, HTMLElement: EventTarget });
+  Object.assign(window, { matchMedia: () => Object.assign(new EventTarget(), { matches: true }) });
+  let finish!: () => void;
+  const panel = {
+    inert: false, show: jest.fn(), close: jest.fn(),
+    getAnimations: () => [{ transitionProperty: 'right', finished: new Promise<void>(resolve => { finish = resolve; }) }],
+  };
+  act(() => { tree = create(layout(), { createNodeMock: node => node.type === 'dialog' ? panel : null }); });
+  await advance();
+  click(toggle);
+  click('Свернуть ИИ-помощника');
+  expect(panel.inert).toBe(true);
+  click(toggle);
+  await act(async () => finish());
+  expect(panel.inert).toBe(false);
+  expect(tree.root.findByType('dialog')).toBeDefined();
+  click('Свернуть ИИ-помощника');
+  expect(tree.root.findAllByType('dialog')).toHaveLength(1);
+  await act(async () => finish());
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
 });
 
 it('прячет плагин и не читает историю при выключенном доступе', async () => {
