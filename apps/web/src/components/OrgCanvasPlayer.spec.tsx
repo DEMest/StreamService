@@ -86,6 +86,12 @@ it('после шестнадцатой камеры есть ещё одна г
 it('приближает камеру с живыми соседями и не переносит обратное движение на новую группу', () => {
   mockDesktop = false;
   const box = { left: 0, top: 0, width: 400, height: 225 };
+  const drawImage = jest.fn();
+  Object.assign(document, { createElement: () => ({ getContext: () => ({ drawImage }) }) });
+  const player = {
+    getVideoElement: () => ({ readyState: 4, videoWidth: 1280, videoHeight: 720 }),
+    getQualityLevels: () => [], getCurrentQuality: () => -1,
+  };
   const grid = {
     dataset: {},
     style: { transform: '', setProperty() {}, removeProperty() {} },
@@ -110,7 +116,7 @@ it('приближает камеру с живыми соседями и не �
   act(() => {
     tree.unmount();
     tree = create(<OrgCanvasPlayer tiles={tiles.slice(0, 5)} />, {
-      createNodeMock: ({ props }) => props['data-count'] ? grid : null,
+      createNodeMock: ({ props, type }) => props['data-count'] ? grid : type === 'video' ? player : null,
     });
   });
   const fourth = videos()[3];
@@ -128,7 +134,9 @@ it('приближает камеру с живыми соседями и не �
   expect(tree.root.findByType('video')).toBe(fourth);
   click('Все камеры');
   expect(grid.style.transform).toBeTruthy();
+  expect(tree.root.findAllByType('canvas')).toHaveLength(3);
   click('Следующие камеры');
   expect(grid.style.transform).toBe('');
+  expect(tree.root.findAllByType('canvas')).toHaveLength(0);
   expect(tree.root.findByType('video').props.streamUrl).toBe(tiles[4].hlsUrl);
 });

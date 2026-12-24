@@ -6,7 +6,7 @@ import { useCameraZoom } from '@/hooks/useCameraZoom';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import { useHorizontalSwipe } from '@/hooks/useSwipeTurn';
 import { useMultiviewPlayback } from '@/hooks/useMultiviewPlayback';
-import { venueViewMode } from '@/lib/bout-media';
+import { QUAD, venueViewMode } from '@/lib/bout-media';
 import { computeCanvasLayout, tileStyle, TILE_ASPECT } from '@/lib/canvas-layout-presets';
 import { cameraPages, groupSources, type Preset } from '@/lib/viewer-layout';
 import type { MatPlayerHandle } from './MatPlayer';
@@ -17,6 +17,31 @@ import styles from './TournamentMultiview.module.css';
 
 type Camera = { id: string; number: number; hlsUrl: string | null; quad?: number | null };
 const cameraName = (camera: Camera) => `Камера ${camera.number}`;
+
+// Храним только миниатюры текущей группы. При возвращении в сетку они
+// заполняют плитки, пока браузер загружает первые кадры соседних потоков.
+function stillFrame(video: HTMLVideoElement | null | undefined, quad?: number | null) {
+  if (!video?.videoWidth || !video.videoHeight || video.readyState < 2) return;
+  const mode = venueViewMode(quad ?? null);
+  const [x, y] = mode === 'multicam' ? [0, 0] : QUAD[mode];
+  const parts = mode === 'multicam' ? 1 : 2;
+  const w = video.videoWidth / parts;
+  const h = video.videoHeight / parts;
+  const scale = Math.min(320 / w, 180 / h, 1);
+  const frame = document.createElement('canvas');
+  frame.width = Math.round(w * scale);
+  frame.height = Math.round(h * scale);
+  const ctx = frame.getContext('2d');
+  if (!ctx) return;
+  try {
+    ctx.drawImage(video, x * w, y * h, w, h, 0, 0, frame.width, frame.height);
+  } catch {
+    // Поток мог завершиться в момент выбора камеры.
+    return;
+  }
+  return <canvas aria-hidden="true" className="h-full w-full object-contain" width={frame.width} height={frame.height}
+    ref={node => { node?.getContext('2d')?.drawImage(frame, 0, 0); }} />;
+}
 
 export function useMultiview<T extends Camera>(items: T[], {
   desktop, initial, mini, onSelect,
@@ -40,6 +65,10 @@ export function useMultiview<T extends Camera>(items: T[], {
   const page = Math.max(0, pages.findIndex(group => group.includes(active)));
   const current = pages[page];
   const zoom = useCameraZoom(mini ? undefined : focus?.id);
+  const [stills, setStills] = useState<Map<string, ReactNode>>();
+  useEffect(() => {
+    if (!focus?.id && !zoom.moving) setStills(undefined);
+  }, [focus?.id, zoom.moving]);
   const resetFocus = useCallback(() => {
     zoom.finish();
     setCamera(undefined);
@@ -59,8 +88,16 @@ export function useMultiview<T extends Camera>(items: T[], {
   }, [camera, focus]);
 
   function select(next?: T) {
-    if (current.length > 1) zoom.prepare(next?.id);
-    else zoom.finish();
+    const moving = current.length > 1 ? zoom.prepare(next?.id) : zoom.finish();
+    if (moving && next && sources.size > 1) {
+      const frames = new Map<string, ReactNode>();
+      sources.forEach((group, url) => {
+        if (url === next.hlsUrl) return;
+        const video = controlsFor(url).playerRef.current?.getVideoElement();
+        frames.set(url, stillFrame(video, group.length === 1 ? group[0].quad : null));
+      });
+      setStills(frames);
+    }
     setCamera(next?.id);
     if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
     if (next) onSelect?.(next);
@@ -77,7 +114,7 @@ export function useMultiview<T extends Camera>(items: T[], {
   return {
     active, focus, lead, desktop, mini, screen, playback, controlsFor, cameras, sources, zoom,
     muted: lostAudio || mini === 'bouts', select, resetFocus,
-    pages, page, current, showPage,
+    pages, page, current, showPage, stills: !focus && zoom.moving ? stills : undefined,
   };
 }
 
@@ -125,6 +162,7 @@ export function MultiviewPlayer<T extends Camera>({
           return <section key={url} aria-label={label} className={styles.video}
             style={tileStyle(layout.tiles[i], layout.aspect)}>
             <VenueVideo {...binding} src={url} viewMode={mode}
+              pending={view.stills?.get(url)}
               active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
               fallback={<p className={styles.waiting}>{waiting}</p>} />
             {miniLink}

@@ -43,7 +43,9 @@ export function useCameraZoom<T extends string>(
     }
     const camera = measure(node, id, !!focus && !zoom);
     const stage = node.parentElement?.getBoundingClientRect();
-    setZoom(camera?.width && stage ? { id, next, start: relative(camera, stage), stageHeight: stage.height } : undefined);
+    if (!camera?.width || !stage) return finish();
+    setZoom({ id, next, start: relative(camera, stage), stageHeight: stage.height });
+    return true;
   }
 
   useLayoutEffect(() => {
