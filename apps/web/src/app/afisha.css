@@ -611,6 +611,7 @@
 }
 @media (max-width:759px) {
   .af .cover-city { gap: 7px; margin-left: 1px; }
+  .af .poster:has(.custom-photo) .poster-title:not(.one-line) { height: 29%; }
   .af .cover-city .mono { gap: 6px; }
   .af-home .showcase .section { margin-top: 7px; margin-bottom: 5px; }
   .af .cut .subject { overflow: hidden; background: var(--tint); border-radius: 50%; aspect-ratio: 1; left: 20%; width: 60%; top: 32.5%; }

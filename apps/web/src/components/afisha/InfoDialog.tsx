@@ -38,6 +38,7 @@ export function InfoDialog({ card, covers, close }: { card: Card; covers: Card[]
   const closeButton = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState('');
   const { href, progress, start } = usePlaybackLink(card);
+  const about = card.kind === 'event' && !card.broadcasting;
   const siblings =
     card.kind === 'record'
       ? recordingGroups(covers.filter((c) => c.kind === 'record'))
@@ -52,7 +53,7 @@ export function InfoDialog({ card, covers, close }: { card: Card; covers: Card[]
     return () => dialog?.close();
   }, []);
   async function share() {
-    const url = new URL(card.href, location.origin).href;
+    const url = new URL(card.kind === 'event' ? href : card.href, location.origin).href;
     try {
       if (navigator.share) await navigator.share({ title: fullName(card), url });
       else {
@@ -97,14 +98,14 @@ export function InfoDialog({ card, covers, close }: { card: Card; covers: Card[]
         {message && <p role="status">{message}</p>}
         <div className="info-play">
           <Link href={href} prefetch={false} className="pill">
-            <Icon name={card.kind === 'event' ? 'arrow' : 'play'} size={16} />
+            <Icon name={about ? 'arrow' : 'play'} size={16} />
             {progress
               ? 'Продолжить с ' + formatTime(progress)
               : card.kind === 'record'
                 ? 'Смотреть запись'
-                : card.kind === 'live'
-                  ? 'Смотреть эфир'
-                  : 'О турнире'}
+                : about
+                  ? 'О турнире'
+                  : 'Смотреть эфир'}
           </Link>
           {start > 0 && (
             <Link href={card.href} prefetch={false} className="text-link">

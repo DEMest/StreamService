@@ -6,8 +6,9 @@ import { ArchiveView } from './ArchiveView';
 import { WatchView } from './WatchView';
 
 const mockParams = new URLSearchParams();
+const mockPush = jest.fn();
 jest.mock('next/link', () => 'a');
-jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams, useRouter: () => ({}) }));
+jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams, useRouter: () => ({ push: mockPush }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: 'header' }));
 jest.mock('./FeedbackButton', () => ({ FeedbackButton: () => null }));
@@ -56,6 +57,35 @@ it('с обзора организации можно открыть архив 
   expect(root.findByProps({ href: '/watch/club/mat' })).toBeDefined();
   expect(root.findByProps({ href: '/watch/club/archive' })).toBeDefined();
   expect(root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
+});
+
+it('группирует каналы по ID турнира и оставляет прямой просмотр каждого канала и отдельный архив', () => {
+  const cup = { id: 'cup', title: 'Кубок' };
+  const other = { id: 'other', title: 'Кубок' };
+  const streams = [[other], [cup], [cup], undefined].map((tournaments, i) => ({
+    streamSlug: 'cam' + i, streamName: 'Ковёр ' + i, isLive: true, hlsUrl: '/' + i, tournaments,
+  }));
+  client.setQueryData(['org-overview', 'club'], { orgName: 'Клуб', orgSlug: 'club', streams });
+  const root = render(<OrgOverview orgSlug="club" />);
+  const groups = root.findAllByType('article');
+  const links = (i: number) => groups[i].findAllByType('a').map(a => a.props.href);
+  expect(links(0)).toEqual(['/events/other/multiview', '/watch/club/cam0']);
+  expect(links(1)).toEqual(['/events/cup/multiview', '/watch/club/cam1', '/watch/club/cam2']);
+  expect(links(2)).toEqual(['/watch/club/cam3']);
+  expect(root.findAllByType('video')).toHaveLength(0);
+  act(() => tree.update(<QueryClientProvider client={client}><OrgOverview orgSlug="club" archiveMode /></QueryClientProvider>));
+  expect(root.findAllByType('a').filter(a => a.props.href.endsWith('/archive'))).toHaveLength(4);
+  expect(root.findAllByType('a').filter(a => a.props.href.includes('/events/'))).toHaveLength(0);
+});
+
+it('для одного турнира на всех каналах показывает один вход в мультивью без дублирующей кнопки', () => {
+  const streams = ['one', 'two'].map(streamSlug => ({
+    streamSlug, isLive: true, hlsUrl: '/' + streamSlug, tournaments: [{ id: 'cup', title: 'Кубок' }],
+  }));
+  client.setQueryData(['org-overview', 'club'], { orgName: 'Клуб', orgSlug: 'club', streams });
+  const root = render(<OrgOverview orgSlug="club" />);
+  expect(root.findAllByProps({ href: '/events/cup/multiview' })).toHaveLength(1);
+  expect(root.findAllByType('button').filter(b => b.props['aria-expanded'] != null)).toHaveLength(0);
 });
 
 it('выбор записи доступен с клавиатуры, сохраняет ключ и не открывает запись в обработке', () => {
@@ -214,6 +244,7 @@ it('по ссылке на второй поток открывает его к�
   });
   client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
   const root = render(<WatchView orgSlug="club" streamSlug="two" phone />);
+  expect(root.findByProps({ href: '/events/cup/multiview' })).toBeDefined();
   const chat = root.findByProps({ eventId: 'cup', streamSlug: 'two' });
   expect(root.findByType('video').props.streamUrl).toBe(venues[1].hlsUrl);
   act(() => root.findByProps({ 'aria-label': 'Камера 1' }).props.onClick());
@@ -235,11 +266,29 @@ it('на прямой ссылке общего потока показывае�
   client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
   const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
   const video = root.findByType('video');
+  expect(root.findByProps({ href: '/events/cup/multiview' })).toBeDefined();
   expect(video.props.viewMode).toBe('multicam');
   act(() => root.findByProps({ 'aria-label': 'Камера 3' }).props.onClick());
   expect(root.findByType('video')).toBe(video);
   expect(video.props.viewMode).toBe('cam3');
   expect(root.findAllByProps({ 'aria-label': 'Позиция в эфире' })).toHaveLength(1);
+});
+
+it('позволяет выбрать турнир у общего канала и не присоединяет чужой чат или ленту', () => {
+  client.setQueryData(['watch', 'club', 'mat', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'mat', undefined, true], {
+    hlsUrl: '/live.m3u8', feedMode: 'single',
+    tournaments: [{ id: 'one', title: 'Первый' }, { id: 'two', title: 'Второй' }],
+  });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+  const picker = root.findByProps({ 'aria-label': 'Выбрать турнир' });
+  expect(picker.findAllByType('option').map(o => o.children.join(''))).toEqual(['Выбрать турнир', 'Первый', 'Второй']);
+  act(() => picker.props.onChange({ target: { value: 'two' } }));
+  expect(mockPush).toHaveBeenCalledWith('/events/two/multiview');
+  expect(root.findByType('aside').props.eventId).toBeUndefined();
+  expect(root.findAllByProps({ 'aria-label': 'Записи схваток' })).toHaveLength(0);
 });
 
 it('на одном канале при смене турнира заменяет ссылки на записи и не смешивает две ленты', async () => {
@@ -268,16 +317,19 @@ it('на одном канале при смене турнира заменяе
     await tick(100);
     const live = root.findByType('video');
     const feed = () => root.findByProps({ 'aria-label': 'Записи схваток' });
+    expect(root.findByProps({ href: '/events/first/multiview' })).toBeDefined();
     expect(feed().findByType('a').props.href).toContain('/events/first?boutId=bout-first');
     expect(feed().findAllByType('video')).toHaveLength(0);
     eventId = 'second';
     await tick(60_000);
     expect(root.findByType('video')).toBe(live);
     expect(live.props.volume).toBe(1);
+    expect(root.findByProps({ href: '/events/second/multiview' })).toBeDefined();
     expect(feed().findByType('a').props.href).toContain('/events/second?boutId=bout-second');
     expect(JSON.stringify(tree.toJSON())).not.toContain('first');
     eventId = undefined;
     await tick(60_000);
+    expect(root.findAllByProps({ href: '/events/second/multiview' })).toHaveLength(0);
     expect(root.findAllByProps({ 'aria-label': 'Записи схваток' })).toHaveLength(0);
   } finally {
     environmentManager.setIsServer(() => true);

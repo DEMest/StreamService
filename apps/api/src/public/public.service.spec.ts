@@ -7,6 +7,7 @@ import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
 
 const mockPrisma = {
+  $queryRaw: jest.fn().mockResolvedValue([]),
   stream: {
     findFirst: jest.fn(),
     findMany: jest.fn(),
@@ -47,21 +48,26 @@ describe('PublicService', () => {
     afterEach(() => jest.restoreAllMocks());
 
     it('отдаёт ленту единственного начатого турнира на канале, включая ручные ковры', async () => {
-      const venue = { id: 'a', eventId: 'cup', event: { startedAt: new Date() }, quad: 1, scoreSource: 'manual' };
+      const venue = { id: 'a', eventId: 'cup', event: { title: 'Кубок', startedAt: new Date() }, quad: 1, scoreSource: 'manual' };
       const stream = { isLive: true, isPublic: true, feedMode: 'composite', venues: [
         venue, { ...venue, id: 'b', quad: 2, scoreSource: 'uww' },
         { ...venue, id: 'c', eventId: 'future', event: { startedAt: null } },
       ] };
       mockPrisma.stream.findFirst.mockResolvedValueOnce(stream);
       expect(await service.getStreamUrl('club', 'mat')).toMatchObject({
+        tournaments: [{ id: 'cup', title: 'Кубок' }],
         replayEventId: 'cup', scoreboard: [{ venueId: 'b', eventId: 'cup', quad: 2 }],
       });
       mockPrisma.stream.findFirst.mockResolvedValueOnce({
-        ...stream, venues: [...stream.venues, { ...venue, id: 'd', eventId: 'other' }],
+        ...stream, venues: [...stream.venues, { ...venue, id: 'd', eventId: 'other', event: { ...venue.event, title: 'Лига' } }],
       });
-      expect(await service.getStreamUrl('club', 'mat')).not.toHaveProperty('replayEventId');
+      const shared = await service.getStreamUrl('club', 'mat');
+      expect(shared).not.toHaveProperty('replayEventId');
+      expect(shared).toMatchObject({ tournaments: [{ id: 'cup', title: 'Кубок' }, { id: 'other', title: 'Лига' }] });
       mockPrisma.stream.findFirst.mockResolvedValueOnce({ ...stream, isPublic: false, previewKey: 'key' });
-      expect(await service.getStreamUrl('club', 'mat', 'key')).not.toHaveProperty('replayEventId');
+      const preview = await service.getStreamUrl('club', 'mat', 'key');
+      expect(preview).not.toHaveProperty('replayEventId');
+      expect(preview).not.toHaveProperty('tournaments');
     });
 
     const pilot = 'pilot/live, sports/court';

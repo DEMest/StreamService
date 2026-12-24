@@ -251,6 +251,32 @@ it.each(['iPhone', 'Desktop'])('на главной для %s показывае
   }
 });
 
+it('показывает каждый турнир один раз и открывает его мультивью, даже если первым пришёл канал другого турнира', async () => {
+  const other = { ...cup, id: 'grid', title: 'Кубок Сибири' };
+  const catalog = { disciplines: ['Борьба'], marker: 'broadcasting', liveCount: 4, venueCount: 4 };
+  feed([cup, other].map(event => ({ ...event, catalog, isLive: true })), [
+    { ...stream, streamSlug: 'quad', tournaments: [other] },
+    { ...stream, tournaments: [cup] },
+    { ...stream, streamSlug: 'two', tournaments: [cup] },
+  ]);
+  const root = await renderPage();
+  expect(root.findByProps({ className: 'pill main-cta enter' }).props.href).toBe('/events/cup/multiview');
+  const tickets = root.findByProps({ className: 'rail ticket-row' }).findAllByType('a');
+  expect(tickets.map(a => a.props.href)).toEqual(['/events/cup/multiview', '/events/grid/multiview']);
+  const poster = root.findByProps({ 'aria-hidden': false });
+  expect(poster.props['data-play']).toBe(true);
+  act(() => poster.props.onClick());
+  expect(root.findByType('dialog').findByType('a').props.href).toBe('/events/cup/multiview');
+});
+
+it('показывает турнир за пределами страницы каталога рядом с независимым эфиром', async () => {
+  feed([], [stream, { ...stream, streamSlug: 'two', tournaments: [cup] }]);
+  const root = await renderPage();
+  const tickets = root.findByProps({ className: 'rail ticket-row' }).findAllByType('a');
+  expect(tickets.map(a => a.props.href)).toEqual(['/events/cup/multiview', '/watch/club/one']);
+  expect(tickets[0].props['aria-label']).toBe('Кубок, Клуб');
+});
+
 it('ставит ближайший турнир перед записями', async () => {
   feed([cup], [], [ready]);
   const root = await renderPage();

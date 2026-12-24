@@ -34,7 +34,7 @@ export function usePlaybackLink(card: Card | null) {
     () => 0
   );
   const start = progress || (card?.kind === 'record' ? position(String(card.start), card.seconds ?? 0) : 0);
-  const href = card?.href ?? '';
+  const href = card?.kind === 'event' && card.broadcasting && card.video ? card.video : card?.href ?? '';
   return { href: start ? href + '&t=' + start : href, progress, start };
 }
 

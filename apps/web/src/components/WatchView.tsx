@@ -37,6 +37,7 @@ interface OrgWatch {
 
 interface StreamInfo {
   hlsUrl: string;
+  tournaments?: ApiSchemas['LiveTournamentDto'][];
   replayEventId?: string;
   scoreboard?: WatchVenue[];
   feedMode: 'single' | 'composite';
@@ -117,7 +118,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
   // ── Derived state ───────────────────────────────────────────────────────
   const stream = canWatch ? streamData : undefined;
-  const eventId = org?.streamIsPublic && !streamFailed && stream?.hlsUrl ? stream.replayEventId : undefined;
+  const publicStream = org?.streamIsPublic && !streamFailed && stream?.hlsUrl ? stream : undefined;
+  const eventId = publicStream?.replayEventId;
   const withCameras = !!eventId && !!liveChat(stream?.hlsUrl ?? null);
   const tournament = useQuery({
     queryKey: ['public-event', eventId],
@@ -161,7 +163,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     return <div className="viewer-page viewer-watch flex flex-col" data-replays="">
       <Header />
       <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
-        hasImage={org?.hasImage} streamTitle={event.title} live archive={archiveLink} chatOpen={false} />
+        hasImage={org?.hasImage} streamTitle={event.title} live archive={archiveLink} chatOpen={false}
+        tournamentId={event.id} />
       <div className="watch-replays">
         <TournamentPlayer key={event.id} event={event} phone={phone}
           initial={linked.length === 1 ? linked[0].number : undefined}
@@ -176,6 +179,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     {!screen.full && <Header />}
     {!screen.full && <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
       hasImage={org?.hasImage} streamTitle={accessDenied ? '' : streamTitle}
+      tournamentId={replayEventId} tournaments={publicStream?.tournaments}
       live={!!compositeUrl} archive={compositeUrl ? archiveLink : undefined}
       chatOpen={chatOpen} toggleChat={accessDenied ? undefined : () => setChatOpen(v => !v)} />}
 

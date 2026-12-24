@@ -10,7 +10,7 @@ import { ImageService } from '../storage/image.service';
 import { toRecordingSummary } from '../recording/recording-summary';
 import { canView, liveHlsUrl, mediaUrlPrefix } from '../stream/stream-access';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
-import { LiveStreamPageDto } from './live-stream.dto';
+import { LiveStreamPageDto, LiveTournamentDto } from './live-stream.dto';
 
 interface LiveStreamPosition {
   streamId: string;
@@ -40,6 +40,7 @@ function readLiveStreamPosition(raw: string, filtersKey?: string): LiveStreamPos
  * DTO `/v1/public/orgs/:orgSlug/streams/:streamSlug/stream` для viewer'а.
  */
 export interface PublicStreamDto {
+  tournaments?: LiveTournamentDto[];
   replayEventId?: string;
   scoreboard?: { venueId: string; eventId: string; quad: number | null }[];
   hlsUrl: string;
@@ -70,6 +71,7 @@ export interface OrgOverviewDto {
   streams: Array<{
     streamSlug: string;
     streamName: string;
+    tournaments?: LiveTournamentDto[];
     isLive: boolean;
     hlsUrl?: string;
     previewMode: string;
@@ -184,6 +186,28 @@ export class PublicService {
     });
   }
 
+  // Связи добавляем после пагинации. У составного кадра несколько ковров
+  // одного турнира, а один канал может быть назначен и разным турнирам.
+  private async liveTournaments(streamIds: string[]) {
+    const byStream = new Map<string, LiveTournamentDto[]>();
+    if (!streamIds.length) return byStream;
+    const rows = await this.prisma.$queryRaw<(LiveTournamentDto & { streamId: string })[]>`
+      SELECT DISTINCT s.id AS "streamId", e.id, e.title
+      FROM "Stream" s
+      JOIN "Venue" v ON v."streamId" = s.id
+      JOIN "Event" e ON e.id = v."eventId" AND e."orgId" = s."orgId"
+      JOIN "Organization" o ON o.id = s."orgId"
+      WHERE s.id IN (${Prisma.join(streamIds)}) AND s."isLive" AND s."isPublic"
+        AND ${publicEventWhereSql} AND ${eventStatusWhereSql.live}
+      ORDER BY e.title, e.id`;
+    for (const { streamId, id, title } of rows) {
+      const tournaments = byStream.get(streamId) ?? [];
+      tournaments.push({ id, title });
+      byStream.set(streamId, tournaments);
+    }
+    return byStream;
+  }
+
   async getLiveStreams(query: CursorQueryDto, accountId?: string): Promise<LiveStreamPageDto> {
     const filtersKey = accountId ? createHash('sha256').update(accountId).digest('hex') : undefined;
     const cursor = query.cursor === undefined ? undefined : readLiveStreamPosition(query.cursor, filtersKey);
@@ -193,8 +217,10 @@ export class PublicService {
     const { items, nextCursor } = toCursorPage(streams, query.limit, (last) => ({
       streamId: last.id, subscribed: last.subscribed, filtersKey,
     }));
+    const tournaments = await this.liveTournaments(items.map(s => s.id));
     return {
-      items: items.map(({ org, slug, name }) => ({
+      items: items.map(({ id, org, slug, name }) => ({
+        tournaments: tournaments.get(id),
         orgSlug: org.slug,
         orgName: org.name,
         streamSlug: slug,
@@ -240,6 +266,7 @@ export class PublicService {
     // Не выдаём ID и адреса каналов, которые после сохранения стали приватными.
     const layout = org.overviewLayout as unknown as OverviewLayoutDto | null;
     const slugs = new Map(org.streams.map(s => [s.id, s.slug]));
+    const tournaments = await this.liveTournaments(org.streams.filter(s => s.isLive).map(s => s.id));
     return {
       ...(layout && { overviewLayout: {
         preset: layout.preset, slugs: layout.order.flatMap(id => slugs.get(id) ?? []),
@@ -249,6 +276,7 @@ export class PublicService {
       orgDescription: org.description,
       hasImage: !!org.imagePath,
       streams: org.streams.map((s) => ({
+        tournaments: tournaments.get(s.id),
         streamSlug: s.slug,
         streamName: s.name,
         isLive: s.isLive,
@@ -368,7 +396,10 @@ export class PublicService {
           where: {
             event: { publishedAt: { not: null }, endedAt: null, org: { slug: orgSlug, isActive: true } },
           },
-          select: { id: true, eventId: true, quad: true, scoreSource: true, event: { select: { startedAt: true } } },
+          select: {
+            id: true, eventId: true, quad: true, scoreSource: true,
+            event: { select: { startedAt: true, title: true } },
+          },
         },
         isLive: true,
         isPublic: true,
@@ -384,12 +415,14 @@ export class PublicService {
     // У прямой ссылки на канал нет контекста турнира. При нескольких турнирах
     // зритель увидит записи только на странице выбранного турнира.
     const venues = stream.venues ?? [];
-    const events = new Set(venues.filter(v => v.event.startedAt).map(v => v.eventId));
+    const events = new Map(venues.filter(v => v.event.startedAt).map(v => [v.eventId, v.event.title]));
+    const tournaments = stream.isPublic ? Array.from(events, ([id, title]) => ({ id, title })) : [];
     const scoreboard = venues.filter(v => v.scoreSource === 'uww')
       .map(({ id, eventId, quad }) => ({ venueId: id, eventId, quad }));
     return {
       hlsUrl: liveHlsUrl(orgSlug, streamSlug, stream),
-      ...(stream.isPublic && events.size === 1 && { replayEventId: [...events][0] }),
+      ...(tournaments.length > 0 && { tournaments }),
+      ...(tournaments.length === 1 && { replayEventId: tournaments[0].id }),
       ...(scoreboard.length > 0 && { scoreboard }),
       feedMode: stream.feedMode as 'single' | 'composite',
     };

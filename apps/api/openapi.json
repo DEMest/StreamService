@@ -15290,6 +15290,21 @@
           "nextCursor"
         ]
       },
+      "LiveTournamentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
       "LiveStreamDto": {
         "type": "object",
         "properties": {
@@ -15305,6 +15320,13 @@
           },
           "streamName": {
             "type": "string"
+          },
+          "tournaments": {
+            "description": "Публичные турниры в эфире на этом канале.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveTournamentDto"
+            }
           },
           "thumbnailUrl": {
             "type": "string",

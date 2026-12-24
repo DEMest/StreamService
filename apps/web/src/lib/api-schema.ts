@@ -2697,12 +2697,18 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        LiveTournamentDto: {
+            id: string;
+            title: string;
+        };
         LiveStreamDto: {
             orgSlug: string;
             orgName: string;
             /** @description У старых трансляций может быть пустой строкой. */
             streamSlug: string;
             streamName: string;
+            /** @description Публичные турниры в эфире на этом канале. */
+            tournaments?: components["schemas"]["LiveTournamentDto"][];
             /** @description Адрес кадра эфира. Без slug кадр недоступен. */
             thumbnailUrl: string | null;
         };

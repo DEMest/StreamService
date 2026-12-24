@@ -1,5 +1,8 @@
 import Link from 'next/link';
-import { Archive, CaretLeft, ChatCircle, LockSimple, TelevisionSimple } from '@phosphor-icons/react';
+import { useRouter } from 'next/navigation';
+import { Archive, CaretLeft, ChatCircle, LockSimple, SquaresFour, TelevisionSimple } from '@phosphor-icons/react';
+import type { ApiSchemas } from '@/lib/api';
+import { sectionHref } from '@/lib/tournament-sections';
 import { OrgAvatar } from './OrgAvatar';
 import { FeedbackButton } from './FeedbackButton';
 
@@ -10,6 +13,8 @@ interface WatchBarProps {
   orgTitle: string;
   hasImage?: boolean;
   streamTitle: string;
+  tournamentId?: string;
+  tournaments?: ApiSchemas['LiveTournamentDto'][];
   archive?: string;
   live: boolean;
   chatOpen: boolean;
@@ -17,7 +22,8 @@ interface WatchBarProps {
 }
 
 export function WatchBar({ orgSlug, streamSlug, orgHref, orgTitle, hasImage, streamTitle, archive,
-  live, chatOpen, toggleChat }: WatchBarProps) {
+  live, tournamentId, tournaments, chatOpen, toggleChat }: WatchBarProps) {
+  const router = useRouter();
   return <div className="watch-bar">
     <Link className="watch-owner" href={orgHref} prefetch={false} title={orgTitle}>
       <CaretLeft aria-hidden />
@@ -28,6 +34,20 @@ export function WatchBar({ orgSlug, streamSlug, orgHref, orgTitle, hasImage, str
     {live && <span className="watch-live"><span className="catalog-air-dot" aria-hidden />В эфире</span>}
     <div className="catalog-buttons">
       <span className="hidden lg:contents"><FeedbackButton variant="panel" context={{ orgSlug, streamSlug }} /></span>
+      {live && tournamentId && <Link className="catalog-action watch-tournament" prefetch={false}
+        href={sectionHref(tournamentId, 'broadcasts')} aria-label="Смотреть турнир">
+        <SquaresFour weight="fill" aria-hidden /><span>Смотреть турнир</span>
+      </Link>}
+      {live && !tournamentId && tournaments && tournaments.length > 1 && (
+        <label className="catalog-action watch-tournament relative">
+          <SquaresFour weight="fill" aria-hidden /><span>Выбрать турнир</span>
+          <select className="absolute inset-0 w-full h-full opacity-0" aria-label="Выбрать турнир" value=""
+            onChange={e => router.push(sectionHref(e.target.value, 'broadcasts'))}>
+            <option value="" disabled>Выбрать турнир</option>
+            {tournaments.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+        </label>
+      )}
       {archive && <Link className="catalog-outline" href={archive} prefetch={false}><Archive aria-hidden />Архив</Link>}
       {toggleChat && <button type="button" className="catalog-outline" onClick={toggleChat}
         aria-controls="watch-chat" aria-expanded={chatOpen} aria-label={chatOpen ? 'Скрыть чат' : 'Открыть чат'}>

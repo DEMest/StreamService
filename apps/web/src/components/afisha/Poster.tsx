@@ -23,10 +23,13 @@ const Peek = dynamic(() => import('./Peek'), {
     </div>
   ),
 });
-const canPeek = (card: Card) => card.kind === 'record' || (card.kind === 'live' && !!card.streamSlug);
+const peekSource = (card: Card) => card.kind === 'event' ? card.preview : card;
+const canPeek = (card: Card) => card.kind === 'record' || !!peekSource(card)?.streamSlug;
 
 function Story({ card, index, active, open }: { card: Card; index: number; active: boolean; open: () => void }) {
-  const cut = isCloseUp(card.art);
+  const withPhoto = (card.kind === 'event' && card.broadcasting) || (card.kind === 'live' && card.art === 'arena');
+  const photo = withPhoto ? card.poster : undefined;
+  const cut = !photo && isCloseUp(card.art);
   const lines = headline(card);
   const style = { '--tint': colors[card.color][0], '--angle': accent(card) } as CSSProperties;
   return (
@@ -58,11 +61,7 @@ function Story({ card, index, active, open }: { card: Card; index: number; activ
         </>
       )}
       <span className="subject">
-        <Art
-          art={card.art}
-          prominent
-          photo={card.kind === 'live' && card.art === 'arena' ? card.poster : undefined}
-        />
+        <Art art={card.art} prominent photo={photo} />
       </span>
       {!cut && <canvas aria-hidden />}
       {canPeek(card) ? (
@@ -149,7 +148,7 @@ export function Poster({ covers }: { covers: Card[] }) {
   }, []);
   const snap = (index: number) => move.current?.(cycle(index, covers.length));
   const card = covers[selected];
-  const preview = peek && covers[peek.index];
+  const preview = peek && peekSource(covers[peek.index]);
   const air = card.status === 'В эфире';
   const info = card.kind === 'live' ? card.org : card.date;
   const aux = card.kind === 'record' ? card.org : card.city;
@@ -199,7 +198,7 @@ export function Poster({ covers }: { covers: Card[] }) {
         {covers.map((item, i) => (
           <Story key={item.key} card={item} index={i} active={i === selected} open={() => setDetail(item)} />
         ))}
-        {peek && preview && preview.kind !== 'event' && <Peek card={preview} fraction={peek.fraction} />}
+        {peek && preview && <Peek card={preview} fraction={peek.fraction} />}
       </div>
       <Caption card={card} key={card.key} open={() => setDetail(card)} />
       {covers.length > 1 && (

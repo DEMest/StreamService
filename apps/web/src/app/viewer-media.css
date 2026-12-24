@@ -7,6 +7,63 @@
 }
 .viewer-org > p, .viewer-org > [role=status] { color: var(--low); font-size: 1em; }
 .viewer-org > .catalog-grid { margin-top: 1.65em; }
+.org-heading, .org-tournament-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85em;
+}
+.org-heading { margin-bottom: 1.4em; }
+.org-heading > button, .org-tournament .catalog-action { font-size: .9em; }
+.org-tournaments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2em 1.5em;
+  margin-bottom: 2em;
+  animation: var(--liga-enter) 135ms;
+}
+.org-tournament { min-width: 0; }
+.org-tournament > a { display: block; border-radius: var(--cover-radius); }
+.org-tournament-title { margin-block: .9em .7em; }
+.org-tournament-title h2 { flex: 1 1 11em; text-wrap: balance; }
+.org-tournament > a:hover .catalog-action { background: #333338; }
+.org-tournament nav { gap: .5em; font-size: .85em; }
+.org-tournament nav a { min-width: 0; max-width: 100%; padding-inline: 1em; }
+.org-tournament nav svg { flex: none; }
+.org-mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  background: var(--ink);
+}
+.org-tile { position: relative; display: grid; place-items: center; overflow: hidden; background: #192838; }
+.org-tile > svg { width: 15%; height: auto; opacity: .6; }
+.org-mosaic[data-size="1"] .org-tile { grid-column: span 2; }
+.org-mosaic[data-size="3"] .org-tile:first-child { grid-row: span 2; }
+@media (min-width: 900px) {
+  .org-tournament:only-child { grid-column: 1 / -1; }
+  .org-tournament:only-child > a {
+    display: grid;
+    grid-template-columns: 52% minmax(0, 1fr);
+    gap: 2em;
+    align-items: center;
+  }
+  .org-tournament:only-child .org-tournament-title { flex-direction: column; align-items: start; }
+  .org-tournament:only-child h2 { font-size: 2em; flex: auto; }
+  .org-tournament:only-child nav { margin-top: 1em; }
+}
+@media (max-width: 899px) {
+  .org-tournaments { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 559px) {
+  .org-tournament-title { gap: .6em; }
+  .org-tournament-title h2 { flex-basis: 100%; font-size: 1.4em; }
+  .org-tournament .catalog-action { width: 100%; font-size: 1em; }
+  .org-tournament nav { font-size: .91em; }
+  .org-tournament nav a { flex: 1 1 40%; }
+}
 .viewer-media-empty {
   display: grid;
   gap: .8em;
@@ -87,6 +144,8 @@
 .watch-bar .catalog-buttons { margin-left: auto; flex: none; font-size: .9em; }
 .watch-bar .catalog-buttons > span button { color: var(--low); font-size: 1em; margin-right: .55em; }
 .watch-bar .catalog-buttons > span button:hover { color: var(--blue); }
+.watch-tournament:has(select:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.watch-tournament { white-space: nowrap; }
 .watch-bar .catalog-outline[aria-expanded=true] { color: white; background: var(--ink); }
 .viewer-watch :is(.watch-bar,.watch-chat,.watch-idle) :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 :is(.recording-player, .watch-video) :is(button, input[type=range]):focus-visible {
@@ -568,12 +627,17 @@ html:has([data-player-full]) { overflow: hidden; }
     align-self: end;
     padding-bottom: 1px;
   }
-  .watch-bar .catalog-buttons > :is(a,button) { width: 44px; padding: 0; gap: 0; font-size: 0; }
-  .watch-bar .catalog-buttons > :is(a,button) svg { width: 20px; height: 20px; }
+  .watch-bar .catalog-buttons > .catalog-outline { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .watch-bar .catalog-buttons > .catalog-outline svg { width: 20px; height: 20px; }
+  .watch-bar .watch-tournament { min-height: 44px; padding-inline: .8em; }
+  .watch-tournament > span { display: none; }
+  .watch-tournament::after { content: 'Турнир'; }
   .watch-count { top: 8px; right: 8px; }
   .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
 }
 @media (width < 390px) {
+  .watch-bar:has(.watch-tournament) .watch-owner > span[aria-hidden] { display: none; }
+  .watch-bar:has(.watch-tournament) h1 { margin-left: 1.55em; }
   .watch-video:has(.watch-timing [data-board-position]) .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
   .watch-video:has(.watch-timing [data-board-position]) .watch-count::before { content: none; }
 }
