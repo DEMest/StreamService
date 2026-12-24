@@ -698,3 +698,81 @@ it('применяет порядок и табло на лету без пот�
   expect(videos.map(v => v.muted)).toEqual([false, true]);
   expect(videos).toEqual(players);
 });
+
+function addCameras(total: number, phone = false) {
+  for (let number = 3; number <= total; number++) {
+    mockExtra.push({ id: String(number), number, hlsUrl: `/${number}.m3u8`, quad: null });
+  }
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone={phone} />));
+}
+
+it('показывает 16 камер, выбранную увеличивает без перезагрузки и возвращает в сетку', () => {
+  addCameras(16);
+  expect(tree.root.findByProps({ 'data-count': 16 }).findAllByType('video')).toHaveLength(16);
+  const sixteenth = videos[15];
+  click('Включить звук');
+  click('Развернуть · Ковёр 16');
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(sixteenth.muted).toBe(false);
+  click('Вернуть все ковры');
+  expect(tree.root.findAllByType('video')).toHaveLength(16);
+  expect(sixteenth.load).not.toHaveBeenCalled();
+  expect(videos.filter(v => !v.load.mock.calls.length && !v.muted)).toEqual([sixteenth]);
+});
+
+it('на телефоне подключает только текущую группу, сохраняет паузу и даёт вернуться после поворота', () => {
+  addCameras(9, true);
+  expect(videos).toHaveLength(4);
+  click('Пауза');
+  click('Следующие камеры');
+  expect(tree.root.findAllByType('video')).toHaveLength(4);
+  expect(videos.slice(4).map(v => v.src)).toEqual(['/5.m3u8', '/6.m3u8', '/7.m3u8', '/8.m3u8']);
+  click('Камера 7');
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  act(() => tree.update(<TournamentMultiview eventId="cup" />));
+  click('Все ковры');
+  expect(tree.root.findAllByType('video')).toHaveLength(9);
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  expect(tree.root.findByProps({ 'aria-label': 'Камера 7' })).toBeDefined();
+  click('Следующие камеры');
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(tree.root.findByProps({ 'aria-label': 'Камера 9' })).toBeDefined();
+  click('Предыдущие камеры');
+  click('Продолжить');
+  expect(tree.root.findByProps({ 'aria-label': 'Камера 5' })).toBeDefined();
+});
+
+it('смахивание меняет группу, не забирая прокрутку, жест разделов и перемотку', () => {
+  addCameras(5, true);
+  const stage = tree.root.findByProps({ 'data-menu-swipe': '' });
+  const swipe = (x: number, dx: number, dy = 0, control = false) => {
+    const target = { closest: () => control };
+    act(() => stage.props.onTouchStart({ target, touches: [{ clientX: x, clientY: 100 }] }));
+    act(() => stage.props.onTouchEnd({ touches: [], changedTouches: [{ clientX: x + dx, clientY: 100 + dy }] }));
+  };
+  swipe(200, -100, 0, true);
+  swipe(200, -100, 140);
+  expect(videos).toHaveLength(4);
+  swipe(200, -100);
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  swipe(45, 98);
+  expect(tree.root.findByProps({ 'aria-label': 'Камера 5' })).toBeDefined();
+  swipe(120, 110);
+  expect(tree.root.findAllByType('video')).toHaveLength(4);
+});
+
+it('не делит общий поток по страницам, подключает его ровно один раз и переживает потерю последней группы', () => {
+  showComposite();
+  mockExtra.push({ id: 'e', number: 5, hlsUrl: '/5.m3u8', quad: null });
+  const render = () => act(() => tree.update(<TournamentMultiview eventId="cup" phone />));
+  render();
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  click('Следующие камеры');
+  click('Включить звук');
+  expect(videos.at(-1)?.src).toBe('/5.m3u8');
+  mockExtra.pop();
+  render();
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(tree.root.findAllByProps({ 'aria-label': 'Следующие камеры' })).toHaveLength(0);
+  expect(tree.root.findByProps({ 'aria-label': 'Включить звук' })).toBeDefined();
+});

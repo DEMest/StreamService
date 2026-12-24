@@ -123,7 +123,7 @@ export function EventVenues({ event, refresh, next }: {
         // Публичный кадр доступен только во время турнира. До и после него возможно статичное превью.
         const hasFrame = stream?.isLive && event.startedAt && !event.endedAt;
         return {
-          id: v.id, name: v.name || `Ковёр ${v.number}`, quad: v.quad,
+          id: v.id, name: v.name || `Ковёр ${v.number}`, streamId: v.streamId, quad: v.quad,
           thumbnail: event.publishedAt && stream?.isPublic && (hasFrame || stream.hasPreview || stream.previewImagePath)
             ? `/api/v1/public/events/${event.id}/venues/${v.id}/thumbnail` : undefined,
         };

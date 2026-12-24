@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
-import { computeCanvasLayout } from '@/lib/canvas-layout-presets';
-import { ordered, type Preset, type ScorePosition } from '@/lib/viewer-layout';
+import { computeCanvasLayout, tileStyle } from '@/lib/canvas-layout-presets';
+import { cameraPages, groupSources, ordered, type Preset, type ScorePosition } from '@/lib/viewer-layout';
 import { buttonClass, ErrorMessage, inputClass, primaryClass, studioEventsUrl } from './tournament/StudioFields';
 
 type Tile = {
   id: string;
   name: string;
   thumbnail?: string;
+  streamId?: string | null;
   quad?: number | null;
   live?: boolean;
 };
@@ -18,6 +19,8 @@ type Props = { items: Tile[]; refresh: () => Promise<unknown> } & (
   | { eventId: string; layout?: ApiSchemas['MultiviewLayoutDto'] }
   | { eventId?: undefined; layout?: ApiSchemas['OverviewLayoutDto'] | null }
 );
+
+const sourceId = (tile: Tile) => tile.streamId ?? tile.id;
 
 const presets: [Preset, string][] = [['grid', 'Сетка'], ['lead', 'Главный слева'], ['row', 'В ряд'], ['stack', 'Столбец']];
 const scores: [ScorePosition, string][] = [
@@ -72,8 +75,14 @@ function LayoutForm(props: Props) {
   const [error, setError] = useState<unknown>();
   const tiles = ordered(items, order ?? undefined, item => item.id);
   const live = tiles.filter(t => t.live);
-  const preview = tournament ? tiles : (live.length >= 2 ? live : tiles).slice(0, 4);
-  const canvas = tournament ? null : computeCanvasLayout(preview.length, { preset, isMobile: false });
+  const [page, setPage] = useState(0);
+  const itemsToShow = !tournament && live.length >= 2 ? live : tiles;
+  const pages = cameraPages(itemsToShow, false, sourceId);
+  const index = Math.min(page, pages.length - 1);
+  const preview = pages[index];
+  const groups = groupSources(preview, sourceId);
+  const canvas = computeCanvasLayout(groups.size, { preset, isMobile: false });
+  const slots = new Map(Array.from(groups.keys(), (key, i) => [key, canvas.tiles[i]]));
 
   function swap(from: string, to: string) {
     setSelected(undefined);
@@ -127,37 +136,32 @@ function LayoutForm(props: Props) {
         Перетащите плитку на другую или нажмите на две плитки по очереди.
         {tournament ? ' Порядок задаёт кнопки камер и расположение отдельных потоков. '
           + 'Четверти одного потока остаются в исходном кадре. Табло UWWTiming настраивается отдельно.'
-          : ' Зрители видят до четырёх публичных каналов в эфире. На телефоне они идут друг под другом.'}
+          : ' В эфире видны только открытые каналы.'}
+        {' '}На компьютере в группе до 16 камер, на телефоне до четырёх.
+        Если потоков в группе больше четырёх, плеер подбирает сетку автоматически.
       </p>
       <div className="flex max-h-96 items-center gap-2 overflow-auto rounded-lg bg-black p-2">
         {tournament && <div
           className="order-last w-1/4 shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300">
           Чат турнира
         </div>}
-        <div className="relative mx-auto grid w-full min-w-0 flex-auto items-center gap-1" style={canvas ? {
-          aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect, flexShrink: 0,
-        } : {
-          maxWidth: preset === 'stack' ? '10rem' : preset === 'grid' ? '32rem' : undefined,
-          gridTemplateColumns: preview.length < 2 || preset === 'stack' ? '1fr' : preset === 'lead' ? '2fr 1fr'
-            : `repeat(${preset === 'row' ? Math.min(preview.length, 4) : 2}, minmax(0, 1fr))`,
+        <div className="relative mx-auto w-full min-w-0" style={{
+          aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect,
         }}>
-          {preview.map((item, index) => {
+          {preview.map(item => {
             const score = scorePosition(positions[item.id]);
-            const rect = canvas?.tiles[index];
-            const center = tournament && preset === 'grid' && preview.length === 3 && index === 2;
+            const key = sourceId(item);
+            const rect = slots.get(key)!;
+            const quad = groups.get(key)!.length > 1 ? item.quad : null;
             return <button key={item.id} type="button" draggable={!busy} aria-pressed={selected === item.id}
-              aria-label={`Позиция ${index + 1} · ${item.name}`}
-              className={`${rect ? 'absolute' : 'relative'} flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs aria-pressed:border-studio-primary
-                ${center ? 'col-span-2 w-1/2 justify-self-center' : ''}`}
-              style={rect && canvas ? {
-                left: `${100 * rect.x}%`, top: `${100 * rect.y * canvas.aspect}%`,
-                width: `${100 * rect.w}%`, height: `${100 * rect.h * canvas.aspect}%`,
-              } : preset === 'lead' && index === 0 && preview.length > 2 ? { gridRow: `span ${preview.length === 4 ? 3 : 2}` } : undefined}
+              aria-label={`Позиция ${itemsToShow.indexOf(item) + 1} · ${item.name}`}
+              className="absolute flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs aria-pressed:border-studio-primary"
+              style={tileStyle(rect, canvas.aspect, quad)}
               onDragStart={e => e.dataTransfer.setData('application/x-viewer-tile', item.id)}
               onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); swap(e.dataTransfer.getData('application/x-viewer-tile'), item.id); }}
               onClick={() => selected ? swap(selected, item.id) : setSelected(item.id)}>
-              <span className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-700 to-zinc-950">
+              <span className="relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-700 to-zinc-950">
                 <TilePicture key={item.thumbnail} item={item} />
                 <span className="relative max-w-full truncate rounded bg-black/70 px-1.5 py-1 text-white">{item.name}</span>
               </span>
@@ -169,6 +173,13 @@ function LayoutForm(props: Props) {
           })}
         </div>
       </div>
+      {pages.length > 1 && <div className="mt-2 flex items-center justify-center gap-3 text-sm">
+        <button type="button" aria-label="Предыдущие камеры" className={buttonClass}
+          disabled={!index} onClick={() => setPage(index - 1)}>←</button>
+        <span aria-live="polite">{index + 1} / {pages.length}</span>
+        <button type="button" aria-label="Следующие камеры" className={buttonClass}
+          disabled={index === pages.length - 1} onClick={() => setPage(index + 1)}>→</button>
+      </div>}
     </div>
     {tournament && <p className="text-sm font-medium">Положение ручного табло</p>}
     <ol className="max-h-96 divide-y divide-studio-line overflow-auto">

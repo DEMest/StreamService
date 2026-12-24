@@ -9,6 +9,7 @@ import type { MatPlayerHandle } from './MatPlayer';
 
 export function usePlayback(
   url: string | null | undefined, full: boolean, compact: boolean, initialVolume = 1,
+  qualitySource: string | null | undefined = url,
 ) {
   const player = useRef<MatPlayerHandle>(null);
   const previousVolume = useRef(1);
@@ -39,12 +40,16 @@ export function usePlayback(
   useEffect(() => {
     setTime({ position: 0, end: 0, start: 0 });
     setAtLive(true);
-    setQuality(-1);
-    setActive(-1);
     setPaused(false);
-    setMenu(false);
     setBuffering(false);
   }, [url]);
+
+  // При смене камеры сбрасываем только выбор ступени, сохраняя перемотку и паузу.
+  useEffect(() => {
+    setQuality(-1);
+    setActive(-1);
+    setMenu(false);
+  }, [qualitySource]);
 
   const update = useCallback((position: number, end: number, live: boolean, start: number) => {
     setTime({ position, end, start });

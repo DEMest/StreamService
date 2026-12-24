@@ -464,6 +464,7 @@ describe('PublicService', () => {
             streamSlug: 'main',
             streamName: 'Main Mat',
             isLive: true,
+            hlsUrl: '/api/v1/public/orgs/club1/streams/main/live/hls/master.m3u8',
             previewMode: 'multicam',
             hasCustomPreview: false,
           },
@@ -480,6 +481,8 @@ describe('PublicService', () => {
       const callArgs = mockPrisma.organization.findFirst.mock.calls[0][0];
       expect(callArgs.where).toEqual({ slug: 'club1', isActive: true });
       expect(callArgs.select.streams.where).toEqual({ isPublic: true });
+      expect(callArgs.select.streams.select).not.toHaveProperty('previewKey');
+      expect(mockPrisma.stream.findFirst).not.toHaveBeenCalled();
     });
 
     it('не показывает в раскладке канал, который после настройки стал закрытым', async () => {

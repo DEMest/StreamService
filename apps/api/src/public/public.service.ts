@@ -71,6 +71,7 @@ export interface OrgOverviewDto {
     streamSlug: string;
     streamName: string;
     isLive: boolean;
+    hlsUrl?: string;
     previewMode: string;
     hasCustomPreview: boolean;
   }>;
@@ -251,6 +252,9 @@ export class PublicService {
         streamSlug: s.slug,
         streamName: s.name,
         isLive: s.isLive,
+        // Здесь уже отобраны только открытые каналы. Сетка получает весь
+        // список сразу, без дополнительного запроса /stream на каждую камеру.
+        ...(s.isLive && { hlsUrl: liveHlsUrl(org.slug, s.slug, { isPublic: true, previewKey: null }) }),
         previewMode: s.previewMode,
         hasCustomPreview: !!s.previewImagePath,
       })),

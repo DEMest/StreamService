@@ -8,10 +8,11 @@ function source() {
   return { player: createRef<MatPlayerHandle>(), start: 0, end: 0, video: null as HTMLVideoElement | null };
 }
 
-export function useTournamentPlayback(
+export function useMultiviewPlayback(
   sources: string[], lead: string | undefined, full: boolean, compact: boolean,
 ) {
-  const playback = usePlayback(sources.length ? 'live' : undefined, full, compact, 0);
+  const single = sources.length === 1;
+  const playback = usePlayback(sources.length ? 'live' : undefined, full, compact, 0, single ? lead : null);
   const delay = useRef(0);
   const pausedAt = useRef<number>();
   const currentDelay = () => delay.current +
@@ -57,9 +58,9 @@ export function useTournamentPlayback(
     },
     getVideoElement: () => primary()?.getVideoElement() ?? null,
     getFrameTime: () => primary()?.getFrameTime() ?? null,
-    getQualityLevels: () => primary()?.getQualityLevels() ?? [],
+    getQualityLevels: () => single ? primary()?.getQualityLevels() ?? [] : [],
     getCurrentQuality: () => primary()?.getCurrentQuality() ?? -1,
-    setQualityLevel: index => primary()?.setQualityLevel(index),
+    setQualityLevel: index => { if (single) primary()?.setQualityLevel(index); },
   }));
 
   function controlsFor(url: string) {
@@ -68,7 +69,9 @@ export function useTournamentPlayback(
       playerRef: channel.player,
       playback: {
         paused: playback.paused,
-        onQualityChange: channel === active ? playback.media.onQualityChange : undefined,
+        // С третьего ряда сетки достаточно 240p. Общий кадр четырёх ковров остаётся одним видео.
+        maxAutoHeight: single ? 1080 : sources.length <= 6 ? 480 : 240,
+        onQualityChange: single && channel === active ? playback.media.onQualityChange : undefined,
         onTimeUpdate(position: number, end: number, live: boolean, start: number) {
           const video = channel.player.current?.getVideoElement();
           const joining = video && channel.video !== video && end > start;

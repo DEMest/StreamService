@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode, type Touch, type TouchEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BracketsSquare, Broadcast, CalendarDots, ChartBar, FilmStrip, House, List, Medal, Sword, Users, X,
 } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
+import { useHorizontalSwipe } from '@/hooks/useSwipeTurn';
 import { eventPath } from '@/lib/catalog';
 import { returnFromReplay } from '@/lib/replay-navigation';
 import { labels, sectionHref, sections, type Section } from '@/lib/tournament-sections';
 import styles from './TournamentMenu.module.css';
 
 type Detail = ApiSchemas['EventDetailDto'];
+const MENU_EDGE = 96;
 const icons = {
   overview: House, broadcasts: Broadcast, schedule: CalendarDots, participants: Users, matches: Sword,
   brackets: BracketsSquare, results: ChartBar, medals: Medal, recordings: FilmStrip,
@@ -66,7 +68,6 @@ export function useTournamentMenu(event: Detail | undefined, {
   const bar = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
-  const start = useRef<Touch>();
   const id = useId();
   const visible = enabled && !!event;
   function close() {
@@ -86,33 +87,22 @@ export function useTournamentMenu(event: Detail | undefined, {
   }, [visible, open, desktop]);
 
   // Жест начинается на шапке или у левого края. У шкалы, записей и чата свои жесты.
-  const gestures = !visible || desktop ? undefined : {
-    onTouchStart(e: TouchEvent) {
-      const point = e.touches[0];
-      const target = e.target as Element;
-      start.current = e.touches.length === 1 && (open || bar.current?.contains(target) ||
-        (point.clientX <= 96 && target.closest('[data-menu-swipe]') &&
-          !target.closest('.player-controls, [data-bout-recording], input, select, textarea, .catalog-bracket, .catalog-table')))
-        ? point : undefined;
+  const swipe = useHorizontalSwipe(
+    (target, x) => open || !!bar.current?.contains(target) ||
+      (x <= MENU_EDGE && !!target.closest('[data-menu-swipe]') &&
+        !target.closest('.player-controls, [data-bout-recording], input, select, textarea, .catalog-bracket, .catalog-table')),
+    direction => {
+      if (open && direction < 0) close();
+      else if (!open && direction > 0) setOpen(true);
     },
-    onTouchCancel() { start.current = undefined; },
-    onTouchEnd(e: TouchEvent) {
-      const from = start.current;
-      start.current = undefined;
-      if (!from || e.defaultPrevented || e.touches.length || e.changedTouches.length !== 1) return;
-      const to = e.changedTouches[0];
-      const dx = (to.clientX - from.clientX) * (open ? -1 : 1);
-      if (dx < 55 || dx < Math.abs(to.clientY - from.clientY) * 1.5) return;
-      if (open) close();
-      else setOpen(true);
-    },
-  };
+  );
+  const gestures = visible && !desktop ? swipe : undefined;
   const expanded = desktop ? !collapsed : open;
   const live = visible ? event.catalog?.liveCount ?? event.venues.filter(v => v.hlsUrl).length : 0;
   const items = visible && (desktop || open) &&
     <MenuItems event={event} section={section} select={select} close={close} expanded={expanded} live={live} />;
   return {
-    gestures,
+    gestures, swipeInset: gestures ? MENU_EDGE : undefined,
     toolbar: visible && <header ref={bar} className={styles.bar}>
       <button type="button" ref={trigger} className={styles.trigger} aria-label="Разделы турнира"
         title={desktop && expanded ? 'Свернуть разделы' : 'Разделы турнира'}

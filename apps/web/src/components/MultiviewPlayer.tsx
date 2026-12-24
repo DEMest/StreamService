@@ -1,0 +1,181 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { CaretLeft, CaretRight, SquaresFour } from '@phosphor-icons/react';
+import { usePlayerScreen } from '@/hooks/usePlayerScreen';
+import { useHorizontalSwipe } from '@/hooks/useSwipeTurn';
+import { useMultiviewPlayback } from '@/hooks/useMultiviewPlayback';
+import { venueViewMode } from '@/lib/bout-media';
+import { computeCanvasLayout, tileStyle } from '@/lib/canvas-layout-presets';
+import { cameraPages, groupSources, type Preset } from '@/lib/viewer-layout';
+import type { MatPlayerHandle } from './MatPlayer';
+import { PlayerControls } from './PlayerControls';
+import { VenueVideo } from './VenueVideo';
+import { TimingFrame, TimingRegion } from './WatchTiming';
+import styles from './TournamentMultiview.module.css';
+
+type Camera = { id: string; number: number; hlsUrl: string | null; quad?: number | null };
+const cameraName = (camera: Camera) => `Камера ${camera.number}`;
+
+export function useMultiview<T extends Camera>(items: T[], {
+  desktop, initial, mini, onSelect,
+}: {
+  desktop: boolean;
+  initial?: number;
+  mini?: 'posters' | 'bouts';
+  onSelect?: (camera: T) => void;
+}) {
+  const cameras = items.filter((v): v is T & { hlsUrl: string } => !!v.hlsUrl);
+  const [camera, setCamera] = useState(() => cameras.find(v => v.number === initial)?.id);
+  const resetFocus = useCallback(() => setCamera(undefined), []);
+  const [audioUrl, setAudioUrl] = useState<string>();
+  const focus = cameras.find(v => v.id === camera);
+  const audible = cameras.find(v => v.hlsUrl === audioUrl);
+  const lostAudio = !!audioUrl && !audible;
+  const active = focus ?? audible ?? cameras[0];
+  const lead = active?.hlsUrl;
+  // Привязываемся к выбранному потоку, чтобы поворот устройства или обновление
+  // списка каналов не сбросили зрителя в начало и не включили другой звук.
+  const pages = cameraPages(cameras, !desktop, v => v.hlsUrl);
+  const page = Math.max(0, pages.findIndex(group => group.includes(active)));
+  const current = pages[page];
+  const sources = groupSources((focus || mini) && active ? [active] : current, v => v.hlsUrl);
+  const urls = Array.from(sources.keys());
+  const screen = usePlayerScreen(!desktop && !mini && !!lead);
+  const { playback, controlsFor } = useMultiviewPlayback(urls, lead, screen.full, !desktop);
+  useEffect(() => {
+    if (lostAudio || mini === 'bouts') playback.setVolume(0);
+    if (lostAudio || (!audioUrl && lead)) setAudioUrl(lead);
+  }, [lostAudio, mini, lead, audioUrl, playback.setVolume]);
+  useEffect(() => {
+    if (camera && !focus) setCamera(undefined);
+  }, [camera, focus]);
+
+  function select(next?: T) {
+    setCamera(next?.id);
+    if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
+    if (next) onSelect?.(next);
+  }
+  function showPage(index: number) {
+    const first = pages[index]?.[0];
+    if (!first) return;
+    setCamera(undefined);
+    if (index !== page) {
+      setAudioUrl(first.hlsUrl);
+      onSelect?.(first);
+    }
+  }
+
+  return {
+    active, focus, lead, desktop, mini, screen, playback, controlsFor, cameras, sources,
+    muted: lostAudio || mini === 'bouts', select, resetFocus,
+    pages, page, current, showPage,
+  };
+}
+
+type Props<T extends Camera> = {
+  view: ReturnType<typeof useMultiview<T>>;
+  preset?: Preset;
+  name: (camera: T) => string;
+  allLabel: string;
+  waiting?: string;
+  menuInset?: number;
+  miniLink?: ReactNode;
+  renderOverlay: (camera: T, player: RefObject<MatPlayerHandle>) => ReactNode;
+  banner?: ReactNode;
+  fullscreenControls?: ReactNode;
+  children?: ReactNode;
+};
+
+export function MultiviewPlayer<T extends Camera>({
+  view, preset, name, allLabel, waiting = 'Ожидаем видео…', menuInset, miniLink, renderOverlay, banner, fullscreenControls, children,
+}: Props<T>) {
+  const { cameras, sources, current, pages, page, focus, select, showPage, screen, playback, desktop, mini } = view;
+  const paged = !mini && pages.length > 1;
+  const layout = computeCanvasLayout(sources.size, { isMobile: !desktop, preset });
+  const swipe = useHorizontalSwipe(
+    target => !target.closest('.player-controls, input, select'),
+    (direction, x) => {
+      if (menuInset && x <= menuInset && direction > 0) return;
+      showPage(page - direction);
+    },
+  );
+
+  return <>
+    <div className={styles.stage} data-menu-swipe="" data-paged={paged || undefined}
+      style={{ aspectRatio: layout.aspect }} {...(paged && swipe)} {...playback.surface}
+      onClick={mini ? undefined : playback.onVideoClick}>
+      <div className={styles.grid} data-count={sources.size} data-preset={sources.size > 1 ? preset : undefined}
+        style={{ width: `min(100%, ${100 * layout.aspect}cqh)`, height: `min(100%, ${100 / layout.aspect}cqw)` }}>
+        {Array.from(sources, ([url, group], i) => {
+          const first = group[0];
+          const split = group.length > 1;
+          const label = group.map(name).join(', ');
+          const sound = url === view.lead && !view.muted ? playback.volume : 0;
+          const binding = view.controlsFor(url);
+          return <section key={url} aria-label={label} className={styles.video}
+            style={tileStyle(layout.tiles[i], layout.aspect)}>
+            <VenueVideo {...binding} src={url} viewMode={split ? 'multicam' : venueViewMode(first.quad ?? null)}
+              active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
+              fallback={<p className={styles.waiting}>{waiting}</p>} />
+            {miniLink}
+            <TimingFrame player={binding.playerRef} split={split}>
+              {group.map(item => <TimingRegion key={item.id} quad={split ? item.quad : undefined}>
+                {!mini && <button type="button"
+                  className={`pointer-events-auto absolute inset-0 w-full ${cameras.length === 1 ? ''
+                    : focus ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                  aria-label={cameras.length === 1 ? `Управление · ${label}`
+                    : focus ? `Вернуть ${allLabel.toLowerCase()}` : `Развернуть · ${name(item)}`}
+                  onClick={event => playback.onVideoClick(event, () => {
+                    if (cameras.length === 1) playback.togglePause();
+                    else select(focus ? undefined : item);
+                  })} />}
+                {renderOverlay(item, binding.playerRef)}
+              </TimingRegion>)}
+            </TimingFrame>
+          </section>;
+        })}
+      </div>
+      {banner}
+      {!mini && <PlayerControls playback={playback} live toggleScreen={screen.toggle}>
+        {screen.full && cameras.length > 1 && <label className="player-setting">
+          <SquaresFour />
+          <select aria-label="Выбор камеры" value={focus?.id ?? (paged ? `group:${page}` : '')}
+            onChange={event => {
+              const { selectedIndex, value } = event.target;
+              if (paged && selectedIndex < pages.length) showPage(selectedIndex);
+              else select(cameras.find(item => item.id === value));
+            }}>
+            {paged ? pages.map((_, index) =>
+              <option key={index} value={`group:${index}`}>Группа {index + 1} из {pages.length}</option>
+            ) : <option value="">{allLabel}</option>}
+            {cameras.map(item => <option key={item.id} value={item.id}>{cameraName(item)}</option>)}
+          </select>
+        </label>}
+        {fullscreenControls}
+      </PlayerControls>}
+    </div>
+    {!mini && <div className={styles.switcher}>
+      <div role="group" aria-label="Камеры" className={styles.cameras} data-many={current.length > 4 || undefined}>
+        {cameras.length > 1 && <>
+          <button aria-label={allLabel} aria-pressed={!focus} onClick={() => select()}>
+            <SquaresFour weight="fill" />{desktop && allLabel}
+          </button>
+          <div className={styles.choices}>
+            {current.map(item => <button key={item.id} aria-label={cameraName(item)}
+              title={name(item)} aria-pressed={focus === item} onClick={() => select(item)}>
+              {cameraName(item)}
+            </button>)}
+          </div>
+        </>}
+      </div>
+      {paged && <div role="group" aria-label="Группы камер" className={styles.pages}>
+        <button aria-label="Предыдущие камеры" disabled={!page} onClick={() => showPage(page - 1)}><CaretLeft /></button>
+        <span aria-live="polite">{page + 1} / {pages.length}</span>
+        <button aria-label="Следующие камеры" disabled={page === pages.length - 1}
+          onClick={() => showPage(page + 1)}><CaretRight /></button>
+      </div>}
+      {children}
+    </div>}
+  </>;
+}

@@ -16,6 +16,7 @@ interface OrgOverviewStream {
   streamSlug: string;
   streamName: string;
   isLive: boolean;
+  hlsUrl?: string;
   previewMode: string;
   hasCustomPreview: boolean;
 }
@@ -27,11 +28,6 @@ interface OrgOverviewDto {
   hasImage: boolean;
   streams: OrgOverviewStream[];
   overviewLayout?: { preset: Preset; slugs: string[] };
-}
-
-interface StreamUrlDto {
-  hlsUrl: string;
-  feedMode: 'single' | 'composite';
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
@@ -48,37 +44,8 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
     refetchInterval: canvasMode ? 5_000 : 15_000,
   });
 
-  const liveStreams = (org?.streams ?? []).filter((s) => s.isLive);
-
-  // Fetch hlsUrl for each live stream only when canvas mode is on.
-  //
-  // Своего таймера у батча нет намеренно: адреса плейлистов детерминированы, и
-  // пока состав живых стримов не изменился, повтор вернул бы ровно то же самое.
-  // Обновляется он от данных — список слагов входит в queryKey, поэтому
-  // опрос `org-overview` выше, заметив новый или погасший стрим,
-  // сам меняет ключ и react-query тянет плитки заново.
-  //
-  // Promise.allSettled (не Promise.all) — намеренно: если ОДИН стрим успел
-  // уйти в офлайн между опросом каталога (liveStreams выше) и этим запросом,
-  // его getStreamUrl() кинет 404. Promise.all уронил бы ВЕСЬ батч и скрыл холст
-  // целиком у зрителя, хотя остальные камеры живы — просто отфильтровываем
-  // неудачный стрим. Ушедший в офлайн стрим следующий опрос `org-overview`
-  // уберёт из liveStreams, ключ сменится, и батч пересоберётся уже без него.
-  const { data: canvasTiles } = useQuery({
-    queryKey: ['org-canvas-tiles', orgSlug, liveStreams.map((s) => s.streamSlug).join(',')],
-    queryFn: async () => {
-      const results = await Promise.allSettled(
-        liveStreams.map(async (s) => {
-          const info = await api.get<StreamUrlDto>(`/v1/public/orgs/${orgSlug}/streams/${s.streamSlug}/stream`);
-          return { streamSlug: s.streamSlug, streamName: s.streamName, hlsUrl: info.hlsUrl } as CanvasTile;
-        }),
-      );
-      return results
-        .filter((r): r is PromiseFulfilledResult<CanvasTile> => r.status === 'fulfilled')
-        .map((r) => r.value);
-    },
-    enabled: !archiveMode && canvasMode && liveStreams.length >= 2,
-  });
+  const liveStreams = (org?.streams ?? []).filter((s): s is OrgOverviewStream & CanvasTile => s.isLive && !!s.hlsUrl);
+  const showPlayer = !archiveMode && canvasMode && liveStreams.length > 0;
 
   return (
     <div className="viewer-page min-h-[100dvh]">
@@ -119,7 +86,7 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
           </div>
         )}
 
-        {!archiveMode && liveStreams.length >= 2 && (
+        {!archiveMode && (liveStreams.length >= 2 || showPlayer) && (
           <div className="mb-6">
             <button
               onClick={() => setCanvasMode((v) => !v)}
@@ -132,12 +99,10 @@ export function OrgOverview({ orgSlug, archiveMode = false }: {
           </div>
         )}
 
-        {!archiveMode && canvasMode && canvasTiles && canvasTiles.length >= 2 && (
-          <div className="mb-8">
-            <OrgCanvasPlayer preset={org?.overviewLayout?.preset}
-              tiles={ordered(canvasTiles, org?.overviewLayout?.slugs, tile => tile.streamSlug)} />
-          </div>
-        )}
+        {showPlayer && <div className="mb-8">
+          <OrgCanvasPlayer key={orgSlug} preset={org?.overviewLayout?.preset}
+            tiles={ordered(liveStreams, org?.overviewLayout?.slugs, tile => tile.streamSlug)} />
+        </div>}
 
         {(org?.streams.length ?? 0) > 0 && (
           <div key={archiveMode ? 'archive' : 'streams'}

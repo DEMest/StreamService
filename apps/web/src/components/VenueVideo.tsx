@@ -21,6 +21,7 @@ export function VenueVideo({
   onStall?: () => void;
   playback?: {
     paused: boolean;
+    maxAutoHeight?: number;
     onTimeUpdate: (position: number, end: number, live: boolean, start: number) => void;
     onQualityChange?: (index: number) => void;
   };
@@ -99,6 +100,7 @@ export function VenueVideo({
             onAlive={channel ? qoe.onAlive : undefined}
             onRendition={channel ? qoe.onQuality : undefined}
             onQualityChange={playback?.onQualityChange}
+            maxAutoHeight={playback?.maxAutoHeight}
             volume={active ? volume : 0}
             onMutedFallback={onMutedFallback}
             onFirstFrame={() => setState('ready')}

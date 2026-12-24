@@ -12,7 +12,6 @@ jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: 'header' }));
 jest.mock('./FeedbackButton', () => ({ FeedbackButton: () => null }));
 jest.mock('./AdBanner', () => ({ AdBanner: () => null }));
-jest.mock('./OrgCanvasPlayer', () => ({ OrgCanvasPlayer: 'video' }));
 jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('./MatPlayer', () => 'video');
 jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
@@ -368,4 +367,27 @@ it('двигает окно перемотки вместе с эфиром и �
   expect(range.props).toMatchObject({ min: 405, max: 505, value: 503, 'aria-valuetext': '1:38 из 1:40' });
   act(() => player.props.onTimeUpdate(503, 505, true, 505));
   expect(range.props.disabled).toBe(true);
+});
+
+it('открывает все публичные эфиры из обзора одним запросом в порядке Студии и не тянет сетку в архив', () => {
+  const streams = Array.from({ length: 5 }, (_, i) => ({
+    streamSlug: String(i + 1), streamName: 'Ковёр ' + (i + 1), isLive: true, hlsUrl: `/cam${i + 1}.m3u8`,
+  }));
+  client.setQueryData(['org-overview', 'club'], {
+    orgName: 'Клуб', orgSlug: 'club', overviewLayout: { preset: 'lead', slugs: ['5', '2'] },
+    streams: [...streams, { streamSlug: 'idle', isLive: false }],
+  });
+  const spy = jest.spyOn(api, 'get');
+  try {
+    const root = render(<OrgOverview orgSlug="club" />);
+    expect(root.findAllByType('video')).toHaveLength(0);
+    const toggle = () => root.findByProps({ 'aria-expanded': false }).props.onClick();
+    act(toggle);
+    expect(root.findAllByType('video').map(v => v.props.streamUrl)).toEqual([
+      '/cam5.m3u8', '/cam2.m3u8', '/cam1.m3u8', '/cam3.m3u8', '/cam4.m3u8',
+    ]);
+    expect(spy).not.toHaveBeenCalled();
+    act(() => tree.update(<QueryClientProvider client={client}><OrgOverview orgSlug="club" archiveMode /></QueryClientProvider>));
+    expect(root.findAllByType('video')).toHaveLength(0);
+  } finally { spy.mockRestore(); }
 });

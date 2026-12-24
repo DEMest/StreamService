@@ -5,12 +5,28 @@ import MatPlayer, { type MatPlayerHandle } from './MatPlayer';
 const mockStart = jest.fn();
 const mockStop = jest.fn();
 const mockResume = jest.fn();
+let mockPlayer: {
+  levels: { height: number }[];
+  parsed: () => void;
+  autoLevelCapping: number;
+  startLevel: number;
+  nextLevel: number;
+  nextAutoLevel: number;
+  config: { autoStartLoad?: boolean; backBufferLength: number };
+};
 jest.mock('hls.js', () => class {
   static isSupported() { return true; }
-  static Events: Record<string, string> = {};
+  static Events: Record<string, string> = { MANIFEST_PARSED: 'parsed' };
+  levels: { height: number }[] = [];
+  autoLevelCapping = -1;
+  startLevel = -1;
+  nextLevel = -1;
+  nextAutoLevel = -1;
+  parsed = () => {};
+  constructor(public config: typeof mockPlayer.config) { mockPlayer = this; }
   loadSource() {}
   attachMedia() {}
-  on() {}
+  on(name: string, handler: () => void) { if (name === 'parsed') this.parsed = handler; }
   destroy() {}
   latestLevelDetails = { edge: 8_080, age: 0.25 };
   latency = 190;
@@ -67,4 +83,57 @@ it.each([false, true])('на ручной паузе не даёт HLS сдви�
   } finally {
     act(() => tree?.unmount());
   }
+});
+
+it('ограничивает первую загрузку сетки и повышает качество на том же плеере при увеличении', () => {
+  const video = { readyState: 4, currentTime: 19, play: jest.fn().mockResolvedValue(undefined) };
+  const render = (height: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam" dvr
+    maxAutoHeight={height} />;
+  let tree!: ReactTestRenderer;
+  try {
+    mockStart.mockClear();
+    act(() => { tree = create(render(480), { createNodeMock: n => n.type === 'video' ? video : null }); });
+    const hls = mockPlayer;
+    expect(hls.config.autoStartLoad).toBe(false);
+    hls.levels = [240, 480, 720, 1080].map(height => ({ height }));
+    act(() => hls.parsed());
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    expect(hls.autoLevelCapping).toBe(1);
+    expect(hls.startLevel).toBe(1);
+    act(() => tree.update(render(1080)));
+    expect(mockPlayer).toBe(hls);
+    expect(hls.autoLevelCapping).toBe(3);
+    expect(hls.nextAutoLevel).toBe(3);
+    hls.nextLevel = 3;
+    act(() => tree.update(render(240)));
+    expect(hls.nextLevel).toBe(-1);
+    expect(hls.autoLevelCapping).toBe(0);
+    expect(hls.nextAutoLevel).toBe(0);
+    expect(video.currentTime).toBe(19);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+  } finally { act(() => tree?.unmount()); }
+});
+
+it.each([
+  { heights: [0], target: 1080, level: -1 },
+  { heights: [480, 1080], target: 1080, level: 1 },
+  { heights: [720, 1080], target: 480, level: 0 },
+])('до разбора плейлиста учитывает последний размер окна ($heights, $target)', ({ heights, target, level }) => {
+  const video = { readyState: 4, currentTime: 15, play: jest.fn().mockResolvedValue(undefined) };
+  const render = (height: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam" dvr
+    maxAutoHeight={height} />;
+  let tree!: ReactTestRenderer;
+  try {
+    mockStart.mockClear();
+    act(() => { tree = create(render(240), { createNodeMock: n => n.type === 'video' ? video : null }); });
+    const hls = mockPlayer;
+    act(() => tree.update(render(target)));
+    hls.levels = heights.map(height => ({ height }));
+    act(() => hls.parsed());
+    expect(hls.autoLevelCapping).toBe(level);
+    expect(hls.startLevel).toBe(level);
+    expect(mockPlayer).toBe(hls);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+    expect(video.play).toHaveBeenCalled();
+  } finally { act(() => tree?.unmount()); }
 });

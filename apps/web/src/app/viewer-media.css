@@ -261,26 +261,6 @@
 .viewer-scoreboard li > .text-sm > span:first-child:not(:only-child) { font-size: .76em; font-weight: 450; }
 .viewer-scoreboard li > .tabular-nums { font-size: 1.5em; letter-spacing: -.035em; }
 
-.org-canvas [data-player-full] {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.org-canvas > div:not([data-player-full]) > .bg-black { border-radius: var(--cover-radius); }
-.org-mixer { background: var(--wash); border-color: var(--line); border-radius: 22px; padding: 1em; }
-.org-mixer > span { color: var(--ink); font-size: 1em; font-weight: 650; letter-spacing: -.025em; }
-.org-mixer > div > span { font-size: .88em; color: var(--low); }
-.org-mixer > div > span:first-child { width: min(34%, 16rem); color: var(--ink); }
-.org-mixer > div > span:last-child { flex: 0 0 3em; white-space: nowrap; }
-.org-mixer input { height: 28px; min-width: 0; accent-color: var(--blue); }
-@media (width < 1024px), (any-pointer: coarse) {
-  .org-canvas button { display: flex; align-items: center; justify-content: center; color: white; }
-  .org-canvas button svg { width: 18px; height: 18px; }
-  .org-mixer { gap: 0; padding-block: .6em; }
-  .org-mixer input { height: 44px; touch-action: none; }
-}
-@media (width < 720px) and (orientation: landscape) {
-  .org-canvas .org-canvas-toggle { font-size: 0; gap: 0; }
-}
-
 /* Единая панель эфира и записи. Таймлайн может сжиматься до ширины
    доступной колонки, включая плеер с открытым чатом. */
 html:has([data-player-full]) { overflow: hidden; }

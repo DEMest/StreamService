@@ -117,12 +117,19 @@
   gap: .55em;
   text-align: left;
 }
-.sidebar .items > :is(a, button) { flex: 0 1 44px; min-height: 36px; }
+.sidebar .items > :is(a, button) {
+  flex: 0 1 44px;
+  min-height: 36px;
+  gap: .45em;
+  padding-inline: .5em;
+  white-space: nowrap;
+}
 .items > :is(a, button):focus-visible { outline-offset: -2px; }
 .items svg { flex: none; }
 .items > :is(a, button):hover { color: var(--blue); background: var(--wash); }
 .items > :is(a, button)[aria-current] { color: var(--paper); background: var(--ink); }
 .items :is(a,button) > span {
+  flex: none;
   margin-left: auto;
   padding: .2em .5em;
   color: var(--low);

@@ -43,3 +43,38 @@ it('общий вид восстанавливает приоритет кана
   await act(async () => button('Применить для зрителей').props.onClick());
   expect(api.put).toHaveBeenCalledWith('/v1/org/overview-layout', { preset: 'row', order: ['a', 'b'] });
 });
+
+it('предпросмотр показывает 16 каналов и даёт переставить соседние страницы без потери порядка', async () => {
+  const sources = Array.from({ length: 17 }, (_, i) => ({ id: String(i + 1), name: 'Эфир ' + (i + 1), live: true }));
+  act(() => { tree = create(<LayoutEditor items={sources} refresh={refresh} />); });
+  act(() => button('Общий вид организации').props.onClick());
+  const preview = () => tree.root.findAllByType('button').filter(b => b.props.draggable);
+  expect(preview()).toHaveLength(16);
+  expect(preview()[15].props['aria-label']).toBe('Позиция 16 · Эфир 16');
+  act(() => preview()[15].props.onClick());
+  act(() => tree.root.findByProps({ 'aria-label': 'Следующие камеры' }).props.onClick());
+  expect(preview()).toHaveLength(1);
+  expect(preview()[0].props['aria-label']).toBe('Позиция 17 · Эфир 17');
+  act(() => preview()[0].props.onClick());
+  await act(async () => button('Применить для зрителей').props.onClick());
+  expect(api.put).toHaveBeenCalledWith('/v1/org/overview-layout', {
+    preset: 'grid', order: [...sources.slice(0, 15).map(s => s.id), '17', '16'],
+  });
+});
+
+it('в Студии четверти одного кадра остаются рядом, даже когда приоритеты ковров перемешаны', () => {
+  const sources = [
+    { ...items[0], streamId: 'quad', quad: 4 },
+    { id: 'c', name: 'В', streamId: 'single' },
+    { ...items[1], streamId: 'quad', quad: 1 },
+  ];
+  act(() => { tree = create(<LayoutEditor eventId="cup" items={sources} refresh={refresh} />); });
+  act(() => button('Мультивью и табло').props.onClick());
+  const position = (name: string) => tree.root.findByProps({ 'aria-label': name }).props.style;
+  const first = position('Позиция 1 · А');
+  const second = position('Позиция 2 · В');
+  const third = position('Позиция 3 · Б');
+  expect(parseFloat(first.width) * 2).toBeCloseTo(parseFloat(second.width));
+  expect(parseFloat(first.left)).toBeGreaterThan(parseFloat(third.left));
+  expect(parseFloat(first.top)).toBeGreaterThan(parseFloat(third.top));
+});

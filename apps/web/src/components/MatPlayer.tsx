@@ -11,6 +11,8 @@ interface PropsBase {
   isArchive?: boolean;
   paused?: boolean;
   dvr?: boolean;
+  /** Верхняя ступень ABR в текущей раскладке мультивью. */
+  maxAutoHeight?: number;
   onFirstFrame?: () => void;
   onEnded?: () => void;
   onPlaybackError?: () => void;
@@ -152,6 +154,27 @@ function attachNativeTelemetry(
   };
 }
 
+function setMultiviewQuality(hls: Hls, height: number, starting: boolean) {
+  // На сетке из 16 окон десятиминутный буфер каждого потока быстро
+  // исчерпает память. При перемотке старые сегменты доступны по плейлисту.
+  hls.config.backBufferLength = height <= 480 ? 30 : 600;
+  if (hls.levels.length < 2) return;
+  // hls.js упорядочивает варианты по битрейту. Если меньшей ступени
+  // у источника нет, оставляем самый лёгкий вариант.
+  let level = 0;
+  hls.levels.forEach((item, index) => {
+    if (item.height > 0 && item.height <= height) level = index;
+  });
+  hls.autoLevelCapping = level;
+  if (starting) {
+    hls.startLevel = level;
+  } else {
+    // Уходим из ручного выбора в авто без пересоздания video и потери позиции.
+    hls.nextAutoLevel = level;
+    hls.nextLevel = -1;
+  }
+}
+
 function arrSig(arr: string[]): string {
   return arr.join('');
 }
@@ -185,6 +208,8 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
   const primaryVideoRef = useRef<HTMLVideoElement>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
+  const maxAutoHeight = useRef(props.maxAutoHeight);
+  maxAutoHeight.current = props.maxAutoHeight;
   const pausedLoader = useRef<Hls | null>(null);
   const canvasRef = useMatCanvas({
     getVideo: getActiveVideo, viewMode, cover: props.cover, paused: paused && !props.dvr,
@@ -354,6 +379,8 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     } else if (Hls.isSupported()) {
       hls = new Hls({
+        // Сначала разбираем мастер-плейлист, чтобы 16 камер не начали с HD.
+        autoStartLoad: maxAutoHeight.current == null,
         liveDurationInfinity: true,
         lowLatencyMode: false,
         liveSyncDuration: 20,
@@ -373,7 +400,13 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       primaryHlsRef.current = hls;
       hls.loadSource(compositeUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (hls && maxAutoHeight.current != null) {
+          setMultiviewQuality(hls, maxAutoHeight.current, true);
+          if (!pausedLoader.current) hls.startLoad();
+        }
+        playWhenActive();
+      });
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
         onQualityChangeRef.current?.(data.level);
         onRendition?.(renditionOf(hls?.levels?.[data.level]?.url?.[0]));
@@ -466,6 +499,13 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrls[0], isArchive, props.dvr]);
+
+  useEffect(() => {
+    const hls = primaryHlsRef.current;
+    if (props.maxAutoHeight != null && hls?.levels.length) {
+      setMultiviewQuality(hls, props.maxAutoHeight, false);
+    }
+  }, [props.maxAutoHeight]);
 
   // ─── Time-update wiring ───────────────────────────────────────────────
   const trackTime = !!onTimeUpdate;

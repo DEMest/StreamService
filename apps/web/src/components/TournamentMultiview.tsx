@@ -3,14 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDots, ChatCircle, SpeakerHigh, SpeakerSlash, SquaresFour, X } from '@phosphor-icons/react';
-import { usePlayerScreen } from '@/hooks/usePlayerScreen';
+import { CalendarDots, ChatCircle, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
-import { useTournamentPlayback } from '@/hooks/useTournamentPlayback';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { ordered } from '@/lib/viewer-layout';
 import { venueBout } from '@/lib/venue-bout';
-import { liveChat, venueViewMode } from '@/lib/bout-media';
+import { liveChat } from '@/lib/bout-media';
 import { latestTiming } from '@/lib/timing';
 import { returnFromReplay } from '@/lib/replay-navigation';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
@@ -18,11 +16,9 @@ import { BoutReplays } from './BoutReplays';
 import { Chat } from './Chat';
 import { AdBanner } from './AdBanner';
 import { useCatalogDesktop } from './catalog/useCatalog';
-import { PlayerControls } from './PlayerControls';
+import { MultiviewPlayer, useMultiview } from './MultiviewPlayer';
 import { useTournamentMenu } from './TournamentMenu';
-import { VenueVideo } from './VenueVideo';
 import { OfficialsClock, TimingOverlay } from './TimingOverlay';
-import { TimingFrame, TimingRegion } from './WatchTiming';
 import styles from './TournamentMultiview.module.css';
 
 type Detail = ApiSchemas['EventDetailDto'];
@@ -31,20 +27,6 @@ type Bout = ApiSchemas['PublicScoreboardBoutDto'];
 const unavailable = (error: unknown) => error instanceof ApiRequestError && error.status === 404;
 const channel = (venue: Venue) => JSON.stringify([venue.id, venue.hlsUrl, venue.quad]);
 const venueName = (venue: Venue) => venue.name || `Ковёр ${venue.number}`;
-const cameraName = (venue: Venue) => `Камера ${venue.number}`;
-
-function videoSources(venues: Venue[]) {
-  // Четверти одного кадра используют один декодер, одну шкалу и один звук.
-  const sources = new Map<string, Venue[]>();
-  for (const venue of venues) {
-    if (!venue.hlsUrl) continue;
-    const group = sources.get(venue.hlsUrl) ?? [];
-    group.push(venue);
-    sources.set(venue.hlsUrl, group);
-  }
-  return sources;
-}
-
 function venueInfo(venue: Venue, bouts: Bout[]) {
   const bout = venueBout(venue, bouts);
   const names = bout && boutLastNames(bout);
@@ -120,26 +102,19 @@ export function TournamentPlayer({
   const missing = unavailable(snapshot.error);
   const layout = event.multiviewLayout;
   const venues = ordered(missing ? [] : event.venues, layout?.tiles.map(tile => tile.id), venue => venue.id);
-  const cameras = venues.filter(v => v.hlsUrl);
-  const [camera, setCamera] = useState(() => cameras.find(v => v.number === initial)?.id);
-  const [audioUrl, setAudioUrl] = useState<string>();
+  const view = useMultiview(venues, {
+    desktop, initial, mini, onSelect: venue => { if (schedule) setSchedule(venue.id); },
+  });
+  const { active, lead, screen, playback, resetFocus } = view;
   const [lastChannel, setLastChannel] = useState<string>();
   const [chatOpen, setChatOpen] = useState<boolean>();
   const [viewers, setViewers] = useState<number>();
   const [fullChat, setFullChat] = useState(false);
   const [atBottom, setAtBottom] = useState(false);
-  const focus = cameras.find(v => v.id === camera);
-  const active = focus ?? cameras.find(v => v.hlsUrl === audioUrl) ?? cameras[0];
   const activeChannel = active && channel(active);
-  const sources = videoSources(focus ? [focus] : mini && active ? [active] : cameras);
-  const urls = Array.from(sources.keys());
-  const lead = active?.hlsUrl ?? undefined;
-  const screen = usePlayerScreen(!desktop && !mini && !!lead);
   const menu = useTournamentMenu(event, {
     desktop, enabled: !!standalone && !mini && (!screen.full || !desktop), section: 'broadcasts',
   });
-  const { playback, controlsFor } = useTournamentPlayback(urls, lead, screen.full, !desktop);
-  const lostAudio = !!audioUrl && !cameras.some(v => v.hlsUrl === audioUrl);
   const ended = !lead || activeChannel !== lastChannel;
   // Точка входа в комнату не зависит от того, какую камеру смотрит зритель.
   const chat = !missing && (watch ?? event.venues.map(v => liveChat(v.hlsUrl)).find(Boolean));
@@ -158,18 +133,14 @@ export function TournamentPlayer({
 
   useEffect(() => {
     if (standalone && !mini) {
-      setCamera(undefined);
+      resetFocus();
       setSchedule(undefined);
     }
-  }, [standalone, mini]);
+  }, [standalone, mini, resetFocus]);
   useEffect(() => {
     if (!mini) setLastChannel(activeChannel);
     if (mini && ended) onClose?.();
   }, [mini, ended, onClose, activeChannel]);
-  useEffect(() => {
-    if (lostAudio || mini === 'bouts') playback.setVolume(0);
-    if (lostAudio || (!audioUrl && lead)) setAudioUrl(lead);
-  }, [lostAudio, mini, lead, audioUrl]);
   useEffect(() => {
     if (!screen.full) setFullChat(false);
   }, [screen.full]);
@@ -177,13 +148,6 @@ export function TournamentPlayer({
   if (mini && ended) return null;
   if (missing) return <p role="status">Турнир недоступен.</p>;
   if (!venues.length) return <p role="status">У турнира пока нет ковров.</p>;
-
-  function select(id?: string) {
-    const next = cameras.find(v => v.id === id);
-    setCamera(next?.id);
-    if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
-    if (scheduled && next) setSchedule(next.id);
-  }
 
   function toggleChat() {
     if (screen.full) setFullChat(!showChat);
@@ -210,83 +174,35 @@ export function TournamentPlayer({
         {lead ? <div ref={screen.frame} className={styles.frame} data-player-full={screen.full || undefined}
           data-chat={showChat || undefined} data-sections={!!menu.sidebar || undefined}>
           {menu.sidebar}
-          <div className={styles.stage} data-menu-swipe="" {...playback.surface} onClick={mini ? undefined : playback.onVideoClick}>
-            <div className={styles.grid} data-count={urls.length}
-              data-preset={urls.length > 1 ? layout?.preset : undefined}>
-              {urls.map(url => {
-                const group = sources.get(url)!;
-                const first = group[0];
-                const split = group.length > 1;
-                const name = split ? group.map(venueName).join(', ') : venueName(first);
-                const sound = url === lead && mini !== 'bouts' && !lostAudio ? playback.volume : 0;
-                const binding = controlsFor(url);
-                return <section key={url} aria-label={name} className={styles.video}>
-                  <VenueVideo {...binding} src={url} viewMode={split ? 'multicam' : venueViewMode(first.quad)}
-                    active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
-                    fallback={<p className={styles.waiting}>Ожидаем видео с ковра…</p>} />
-                  {mini && <Link prefetch={false} href={`${parent}/multiview`} replace={mini === 'bouts'}
-                    onClick={mini === 'bouts' ? returnFromReplay : undefined} className={styles.back}>
-                    Вернуться в эфир
-                  </Link>}
-                  <TimingFrame player={binding.playerRef} split={split}>
-                    {group.map(venue => {
-                      const timeline = timelines.get(venue.id);
-                      const position = layout?.tiles.find(tile => tile.id === venue.id)?.score;
-                      const score = info(venue);
-                      return <TimingRegion key={venue.id} quad={split ? venue.quad : undefined}>
-                        {!mini && <button type="button"
-                          className={`pointer-events-auto absolute inset-0 w-full ${cameras.length === 1 ? ''
-                            : focus ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
-                          aria-label={cameras.length === 1 ? `Управление · ${name}`
-                            : focus ? 'Вернуть все ковры' : `Развернуть · ${venueName(venue)}`}
-                          onClick={event => playback.onVideoClick(event, () => {
-                            if (cameras.length === 1) playback.togglePause();
-                            else select(focus ? undefined : venue.id);
-                          })} />}
-                        {timeline && <TimingOverlay timeline={timeline} player={binding.playerRef}
-                          venueName={venueName(venue)} bottom={position === 'overlayBottom'} />}
-                        {!mini && score.bout && !latestTiming(timeline) && position !== 'hidden' && playback.atLive &&
-                          <div className={styles.score} data-score={position}>
-                            <VenueScore info={score} loading={snapshot.isPending} />
-                          </div>}
-                      </TimingRegion>;
-                    })}
-                  </TimingFrame>
-                </section>;
-              })}
-            </div>
-            {watch && desktop && <AdBanner isFullscreen={screen.full} />}
-            {!mini && <PlayerControls playback={playback} live toggleScreen={screen.toggle}>
-              {screen.full && cameras.length > 1 && <label className="player-setting">
-                <SquaresFour />
-                <select aria-label="Выбор камеры" value={focus?.id ?? ''} onChange={e => select(e.target.value)}>
-                  <option value="">Все ковры</option>
-                  {cameras.map(v => <option key={v.id} value={v.id}>{cameraName(v)}</option>)}
-                </select>
-              </label>}
-              {screen.full && chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
-                aria-expanded={showChat} onClick={toggleChat}><ChatCircle /></button>}
-            </PlayerControls>}
-          </div>
-          {!mini && <div className={styles.switcher}>
-            <div role="group" aria-label="Камеры" className={styles.cameras}>
-              {cameras.length > 1 && <>
-                <button aria-label="Все ковры" aria-pressed={!focus} onClick={() => select()}>
-                  <SquaresFour weight="fill" />{desktop && 'Все ковры'}
-                </button>
-                {cameras.map(v => <button key={v.id} aria-label={cameraName(v)}
-                  title={venueName(v)} aria-pressed={focus === v} onClick={() => select(v.id)}>
-                  {cameraName(v)}
-                </button>)}
-              </>}
-            </div>
+          <MultiviewPlayer view={view} name={venueName} allLabel="Все ковры" preset={layout?.preset}
+            menuInset={menu.swipeInset} waiting="Ожидаем видео с ковра…"
+            miniLink={mini && <Link prefetch={false} href={`${parent}/multiview`} replace={mini === 'bouts'}
+              onClick={mini === 'bouts' ? returnFromReplay : undefined} className={styles.back}>
+              Вернуться в эфир
+            </Link>}
+            renderOverlay={(venue, player) => {
+              const timeline = timelines.get(venue.id);
+              const position = layout?.tiles.find(tile => tile.id === venue.id)?.score;
+              const score = info(venue);
+              return <>
+                {timeline && <TimingOverlay timeline={timeline} player={player}
+                  venueName={venueName(venue)} bottom={position === 'overlayBottom'} />}
+                {!mini && score.bout && !latestTiming(timeline) && position !== 'hidden' && playback.atLive &&
+                  <div className={styles.score} data-score={position}>
+                    <VenueScore info={score} loading={snapshot.isPending} />
+                  </div>}
+              </>;
+            }}
+            banner={watch && desktop && <AdBanner isFullscreen={screen.full} />}
+            fullscreenControls={screen.full && chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
+              aria-expanded={showChat} onClick={toggleChat}><ChatCircle /></button>}>
             <button aria-label="Расписание" aria-expanded={!!scheduled}
               onClick={() => setSchedule(scheduled ? undefined : active?.id)}>
               <CalendarDots size={20} />Расписание
             </button>
             {chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
               aria-expanded={showChat} onClick={toggleChat}><ChatCircle size={20} />Чат</button>}
-          </div>}
+          </MultiviewPlayer>
           {!mini && chat && <aside aria-label="Чат турнира" className={styles.chat} hidden={!showChat}>
             <div className={styles.chatHeader}>
               <ChatCircle size={20} />Чат турнира
