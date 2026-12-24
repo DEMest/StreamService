@@ -24,12 +24,12 @@ export function OrgCanvasPlayer({ tiles, preset }: { tiles: CanvasTile[]; preset
   const { screen: { frame, full }, page, focus } = view;
   // При увеличении камеры высота плеера растёт. Оставляем шкалу и кнопки в видимой области.
   useEffect(() => {
-    if (full || !frame.current) return;
+    if (full || view.zoom.moving || !frame.current) return;
     frame.current.scrollIntoView({
       block: 'nearest',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-  }, [frame, full, page, focus?.id]);
+  }, [frame, full, page, focus?.id, view.zoom.moving]);
   return <div role="region" aria-label="Общий вид организации" className={styles.embedded}>
     <div ref={frame} className={`${styles.frame} scroll-mb-4`} data-player-full={full || undefined}>
       <MultiviewPlayer view={view} name={item => item.name} allLabel="Все камеры" preset={preset}

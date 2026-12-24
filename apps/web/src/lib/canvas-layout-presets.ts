@@ -9,7 +9,7 @@ export interface CanvasLayout {
   aspect: number;
 }
 
-const TILE_ASPECT = 16 / 9;
+export const TILE_ASPECT = 16 / 9;
 const GAP = .003;
 
 export function tileStyle({ x, y, w, h }: TileRect, aspect: number, quad?: number | null) {

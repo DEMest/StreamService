@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { watchPath } from '@/lib/watch-path';
 import { api } from '@/lib/api';
 import MatPlayer from '@/components/MatPlayer';
+import { useCompositeZoom } from '@/hooks/useCameraZoom';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { PlayerControls, usePlayback } from './PlayerControls';
@@ -80,6 +81,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('multicam');
+  const zoom = useCompositeZoom(viewMode, setViewMode);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
   const desktop = useCatalogDesktop(false);
   const selectedCard = useRef<HTMLButtonElement>(null);
@@ -138,17 +140,6 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
     selectedCard.current?.focus();
   }
 
-  function zoomCamera(e: React.MouseEvent<HTMLDivElement>) {
-    if (viewMode !== 'multicam') { setViewMode('multicam'); return; }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    if      (x < 0.5 && y < 0.5) setViewMode('cam1');
-    else if (x >= 0.5 && y < 0.5) setViewMode('cam2');
-    else if (x < 0.5)             setViewMode('cam3');
-    else                           setViewMode('cam4');
-  }
-
   // Показываем все broadcasts, у которых есть Recording-объект (даже processing).
   const visibleBroadcasts = broadcasts?.filter(b => !!b.recording) ?? [];
 
@@ -188,12 +179,12 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             tabIndex={-1}
             role="region"
             aria-label={selectedTitle || 'Плеер записи'}
-            className={`recording-player relative bg-black mx-auto w-full ${isFullscreen ? 'h-dvh' : 'max-w-[1100px] md:max-h-[70vh]'}`}
+            className={`recording-player relative overflow-hidden bg-black mx-auto w-full ${isFullscreen ? 'h-dvh' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
-            <div className="absolute inset-0 cursor-pointer"
-              onClick={event => playback.onVideoClick(event, () => zoomCamera(event))}>
-              <MatPlayer {...playback.media} streamUrl={recordingUrl} viewMode={viewMode} isArchive />
+            <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
+              onClick={event => playback.onVideoClick(event, () => zoom.toggle(event))}>
+              <MatPlayer {...playback.media} streamUrl={recordingUrl} viewMode={zoom.displayMode} isArchive />
             </div>
 
             {/* Buffering spinner */}
@@ -218,14 +209,14 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
                     onClick={(e) => e.stopPropagation()}
                     className="absolute left-0 inset-y-0 w-40 backdrop-blur-sm p-4 flex flex-col justify-center z-[9]"
                     style={{ background: 'rgba(12,12,14,0.95)' }}>
-                    <ViewSwitcher mode={viewMode} onChange={setViewMode} />
+                    <ViewSwitcher mode={viewMode} onChange={zoom.select} />
                   </div>
                 )}
               </>
             )}
 
             <PlayerControls playback={playback} toggleScreen={screen.toggle}>
-              {!desktop && screen.full && <CameraSelect mode={viewMode} onChange={setViewMode} />}
+              {!desktop && screen.full && <CameraSelect mode={viewMode} onChange={zoom.select} />}
             </PlayerControls>
 
             {/* Close button */}
@@ -244,7 +235,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
               </div>
             )}
           </div>
-          {!desktop && !screen.full && <ViewSwitcher mode={viewMode} onChange={setViewMode} compact />}
+          {!desktop && !screen.full && <ViewSwitcher mode={viewMode} onChange={zoom.select} compact />}
         </div>
       )}
 

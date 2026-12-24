@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { CaretLeft, CaretRight, SquaresFour } from '@phosphor-icons/react';
+import { useCameraZoom } from '@/hooks/useCameraZoom';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import { useHorizontalSwipe } from '@/hooks/useSwipeTurn';
 import { useMultiviewPlayback } from '@/hooks/useMultiviewPlayback';
 import { venueViewMode } from '@/lib/bout-media';
-import { computeCanvasLayout, tileStyle } from '@/lib/canvas-layout-presets';
+import { computeCanvasLayout, tileStyle, TILE_ASPECT } from '@/lib/canvas-layout-presets';
 import { cameraPages, groupSources, type Preset } from '@/lib/viewer-layout';
 import type { MatPlayerHandle } from './MatPlayer';
 import { PlayerControls } from './PlayerControls';
@@ -27,7 +28,6 @@ export function useMultiview<T extends Camera>(items: T[], {
 }) {
   const cameras = items.filter((v): v is T & { hlsUrl: string } => !!v.hlsUrl);
   const [camera, setCamera] = useState(() => cameras.find(v => v.number === initial)?.id);
-  const resetFocus = useCallback(() => setCamera(undefined), []);
   const [audioUrl, setAudioUrl] = useState<string>();
   const focus = cameras.find(v => v.id === camera);
   const audible = cameras.find(v => v.hlsUrl === audioUrl);
@@ -39,7 +39,14 @@ export function useMultiview<T extends Camera>(items: T[], {
   const pages = cameraPages(cameras, !desktop, v => v.hlsUrl);
   const page = Math.max(0, pages.findIndex(group => group.includes(active)));
   const current = pages[page];
-  const sources = groupSources((focus || mini) && active ? [active] : current, v => v.hlsUrl);
+  const zoom = useCameraZoom(mini ? undefined : focus?.id);
+  const resetFocus = useCallback(() => {
+    zoom.finish();
+    setCamera(undefined);
+  }, [zoom.finish]);
+  // Пока камера приближается, соседние потоки ещё видны. Сохраняем их до конца движения.
+  const single = mini || (focus && !zoom.moving);
+  const sources = groupSources(single && active ? [active] : current, v => v.hlsUrl);
   const urls = Array.from(sources.keys());
   const screen = usePlayerScreen(!desktop && !mini && !!lead);
   const { playback, controlsFor } = useMultiviewPlayback(urls, lead, screen.full, !desktop);
@@ -52,6 +59,8 @@ export function useMultiview<T extends Camera>(items: T[], {
   }, [camera, focus]);
 
   function select(next?: T) {
+    if (current.length > 1) zoom.prepare(next?.id);
+    else zoom.finish();
     setCamera(next?.id);
     if (next?.hlsUrl) setAudioUrl(next.hlsUrl);
     if (next) onSelect?.(next);
@@ -59,15 +68,14 @@ export function useMultiview<T extends Camera>(items: T[], {
   function showPage(index: number) {
     const first = pages[index]?.[0];
     if (!first) return;
-    setCamera(undefined);
-    if (index !== page) {
-      setAudioUrl(first.hlsUrl);
-      onSelect?.(first);
-    }
+    if (index === page) return select();
+    resetFocus();
+    setAudioUrl(first.hlsUrl);
+    onSelect?.(first);
   }
 
   return {
-    active, focus, lead, desktop, mini, screen, playback, controlsFor, cameras, sources,
+    active, focus, lead, desktop, mini, screen, playback, controlsFor, cameras, sources, zoom,
     muted: lostAudio || mini === 'bouts', select, resetFocus,
     pages, page, current, showPage,
   };
@@ -103,32 +111,33 @@ export function MultiviewPlayer<T extends Camera>({
 
   return <>
     <div className={styles.stage} data-menu-swipe="" data-paged={paged || undefined}
-      style={{ aspectRatio: layout.aspect }} {...(paged && swipe)} {...playback.surface}
+      style={{ aspectRatio: focus ? TILE_ASPECT : layout.aspect }} {...(paged && swipe)} {...playback.surface}
       onClick={mini ? undefined : playback.onVideoClick}>
-      <div className={styles.grid} data-count={sources.size} data-preset={sources.size > 1 ? preset : undefined}
-        style={{ width: `min(100%, ${100 * layout.aspect}cqh)`, height: `min(100%, ${100 / layout.aspect}cqw)` }}>
+      <div ref={view.zoom.grid} className={styles.grid} data-count={sources.size} data-preset={sources.size > 1 ? preset : undefined}
+        style={{ '--grid-aspect': layout.aspect } as CSSProperties}>
         {Array.from(sources, ([url, group], i) => {
           const first = group[0];
           const split = group.length > 1;
+          const mode = split ? 'multicam' : first.quad ? venueViewMode(first.quad) : 'single';
           const label = group.map(name).join(', ');
           const sound = url === view.lead && !view.muted ? playback.volume : 0;
           const binding = view.controlsFor(url);
           return <section key={url} aria-label={label} className={styles.video}
             style={tileStyle(layout.tiles[i], layout.aspect)}>
-            <VenueVideo {...binding} src={url} viewMode={split ? 'multicam' : venueViewMode(first.quad ?? null)}
+            <VenueVideo {...binding} src={url} viewMode={mode}
               active volume={sound} onMutedFallback={() => { if (sound) playback.setVolume(0); }}
               fallback={<p className={styles.waiting}>{waiting}</p>} />
             {miniLink}
             <TimingFrame player={binding.playerRef} split={split}>
               {group.map(item => <TimingRegion key={item.id} quad={split ? item.quad : undefined}>
-                {!mini && <button type="button"
+                {!mini && <button type="button" data-camera-id={item.id}
                   className={`pointer-events-auto absolute inset-0 w-full ${cameras.length === 1 ? ''
-                    : focus ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                    : focus === item ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
                   aria-label={cameras.length === 1 ? `Управление · ${label}`
-                    : focus ? `Вернуть ${allLabel.toLowerCase()}` : `Развернуть · ${name(item)}`}
+                    : focus === item ? `Вернуть ${allLabel.toLowerCase()}` : `Развернуть · ${name(item)}`}
                   onClick={event => playback.onVideoClick(event, () => {
                     if (cameras.length === 1) playback.togglePause();
-                    else select(focus ? undefined : item);
+                    else select(focus === item ? undefined : item);
                   })} />}
                 {renderOverlay(item, binding.playerRef)}
               </TimingRegion>)}

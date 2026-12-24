@@ -82,3 +82,53 @@ it('после шестнадцатой камеры есть ещё одна г
   expect(videos()).toHaveLength(16);
   expect(videos().every(v => v.props.volume === 0)).toBe(true);
 });
+
+it('приближает камеру с живыми соседями и не переносит обратное движение на новую группу', () => {
+  mockDesktop = false;
+  const box = { left: 0, top: 0, width: 400, height: 225 };
+  const grid = {
+    dataset: {},
+    style: { transform: '', setProperty() {}, removeProperty() {} },
+    getBoundingClientRect: () => box,
+    parentElement: { style: {}, getBoundingClientRect: () => box },
+    querySelectorAll: () => [{
+      dataset: { cameraId: '4' },
+      getBoundingClientRect: () => videos().length === 1 ? box : { left: 200, top: 112.5, width: 200, height: 112.5 },
+    }],
+  };
+  let nextFrame: FrameRequestCallback | undefined;
+  function tick(now: number) {
+    const draw = nextFrame;
+    nextFrame = undefined;
+    draw?.(now);
+  }
+  Object.assign(window, {
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: (callback: FrameRequestCallback) => { nextFrame = callback; return 1; },
+    cancelAnimationFrame() { nextFrame = undefined; },
+  });
+  act(() => {
+    tree.unmount();
+    tree = create(<OrgCanvasPlayer tiles={tiles.slice(0, 5)} />, {
+      createNodeMock: ({ props }) => props['data-count'] ? grid : null,
+    });
+  });
+  const fourth = videos()[3];
+  click('Камера 4');
+  const start = grid.style.transform;
+  // Даже если браузер задержал первый кадр при переключении звука,
+  // зритель должен увидеть движение, а не мгновенную смену раскладки.
+  const firstFrame = performance.now() + 400;
+  act(() => tick(firstFrame));
+  expect(grid.style.transform).not.toBe(start);
+  expect(videos()).toHaveLength(4);
+  act(() => {
+    for (let frame = 1; frame <= 20; frame++) tick(firstFrame + 16 * frame);
+  });
+  expect(tree.root.findByType('video')).toBe(fourth);
+  click('Все камеры');
+  expect(grid.style.transform).toBeTruthy();
+  click('Следующие камеры');
+  expect(grid.style.transform).toBe('');
+  expect(tree.root.findByType('video').props.streamUrl).toBe(tiles[4].hlsUrl);
+});

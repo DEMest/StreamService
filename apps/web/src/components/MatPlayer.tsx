@@ -1,6 +1,7 @@
 'use client';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import Hls from 'hls.js';
+import { QUAD } from '@/lib/bout-media';
 import type { PlayerViewMode } from './ViewSwitcher';
 import type { FrameTime } from '@/lib/timing';
 
@@ -58,10 +59,6 @@ export interface MatPlayerHandle {
   setQualityLevel: (index: number) => void;
   getCurrentQuality: () => number;
 }
-
-const QUAD: Record<string, [number, number]> = {
-  cam1: [0, 0], cam2: [1, 0], cam3: [0, 1], cam4: [1, 1],
-};
 
 function drawFrame(
   ctx: CanvasRenderingContext2D,
@@ -211,11 +208,12 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const streamUrlsSig = arrSig(rawUrls);
   const streamUrls = useMemo<string[]>(() => rawUrls, [streamUrlsSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const primaryVideoRef = useRef<HTMLVideoElement>(null);
+  const primaryVideoRef = useRef<HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
   const maxAutoHeight = useRef(props.maxAutoHeight);
   maxAutoHeight.current = props.maxAutoHeight;
   const pausedLoader = useRef<Hls | null>(null);
+  const waitingForTrack = useRef(false);
   const canvasRef = useMatCanvas({
     getVideo: getActiveVideo, viewMode, cover: props.cover, paused: paused && !props.dvr,
     onFirstFrame, source: streamUrls[0],
@@ -233,7 +231,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 
   const playWhenActive = useCallback(() => {
     const video = primaryVideoRef.current;
-    if (!video || pausedRef.current || pausedLoader.current) return;
+    if (!video || pausedRef.current || pausedLoader.current || (waitingForTrack.current && video.muted)) return;
     video.play().catch((error: DOMException) => {
       if (video !== primaryVideoRef.current || pausedRef.current || pausedLoader.current
         || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
@@ -492,9 +490,27 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         onRendition,
       });
     }
+    // В WebKit даже беззвучная плитка запускает аудиодекодер. Остановка
+    // сразу 15 таких дорожек при приближении задерживает и выбранное видео.
+    // Дожидаемся loadeddata: отключение до первого кадра может сорвать старт.
+    const tracks = video.audioTracks;
+    const prepareTrack = () => {
+      waitingForTrack.current = false;
+      if (video.muted && tracks?.length === 1) tracks[0].enabled = false;
+      if (video.paused) playWhenActive();
+    };
+    if (hls && maxAutoHeight.current != null && tracks) {
+      waitingForTrack.current = true;
+      video.addEventListener('loadeddata', prepareTrack, { once: true });
+    }
     return () => {
+      if (waitingForTrack.current) video.removeEventListener('loadeddata', prepareTrack);
+      waitingForTrack.current = false;
       nativeCleanup?.();
       pausedLoader.current = null;
+      // При одновременном отключении плиток WebKit может задержать отрисовку
+      // выбранной камеры, если остальные видео ещё играют при сбросе src.
+      if (maxAutoHeight.current != null && !video.paused) video.pause();
       hls?.destroy();
       primaryHlsRef.current = null;
       if (!hls && pausedRef.current !== undefined) {
@@ -547,6 +563,9 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     if (!video) return;
     video.volume = volume;
     video.muted = volume === 0;
+    if (volume && maxAutoHeight.current != null && primaryHlsRef.current && video.audioTracks?.length === 1) {
+      video.audioTracks[0].enabled = true;
+    }
   }, [volume]);
 
   useEffect(() => {
@@ -588,12 +607,15 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         onError={onPlaybackError}
         onEnded={props.onEnded}
         playsInline
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
+        style={{
+          position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none',
+          opacity: viewMode === 'single' ? 1 : 0, objectFit: props.cover ? 'cover' : 'contain',
+        }}
       />
-      <canvas
+      {viewMode !== 'single' && <canvas
         ref={canvasRef}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
-      />
+      />}
     </div>
   );
 });
@@ -603,7 +625,9 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
   source?: string;
 }) {
   const { paused, source, cover } = options;
+  const direct = options.viewMode === 'single';
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useRef<{ width: number; height: number }>();
   const latest = useRef(options);
   latest.current = options;
 
@@ -613,31 +637,34 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const ro = new ResizeObserver(() => {
-      const width = Math.round(canvas.offsetWidth * dpr);
-      const height = Math.round(canvas.offsetHeight * dpr);
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
+      size.current = { width: Math.round(canvas.offsetWidth * dpr), height: Math.round(canvas.offsetHeight * dpr) };
     });
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, []);
+  }, [direct]);
 
   // ─── Draw loop ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || paused) return;
+    if ((!canvas && !direct) || paused) return;
     let animId: number;
     let hasDrawnFrame = false;
     let held: { time: number; width: number; height: number; mode: PlayerViewMode } | undefined;
 
     const draw = () => {
-      animId = requestAnimationFrame(draw);
       const video = latest.current.getVideo();
-      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      const ready = video && video.readyState >= 2 && video.videoWidth;
+      // Для отдельного потока достаточно дождаться первого кадра. Копирование
+      // видео на холст в WebKit блокируется при отключении соседних камер.
+      if (direct && ready) {
+        latest.current.onFirstFrame?.();
+        return;
+      }
+      animId = requestAnimationFrame(draw);
+      if (!ready || !canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const cw = canvas.width;
-      const ch = canvas.height;
+      const { width: cw, height: ch } = size.current ?? canvas;
       if (cw === 0 || ch === 0) return;
       const mv = latest.current.viewMode;
       const vw = video.videoWidth;
@@ -652,6 +679,10 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
         held = { time: video.currentTime, width: cw, height: ch, mode: mv };
       } else held = undefined;
 
+      // Изменение размера очищает холст. Делаем это только вместе с отрисовкой
+      // кадра, чтобы при увеличении камеры не мелькал чёрный фон.
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
       if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
         drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!cover);
@@ -666,7 +697,7 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [source, paused, cover]);
+  }, [source, paused, cover, direct]);
 
   return canvasRef;
 }

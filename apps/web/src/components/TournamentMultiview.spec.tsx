@@ -50,6 +50,7 @@ class Video extends EventTarget {
 
 let tree: ReactTestRenderer;
 let videos: Video[];
+let canvases: { width: number; height: number; resize: () => void }[];
 const drawImage = jest.fn();
 
 function advance(ms: number) {
@@ -67,7 +68,11 @@ beforeEach(() => {
     window: Object.assign(new EventTarget(), {
       innerWidth: 390, innerHeight: 840, setTimeout, clearTimeout, setInterval, clearInterval,
     }),
-    ResizeObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class {
+      constructor(private resize: () => void) {}
+      observe(canvas: HTMLCanvasElement) { canvases.push(Object.assign(canvas, { resize: this.resize })); }
+      disconnect() {}
+    },
     requestAnimationFrame: (draw: () => void) => setTimeout(draw, 16),
     cancelAnimationFrame: clearTimeout,
   });
@@ -78,6 +83,7 @@ beforeEach(() => {
   mockExtra.length = mockBouts.length = 0;
   mockTimelines.clear();
   videos = [];
+  canvases = [];
   drawImage.mockClear();
   act(() => {
     tree = create(<TournamentMultiview eventId="cup" />, {
@@ -254,6 +260,23 @@ it('перематывает независимые потоки относит�
   click('Продолжить');
   click('Вернуться в эфир');
   expect([a.currentTime, b.currentTime]).toEqual([120, 620]);
+});
+
+it('при приближении сохраняет старый кадр до отрисовки видео в новом размере', () => {
+  const video = videos[1];
+  const canvas = canvases.at(-1)!;
+  video.readyState = 2;
+  advance(20);
+  click('Камера 2');
+  video.readyState = 1;
+  Object.assign(canvas, { offsetWidth: 960, offsetHeight: 540 });
+  canvas.resize();
+  advance(40);
+  expect([canvas.width, canvas.height]).toEqual([640, 360]);
+  video.readyState = 2;
+  advance(20);
+  expect([canvas.width, canvas.height]).toEqual([960, 540]);
+  expect(drawImage).toHaveBeenLastCalledWith(video, 640, 0, 640, 360, 0, 0, 960, 540);
 });
 
 it('при смене камеры на паузе не теряет кадр, по возврате добавляет к задержке время паузы', () => {
@@ -710,10 +733,21 @@ it('показывает 16 камер, выбранную увеличивае�
   addCameras(16);
   expect(tree.root.findByProps({ 'data-count': 16 }).findAllByType('video')).toHaveLength(16);
   const sixteenth = videos[15];
+  sixteenth.readyState = 2;
+  advance(16);
+  expect(drawImage).not.toHaveBeenCalled();
+  const tile = tree.root.findByProps({ 'aria-label': 'Ковёр 16' });
+  expect(tile.findByType('video').props.style.opacity).toBe(1);
+  expect(tile.findAllByProps({ 'aria-hidden': true })).toHaveLength(0);
   click('Включить звук');
   click('Развернуть · Ковёр 16');
   expect(tree.root.findAllByType('video')).toHaveLength(1);
   expect(sixteenth.muted).toBe(false);
+  expect(sixteenth.pause).not.toHaveBeenCalled();
+  for (const other of videos.slice(0, 15)) {
+    expect(other.pause).toHaveBeenCalledTimes(1);
+    expect(other.pause.mock.invocationCallOrder[0]).toBeLessThan(other.load.mock.invocationCallOrder[0]);
+  }
   click('Вернуть все ковры');
   expect(tree.root.findAllByType('video')).toHaveLength(16);
   expect(sixteenth.load).not.toHaveBeenCalled();

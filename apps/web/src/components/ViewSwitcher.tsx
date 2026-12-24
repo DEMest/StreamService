@@ -3,7 +3,7 @@ import { GridFour, VideoCamera } from '@phosphor-icons/react';
 
 export type ViewMode = 'multicam' | 'cam1' | 'cam2' | 'cam3' | 'cam4';
 export type CompositeViewMode = ViewMode;
-export type PlayerViewMode = CompositeViewMode;
+export type PlayerViewMode = CompositeViewMode | 'single';
 
 const COMPOSITE_MODES: { key: CompositeViewMode; label: string }[] = [
   { key: 'multicam', label: 'Мультикам' },

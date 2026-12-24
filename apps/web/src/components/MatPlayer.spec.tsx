@@ -89,8 +89,29 @@ it.each([false, true])('на ручной паузе не даёт HLS сдви�
   }
 });
 
+it('в сетке отключает фоновую дорожку после первого кадра и возвращает её при выборе камеры', () => {
+  const track = { enabled: true };
+  const video = Object.assign(new EventTarget(), {
+    audioTracks: [track], readyState: 1, paused: true, pause: jest.fn(), play: jest.fn().mockResolvedValue(undefined),
+  });
+  const render = (volume: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam"
+    volume={volume} maxAutoHeight={240} paused={false} dvr />;
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => { tree = create(render(0), { createNodeMock: n => n.type === 'video' ? video : null }); });
+    expect(track.enabled).toBe(true);
+    expect(video.play).not.toHaveBeenCalled();
+    video.readyState = 2;
+    video.dispatchEvent(new Event('loadeddata'));
+    expect(track.enabled).toBe(false);
+    expect(video.play).toHaveBeenCalledTimes(1);
+    act(() => tree.update(render(.5)));
+    expect(track.enabled).toBe(true);
+  } finally { act(() => tree?.unmount()); }
+});
+
 it('ограничивает первую загрузку сетки и повышает качество на том же плеере при увеличении', () => {
-  const video = { readyState: 4, currentTime: 19, play: jest.fn().mockResolvedValue(undefined) };
+  const video = { readyState: 4, currentTime: 19, pause: jest.fn(), play: jest.fn().mockResolvedValue(undefined) };
   const render = (height: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam" dvr
     maxAutoHeight={height} />;
   let tree!: ReactTestRenderer;
@@ -127,7 +148,7 @@ it.each([
   { heights: [480, 1080], target: 1080, level: 1 },
   { heights: [720, 1080], target: 480, level: 0 },
 ])('до разбора плейлиста учитывает последний размер окна ($heights, $target)', ({ heights, target, level }) => {
-  const video = { readyState: 4, currentTime: 15, play: jest.fn().mockResolvedValue(undefined) };
+  const video = { readyState: 4, currentTime: 15, pause: jest.fn(), play: jest.fn().mockResolvedValue(undefined) };
   const render = (height: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam" dvr
     maxAutoHeight={height} />;
   let tree!: ReactTestRenderer;

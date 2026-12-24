@@ -6,10 +6,11 @@ import { CaretLeft, CaretRight, ChatCircle, Eye, X } from '@phosphor-icons/react
 import { api, type ApiSchemas } from '@/lib/api';
 import { liveChat } from '@/lib/bout-media';
 import { useQoeBeacon } from '@/hooks/useQoeBeacon';
+import { useCompositeZoom } from '@/hooks/useCameraZoom';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import MatPlayer from './MatPlayer';
 import { WatchTiming, type WatchVenue } from './WatchTiming';
-import ViewSwitcher, { CameraSelect, type PlayerViewMode } from './ViewSwitcher';
+import ViewSwitcher, { CameraSelect, type ViewMode } from './ViewSwitcher';
 import { Chat } from './Chat';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { WatchBar, WatchIdle } from './WatchPanels';
@@ -66,7 +67,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   });
   const isOwner = me?.orgSlug === orgSlug;
 
-  const [viewMode, setViewMode] = useState<PlayerViewMode>('multicam');
+  const [viewMode, setViewMode] = useState<ViewMode>('multicam');
+  const zoom = useCompositeZoom(viewMode, setViewMode);
   const [chatOpen, setChatOpen] = useState(true);
   const [overlayChat, setOverlayChat] = useState(false);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
@@ -143,19 +145,6 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
     if ((!compositeUrl || showTournament) && screen.full) screen.close();
   }, [compositeUrl, screen.full, showTournament]);
 
-  function zoomCamera(e: React.MouseEvent<HTMLDivElement>) {
-    if (!stream || stream.feedMode === 'single') return;
-
-    if (viewMode !== 'multicam') { setViewMode('multicam'); return; }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    if      (x < 0.5 && y < 0.5) setViewMode('cam1');
-    else if (x >= 0.5 && y < 0.5) setViewMode('cam2');
-    else if (x < 0.5)             setViewMode('cam3');
-    else                           setViewMode('cam4');
-  }
-
   const archiveBasePath = `/watch/${orgSlug}/${streamSlug}/archive`;
   const archiveLink = previewKey
     ? `${archiveBasePath}?key=${previewKey}`
@@ -194,8 +183,8 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
       data-player-full={screen.full || undefined}>
       <div className="watch-video flex-1 relative overflow-hidden bg-black" {...playback.surface}>
         {compositeUrl ? <>
-          <div className="absolute inset-0 cursor-pointer"
-            onClick={event => playback.onVideoClick(event, () => zoomCamera(event))}
+          <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
+            onClick={event => playback.onVideoClick(event, () => { if (composite) zoom.toggle(event); })}
             onTouchStart={event => {
               if (!screen.full && !desktop && event.touches.length === 1) touchStart.current = event.touches[0].clientY;
             }}
@@ -204,13 +193,13 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
               if (touchStart.current !== undefined && event.changedTouches[0].clientY - touchStart.current > 200) router.back();
               touchStart.current = undefined;
             }}>
-            <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? viewMode : 'multicam'}
+            <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? zoom.displayMode : 'multicam'}
               dvr={!!replayEventId}
               onStall={qoe.onStall} onFragLoad={qoe.onFragLoad} onAlive={qoe.onAlive} onRendition={qoe.onQuality} />
+            {!!stream?.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
+              player={playback.player} composite={composite} viewMode={zoom.displayMode}
+              inset={!desktop && screen.full && playback.visible} />}
           </div>
-          {!!stream?.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
-            player={playback.player} composite={composite} viewMode={viewMode}
-            inset={!desktop && screen.full && playback.visible} />}
           {viewerCount !== null && <div className="watch-count">
             <Eye size={14} aria-hidden />{viewerCount}
           </div>}
@@ -228,12 +217,12 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
             {viewPanelOpen ? <CaretLeft size={14} /> : <CaretRight size={14} />}
           </button>
           {viewPanelOpen && <div className="absolute left-0 inset-y-0 w-40 bg-zinc-950/95 p-4 flex flex-col justify-center z-[9] overflow-y-auto">
-            <ViewSwitcher mode={viewMode} onChange={setViewMode} feedMode={stream?.feedMode} />
+            <ViewSwitcher mode={viewMode} onChange={zoom.select} feedMode={stream?.feedMode} />
           </div>}
         </>}
         {compositeUrl && <PlayerControls live playback={playback} toggleScreen={screen.toggle}>
           {!desktop && screen.full && <>
-            {composite && <CameraSelect mode={viewMode} onChange={setViewMode} />}
+            {composite && <CameraSelect mode={viewMode} onChange={zoom.select} />}
             <button type="button" aria-label={overlayChat ? 'Скрыть чат' : 'Открыть чат'}
               aria-expanded={overlayChat} aria-controls="watch-chat" onClick={() => setOverlayChat(v => !v)}>
               <ChatCircle aria-hidden />
@@ -241,7 +230,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
           </>}
         </PlayerControls>}
       </div>
-      {!desktop && !screen.full && composite && <ViewSwitcher mode={viewMode} onChange={setViewMode} compact />}
+      {!desktop && !screen.full && composite && <ViewSwitcher mode={viewMode} onChange={zoom.select} compact />}
       {!accessDenied && <div id="watch-chat" aria-hidden={!showChat}
         className="watch-chat overflow-hidden shrink-0 transition-[width] duration-200"
         style={{ width: showChat ? 300 : 0 }}>

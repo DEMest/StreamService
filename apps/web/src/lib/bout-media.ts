@@ -1,7 +1,10 @@
 import type { ApiSchemas } from './api';
-import type { PlayerViewMode } from '@/components/ViewSwitcher';
+import type { CompositeViewMode } from '@/components/ViewSwitcher';
 
-const QUAD_VIEWS: PlayerViewMode[] = ['multicam', 'cam1', 'cam2', 'cam3', 'cam4'];
+const QUAD_VIEWS: CompositeViewMode[] = ['multicam', 'cam1', 'cam2', 'cam3', 'cam4'];
+export const QUAD = {
+  cam1: [0, 0], cam2: [1, 0], cam3: [0, 1], cam4: [1, 1],
+} as const;
 
 export function venueViewMode(quad: number | null) {
   return QUAD_VIEWS[quad ?? 0] ?? 'multicam';

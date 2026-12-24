@@ -288,7 +288,15 @@ html:has([data-player-full]) { overflow: hidden; }
   left: auto;
   right: .5rem;
 }
-.watch-timing:has([data-board-position="top-right"]) + .watch-count {
+/* Табло использует ширину видимого ковра. Не растягиваем шрифт и подписи
+   вместе с пикселями видео, особенно при переходе из сетки 4×4. */
+[data-camera-zoom] .watch-timing {
+  width: calc(100% * var(--camera-scale));
+  height: calc(100% * var(--camera-scale));
+  transform: scale(calc(1 / var(--camera-scale)));
+  transform-origin: top left;
+}
+.watch-video:has(.watch-timing [data-board-position="top-right"]) .watch-count {
   right: auto;
   left: max(8px, env(safe-area-inset-left));
 }
@@ -427,7 +435,7 @@ html:has([data-player-full]) { overflow: hidden; }
 
 @media (width < 1024px) {
   .watch-video { --controls-height: 88px; }
-  .watch-timing:has([data-quad] [data-board-position]) + .watch-count { display: none; }
+  .watch-video:has(.watch-timing [data-quad] [data-board-position]) .watch-count { display: none; }
   .viewer-watch {
     --gutter: clamp(12px, 3.8vw, 26px);
     min-height: 0;
@@ -566,8 +574,8 @@ html:has([data-player-full]) { overflow: hidden; }
   .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
 }
 @media (width < 390px) {
-  .watch-timing:has([data-board-position]) + .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
-  .watch-timing:has([data-board-position]) + .watch-count::before { content: none; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count::before { content: none; }
 }
 @media (width < 650px) and (orientation: portrait) {
   .viewer-watch [data-player-full] { flex-direction: column; }
