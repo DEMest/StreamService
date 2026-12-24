@@ -16,10 +16,12 @@
 
 .area[data-board-position^="bottom"] {
   align-items: flex-end;
+  --board-y: bottom;
 }
 
 .board {
   position: relative;
+  transform-origin: var(--board-x, left) var(--board-y, top);
   width: 21em;
   max-width: 100%;
   font-size: clamp(10px, calc(clamp(11px, min(2.6cqw, 5cqh), 22px) * var(--scale)), 28px);
@@ -31,7 +33,10 @@
   overflow: hidden;
 }
 
-.area[data-board-position$="right"] { justify-content: flex-end; }
+.area[data-board-position$="right"] {
+  justify-content: flex-end;
+  --board-x: right;
+}
 
 .external {
   position: absolute;

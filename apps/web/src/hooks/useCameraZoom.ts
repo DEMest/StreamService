@@ -25,6 +25,38 @@ function frame(grid: Box, camera: Box, target: Box) {
   return { x, y, scale };
 }
 
+// Смена кегля на каждом кадре заставляет WebKit заново рисовать текст всех
+// табло. Измеряем обе раскладки один раз и двигаем готовые панели вместе с видео.
+function prepareScores(grid: HTMLElement, from: number, to: number) {
+  if (from === to) return;
+  const boards = Array.from(grid.querySelectorAll<HTMLElement>('.watch-timing [data-board-position] > div'));
+  if (!boards.length) return;
+  const frames = new Set(boards.map(board => board.closest<HTMLElement>('.watch-timing')!));
+  function measure(scale: number) {
+    frames.forEach(frame => frame.style.setProperty('--camera-scale', String(scale)));
+    return boards.map(board => board.getBoundingClientRect());
+  }
+  const start = measure(from);
+  const end = measure(to);
+  return {
+    draw(progress: number, scale: number) {
+      // Родитель уже масштабирует табло. Компенсируем только разницу размеров.
+      const remaining = (1 - progress) * from / scale;
+      boards.forEach((board, i) => {
+        const { width, height } = end[i];
+        if (!width || !height) return;
+        const x = 1 + (start[i].width / width - 1) * remaining;
+        const y = 1 + (start[i].height / height - 1) * remaining;
+        board.style.transform = `scale(${x}, ${y})`;
+      });
+    },
+    clear() {
+      boards.forEach(board => { board.style.transform = ''; });
+      frames.forEach(frame => frame.style.removeProperty('--camera-scale'));
+    },
+  };
+}
+
 export function useCameraZoom<T extends string>(
   focus: T | undefined,
   measure: (node: HTMLElement, id: T, focused: boolean) => Box | undefined = cameraBox,
@@ -80,6 +112,7 @@ export function useCameraZoom<T extends string>(
     node.style.height = `${bounds.height}px`;
     node.style.margin = '0';
     node.dataset.cameraZoom = '';
+    const scores = prepareScores(node, from.scale, to.scale);
     let last = performance.now();
     let elapsed = 0;
     let raf: number;
@@ -89,13 +122,15 @@ export function useCameraZoom<T extends string>(
       elapsed += Math.min(MAX_STEP_MS, Math.max(0, now - last));
       last = now;
       const progress = Math.min(1, elapsed / DURATION_MS);
-      const ease = 1 - (1 - progress) ** 3;
+      // Небольшой разгон и мягкая остановка без резкого скачка в первом кадре.
+      const ease = progress + progress * progress * (1 - progress);
       const mix = (a: number, b: number) => a + (b - a) * ease;
       const x = mix(from.x, to.x);
       const y = mix(from.y, to.y);
       const scale = mix(from.scale, to.scale);
       node.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
       node.style.setProperty('--camera-scale', String(scale));
+      scores?.draw(ease, scale);
       // Когда пропорции плеера отличаются от видео, соседние камеры должны
       // плавно уходить за границу кадра и не попадать в чёрные поля.
       crop.current = startCrop.map((edge, i) => mix(edge * from.scale, endCrop[i] * to.scale) / scale);
@@ -109,6 +144,7 @@ export function useCameraZoom<T extends string>(
     return () => {
       window.removeEventListener('resize', finish);
       window.cancelAnimationFrame(raf);
+      scores?.clear();
       node.style.width = node.style.height = node.style.margin = '';
       node.style.transform = node.style.clipPath = '';
       delete node.dataset.cameraZoom;

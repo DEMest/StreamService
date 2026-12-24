@@ -97,7 +97,7 @@ it.each([4, 1])('приближает камеру с живыми соседя�
     style: { transform: '', setProperty() {}, removeProperty() {} },
     getBoundingClientRect: () => box,
     parentElement: { style: {}, getBoundingClientRect: () => box },
-    querySelectorAll: () => ['4', '1'].map(id => ({
+    querySelectorAll: (selector: string) => selector !== '[data-camera-id]' ? [] : ['4', '1'].map(id => ({
       dataset: { cameraId: id },
       getBoundingClientRect: () => videos().length === 1 ? box : {
         left: id === '4' ? 200 : 0, top: id === '4' ? 112.5 : 0, width: 200, height: 112.5,
@@ -131,9 +131,17 @@ it.each([4, 1])('приближает камеру с живыми соседя�
   const firstFrame = performance.now() + 400;
   act(() => tick(firstFrame));
   expect(grid.style.transform).not.toBe(start);
+  // Даже при 30 Гц первый кадр не должен перескакивать треть пути.
+  const scale = () => Number(grid.style.transform.match(/scale\(([^)]+)\)/)?.[1]);
+  expect(scale()).toBeGreaterThan(1);
+  expect(scale()).toBeLessThan(1.25);
   expect(videos()).toHaveLength(4);
+  act(() => tick(firstFrame + 33));
+  act(() => tick(firstFrame + 66));
+  expect(scale()).toBeGreaterThan(1.5);
+  expect(scale()).toBeLessThan(1.7);
   act(() => {
-    for (let frame = 1; frame <= 20; frame++) tick(firstFrame + 16 * frame);
+    for (let frame = 1; frame <= 10; frame++) tick(firstFrame + 66 + 16 * frame);
   });
   expect(tree.root.findByType('video')).toBe(fourth);
   if (selected !== 4) {
