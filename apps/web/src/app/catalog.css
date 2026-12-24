@@ -378,8 +378,6 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 }
 .catalog-tournament .catalog-meta { font-size: .88em; }
 @media (width < 640px) {
-  .catalog-tournament header > .catalog-link { font-size: 0; gap: 0; min-width: 32px; }
-  .catalog-tournament header > .catalog-link svg { font-size: 18px; }
   .catalog-tournament header > .catalog-status { font-size: 12px; }
 }
 .catalog-summary { display: grid; gap: 4%; grid-template-columns: minmax(0, 51fr) minmax(0, 45fr); }

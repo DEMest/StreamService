@@ -14,6 +14,7 @@ import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilter
 import { boutMedia } from '@/lib/bout-media';
 import { isPhoneBrowser } from '@/lib/phone';
 import { markReplayEntry, returnFromReplay } from '@/lib/replay-navigation';
+import { sectionHref } from '@/lib/tournament-sections';
 import { useTournamentMenu } from './TournamentMenu';
 import { TournamentSubscription } from './TournamentSubscription';
 import { BoutCard, BoutVideoScore } from './BoutCard';
@@ -131,11 +132,6 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   useEffect(() => {
     if (replaySource) markReplayEntry();
   }, [eventId, singleBout, replaySource]);
-  const backLabel = replaySource === 'recordings' ? 'К записям' : replaySource ? 'К эфиру'
-    : singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
-  const backHref = replaySource === 'recordings' ? `/events/${id}?tab=recordings`
-    : replaySource ? `/events/${id}/multiview`
-    : singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`;
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
@@ -370,6 +366,13 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     }
   }
 
+  const recordingPage = !!singleBout && activeBout?.status === 'finished' && !!activeBout.recording;
+  // В шапке записи этот переход нужен только тогда, когда эфир уже недоступен.
+  const [backLabel, backHref] = replaySource && (recordingPage || replaySource === 'recordings')
+    ? ['К записям', sectionHref(eventId, 'recordings')]
+    : replaySource ? ['К эфиру', sectionHref(eventId, 'broadcasts')]
+    : singleBout ? ['К ленте турнира', `/events/${id}?feed=1`]
+    : fromPosters ? ['К афишам', '/events?feed=1'] : ['К турниру', `/events/${id}`];
   const backLink = (
     <Link
       prefetch={false}
@@ -385,15 +388,16 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
           // Возврат работает и без хранилища, но позиция не восстановится.
         }
       }}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold"
+      className={recordingPage ? 'catalog-action' : 'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold'}
     >
-      <CaretLeft size={16} aria-hidden />
-      <span className={replaySource ? undefined : 'hidden sm:inline'}>{backLabel}</span>
+      {recordingPage ? backLabel : <>
+        <CaretLeft size={16} aria-hidden />
+        <span className={replaySource ? undefined : 'hidden sm:inline'}>{backLabel}</span>
+      </>}
     </Link>
   );
-  const recordingPage = !!singleBout && activeBout?.status === 'finished' && !!activeBout.recording;
   const menu = useTournamentMenu(event.data, {
-    enabled: recordingPage && !expanded, desktop: wide, section: 'recordings', back: backLink,
+    enabled: recordingPage && !expanded, desktop: wide, section: 'recordings', fallbackBack: backLink,
   });
 
   return (

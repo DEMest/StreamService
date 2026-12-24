@@ -15,6 +15,15 @@
   font-weight: 700;
   letter-spacing: -.03em;
 }
+.bar > a {
+  flex: none;
+  min-height: 44px;
+  padding: 0 clamp(12px, 1.25vw, 25px);
+  font-size: clamp(14px, 1.1vw, 18px);
+  font-weight: 560;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+}
 .trigger, .title button {
   display: inline-flex;
   align-items: center;
@@ -160,6 +169,16 @@
   .trigger { padding: 0; margin-left: -.75em; }
   .trigger::after { display: none; }
   .live { font-size: 12px; }
+}
+@media (width < 640px) {
+  .bar > a + h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
 }
 @keyframes slide { from { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {

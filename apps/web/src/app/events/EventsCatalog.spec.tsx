@@ -182,6 +182,29 @@ it('не запрашивает состав, записи или протоко
   expect(tree.root.findAllByType('video')).toHaveLength(0);
 });
 
+it.each(['overview', 'schedule', 'participants', 'matches', 'results', 'recordings'])(
+  'из раздела %s возвращает к общему эфиру этого турнира без нового шага в истории', async tab => {
+    mockParams.set('tab', tab);
+    get.mockResolvedValueOnce({ ...card, id: 'my-cup', catalog: {
+      ...card.catalog, boutCount: 2, finishedCount: 1, recordingCount: 1,
+    } }).mockResolvedValue({ items: [], nextCursor: null, weightClasses: [] });
+    await render(<TournamentPage eventId="my-cup" />);
+    const back = tree.root.findByType('header').findByType('a');
+    expect(back.children).toContain('К эфиру');
+    expect(back.props).toMatchObject({ href: '/events/my-cup/multiview', replace: true });
+  },
+);
+
+it('без публичного видео возвращает в каталог даже во время турнира', async () => {
+  mockDesktop = false;
+  get.mockResolvedValueOnce({ ...card, catalog: { ...card.catalog, liveCount: 0, marker: 'live' } });
+  await render(<TournamentPage eventId="cup" />);
+  const back = tree.root.findByType('header').findByType('a');
+  expect(back.children).toContain('Турниры');
+  expect(back.props).toMatchObject({ href: '/events', scroll: false });
+  expect(hrefs()).not.toContain('/events/cup/multiview');
+});
+
 async function renderRecordings(recording: { hlsUrl: string; previewUrl: string } | null) {
   mockParams.set('tab', 'recordings');
   const venues = [{ id: 'm', number: 2, name: 'Ковёр Б' }];
@@ -231,6 +254,7 @@ it('показывает разделы рядом с эфиром и свора
   const video = tree.root.findAllByType(VenueVideo)[0];
   await act(async () => { await jest.advanceTimersByTimeAsync(10); });
   const nav = tree.root.findByType('aside').findByType('nav');
+  expect(tree.root.findByType('header').findAllByType('a')).toHaveLength(0);
   expect(nav.findAllByType('a').map(link => link.props.href)).toEqual([
     '/events/cup', '/events/cup?tab=schedule', '/events/cup?tab=participants',
     '/events/cup?tab=matches', '/events/cup?tab=results', '/events/cup?tab=recordings',

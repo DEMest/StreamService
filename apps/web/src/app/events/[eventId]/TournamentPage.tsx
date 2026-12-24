@@ -83,8 +83,8 @@ function Tournament({ eventId, initialTitle }: { eventId: string; initialTitle?:
     refetchInterval: query => query.state.data?.isLive ? 10_000 : 60_000,
     retry: retryRateLimitedRead,
   });
+  if (detail.isPending) return <>{initialTitle && <h1 className="catalog-title">{initialTitle}</h1>}<CatalogLoading label="Загружаем турнир…" /></>;
   const back = <CatalogBack list="/events" />;
-  if (detail.isPending) return <>{back}{initialTitle && <h1 className="catalog-title">{initialTitle}</h1>}<CatalogLoading label="Загружаем турнир…" /></>;
   if (detail.error instanceof ApiRequestError && detail.error.status === 404) {
     return <>{back}<p className="catalog-empty" role="status">Турнир недоступен.</p></>;
   }
@@ -104,7 +104,7 @@ function TournamentSections({ event, error }: { event: Detail; error: boolean })
 
   const menu = useTournamentMenu(event, {
     desktop: useCatalogDesktop(false), section,
-    back: <CatalogBack list="/events" />, status: <EventStatus info={info} />,
+    fallbackBack: <CatalogBack list="/events" />, status: <EventStatus info={info} />,
     select: key => window.history.replaceState(null, '', sectionHref(event.id, key, category)),
   });
   return <div {...menu.gestures}>

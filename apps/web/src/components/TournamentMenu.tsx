@@ -8,6 +8,7 @@ import {
 import Link from 'next/link';
 import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { eventPath } from '@/lib/catalog';
+import { returnFromReplay } from '@/lib/replay-navigation';
 import { labels, sectionHref, sections, type Section } from '@/lib/tournament-sections';
 import styles from './TournamentMenu.module.css';
 
@@ -20,13 +21,13 @@ type MenuOptions = {
   desktop: boolean;
   enabled?: boolean;
   section: Section;
-  back?: ReactNode;
+  fallbackBack?: ReactNode;
   status?: ReactNode;
   select?: (section: Section) => void;
 };
 
-function MenuItems({ event, section, select, close, expanded }: {
-  event: Detail; close: () => void; expanded: boolean;
+function MenuItems({ event, section, select, close, expanded, live }: {
+  event: Detail; close: () => void; expanded: boolean; live: number;
 } & Pick<MenuOptions, 'section' | 'select'>) {
   // Видео загружается независимо от метаданных каталога. В самом каталоге они уже есть.
   const detail = useQuery({
@@ -37,8 +38,7 @@ function MenuItems({ event, section, select, close, expanded }: {
     staleTime: 10_000, retry: retryRateLimitedRead,
   });
   const info = event.catalog ?? detail.data?.catalog;
-  const live = select ? info?.liveCount : event.venues.filter(v => v.hlsUrl).length;
-  const tabs: Section[] = info ? sections({ ...info, liveCount: live ?? 0 }) : ['overview', section];
+  const tabs: Section[] = info ? sections({ ...info, liveCount: live }) : ['overview', section];
   return <nav className={styles.items} aria-label="Разделы турнира">
     {tabs.map(key => {
       const current = section === key;
@@ -59,7 +59,7 @@ function MenuItems({ event, section, select, close, expanded }: {
 }
 
 export function useTournamentMenu(event: Detail | undefined, {
-  desktop, enabled = true, section, back, status, select,
+  desktop, enabled = true, section, fallbackBack, status, select,
 }: MenuOptions) {
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -108,8 +108,9 @@ export function useTournamentMenu(event: Detail | undefined, {
     },
   };
   const expanded = desktop ? !collapsed : open;
+  const live = visible ? event.catalog?.liveCount ?? event.venues.filter(v => v.hlsUrl).length : 0;
   const items = visible && (desktop || open) &&
-    <MenuItems event={event} section={section} select={select} close={close} expanded={expanded} />;
+    <MenuItems event={event} section={section} select={select} close={close} expanded={expanded} live={live} />;
   return {
     gestures,
     toolbar: visible && <header ref={bar} className={styles.bar}>
@@ -119,9 +120,12 @@ export function useTournamentMenu(event: Detail | undefined, {
         onClick={() => desktop ? setCollapsed(!collapsed) : setOpen(!open)}>
         <List size={20} aria-hidden />{desktop && 'Разделы'}
       </button>
-      {back}
+      {section !== 'broadcasts' && live > 0
+        ? <Link prefetch={false} replace href={sectionHref(event.id, 'broadcasts')} className="catalog-action"
+            aria-label="К эфиру" onClick={returnFromReplay}>К эфиру</Link>
+        : fallbackBack}
       <h1 title={event.title}>{event.title}</h1>
-      {status ?? (section === 'broadcasts' && event.isLive && event.venues.some(venue => venue.hlsUrl) &&
+      {status ?? (section === 'broadcasts' && event.isLive && live > 0 &&
         <span className={styles.live}>В эфире</span>)}
     </header>,
     sidebar: desktop && items && <aside id={id} className={styles.sidebar} data-tournament-sidebar=""

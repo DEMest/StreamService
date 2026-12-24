@@ -90,7 +90,7 @@ async function mountPage(
   items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto'], query = '',
 ) {
   jest.spyOn(api, 'get').mockImplementation(async (path, options) => {
-    if (path === url) return { partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
+    if (path === url) return { id: 'cup', partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
     if (path === url + (query ? '/bouts?boutId=one' : '/bouts')) return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === url + '/bouts/one/highlights') return loadMoments();
@@ -551,22 +551,25 @@ it('из ленты можно вернуться к обзору турнира
   }
 });
 
-it.each([
-  ['multiview', '/events/cup/multiview', 'К эфиру'],
-  ['broadcasts', '/events/cup/multiview', 'К эфиру'],
-  ['recordings', '/events/cup?tab=recordings', 'К записям'],
-])('из %s открывает видео конкретной схватки и даёт вернуться к списку', async (from, href, label) => {
+it.each(['multiview', 'broadcasts', 'recordings'])('из %s открывает видео схватки и возвращает к общему эфиру', async from => {
   Object.assign(globalThis, { localStorage: { getItem: () => 'score', setItem: jest.fn() } });
   try {
     await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=' + from);
     expect(current().findByType('video')).toBeDefined();
     expect(closeMini).toHaveBeenCalledWith(undefined);
-    expect(tree.root.findByProps({ href }).props).toMatchObject({ 'aria-label': label, replace: true });
+    expect(tree.root.findByProps({ 'aria-label': 'К эфиру' }).props).toMatchObject({ href: '/events/cup/multiview', replace: true });
     expect(tree.root.findAllByProps({ 'aria-label': 'Мультивью' })).toHaveLength(0);
     expect(tree.root.findAllByProps({ 'aria-label': 'Режим просмотра' })).toHaveLength(0);
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage');
   }
+});
+
+it('после окончания эфира из записи возвращает к записям того же турнира', async () => {
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  act(() => { client.setQueryData(['public-event', 'cup'], { id: 'cup', venues: [{ id: 'mat', hlsUrl: null }] }); });
+  await advance();
+  expect(tree.root.findByProps({ 'aria-label': 'К записям' }).props).toMatchObject({ href: '/events/cup?tab=recordings', replace: true });
 });
 
 it('показывает табло по времени записи с запасом, паузой, обратной перемоткой и без часов текущего эфира', async () => {
