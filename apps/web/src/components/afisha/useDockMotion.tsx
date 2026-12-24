@@ -26,9 +26,53 @@ type Frame = { group: string; path: string; selected: string; position: Position
 // передаём только геометрию и время, без DOM старой страницы или данных сессии.
 const DockHistory = createContext<MutableRefObject<Frame | undefined> | null>(null);
 
+type HeaderMode = 'site' | 'studio';
+type SwitchPosition = { mode: HeaderMode; center: number; viewport: number };
+const HeaderHistory = createContext<MutableRefObject<SwitchPosition | undefined> | null>(null);
+
 export function DockMotionProvider({ children }: { children: ReactNode }) {
   const history = useRef<Frame>();
-  return <DockHistory.Provider value={history}>{children}</DockHistory.Provider>;
+  const lastSwitch = useRef<SwitchPosition>();
+  return <DockHistory.Provider value={history}>
+    <HeaderHistory.Provider value={lastSwitch}>{children}</HeaderHistory.Provider>
+  </DockHistory.Provider>;
+}
+
+export function useHeaderMotion(mode: HeaderMode) {
+  const ref = useRef<HTMLElement>(null);
+  const history = useContext(HeaderHistory);
+  useLayoutEffect(() => {
+    const header = ref.current;
+    if (!header || !history || !header.animate) return;
+    const link = header.querySelector<HTMLElement>('[data-studio-switch]');
+    const from = history.current;
+    history.current = undefined;
+    if (link && from && from.mode !== mode && from.viewport === window.innerWidth && !reduce()) {
+      const rect = link.getBoundingClientRect();
+      const dx = from.center - rect.left - rect.width / 2;
+      const timing = { duration: 360, easing: ease };
+      link.animate([
+        { transform: `translateX(${dx}px)`, opacity: .45 },
+        { transform: 'none', opacity: 1 },
+      ], timing);
+      header.querySelector('nav')?.animate([
+        { transform: `scale(${mode === 'studio' ? 1.06 : .94})`, opacity: 0 },
+        { transform: 'none', opacity: 1 },
+      ], timing);
+      header.querySelectorAll('.studio-account > button, .head-search, .head-saved').forEach(button => {
+        button.animate([
+          { transform: 'scale(.8)', opacity: 0 },
+          { transform: 'none', opacity: 1 },
+        ], { ...timing, delay: 60, fill: 'backwards' });
+      });
+    }
+    return () => {
+      // К моменту ухода помощник уже мог сдвинуть ссылку.
+      const rect = header.querySelector('[data-studio-switch]')?.getBoundingClientRect();
+      if (rect?.width) history.current = { mode, center: rect.left + rect.width / 2, viewport: window.innerWidth };
+    };
+  }, [history, mode]);
+  return ref;
 }
 
 function measure(nav: HTMLElement): Position {

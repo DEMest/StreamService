@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useMeQuery } from '@/hooks/useMe';
 import { api, type ApiSchemas } from '@/lib/api';
 import { organizerSections, secretarySection, studioEvents } from '@/lib/sections';
+import { useHeaderMotion } from './afisha/useDockMotion';
 import { Brand } from './afisha/Brand';
 import { Dock, type DockTab } from './afisha/Dock';
 import { Icon } from './afisha/Icon';
@@ -88,6 +89,7 @@ function AccountMenu({ me }: { me?: User }) {
 }
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
+  const header = useHeaderMotion('studio');
   const pathname = usePathname();
   const profile = useMeQuery(true, 60_000);
   const me = profile.isSuccess ? profile.data : undefined;
@@ -98,13 +100,13 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     : tabs.find(([href]) => href === pathname || (href === events[0] && pathname.startsWith(href + '/')))?.[0];
 
   return <div className="studio-page">
-    <header className="af af-header studio-header">
+    <header ref={header} className="af af-header studio-header">
       <div className="topbar">
         <Link href="/" prefetch={false} aria-label="ЛИГА LIVE · На сайт" className="wordmark"><Brand /></Link>
         {active && tabs.some(([href]) => href === active) &&
           <Dock tabs={tabs} pathname={pathname} active={active} label="Разделы Студии" />}
         <div className="studio-tools">
-          <Link className="studio-site" prefetch={false} href="/">На сайт <Icon name="arrow" size={16} /></Link>
+          <Link className="studio-site" data-studio-switch prefetch={false} href="/">На сайт <Icon name="arrow" size={16} /></Link>
           <AccountMenu key={pathname} me={me} />
         </div>
       </div>
