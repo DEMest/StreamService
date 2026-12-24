@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { catalogRouteId } from '@/lib/catalog';
+import { redirect } from 'next/navigation';
+import { catalogRouteId, eventPath } from '@/lib/catalog';
 import { readBoutFilters } from '@/lib/bout-filters';
 import { TournamentPage } from './TournamentPage';
 import { BoutFeed } from '@/components/BoutFeed';
@@ -42,10 +43,15 @@ export default async function EventPage({ params, searchParams }: {
   }
   const query = incoming.toString();
   const eventId = catalogRouteId(params.eventId);
-  const initialTitle = (await readEvent(eventId))?.title;
+  const event = await readEvent(eventId);
+  const initialTitle = event?.title;
   if (!eventId.includes(':') && (incoming.has('boutId') || incoming.has('feed') ||
       !incoming.has('tab') && Object.keys(readBoutFilters(incoming)).length > 0)) {
     return <BoutFeed key={`${eventId}:${query}`} eventId={eventId} incomingQuery={query} initialTitle={initialTitle} />;
+  }
+  // Старые ссылки из каталога содержат номер первой камеры даже без выбора зрителя.
+  if (incoming.get('tab') === 'broadcasts' && event?.isLive && event.venues.some(venue => venue.hlsUrl)) {
+    redirect(`${eventPath(eventId)}/multiview`);
   }
   return <TournamentPage key={eventId} eventId={eventId} initialTitle={initialTitle} />;
 }

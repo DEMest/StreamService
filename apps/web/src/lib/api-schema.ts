@@ -880,9 +880,26 @@ export interface paths {
         };
         /**
          * Лента схваток турнира
-         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.
+         * @description Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. В разделе recordings сначала идут самые недавно завершённые схватки с доступной записью. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.
          */
         get: operations["eventFeedListBouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** История табло для просмотра записи схватки с открытого потока */
+        get: operations["eventFeedGetBoutRecordingTiming"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1151,6 +1168,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Комментарии к открытой записи схватки, сначала новые */
+        get: operations["boutCommentsList"];
+        put?: never;
+        /** Оставить комментарий к записи схватки */
+        post: operations["boutCommentsCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/events/{eventId}/bouts/{boutId}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить свой комментарий к записи */
+        delete: operations["boutCommentsRemove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2645,12 +2697,18 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        LiveTournamentDto: {
+            id: string;
+            title: string;
+        };
         LiveStreamDto: {
             orgSlug: string;
             orgName: string;
             /** @description У старых трансляций может быть пустой строкой. */
             streamSlug: string;
             streamName: string;
+            /** @description Публичные турниры в эфире на этом канале. */
+            tournaments?: components["schemas"]["LiveTournamentDto"][];
             /** @description Адрес кадра эфира. Без slug кадр недоступен. */
             thumbnailUrl: string | null;
         };
@@ -2779,6 +2837,8 @@ export interface components {
             status: components["schemas"]["EventStatus"];
             /** @description Подписан ли текущий аккаунт. Для гостя false. */
             subscribed: boolean;
+            /** @description На турнире есть хотя бы одна открытая камера в эфире. */
+            hasLiveVideo?: boolean;
             /** @description Ковры и текущие схватки идущего турнира. */
             venues: components["schemas"]["EventVenueSummaryDto"][];
         };
@@ -2907,6 +2967,10 @@ export interface components {
         BoutRecordingDto: {
             /** @description HLS-плейлист записи схватки. */
             hlsUrl: string;
+            /** @description Кадр из клипа. Если обложки нет, адрес вернёт 404. */
+            previewUrl?: string;
+            /** @description Для записи есть история судейского табло. */
+            hasTiming?: boolean;
             /** @description В клипе сохранилось только начало схватки до обрыва записи. */
             partial?: boolean;
             quad: number | null;
@@ -2947,6 +3011,8 @@ export interface components {
             redLabel?: string | null;
             /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
             blueLabel?: string | null;
+            /** @description Стадия схватки из расписания UWW Arena, если она известна. */
+            stage?: string;
             /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
             liked: boolean;
             likeCount: number;
@@ -2968,6 +3034,13 @@ export interface components {
             items: components["schemas"]["BoutCardDto"][];
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
+        };
+        BoutRecordingTimingDto: {
+            /** @description Время начала видео в миллисекундах Unix, включая запас до старта. */
+            videoStartMs: number;
+            settings: components["schemas"]["VenueOverlayDto"];
+            /** @description Снимки табло этой схватки в порядке показа. */
+            points: components["schemas"]["TimingDto"][];
         };
         BoutFilterOptionsDto: {
             weightClasses: string[];
@@ -3133,6 +3206,26 @@ export interface components {
             internationalRecord?: components["schemas"]["CatalogRecordDto"];
             officialUrl?: string;
             coverage: components["schemas"]["CatalogCoverageDto"];
+        };
+        BoutCommentDto: {
+            id: string;
+            text: string;
+            /** @description Имя из открытого профиля или «Зритель». */
+            author: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Автор комментария — текущий зритель. */
+            mine: boolean;
+        };
+        BoutCommentPageDto: {
+            items: components["schemas"]["BoutCommentDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+            /** @description У зрителя есть личный аккаунт в текущем сеансе. */
+            signedIn: boolean;
+        };
+        CreateBoutCommentDto: {
+            text: string;
         };
         SearchOrgHitDto: {
             orgSlug: string;
@@ -7050,6 +7143,49 @@ export interface operations {
             };
         };
     };
+    eventFeedGetBoutRecordingTiming: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+                /** @description Время окончания схватки в миллисекундах Unix. */
+                endMs: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutRecordingTimingDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     eventFeedServeBoutRecording: {
         parameters: {
             query?: never;
@@ -7062,7 +7198,7 @@ export interface operations {
                 boutId: string;
                 /** @description Время окончания схватки в миллисекундах Unix. */
                 endMs: string;
-                file: "vod.m3u8" | "download.mp4";
+                file: "vod.m3u8" | "download.mp4" | "preview.jpg";
             };
             cookie?: never;
         };
@@ -7074,6 +7210,7 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.apple.mpegurl": string;
+                    "image/jpeg": string;
                 };
             };
             /** @description Подписанная ссылка на MP4. */
@@ -7113,7 +7250,7 @@ export interface operations {
                 boutId: string;
                 /** @description Время окончания схватки в миллисекундах Unix. */
                 endMs: string;
-                file: "vod.m3u8" | "download.mp4";
+                file: "vod.m3u8" | "download.mp4" | "preview.jpg";
                 key: string;
             };
             cookie?: never;
@@ -7126,6 +7263,7 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.apple.mpegurl": string;
+                    "image/jpeg": string;
                 };
             };
             /** @description Подписанная ссылка на MP4. */
@@ -7880,6 +8018,185 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    boutCommentsList: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutCommentPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    boutCommentsCreate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBoutCommentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoutCommentDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    boutCommentsRemove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path: {
+                eventId: string;
+                boutId: string;
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

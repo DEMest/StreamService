@@ -2,6 +2,7 @@ import type { ApiSchemas } from '@/lib/api';
 import type { ArchiveFeedItem } from '@/lib/types';
 import { eventPath, markerText, markerType, videoLink, type CatalogEvent } from '@/lib/catalog';
 import { tournamentDates } from '@/lib/tournament';
+import { sectionHref } from '@/lib/tournament-sections';
 import { archivePath, watchPath } from '@/lib/watch-path';
 import {
   clean,
@@ -35,8 +36,14 @@ interface Common extends Look {
 }
 export type Recording = Common &
   Stream & { kind: 'record'; id: string; seconds?: number; startedAt: string; seek?: number; start?: number };
-export type Live = Common & Stream & { kind: 'live' };
-export type Tournament = Common & { kind: 'event'; stage: 'now' | 'soon' | 'past'; video?: string };
+export type Live = Common & Stream & { kind: 'live'; tournaments?: ApiSchemas['LiveTournamentDto'][] };
+export type Tournament = Common & {
+  kind: 'event';
+  stage: 'now' | 'soon' | 'past';
+  video?: string;
+  broadcasting: boolean;
+  preview?: Live;
+};
 export type Card = Recording | Live | Tournament;
 
 // В старом архиве нет дисциплины и обложки. Редакционные настройки относятся только
@@ -83,6 +90,7 @@ export function liveCard(s: ApiSchemas['LiveStreamDto']): Live {
     key: `l-${s.orgSlug}.${s.streamSlug}`,
     orgSlug: s.orgSlug,
     streamSlug: s.streamSlug,
+    tournaments: s.tournaments,
     org: organization(s.orgName),
     title,
     sport: key === 'other' ? '' : sport,
@@ -124,7 +132,36 @@ export function eventCard(e: CatalogEvent): Tournament {
     poster: e.posterUrl,
     href: eventPath(e.id),
     video: videoLink(e),
+    broadcasting: !!e.catalog?.liveCount,
   };
+}
+
+// Афиша сортирует турниры и каналы независимо. Сохраняем порядок турниров,
+// а первый подходящий канал используем только для предпросмотра по удержанию.
+export function homeBroadcasts(events: Tournament[], streams: Live[]) {
+  const live = new Map<string, Tournament>();
+  const standalone: Live[] = [];
+  for (const event of events) {
+    if (event.broadcasting) live.set(event.key, event);
+  }
+  for (const stream of streams) {
+    if (!stream.tournaments?.length) standalone.push(stream);
+    for (const { id, title } of stream.tournaments ?? []) {
+      const key = 'e-' + id;
+      const event = live.get(key);
+      if (event?.preview) continue;
+      // Турнир может оказаться за первой страницей каталога.
+      live.set(key, {
+        kind: 'event', key, title, stage: 'now', broadcasting: true, status: 'В эфире',
+        href: eventPath(id), video: sectionHref(id, 'broadcasts'),
+        art: stream.art, color: stream.color, sport: stream.sport, org: stream.org,
+        ...event,
+        preview: stream,
+        poster: event?.poster || stream.poster,
+      });
+    }
+  }
+  return [...Array.from(live.values()), ...standalone];
 }
 
 export function recordingTitle(row: { id: string; title: string; description?: string | null }, fallback = '') {

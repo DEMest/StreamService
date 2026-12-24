@@ -13,6 +13,9 @@ import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/l
 import { boutFilterParams, readBoutFilters, updateBoutFilterUrl, type BoutFilters } from '@/lib/bout-filters';
 import { boutMedia } from '@/lib/bout-media';
 import { isPhoneBrowser } from '@/lib/phone';
+import { markReplayEntry, returnFromReplay } from '@/lib/replay-navigation';
+import { sectionHref } from '@/lib/tournament-sections';
+import { useTournamentMenu } from './TournamentMenu';
 import { TournamentSubscription } from './TournamentSubscription';
 import { BoutCard, BoutVideoScore } from './BoutCard';
 import { BoutList } from './BoutList';
@@ -64,6 +67,9 @@ function useFinishOnVideo(
 }
 
 function canAutoExpand() {
+  // При чтении комментариев поворот не должен возвращать зрителя к началу записи.
+  const article = document.querySelector('[data-bout-recording]')?.closest('article');
+  if (article && article.scrollTop > 0) return false;
   return !document.activeElement?.matches('input, textarea, select')
     && !document.querySelector('dialog[open], #bout-filter-options:not([hidden])');
 }
@@ -119,8 +125,13 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const params = new URLSearchParams(incomingQuery);
   const boutId = params.get('boutId');
   const singleBout = boutId && /^[A-Za-z0-9_-]{1,128}$/.test(boutId) ? boutId : undefined;
-  const fromPosters = params.get('from') === 'posters';
-  const backLabel = singleBout ? 'К ленте турнира' : fromPosters ? 'К афишам' : 'К турниру';
+  const from = params.get('from');
+  const fromPosters = from === 'posters';
+  const replaySource = singleBout && (from === 'multiview' || from === 'broadcasts' || from === 'recordings')
+    ? from : null;
+  useEffect(() => {
+    if (replaySource) markReplayEntry();
+  }, [eventId, singleBout, replaySource]);
   const eventUrl = `/v1/public/events/${id}`;
   const client = useQueryClient();
   const filterStorageKey = `bout-feed:filters:${eventId}`;
@@ -188,7 +199,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
   const [sound, setSound] = useState(returnPoint?.sound ?? false);
   const [visible, setVisible] = useState(true);
   const display = useBoutDisplay();
-  const { mode, select, onStall, suggest } = useFeedMode(incomingQuery);
+  const { mode, select, onStall, suggest } = useFeedMode(incomingQuery, !!replaySource);
   const video = mode === 'video';
 
   useEffect(() => {
@@ -355,34 +366,55 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
     }
   }
 
+  const recordingPage = !!singleBout && activeBout?.status === 'finished' && !!activeBout.recording;
+  // В шапке записи этот переход нужен только тогда, когда эфир уже недоступен.
+  const [backLabel, backHref] = replaySource && (recordingPage || replaySource === 'recordings')
+    ? ['К записям', sectionHref(eventId, 'recordings')]
+    : replaySource ? ['К эфиру', sectionHref(eventId, 'broadcasts')]
+    : singleBout ? ['К ленте турнира', `/events/${id}?feed=1`]
+    : fromPosters ? ['К афишам', '/events?feed=1'] : ['К турниру', `/events/${id}`];
+  const backLink = (
+    <Link
+      prefetch={false}
+      replace={!!replaySource}
+      href={backHref}
+      aria-label={backLabel}
+      onClick={click => {
+        if (replaySource) return returnFromReplay(click);
+        if (!fromPosters || singleBout || missing || !event.data) return;
+        try {
+          sessionStorage.setItem('tournament-feed:selected-event', eventId);
+        } catch {
+          // Возврат работает и без хранилища, но позиция не восстановится.
+        }
+      }}
+      className={recordingPage ? 'catalog-action' : 'inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold'}
+    >
+      {recordingPage ? backLabel : <>
+        <CaretLeft size={16} aria-hidden />
+        <span className={replaySource ? undefined : 'hidden sm:inline'}>{backLabel}</span>
+      </>}
+    </Link>
+  );
+  const menu = useTournamentMenu(event.data, {
+    enabled: recordingPage && !expanded, desktop: wide, section: 'recordings', fallbackBack: backLink,
+  });
+
   return (
     <main aria-label="Схватки турнира" data-bout-expanded={expanded || undefined}
       className={`flex min-h-0 flex-1 flex-col overflow-hidden ${!expanded
         ? 'viewer-page viewer-fights' : 'bg-zinc-950 text-zinc-100'}`}>
-      <header className="relative z-10 shrink-0 border-b" hidden={expanded}
+      {menu.toolbar ? <div className="shrink-0 px-4 lg:px-[2vw]" {...menu.gestures}>
+        {menu.toolbar}
+        {menu.drawer}
+      </div> : <header className="relative z-10 shrink-0 border-b" hidden={expanded}
         onFocusCapture={display.collapse} onPointerDownCapture={display.collapse}>
         <div className="mx-auto flex min-h-14 max-w-3xl lg:max-w-[1600px] items-center gap-2 px-3">
-          <Link
-            prefetch={false}
-            href={singleBout ? `/events/${id}?feed=1` : fromPosters ? '/events?feed=1' : `/events/${id}`}
-            aria-label={backLabel}
-            onClick={() => {
-              if (!fromPosters || singleBout || missing || !event.data) return;
-              try {
-                sessionStorage.setItem('tournament-feed:selected-event', eventId);
-              } catch {
-                // Возврат работает и без хранилища, но позиция не восстановится.
-              }
-            }}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold"
-          >
-            <CaretLeft size={16} aria-hidden />
-            <span className="hidden sm:inline">{backLabel}</span>
-          </Link>
+          {backLink}
           <h1 className="min-w-0 flex-1 font-semibold max-sm:line-clamp-2 sm:truncate sm:text-lg">
             {!missing && (event.data?.title || initialTitle) || 'Схватки турнира'}
           </h1>
-          {!missing && event.data && <>
+          {!missing && event.data && !replaySource && <>
             <TournamentSubscription eventId={eventId} subscribed={event.data.subscribed} compact />
             <Link prefetch={false} href={`/events/${id}/scoreboard`} aria-label="Табло" title="Табло"
               className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold">
@@ -394,7 +426,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             </Link>}
           </>}
         </div>
-        <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
+        {(!replaySource || !video) && <div className="mx-auto max-w-3xl sm:flex lg:max-w-[1600px]">
           {!missing && <div className="flex flex-wrap items-center gap-2 px-3 pb-2 sm:max-w-[40%] sm:self-start">
             <div className="bout-mode inline-flex gap-1 whitespace-nowrap text-sm font-semibold" role="group" aria-label="Режим просмотра">
               <button type="button" className="min-h-11 rounded-full px-3"
@@ -417,8 +449,8 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
             onChange={changeFilters}
             onShowResults={() => setShowResults(true)}
           />}
-        </div>
-      </header>
+        </div>}
+      </header>}
 
       {missing ? (
         <p className="m-auto p-4" role="status">Турнир недоступен.</p>
@@ -452,7 +484,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
               className={`min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] ${expanded
                 ? 'fixed inset-0 z-[60] bg-black'
                 : hasBouts ? 'relative flex-1' : 'relative'}`}
-              tabIndex={hasBouts ? 0 : undefined}
+              tabIndex={hasBouts && !recordingPage ? 0 : undefined}
               role="region"
               aria-label="Лента схваток"
             >
@@ -463,11 +495,17 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
                   aria-current={index === activeIndex ? true : undefined}
                   className={`h-full snap-start snap-always ${display.expanded
                     ? 'overflow-hidden'
+                    : recordingPage
+                    ? 'overflow-y-auto overscroll-contain lg:px-[2vw] [container-type:size]'
                     : 'flex flex-col items-center overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [container-type:size]'}`}
                 >
-                  <div className={display.expanded ? 'h-full' : 'my-auto flex w-full max-w-3xl lg:max-w-[1600px] justify-center'}>
+                  <div className={display.expanded ? 'h-full' : recordingPage ? 'w-full' :
+                    `flex w-full max-w-3xl justify-center lg:max-w-[1600px] ${replaySource ? '' : 'my-auto'}`}>
                     <BoutCard
                       {...display}
+                      single={!!singleBout}
+                      wide={wide}
+                      sidebar={menu.sidebar}
                       sidePanel={sidePanel}
                       eventId={eventId}
                       partner={event.data?.partner}

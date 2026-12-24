@@ -38,12 +38,16 @@ export function latestTiming(timeline?: Timeline, boutId?: string) {
   return point?.boutId && (!boutId || point.boutId === boutId) ? point : undefined;
 }
 
+function clockMs(clock: NonNullable<Timing['clock']>, elapsed: number) {
+  const delta = clock.running ? Math.max(0, elapsed) : 0;
+  return Math.max(0, clock.remainingMs + (clock.mode === 'countdown' ? -delta : delta));
+}
+
 export function clockText(point: Pick<Timing, 'at' | 'clock'>, at: number) {
   const clock = point.clock;
   if (!clock) return '—';
-  const elapsed = clock.running ? Math.max(0, Math.min(STALE_MS, at - point.at)) : 0;
   const countdown = clock.mode === 'countdown';
-  const time = Math.max(0, clock.remainingMs + (countdown ? -elapsed : elapsed)) / 1000;
+  const time = clockMs(clock, Math.min(STALE_MS, at - point.at)) / 1000;
   const seconds = countdown ? Math.ceil(time) : Math.floor(time);
   return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
@@ -100,9 +104,20 @@ export function playbackPosition(frame: FrameTime, serverNow: number, delayMs: n
   };
 }
 
-export function timingAt(timeline: Timeline, at: number) {
+export function timingAt(timeline: Pick<Timeline, 'history'>, at: number) {
   for (let i = timeline.history.length - 1; i >= 0; i--) {
     const point = timeline.history[i];
     if (point.at <= at) return point.boutId && point.overlay ? point : undefined;
   }
+}
+
+// В записи хранятся переходы, а не ежесекундные пакеты. Восстанавливаем
+// снимок на момент кадра без ограничения давности, которое нужно в эфире.
+export function recordingTimingAt(recording: ApiSchemas['BoutRecordingTimingDto'], boutId: string, seconds: number) {
+  if (!recording.settings.overlay) return;
+  const at = recording.videoStartMs + Math.round(seconds * 1000);
+  const point = timingAt({ history: recording.points }, at);
+  if (!point || point.boutId !== boutId || point.venueId !== recording.settings.venueId) return;
+  const clock = point.clock;
+  return { ...point, at, clock: clock && { ...clock, remainingMs: clockMs(clock, at - point.at) } };
 }

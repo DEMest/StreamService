@@ -7,6 +7,7 @@ import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { ImageService } from '../storage/image.service';
 
 const mockPrisma = {
+  $queryRaw: jest.fn().mockResolvedValue([]),
   stream: {
     findFirst: jest.fn(),
     findMany: jest.fn(),
@@ -45,6 +46,29 @@ describe('PublicService', () => {
 
   describe('getStreamUrl', () => {
     afterEach(() => jest.restoreAllMocks());
+
+    it('отдаёт ленту единственного начатого турнира на канале, включая ручные ковры', async () => {
+      const venue = { id: 'a', eventId: 'cup', event: { title: 'Кубок', startedAt: new Date() }, quad: 1, scoreSource: 'manual' };
+      const stream = { isLive: true, isPublic: true, feedMode: 'composite', venues: [
+        venue, { ...venue, id: 'b', quad: 2, scoreSource: 'uww' },
+        { ...venue, id: 'c', eventId: 'future', event: { startedAt: null } },
+      ] };
+      mockPrisma.stream.findFirst.mockResolvedValueOnce(stream);
+      expect(await service.getStreamUrl('club', 'mat')).toMatchObject({
+        tournaments: [{ id: 'cup', title: 'Кубок' }],
+        replayEventId: 'cup', scoreboard: [{ venueId: 'b', eventId: 'cup', quad: 2 }],
+      });
+      mockPrisma.stream.findFirst.mockResolvedValueOnce({
+        ...stream, venues: [...stream.venues, { ...venue, id: 'd', eventId: 'other', event: { ...venue.event, title: 'Лига' } }],
+      });
+      const shared = await service.getStreamUrl('club', 'mat');
+      expect(shared).not.toHaveProperty('replayEventId');
+      expect(shared).toMatchObject({ tournaments: [{ id: 'cup', title: 'Кубок' }, { id: 'other', title: 'Лига' }] });
+      mockPrisma.stream.findFirst.mockResolvedValueOnce({ ...stream, isPublic: false, previewKey: 'key' });
+      const preview = await service.getStreamUrl('club', 'mat', 'key');
+      expect(preview).not.toHaveProperty('replayEventId');
+      expect(preview).not.toHaveProperty('tournaments');
+    });
 
     const pilot = 'pilot/live, sports/court';
     const cdn = 'https://cdn.example.com';
@@ -446,6 +470,7 @@ describe('PublicService', () => {
             streamSlug: 'main',
             streamName: 'Main Mat',
             isLive: true,
+            hlsUrl: '/api/v1/public/orgs/club1/streams/main/live/hls/master.m3u8',
             previewMode: 'multicam',
             hasCustomPreview: false,
           },
@@ -462,6 +487,8 @@ describe('PublicService', () => {
       const callArgs = mockPrisma.organization.findFirst.mock.calls[0][0];
       expect(callArgs.where).toEqual({ slug: 'club1', isActive: true });
       expect(callArgs.select.streams.where).toEqual({ isPublic: true });
+      expect(callArgs.select.streams.select).not.toHaveProperty('previewKey');
+      expect(mockPrisma.stream.findFirst).not.toHaveBeenCalled();
     });
 
     it('не показывает в раскладке канал, который после настройки стал закрытым', async () => {

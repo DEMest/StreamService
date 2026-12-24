@@ -7,6 +7,63 @@
 }
 .viewer-org > p, .viewer-org > [role=status] { color: var(--low); font-size: 1em; }
 .viewer-org > .catalog-grid { margin-top: 1.65em; }
+.org-heading, .org-tournament-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85em;
+}
+.org-heading { margin-bottom: 1.4em; }
+.org-heading > button, .org-tournament .catalog-action { font-size: .9em; }
+.org-tournaments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2em 1.5em;
+  margin-bottom: 2em;
+  animation: var(--liga-enter) 135ms;
+}
+.org-tournament { min-width: 0; }
+.org-tournament > a { display: block; border-radius: var(--cover-radius); }
+.org-tournament-title { margin-block: .9em .7em; }
+.org-tournament-title h2 { flex: 1 1 11em; text-wrap: balance; }
+.org-tournament > a:hover .catalog-action { background: #333338; }
+.org-tournament nav { gap: .5em; font-size: .85em; }
+.org-tournament nav a { min-width: 0; max-width: 100%; padding-inline: 1em; }
+.org-tournament nav svg { flex: none; }
+.org-mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  background: var(--ink);
+}
+.org-tile { position: relative; display: grid; place-items: center; overflow: hidden; background: #192838; }
+.org-tile > svg { width: 15%; height: auto; opacity: .6; }
+.org-mosaic[data-size="1"] .org-tile { grid-column: span 2; }
+.org-mosaic[data-size="3"] .org-tile:first-child { grid-row: span 2; }
+@media (min-width: 900px) {
+  .org-tournament:only-child { grid-column: 1 / -1; }
+  .org-tournament:only-child > a {
+    display: grid;
+    grid-template-columns: 52% minmax(0, 1fr);
+    gap: 2em;
+    align-items: center;
+  }
+  .org-tournament:only-child .org-tournament-title { flex-direction: column; align-items: start; }
+  .org-tournament:only-child h2 { font-size: 2em; flex: auto; }
+  .org-tournament:only-child nav { margin-top: 1em; }
+}
+@media (max-width: 899px) {
+  .org-tournaments { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 559px) {
+  .org-tournament-title { gap: .6em; }
+  .org-tournament-title h2 { flex-basis: 100%; font-size: 1.4em; }
+  .org-tournament .catalog-action { width: 100%; font-size: 1em; }
+  .org-tournament nav { font-size: .91em; }
+  .org-tournament nav a { flex: 1 1 40%; }
+}
 .viewer-media-empty {
   display: grid;
   gap: .8em;
@@ -61,6 +118,9 @@
   margin: 0 var(--gutter) var(--gutter);
   min-height: 0;
 }
+.viewer-watch[data-replays] { overflow-y: auto; }
+.viewer-watch[data-replays] .watch-stage { flex: 0 0 min(68dvh, 52vw); margin-bottom: 0; }
+.watch-replays { padding: 0 var(--gutter) calc(var(--gutter) + var(--mobile-bottom, 0px)); flex: none; }
 .watch-bar {
   display: flex;
   align-items: center;
@@ -84,6 +144,8 @@
 .watch-bar .catalog-buttons { margin-left: auto; flex: none; font-size: .9em; }
 .watch-bar .catalog-buttons > span button { color: var(--low); font-size: 1em; margin-right: .55em; }
 .watch-bar .catalog-buttons > span button:hover { color: var(--blue); }
+.watch-tournament:has(select:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.watch-tournament { white-space: nowrap; }
 .watch-bar .catalog-outline[aria-expanded=true] { color: white; background: var(--ink); }
 .viewer-watch :is(.watch-bar,.watch-chat,.watch-idle) :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 :is(.recording-player, .watch-video) :is(button, input[type=range]):focus-visible {
@@ -204,11 +266,12 @@
 }
 :is(.bout-actions, .catalog-bout-row) .bout-like[aria-pressed=true] { color: var(--ruby); }
 /* Кнопки поверх видео остаются контрастными. Открытые диалоги имеют свою тему. */
-.bout-overlay-actions > button {
+.bout-overlay-header { color: white; }
+.bout-overlay-header > button, .bout-overlay-actions > button {
   color: white;
   background: #101012cc;
 }
-.bout-overlay-actions > button:enabled:hover { background: var(--ink); color: white; }
+:is(.bout-overlay-header, .bout-overlay-actions) > button:enabled:hover { background: var(--ink); color: white; }
 .bout-overlay-actions .bout-like[aria-pressed=true] svg { color: #ff6a52; }
 .viewer-engagement {
   color-scheme: light;
@@ -257,26 +320,6 @@
 .viewer-scoreboard li > .text-sm > span:first-child:not(:only-child) { font-size: .76em; font-weight: 450; }
 .viewer-scoreboard li > .tabular-nums { font-size: 1.5em; letter-spacing: -.035em; }
 
-.org-canvas [data-player-full] {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.org-canvas > div:not([data-player-full]) > .bg-black { border-radius: var(--cover-radius); }
-.org-mixer { background: var(--wash); border-color: var(--line); border-radius: 22px; padding: 1em; }
-.org-mixer > span { color: var(--ink); font-size: 1em; font-weight: 650; letter-spacing: -.025em; }
-.org-mixer > div > span { font-size: .88em; color: var(--low); }
-.org-mixer > div > span:first-child { width: min(34%, 16rem); color: var(--ink); }
-.org-mixer > div > span:last-child { flex: 0 0 3em; white-space: nowrap; }
-.org-mixer input { height: 28px; min-width: 0; accent-color: var(--blue); }
-@media (width < 1024px), (any-pointer: coarse) {
-  .org-canvas button { display: flex; align-items: center; justify-content: center; color: white; }
-  .org-canvas button svg { width: 18px; height: 18px; }
-  .org-mixer { gap: 0; padding-block: .6em; }
-  .org-mixer input { height: 44px; touch-action: none; }
-}
-@media (width < 720px) and (orientation: landscape) {
-  .org-canvas .org-canvas-toggle { font-size: 0; gap: 0; }
-}
-
 /* Единая панель эфира и записи. Таймлайн может сжиматься до ширины
    доступной колонки, включая плеер с открытым чатом. */
 html:has([data-player-full]) { overflow: hidden; }
@@ -295,17 +338,32 @@ html:has([data-player-full]) { overflow: hidden; }
   top: calc(3.5rem + env(safe-area-inset-top));
   right: max(4rem, env(safe-area-inset-right));
 }
-[data-bout-media] > [data-board-position="top-left"] ~ .bout-partner {
+/* В обычной ленте оставляем место для верхней строки и кнопок справа. */
+[data-bout-media="full"] .watch-timing [data-board-position] {
+  top: max(0px, calc(3.25rem + env(safe-area-inset-top) - (100dvh - 100%) / 2));
+  right: max(4rem, env(safe-area-inset-right));
+}
+[data-bout-media]:has([data-board-position="top-left"]) .bout-partner {
   left: auto;
   right: .5rem;
 }
-.catalog-player > [data-board-position="bottom-right"] { bottom: max(64px, env(safe-area-inset-bottom)); }
-.watch-timing:has([data-board-position="top-right"]) + .watch-count {
+/* Табло использует ширину видимого ковра. Не растягиваем шрифт и подписи
+   вместе с пикселями видео, особенно при переходе из сетки 4×4. */
+[data-camera-zoom] .watch-timing {
+  width: calc(100% * var(--camera-scale));
+  height: calc(100% * var(--camera-scale));
+  transform: scale(calc(1 / var(--camera-scale)));
+  transform-origin: top left;
+}
+.watch-video:has(.watch-timing [data-board-position="top-right"]) .watch-count {
   right: auto;
   left: max(8px, env(safe-area-inset-left));
 }
-.watch-video:has(.player-controls[data-visible=true]) .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
-  bottom: min(var(--controls-height, 56px), 65%);
+.watch-video:has(.player-controls[data-visible=true]) {
+  --board-offset: min(var(--controls-height, 56px), 65%);
+}
+.watch-video .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: var(--board-offset, 0px);
 }
 .watch-count {
   position: absolute;
@@ -328,13 +386,20 @@ html:has([data-player-full]) { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 14px 12px 3px;
   color: #fff;
   background: linear-gradient(transparent, #000d);
+  pointer-events: none;
   transition: opacity .18s;
 }
-.player-controls[data-visible=false]:not(:focus-within),
-.player-controls[data-visible=false]:has(:focus:not(:focus-visible)) { opacity: 0; pointer-events: none; }
+.player-controls[data-visible=false]:not(:has(:is(:focus-visible, [data-dragging], select:open))) {
+  opacity: 0;
+}
+.player-controls:is([data-visible=true], :has(:is(:focus-visible, [data-dragging], select:open))) > * {
+  pointer-events: auto;
+}
+/* При смене иконки под курсором WebKit может потерять pointerleave вместе со старым SVG. */
+.player-controls button > * { pointer-events: none; }
 .player-controls :is(button, .player-setting) {
   display: inline-flex;
   align-items: center;
@@ -363,9 +428,50 @@ html:has([data-player-full]) { overflow: hidden; }
   gap: 8px;
   min-width: 0;
   flex: 1;
+  color: white;
   font: 12px/1.3 var(--font-geist-mono), monospace;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
 }
-.player-time input { min-width: 0; flex: 1; }
+.player-time:has(input:disabled) { visibility: hidden; }
+.player-seek {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.player-seek input[type=range] {
+  --range-track: linear-gradient(to right, #fffe var(--played), #fff7 var(--played));
+  --range-thumb: white;
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  touch-action: none;
+}
+.player-seek input[type=range]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  box-shadow: 0 1px 4px #0009;
+}
+.player-seek input[type=range]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 4px #0009;
+}
+.player-seek output {
+  position: absolute;
+  pointer-events: none;
+  bottom: 100%;
+  left: clamp(3em, var(--played), 100% - 3em);
+  transform: translateX(-50%);
+  border-radius: 6px;
+  padding: .35em .6em;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: #08090bd9;
+}
 .player-controls > input { width: 80px; flex: none; }
 .player-controls .quality-options {
   position: absolute;
@@ -387,8 +493,8 @@ html:has([data-player-full]) { overflow: hidden; }
 .recording-title > div:last-child { color: #ddd; }
 
 @media (width < 1024px) {
-  .watch-video { --controls-height: 90px; }
-  .watch-timing:has([data-quad] [data-board-position]) + .watch-count { display: none; }
+  .watch-video { --controls-height: 88px; }
+  .watch-video:has(.watch-timing [data-quad] [data-board-position]) .watch-count { display: none; }
   .viewer-watch {
     --gutter: clamp(12px, 3.8vw, 26px);
     min-height: 0;
@@ -422,6 +528,9 @@ html:has([data-player-full]) { overflow: hidden; }
   .viewer-watch .watch-chat[aria-hidden=true] { display: none; }
   .watch-stage:not([data-player-full]) .watch-chat { width: 100% !important; flex: 1 1 42%; }
   .watch-stage:not([data-player-full]):has(.watch-chat[aria-hidden=true]) .watch-video { flex: 1; max-height: none; }
+  .viewer-watch[data-replays] .watch-stage { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-video { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-chat { flex: 0 0 clamp(230px, 34dvh, 340px); }
   .viewer-watch [data-player-full] .watch-chat {
     display: flex;
     flex-direction: column;
@@ -454,8 +563,8 @@ html:has([data-player-full]) { overflow: hidden; }
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 7px var(--gutter);
+    gap: clamp(2px, 1vw, 8px);
+    padding: 7px min(2vw, var(--gutter));
     color: var(--ink);
     background: white;
     border-bottom: 1px solid var(--line);
@@ -463,22 +572,26 @@ html:has([data-player-full]) { overflow: hidden; }
   }
   .player-cameras button {
     background: var(--wash);
-    font-size: 14px;
+    display: grid;
+    place-items: center;
+    font-size: clamp(12px, 3.42vw, 16px);
+    letter-spacing: -.025em;
+    white-space: nowrap;
     min-width: 44px;
     min-height: 44px;
-    flex: 1 1 48px;
-    max-width: 96px;
+    flex: 1;
     border-radius: 999px;
     font-weight: 650;
     transition: background-color .15s, color .15s;
   }
+  .player-cameras button:first-child { flex: none; }
   .player-cameras button[aria-pressed=true], .recording-stage .player-cameras button[aria-pressed=true] {
     color: var(--paper);
     background: var(--ink);
   }
   .player-controls {
     gap: 0;
-    padding: 0 6px 2px;
+    padding: 0 6px;
     flex-wrap: wrap;
     justify-content: space-between;
     background: linear-gradient(transparent, #0009 42%, #000c);
@@ -490,10 +603,8 @@ html:has([data-player-full]) { overflow: hidden; }
   .player-controls .player-live { font-size: 12px; height: 44px; background: transparent; color: white; }
   .player-controls > button:first-child { margin-right: auto; }
   .player-controls > input { display: none; }
-  .player-time { flex: 1 1 100%; order: -1; height: 44px; padding-inline: 6px; }
-  .player-time input[type=range] { height: 44px; width: 0; touch-action: none; }
-  .player-time input[type=range]::-webkit-slider-runnable-track { background: #fff8; }
-  .player-time input[type=range]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; background: white; }
+  .player-controls .player-time { order: 1; flex-basis: 100%; padding-inline: 6px; }
+  .player-seek input[type=range] { height: 44px; }
   [data-keyboard] .viewer-watch .watch-bar, [data-keyboard] .viewer-watch header,
   [data-keyboard] .viewer-watch .player-cameras { display: none; }
   [data-keyboard] .watch-stage:not([data-player-full]) .watch-video { max-height: 46%; }
@@ -516,14 +627,19 @@ html:has([data-player-full]) { overflow: hidden; }
     align-self: end;
     padding-bottom: 1px;
   }
-  .watch-bar .catalog-buttons > :is(a,button) { width: 44px; padding: 0; gap: 0; font-size: 0; }
-  .watch-bar .catalog-buttons > :is(a,button) svg { width: 20px; height: 20px; }
+  .watch-bar .catalog-buttons > .catalog-outline { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .watch-bar .catalog-buttons > .catalog-outline svg { width: 20px; height: 20px; }
+  .watch-bar .watch-tournament { min-height: 44px; padding-inline: .8em; }
+  .watch-tournament > span { display: none; }
+  .watch-tournament::after { content: 'Турнир'; }
   .watch-count { top: 8px; right: 8px; }
   .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
 }
 @media (width < 390px) {
-  .watch-timing:has([data-board-position]) + .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
-  .watch-timing:has([data-board-position]) + .watch-count::before { content: none; }
+  .watch-bar:has(.watch-tournament) .watch-owner > span[aria-hidden] { display: none; }
+  .watch-bar:has(.watch-tournament) h1 { margin-left: 1.55em; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count::before { content: none; }
 }
 @media (width < 650px) and (orientation: portrait) {
   .viewer-watch [data-player-full] { flex-direction: column; }

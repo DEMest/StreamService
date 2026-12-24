@@ -5192,7 +5192,7 @@
     },
     "/v1/public/events/{eventId}/bouts": {
       "get": {
-        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.",
+        "description": "Идущие, затем завершившиеся за последние 15 минут от новых к старым, затем остальные по расписанию. В разделе recordings сначала идут самые недавно завершённые схватки с доступной записью. Условия на фамилию, школу, год рождения и ID проверяются для одного спортсмена схватки.",
         "operationId": "eventFeedListBouts",
         "parameters": [
           {
@@ -5379,6 +5379,86 @@
         ]
       }
     },
+    "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/timing": {
+      "get": {
+        "operationId": "eventFeedGetBoutRecordingTiming",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endMs",
+            "required": true,
+            "in": "path",
+            "description": "Время окончания схватки в миллисекундах Unix.",
+            "schema": {
+              "pattern": "^\\d{13}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoutRecordingTimingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "История табло для просмотра записи схватки с открытого потока",
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
     "/v1/public/events/{eventId}/bouts/{boutId}/recording/{endMs}/{file}": {
       "get": {
         "operationId": "eventFeedServeBoutRecording",
@@ -5418,7 +5498,8 @@
             "schema": {
               "enum": [
                 "vod.m3u8",
-                "download.mp4"
+                "download.mp4",
+                "preview.jpg"
               ],
               "type": "string"
             }
@@ -5439,6 +5520,12 @@
               "application/vnd.apple.mpegurl": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             },
@@ -5513,7 +5600,8 @@
             "schema": {
               "enum": [
                 "vod.m3u8",
-                "download.mp4"
+                "download.mp4",
+                "preview.jpg"
               ],
               "type": "string"
             }
@@ -5542,6 +5630,12 @@
               "application/vnd.apple.mpegurl": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             },
@@ -7091,6 +7185,332 @@
         "summary": "Профиль и история спортсмена. Курсор продолжает локальные схватки.",
         "tags": [
           "athletes"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/bouts/{boutId}/comments": {
+      "get": {
+        "operationId": "boutCommentsList",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoutCommentPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "accessCookie": []
+          }
+        ],
+        "summary": "Комментарии к открытой записи схватки, сначала новые",
+        "tags": [
+          "tournament-engagement"
+        ]
+      },
+      "post": {
+        "operationId": "boutCommentsCreate",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBoutCommentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoutCommentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Оставить комментарий к записи схватки",
+        "tags": [
+          "tournament-engagement"
+        ]
+      }
+    },
+    "/v1/public/events/{eventId}/bouts/{boutId}/comments/{commentId}": {
+      "delete": {
+        "operationId": "boutCommentsRemove",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "boutId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Удалить свой комментарий к записи",
+        "tags": [
+          "tournament-engagement"
         ]
       }
     },
@@ -14870,6 +15290,21 @@
           "nextCursor"
         ]
       },
+      "LiveTournamentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
       "LiveStreamDto": {
         "type": "object",
         "properties": {
@@ -14885,6 +15320,13 @@
           },
           "streamName": {
             "type": "string"
+          },
+          "tournaments": {
+            "description": "Публичные турниры в эфире на этом канале.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveTournamentDto"
+            }
           },
           "thumbnailUrl": {
             "type": "string",
@@ -15342,6 +15784,10 @@
           "subscribed": {
             "type": "boolean",
             "description": "Подписан ли текущий аккаунт. Для гостя false."
+          },
+          "hasLiveVideo": {
+            "type": "boolean",
+            "description": "На турнире есть хотя бы одна открытая камера в эфире."
           },
           "venues": {
             "description": "Ковры и текущие схватки идущего турнира.",
@@ -15850,6 +16296,14 @@
             "type": "string",
             "description": "HLS-плейлист записи схватки."
           },
+          "previewUrl": {
+            "type": "string",
+            "description": "Кадр из клипа. Если обложки нет, адрес вернёт 404."
+          },
+          "hasTiming": {
+            "type": "boolean",
+            "description": "Для записи есть история судейского табло."
+          },
           "partial": {
             "type": "boolean",
             "description": "В клипе сохранилось только начало схватки до обрыва записи."
@@ -15980,6 +16434,10 @@
             "nullable": true,
             "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
           },
+          "stage": {
+            "type": "string",
+            "description": "Стадия схватки из расписания UWW Arena, если она известна."
+          },
           "liked": {
             "type": "boolean",
             "description": "Поставил ли текущий аккаунт лайк. Для гостя false."
@@ -16078,6 +16536,30 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "BoutRecordingTimingDto": {
+        "type": "object",
+        "properties": {
+          "videoStartMs": {
+            "type": "number",
+            "description": "Время начала видео в миллисекундах Unix, включая запас до старта."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/VenueOverlayDto"
+          },
+          "points": {
+            "description": "Снимки табло этой схватки в порядке показа.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimingDto"
+            }
+          }
+        },
+        "required": [
+          "videoStartMs",
+          "settings",
+          "points"
         ]
       },
       "BoutFilterOptionsDto": {
@@ -16687,6 +17169,74 @@
           "bouts",
           "appearances",
           "coverage"
+        ]
+      },
+      "BoutCommentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string",
+            "description": "Имя из открытого профиля или «Зритель»."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Автор комментария — текущий зритель."
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "author",
+          "createdAt",
+          "mine"
+        ]
+      },
+      "BoutCommentPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutCommentDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          },
+          "signedIn": {
+            "type": "boolean",
+            "description": "У зрителя есть личный аккаунт в текущем сеансе."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "signedIn"
+        ]
+      },
+      "CreateBoutCommentDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "text"
         ]
       },
       "SearchOrgHitDto": {

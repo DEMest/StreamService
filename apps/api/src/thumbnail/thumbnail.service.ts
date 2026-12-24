@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { execFile } from 'child_process';
 import { existsSync } from 'fs';
 
-const CROP_FILTERS: Record<string, string> = {
+export const CROP_FILTERS: Record<string, string> = {
   cam1: 'crop=iw/2:ih/2:0:0',
   cam2: 'crop=iw/2:ih/2:iw/2:0',
   cam3: 'crop=iw/2:ih/2:0:ih/2',

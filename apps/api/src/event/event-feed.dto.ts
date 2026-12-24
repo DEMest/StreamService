@@ -297,6 +297,9 @@ export class EventCardDto {
 }
 
 export class EventFeedCardDto extends EventCardDto {
+  @ApiPropertyOptional({ description: 'На турнире есть хотя бы одна открытая камера в эфире.' })
+  hasLiveVideo?: boolean;
+
   @ApiProperty({ type: [EventVenueSummaryDto], description: 'Ковры и текущие схватки идущего турнира.' })
   venues: EventVenueSummaryDto[];
 }
@@ -314,6 +317,12 @@ export class BoutRecordingDto {
   @ApiProperty({ description: 'HLS-плейлист записи схватки.' })
   hlsUrl: string;
 
+  @ApiPropertyOptional({ description: 'Кадр из клипа. Если обложки нет, адрес вернёт 404.' })
+  previewUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Для записи есть история судейского табло.' })
+  hasTiming?: boolean;
+
   @ApiPropertyOptional({ description: 'В клипе сохранилось только начало схватки до обрыва записи.' })
   partial?: boolean;
 
@@ -322,6 +331,9 @@ export class BoutRecordingDto {
 }
 
 export class BoutCardDto extends BoutScoreDto {
+  @ApiPropertyOptional({ description: 'Стадия схватки из расписания UWW Arena, если она известна.' })
+  stage?: string;
+
   @ApiProperty({ description: 'Поставил ли текущий аккаунт лайк. Для гостя false.' })
   liked: boolean;
 

@@ -216,15 +216,7 @@
   box-shadow: none;
 }
 .studio-page main :is(input, textarea)::placeholder { color: #686a6f; opacity: 1; }
-.studio-page main select:not([multiple]) {
-  appearance: none;
-  height: auto;
-  padding-right: 2.45rem;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m4 7 6 6 6-6' fill='none' stroke='%23101012' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'/%3E%3C/svg%3E");
-  background-position: right 1rem center;
-  background-size: 17px;
-  background-repeat: no-repeat;
-}
+.studio-page main select:not([multiple]) { --select-height: 48px; }
 .studio-desk-picker {
   display: flex;
   align-items: center;

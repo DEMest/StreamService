@@ -65,7 +65,9 @@ const mockRecording = {
 const mockChatService = { clearMessagesByStream: jest.fn() };
 const mockImages = { upload: jest.fn(), delete: jest.fn(), serve: jest.fn() };
 const mockStats = { getSnapshot: jest.fn() };
-const mockChatGateway = { getViewers: jest.fn().mockReturnValue(0), accessChanged: jest.fn() };
+const mockChatGateway = {
+  getViewers: jest.fn().mockReturnValue(0), accessChanged: jest.fn(), broadcastChatCleared: jest.fn(),
+};
 const mockLiveAccess = { invalidate: jest.fn() };
 const mockSeoPing = { streamStateChanged: jest.fn() };
 
@@ -735,6 +737,7 @@ describe('StreamController', () => {
       const r = await controller.clearChat(orgAdmin, 'st-1');
 
       expect(mockChatService.clearMessagesByStream).toHaveBeenCalledWith('st-1');
+      expect(mockChatGateway.broadcastChatCleared).toHaveBeenCalledWith('club', 'st-1');
       expect(r).toEqual({ deleted: 5 });
     });
 

@@ -1,0 +1,114 @@
+/* Оставляем браузеру фокус, клавиатуру, проверку и отправку значений формы.
+   Оформляем только раскрывающиеся списки, не затрагивая многострочные поля. */
+select:enabled:not([multiple], [size]) { cursor: pointer; }
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  select:not([multiple], [size]), select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  /* На кнопках плеера, карты и судейского стола сам select прозрачен.
+     У обычных полей оставляем место для стрелки даже с длинным названием. */
+  :is(.liga-catalog, .viewer-page, .viewer-dialog, .studio-workspace, .af)
+    select:not([multiple], [size]):not(.opacity-0, .player-setting select, .studio-desk-picker select) {
+    position: relative;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-width: 0;
+    height: var(--select-height, 46px);
+    padding-block: 0;
+    padding-inline-end: 2.25em;
+    line-height: calc(var(--select-height, 46px) - 2px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* Если ограничить строку и при открытом списке, WebKit не прокрутит его к фокусу. */
+  select:not([multiple], [size], :open) { -webkit-line-clamp: 1; }
+  select::picker-icon {
+    content: "";
+    position: absolute;
+    inset-inline-end: .8em;
+    top: 50%;
+    translate: 0 -50%;
+    width: 1.1em;
+    height: 1.1em;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4 7 6 6 6-6' fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  @media (forced-colors: active) {
+    select::picker-icon { forced-color-adjust: none; background-color: ButtonText; }
+  }
+
+  select::picker(select) {
+    margin-block: 6px;
+    padding: 6px;
+    width: max-content;
+    min-width: min(max(10.5rem, anchor-size(width)), 94vw);
+    max-width: min(28rem, 94vw);
+    /* Если снизу тесно, WebKit должен примерить список и над полем.
+       100% здесь — место с выбранной стороны, 12px — два отступа по 6px. */
+    max-height: min(24rem, max(100% - 12px, 50dvh - 40px));
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border: 1px solid #10101214;
+    border-radius: 20px;
+    background: white;
+    box-shadow: 0 12px 36px #10101222, 0 2px 6px #1010120d;
+  }
+  select:open option {
+    display: flex;
+    align-items: center;
+    gap: .85em;
+    min-height: 44px;
+    padding: .6em .85em;
+    border-radius: 14px;
+    background: white;
+    color: var(--ink);
+    font: 500 1rem/1.3 var(--font);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.015em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  select:open option::checkmark {
+    content: "";
+    flex: none;
+    order: 1;
+    margin-inline: auto .25em;
+    width: .44em;
+    height: .84em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+  }
+  select:open option:enabled:is(:hover, :focus-visible) { background: var(--mist); }
+  select:open option:enabled:checked { background: var(--ink); color: white; font-weight: 640; }
+  select:open option:disabled { color: var(--ash); cursor: default; }
+  select:open option:focus-visible { outline-offset: -2px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    select::picker-icon { transition: rotate var(--quick) var(--curve); }
+    select:open::picker(select) { animation: liga-picker-in var(--quick) var(--curve); }
+    @keyframes liga-picker-in { from { opacity: 0; scale: .97; } }
+  }
+}
+
+/* В старых WebKit без appearance: none поле на телефоне может остаться высотой 25px. */
+@supports not ((appearance: base-select) and selector(select::picker(select))) {
+  :is(.liga-catalog, .viewer-page, .viewer-dialog, .studio-workspace)
+    select:not([multiple], [size], .opacity-0, .player-setting select, .studio-desk-picker select) {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image:
+      linear-gradient(45deg, transparent 47%, currentColor 50% 65%, transparent 68%),
+      linear-gradient(-45deg, transparent 47%, currentColor 50% 65%, transparent 68%);
+    background-size: 6px 6px;
+    background-position: right 19px center, right 14px center;
+    background-repeat: no-repeat;
+  }
+}

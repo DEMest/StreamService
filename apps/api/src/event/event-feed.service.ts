@@ -2,19 +2,23 @@ import { calendarSelect, eventCalendar } from './event-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { posix } from 'node:path';
+import type { TimingDto } from '../bridge/bridge.dto';
+import { publicOverlay } from '../bridge/overlay';
 import { multiviewLayout } from '../common/viewer-layout.dto';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
-import { boutInterruption } from '../recording/bout-recording-path';
+import { BOUT_PREVIEW, boutInterruption } from '../recording/bout-recording-path';
 import { DOWNLOAD_FILE, VOD_PLAYLIST } from '../recording/hls-vod';
+import { boutPlaybackWindow, UWW_PADDING_MS } from '../recording/recording-timeline';
 import { canServeMedia, canView, liveHlsUrl } from '../stream/stream-access';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
 import { athleteHistory, ProfileFilter } from './athlete-history';
 import { athleteConditions, athleteInEventBoutsSql, boutFeedFiltersSql, eventBoutsSql } from './bout-feed-filters';
 import { BoutFeedPage, boutFeedPageSql, readBoutCursor } from './bout-feed-order';
+import type { BoutRecordingTimingDto } from './bout-recording-timing.dto';
 import {
   AthleteProfileDto, BoutAthleteSuggestionDto, BoutAthleteSuggestionQueryDto, BoutCardDto, BoutFeedPageDto,
   BoutFeedQueryDto, BoutFilterOptionsDto, BoutRecordingDto, BoutScoreDto, EventAthleteDto,
@@ -92,11 +96,17 @@ function availableRecording(bout: RecordedBout, orgId: string, key?: string) {
   });
 }
 
-function recordingMedia(bout: RecordedBout & { id: string }, event: EventIdentity): BoutRecordingDto | null {
+function recordingMedia(
+  bout: RecordedBout & { id: string; _count: { timing: number } }, event: EventIdentity,
+): BoutRecordingDto | null {
   const recording = availableRecording(bout, event.orgId);
   if (!recording?.endedAt || !recording.manifestPath) return null;
-  const hlsUrl = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}/${VOD_PLAYLIST}`;
-  return { hlsUrl, quad: recording.quad, ...(boutInterruption(recording.manifestPath) && { partial: true }) };
+  const base = `${FEED_URL}/${event.id}/bouts/${bout.id}/recording/${recording.endedAt.getTime()}`;
+  return {
+    hlsUrl: `${base}/${VOD_PLAYLIST}`, previewUrl: `${base}/${BOUT_PREVIEW}`, quad: recording.quad,
+    ...(bout._count.timing > 0 && { hasTiming: true }),
+    ...(boutInterruption(recording.manifestPath) && { partial: true }),
+  };
 }
 
 function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming): boolean {
@@ -105,6 +115,10 @@ function isVenueLive(stream: NonNullable<VenueRow['stream']>, event: EventTiming
 
 function eventNotFound(): ApiException {
   return new ApiException(HttpStatus.NOT_FOUND, 'EVENT_NOT_FOUND', 'Турнир не найден');
+}
+
+function recordingNotFound(): ApiException {
+  return new ApiException(HttpStatus.NOT_FOUND, 'RECORDING_NOT_FOUND', 'Запись схватки не найдена');
 }
 
 function imageNotFound(): ApiException {
@@ -155,8 +169,9 @@ export function liveScores(
   return scores;
 }
 
-function publicStream(venue: VenueRow, orgId: string): VenueRow['stream'] {
-  const { stream } = venue;
+function publicStream<T extends Pick<NonNullable<VenueRow['stream']>, 'orgId' | 'isPublic'>>(
+  { stream }: { stream: T | null }, orgId: string,
+) {
   // FK на Stream не обеспечивает совпадение организаций.
   return stream?.orgId === orgId && canView({ isPublic: stream.isPublic, previewKey: null }) ? stream : null;
 }
@@ -200,7 +215,10 @@ export class EventFeedService {
         where: { ...publicEventWhere, id: { in: page.items.map(({ id }) => id) } },
         select: {
           ...eventCardSelect,
-          venues: { orderBy: { number: 'asc' }, select: venueSummarySelect },
+          venues: {
+            orderBy: { number: 'asc' },
+            select: { ...venueSummarySelect, stream: { select: { orgId: true, isPublic: true, isLive: true } } },
+          },
           bouts: liveBouts,
         },
       });
@@ -212,8 +230,9 @@ export class EventFeedService {
         const scores = liveScores(event, event.bouts);
         return [{
           ...card,
+          ...(card.isLive && event.venues.some(venue => publicStream(venue, event.orgId)?.isLive) && { hasLiveVideo: true }),
           venues: card.isLive ? event.venues.map((venue): EventVenueSummaryDto => ({
-            ...venue, liveBout: scores.get(venue.id) ?? null,
+            id: venue.id, number: venue.number, name: venue.name, liveBout: scores.get(venue.id) ?? null,
           })) : [],
         }];
       });
@@ -258,7 +277,7 @@ export class EventFeedService {
       if (!event) throw eventNotFound();
 
       const [{ revision, rows }] = await db.$queryRaw<BoutFeedPage[]>(
-        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor, boutFeedFiltersSql(query, event.orgId)),
+        boutFeedPageSql(eventId, asOf, query.limit + 1, cursor, boutFeedFiltersSql(query, event.orgId), query.section),
       );
       if (cursor && cursor.revision !== revision) {
         throw new ApiException(HttpStatus.CONFLICT, 'BOUT_FEED_CHANGED', 'Расписание изменилось. Обновите ленту с первой страницы.');
@@ -269,10 +288,10 @@ export class EventFeedService {
       const bouts = await db.bout.findMany({
         where: { eventId, id: { in: page.items.map(({ id }) => id) } },
         select: {
-          ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true,
+          ...scoreSelect, scheduledAt: true, sequence: true, weightClass: true, arenaStage: true,
           scoreActions: recentScoreActions, recordings: readyBoutRecordings,
           venue: { select: venueSelect },
-          _count: { select: { likes: true } },
+          _count: { select: { likes: true, timing: true } },
           likes: accountId ? { where: { accountId }, select: { accountId: true } } : false,
         },
       });
@@ -284,6 +303,7 @@ export class EventFeedService {
         scheduledAt: bout.scheduledAt,
         sequence: bout.sequence,
         weightClass: bout.weightClass,
+        stage: bout.arenaStage ?? undefined,
         venueNumber: bout.venue.number,
         recording: recordingMedia(bout, event),
         ...venueMedia(bout.venue, event),
@@ -293,22 +313,58 @@ export class EventFeedService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  async getBoutRecording(eventId: string, boutId: string, endMs: string, file: string, key?: string) {
-    const missing = () => new ApiException(HttpStatus.NOT_FOUND, 'RECORDING_NOT_FOUND', 'Запись схватки не найдена');
-    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE) throw missing();
+  private async recordingForPlayback(eventId: string, boutId: string, endMs: string, key?: string) {
     const bout = await this.prisma.bout.findFirst({
       where: { id: boutId, eventId, event: publicEventWhere, endedAt: new Date(Number(endMs)) },
       select: {
-        startedAt: true, endedAt: true, recordings: readyBoutRecordings,
+        venueId: true, startedAt: true, endedAt: true, recordings: readyBoutRecordings,
         event: { select: { orgId: true } },
       },
     });
     const recording = bout && availableRecording(bout, bout.event.orgId, key);
-    if (!recording || !recording.manifestPath) throw missing();
+    if (!bout || !recording?.manifestPath) throw recordingNotFound();
+    return { venueId: bout.venueId, startedAt: recording.startedAt, manifestPath: recording.manifestPath };
+  }
+
+  async getBoutRecordingTiming(eventId: string, boutId: string, endMs: string): Promise<BoutRecordingTimingDto> {
+    const { venueId, startedAt, manifestPath } = await this.recordingForPlayback(eventId, boutId, endMs);
+    const interrupted = boutInterruption(manifestPath);
+    // Уточнение результата может прийти уже после остановки таймера.
+    const at = interrupted ? { lt: interrupted } : { lte: new Date(Number(endMs) + UWW_PADDING_MS) };
+    const venue = await this.prisma.venue.findFirst({
+      where: { id: venueId, eventId, event: publicEventWhere },
+      select: {
+        id: true, eventId: true, name: true, assignmentVersion: true, overlayDelayMs: true,
+        overlayEnabled: true, overlayStyle: true, overlayLogoPath: true, overlayBackgroundPath: true,
+        timing: { where: { boutId, at }, orderBy: { at: 'asc' }, select: { state: true } },
+      },
+    });
+    if (!venue) throw recordingNotFound();
+    const history = venue.timing.map(row => row.state as unknown as TimingDto)
+      .filter(p => p?.boutId === boutId && p.venueId === venueId);
+    const { videoStartMs, videoEndMs } = boutPlaybackWindow(
+      await this.s3.getObjectText(manifestPath), startedAt.getTime(), interrupted?.getTime() ?? Number(endMs),
+      !interrupted && history.some(p => p.winner && p.at <= Number(endMs) + 1),
+    );
+    const points = history.filter(p => p.at <= videoEndMs);
+    // Пара могла быть загружена задолго до запуска секундомера.
+    const first = points.findIndex(p => p.at > videoStartMs);
+    const anchor = first < 0 ? points.length - 1 : first - 1;
+    return { videoStartMs, points: points.slice(Math.max(0, anchor)), settings: publicOverlay(venue) };
+  }
+
+  async getBoutRecording(eventId: string, boutId: string, endMs: string, file: string, key?: string) {
+    if (file !== VOD_PLAYLIST && file !== DOWNLOAD_FILE && file !== BOUT_PREVIEW) throw recordingNotFound();
+    const recording = await this.recordingForPlayback(eventId, boutId, endMs, key);
     if (file === VOD_PLAYLIST) {
       return { playlist: await this.s3.getObjectText(recording.manifestPath) };
     }
-    const mediaPath = posix.join(posix.dirname(recording.manifestPath), DOWNLOAD_FILE);
+    const mediaPath = posix.join(posix.dirname(recording.manifestPath), file);
+    if (file === BOUT_PREVIEW) {
+      const preview = await this.images.serve(mediaPath);
+      if (!preview) throw recordingNotFound();
+      return { preview };
+    }
     return { redirect: await this.s3.getPresignedUrl(mediaPath, {
       expiresInSeconds: 30,
       responseCacheControl: 'private, no-store',

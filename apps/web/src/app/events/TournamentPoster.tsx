@@ -38,24 +38,27 @@ function VenueStatus({ venue }: { venue: ApiSchemas['EventVenueSummaryDto'] }) {
 
 interface TournamentPosterProps {
   event: EventCard;
+  filtered: boolean;
   href: string;
   onOpen: () => void;
   phone: boolean;
 }
 
-export function TournamentPoster({ event, href, onOpen, phone }: TournamentPosterProps) {
+export function TournamentPoster({ event, filtered, href, onOpen, phone }: TournamentPosterProps) {
   const titleId = `tournament-${event.id}`;
+  const watch = event.hasLiveVideo && !filtered;
   const dates = tournamentDates(event).replace(/[\u00a0\u202f]/g, ' ');
   const place = [event.city, event.address].filter(Boolean).join(', ');
   const details = [event.sport, birthYears(event), levels[event.level]].filter(Boolean).join(' · ');
   return (
     <article className={`poster-slide relative snap-start snap-always overflow-y-auto ${phone ? 'h-full' : 'max-lg:h-full'}`}>
-      <Link href={href} prefetch={false} onClick={onOpen} aria-labelledby={titleId}
+      <Link href={watch ? `/events/${encodeURIComponent(event.id)}/multiview` : href}
+        prefetch={false} onClick={onOpen} aria-labelledby={titleId}
         className="flex min-h-full flex-col gap-3">
         <span className="catalog-media shrink-0">
           <EventImage event={event} />
-          <span className="catalog-stamp" data-status={event.isLive ? 'broadcasting' : undefined}>
-            {event.isLive ? 'В эфире' : event.status === 'finished' ? 'Архив' : 'Скоро'}
+          <span className="catalog-stamp" data-status={event.hasLiveVideo ? 'broadcasting' : undefined}>
+            {event.hasLiveVideo ? 'В эфире' : event.isLive ? 'Идёт турнир' : event.status === 'finished' ? 'Архив' : 'Скоро'}
           </span>
         </span>
         {details && <p className="catalog-kicker">{details}</p>}
@@ -69,16 +72,13 @@ export function TournamentPoster({ event, href, onOpen, phone }: TournamentPoste
             {event.venues.map(venue => <VenueStatus key={venue.id} venue={venue} />)}
           </ul>
         ) : <p className="text-sm text-[var(--low)]">Нет данных о коврах</p>)}
-        <span className="catalog-action min-h-11 shrink-0">Смотреть турнир <ArrowUpRight weight="bold" aria-hidden /></span>
+        <span className="catalog-action min-h-11 shrink-0">
+          {watch ? 'Смотреть эфир' : 'Смотреть турнир'} <ArrowUpRight weight="bold" aria-hidden />
+        </span>
       </Link>
-      <div className="catalog-bell absolute right-3 top-3">
+      {!event.isLive && <div className="catalog-bell absolute right-3 top-3">
         <TournamentSubscription eventId={event.id} subscribed={event.subscribed} compact />
-      </div>
-      {event.isLive && <Link prefetch={false} onClick={onOpen} href={`/events/${encodeURIComponent(event.id)}/multiview`}
-        aria-label={`Мультивью · ${event.title}`}
-        className="absolute left-3 top-14 inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-4 text-sm font-semibold text-[var(--ink)] shadow-sm">
-        Мультивью <ArrowUpRight size={16} aria-hidden />
-      </Link>}
+      </div>}
     </article>
   );
 }

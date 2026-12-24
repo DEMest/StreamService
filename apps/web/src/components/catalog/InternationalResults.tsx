@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { CheckCircle } from '@phosphor-icons/react';
 import type { ApiSchemas } from '@/lib/api';
-import { athletePath, flag } from '@/lib/catalog';
+import { athletePath, flag, stageLabel } from '@/lib/catalog';
 
 type Match = ApiSchemas['CatalogMatchDto'];
 type Athlete = ApiSchemas['CatalogCompetitorDto'];
@@ -18,14 +18,8 @@ export function Competitor({ athlete }: { athlete?: Athlete }) {
     : <div className="catalog-competitor">{person}</div>;
 }
 
-const rounds: Record<string, string> = {
-  'Final 1-2': 'Финал', 'Final 3-5': 'За бронзу', Repechage: 'Утешительные схватки',
-  'Qualif.': 'Квалификация', '1/2 Final': 'Полуфинал', '1/4 Final': 'Четвертьфинал',
-  '1/8 Final': '1/8 финала', '1/16 Final': '1/16 финала', '1/32 Final': '1/32 финала',
-};
-
 export function roundName(match: Match) {
-  return match.round && Object.hasOwn(rounds, match.round) ? rounds[match.round] : match.round;
+  return stageLabel(match.round);
 }
 
 function clock(seconds: number) {

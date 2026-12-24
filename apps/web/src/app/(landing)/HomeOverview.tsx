@@ -7,14 +7,18 @@ import { Poster } from '@/components/afisha/Poster';
 import { Shelf } from '@/components/afisha/Ticket';
 import { Icon } from '@/components/afisha/Icon';
 import { useAfisha, type InitialFeed } from '@/components/afisha/useAfisha';
+import { homeBroadcasts } from '@/components/afisha/cards';
 import { CatalogLoading } from '@/components/catalog/CatalogStates';
 
 export default function HomeOverview(initial: InitialFeed) {
   const { events, streams, recordings, pending, errors, refresh } = useAfisha(initial);
-  const current = events.filter((e) => e.stage === 'now');
-  const soon = events.filter((e) => e.stage === 'soon');
-  const past = events.filter((e) => e.stage === 'past');
-  const lineup = [...streams, ...current, ...soon, ...recordings];
+  const live = homeBroadcasts(events, streams);
+  const liveKeys = new Set(live.map(card => card.key));
+  const other = events.filter(event => !liveKeys.has(event.key));
+  const current = other.filter((e) => e.stage === 'now');
+  const soon = other.filter((e) => e.stage === 'soon');
+  const past = other.filter((e) => e.stage === 'past');
+  const lineup = [...live, ...current, ...soon, ...recordings];
   const covers = (lineup.length ? lineup : past).slice(0, 3);
   return (
     <>
@@ -45,7 +49,7 @@ export default function HomeOverview(initial: InitialFeed) {
             </div>
           )
         )}
-        <Shelf title="Сейчас в эфире" cards={streams} href="/streams" action="Все эфиры" />
+        <Shelf title="Сейчас в эфире" cards={live} href="/streams" action="Все эфиры" />
         <Shelf title="Идут сейчас" cards={current} href="/events" action="Все турниры" />
         <Shelf title="Скоро" cards={soon} href="/events" action="Все турниры" />
         <Shelf title="В записи" cards={recordings} href="/archive" action="Весь архив" />
@@ -71,7 +75,7 @@ export default function HomeOverview(initial: InitialFeed) {
             <Broadcast aria-hidden />
             <span>
               <strong>Прямой эфир</strong>
-              <small>{!pending && !errors.length && !streams.length ? 'Сейчас эфиров нет' : 'Все трансляции'}</small>
+              <small>{!pending && !errors.length && !live.length ? 'Сейчас эфиров нет' : 'Все трансляции'}</small>
             </span>
             <ArrowUpRight aria-hidden />
           </Link>

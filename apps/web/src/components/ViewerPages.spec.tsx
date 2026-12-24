@@ -6,13 +6,13 @@ import { ArchiveView } from './ArchiveView';
 import { WatchView } from './WatchView';
 
 const mockParams = new URLSearchParams();
+const mockPush = jest.fn();
 jest.mock('next/link', () => 'a');
-jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams, useRouter: () => ({}) }));
+jest.mock('next/navigation', () => ({ useSearchParams: () => mockParams, useRouter: () => ({ push: mockPush }) }));
 jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: () => 'svg' }));
 jest.mock('./Header', () => ({ Header: 'header' }));
 jest.mock('./FeedbackButton', () => ({ FeedbackButton: () => null }));
 jest.mock('./AdBanner', () => ({ AdBanner: () => null }));
-jest.mock('./OrgCanvasPlayer', () => ({ OrgCanvasPlayer: 'video' }));
 jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('./MatPlayer', () => 'video');
 jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
@@ -30,7 +30,7 @@ beforeEach(() => {
   mockParams.delete('broadcast');
   Object.assign(globalThis, {
     document: new EventTarget(),
-    window: Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800 }),
+    window: Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800, setInterval, clearInterval }),
   });
 });
 afterEach(() => {
@@ -57,6 +57,35 @@ it('с обзора организации можно открыть архив 
   expect(root.findByProps({ href: '/watch/club/mat' })).toBeDefined();
   expect(root.findByProps({ href: '/watch/club/archive' })).toBeDefined();
   expect(root.findAllByProps({ 'data-status': 'broadcasting' })).toHaveLength(0);
+});
+
+it('группирует каналы по ID турнира и оставляет прямой просмотр каждого канала и отдельный архив', () => {
+  const cup = { id: 'cup', title: 'Кубок' };
+  const other = { id: 'other', title: 'Кубок' };
+  const streams = [[other], [cup], [cup], undefined].map((tournaments, i) => ({
+    streamSlug: 'cam' + i, streamName: 'Ковёр ' + i, isLive: true, hlsUrl: '/' + i, tournaments,
+  }));
+  client.setQueryData(['org-overview', 'club'], { orgName: 'Клуб', orgSlug: 'club', streams });
+  const root = render(<OrgOverview orgSlug="club" />);
+  const groups = root.findAllByType('article');
+  const links = (i: number) => groups[i].findAllByType('a').map(a => a.props.href);
+  expect(links(0)).toEqual(['/events/other/multiview', '/watch/club/cam0']);
+  expect(links(1)).toEqual(['/events/cup/multiview', '/watch/club/cam1', '/watch/club/cam2']);
+  expect(links(2)).toEqual(['/watch/club/cam3']);
+  expect(root.findAllByType('video')).toHaveLength(0);
+  act(() => tree.update(<QueryClientProvider client={client}><OrgOverview orgSlug="club" archiveMode /></QueryClientProvider>));
+  expect(root.findAllByType('a').filter(a => a.props.href.endsWith('/archive'))).toHaveLength(4);
+  expect(root.findAllByType('a').filter(a => a.props.href.includes('/events/'))).toHaveLength(0);
+});
+
+it('для одного турнира на всех каналах показывает один вход в мультивью без дублирующей кнопки', () => {
+  const streams = ['one', 'two'].map(streamSlug => ({
+    streamSlug, isLive: true, hlsUrl: '/' + streamSlug, tournaments: [{ id: 'cup', title: 'Кубок' }],
+  }));
+  client.setQueryData(['org-overview', 'club'], { orgName: 'Клуб', orgSlug: 'club', streams });
+  const root = render(<OrgOverview orgSlug="club" />);
+  expect(root.findAllByProps({ href: '/events/cup/multiview' })).toHaveLength(1);
+  expect(root.findAllByType('button').filter(b => b.props['aria-expanded'] != null)).toHaveLength(0);
 });
 
 it('выбор записи доступен с клавиатуры, сохраняет ключ и не открывает запись в обработке', () => {
@@ -112,7 +141,7 @@ it('после автоскрытия возвращает управление 
     act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
     act(() => { jest.advanceTimersByTime(1500); });
     expect(controls.props['data-visible']).toBe(false);
-    act(() => root.findByProps({ 'data-player-full': true }).props.onMouseMove());
+    act(() => root.findByProps({ 'data-player-full': true }).props.onPointerMove({ pointerType: 'mouse' }));
     expect(controls.props['data-visible']).toBe(true);
     expect(root.findByType('video')).toBe(video);
     expect(video.props.viewMode).toBe('multicam');
@@ -203,6 +232,112 @@ it('в открытом эфире показывает, переносит и �
   }
 });
 
+it('по ссылке на второй поток открывает его камеру и оставляет один чат при смене ковра', () => {
+  const venues = ['one', 'two'].map((id, i) => ({
+    id, number: i + 1, hlsUrl: `/api/v1/public/orgs/club/streams/${id}/live/hls/master.m3u8`, quad: null,
+  }));
+  client.setQueryData(['watch', 'club', 'two', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'two', undefined, true], {
+    hlsUrl: venues[1].hlsUrl, feedMode: 'single', replayEventId: 'cup',
+  });
+  client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
+  const root = render(<WatchView orgSlug="club" streamSlug="two" phone />);
+  expect(root.findByProps({ href: '/events/cup/multiview' })).toBeDefined();
+  const chat = root.findByProps({ eventId: 'cup', streamSlug: 'two' });
+  expect(root.findByType('video').props.streamUrl).toBe(venues[1].hlsUrl);
+  act(() => root.findByProps({ 'aria-label': 'Камера 1' }).props.onClick());
+  expect(root.findByType('video').props.streamUrl).toBe(venues[0].hlsUrl);
+  act(() => root.findByProps({ 'aria-label': 'Все ковры' }).props.onClick());
+  expect(root.findAllByType('video')).toHaveLength(2);
+  expect(root.findByProps({ eventId: 'cup', streamSlug: 'two' })).toBe(chat);
+});
+
+it('на прямой ссылке общего потока показывает весь кадр и увеличивает только выбранную четверть', () => {
+  const hlsUrl = '/api/v1/public/orgs/club/streams/mat/live/hls/master.m3u8';
+  const venues = [1, 2, 3, 4].map(number => ({ id: String(number), number, hlsUrl, quad: number }));
+  client.setQueryData(['watch', 'club', 'mat', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'mat', undefined, true], {
+    hlsUrl, feedMode: 'composite', replayEventId: 'cup',
+  });
+  client.setQueryData(['public-event', 'cup'], { id: 'cup', isLive: true, title: 'Кубок', venues });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+  const video = root.findByType('video');
+  expect(root.findByProps({ href: '/events/cup/multiview' })).toBeDefined();
+  expect(video.props.viewMode).toBe('multicam');
+  act(() => root.findByProps({ 'aria-label': 'Камера 3' }).props.onClick());
+  expect(root.findByType('video')).toBe(video);
+  expect(video.props.viewMode).toBe('cam3');
+  expect(root.findAllByProps({ 'aria-label': 'Позиция в эфире' })).toHaveLength(1);
+});
+
+it('позволяет выбрать турнир у общего канала и не присоединяет чужой чат или ленту', () => {
+  client.setQueryData(['watch', 'club', 'mat', undefined], {
+    slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true,
+  });
+  client.setQueryData(['stream', 'club', 'mat', undefined, true], {
+    hlsUrl: '/live.m3u8', feedMode: 'single',
+    tournaments: [{ id: 'one', title: 'Первый' }, { id: 'two', title: 'Второй' }],
+  });
+  const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+  const picker = root.findByProps({ 'aria-label': 'Выбрать турнир' });
+  expect(picker.findAllByType('option').map(o => o.children.join(''))).toEqual(['Выбрать турнир', 'Первый', 'Второй']);
+  act(() => picker.props.onChange({ target: { value: 'two' } }));
+  expect(mockPush).toHaveBeenCalledWith('/events/two/multiview');
+  expect(root.findByType('aside').props.eventId).toBeUndefined();
+  expect(root.findAllByProps({ 'aria-label': 'Записи схваток' })).toHaveLength(0);
+});
+
+it('на одном канале при смене турнира заменяет ссылки на записи и не смешивает две ленты', async () => {
+  jest.useFakeTimers();
+  environmentManager.setIsServer(() => false);
+  const url = '/v1/public/orgs/club/streams/mat';
+  let eventId: string | undefined = 'first';
+  jest.spyOn(api, 'get').mockImplementation(async path => {
+    if (path === url) return { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
+    if (path === url + '/stream') return { hlsUrl: '/live.m3u8', feedMode: 'single', replayEventId: eventId };
+    for (const id of ['first', 'second']) {
+      if (path.startsWith(`/v1/public/events/${id}/bouts?`)) return { items: [{
+        id: 'bout-' + id, status: 'finished', venueNumber: 1, redLabel: id, redScore: 4, blueScore: 2,
+        recording: { quad: null, hlsUrl: `/${id}.m3u8` },
+      }], nextCursor: null };
+    }
+    throw new Error(path);
+  });
+  const tick = async (ms: number) => {
+    for (const delay of [ms, 100, 100]) {
+      await act(async () => { await jest.advanceTimersByTimeAsync(delay); });
+    }
+  };
+  try {
+    const root = render(<WatchView orgSlug="club" streamSlug="mat" />);
+    await tick(100);
+    const live = root.findByType('video');
+    const feed = () => root.findByProps({ 'aria-label': 'Записи схваток' });
+    expect(root.findByProps({ href: '/events/first/multiview' })).toBeDefined();
+    expect(feed().findByType('a').props.href).toContain('/events/first?boutId=bout-first');
+    expect(feed().findAllByType('video')).toHaveLength(0);
+    eventId = 'second';
+    await tick(60_000);
+    expect(root.findByType('video')).toBe(live);
+    expect(live.props.volume).toBe(1);
+    expect(root.findByProps({ href: '/events/second/multiview' })).toBeDefined();
+    expect(feed().findByType('a').props.href).toContain('/events/second?boutId=bout-second');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('first');
+    eventId = undefined;
+    await tick(60_000);
+    expect(root.findAllByProps({ href: '/events/second/multiview' })).toHaveLength(0);
+    expect(root.findAllByProps({ 'aria-label': 'Записи схваток' })).toHaveLength(0);
+  } finally {
+    environmentManager.setIsServer(() => true);
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
+
 it('после завершения эфира скрывает закэшированный плеер и даёт ссылку на архив', async () => {
   const org = { slug: 'club', name: 'Клуб', streamTitle: 'Зал', isLive: true, streamIsPublic: true };
   const key = ['watch', 'club', 'mat', undefined];
@@ -238,10 +373,14 @@ it('не создаёт второй плеер при повороте, выб�
   const root = render(<WatchView orgSlug="club" streamSlug="mat" phone />);
   const player = root.findByType('video');
   expect(root.findAllByType('header')).toHaveLength(1);
-  act(() => player.parent!.props.onClick({
-    currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 390 }) }, clientX: 315,
-  }));
-  expect(player.props.viewMode).toBe('cam1');
+  const controls = root.findByProps({ className: 'player-controls' });
+  expect(controls.props['data-visible']).toBe(false);
+  const stopPropagation = jest.fn();
+  act(() => player.parent!.props.onClick({ detail: 1, stopPropagation }));
+  expect(stopPropagation).toHaveBeenCalledTimes(1);
+  expect(controls.props['data-visible']).toBe(true);
+  expect(player.props.viewMode).toBe('multicam');
+  expect(root.findByProps({ 'aria-label': 'Камера 2' }).children.join('')).toBe('Камера 2');
   act(() => root.findByProps({ 'aria-label': 'Камера 2' }).props.onClick());
   expect(player.props.viewMode).toBe('cam2');
   act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
@@ -274,8 +413,33 @@ it('двигает окно перемотки вместе с эфиром и �
   act(() => player.props.onTimeUpdate(440, 500, true, 400));
   expect(live()).toHaveLength(1);
   const range = root.findByProps({ 'aria-label': 'Позиция в эфире' });
-  expect(range.props).toMatchObject({ min: 400, max: 500, value: 440 });
+  expect(range.props).toMatchObject({ min: 400, max: 500, value: 440, 'aria-valuetext': '0:40 из 1:40' });
   act(() => player.props.onTimeUpdate(503, 505, true, 405));
   expect(live()).toHaveLength(0);
-  expect(range.props).toMatchObject({ min: 405, max: 505, value: 503 });
+  expect(range.props).toMatchObject({ min: 405, max: 505, value: 503, 'aria-valuetext': '1:38 из 1:40' });
+  act(() => player.props.onTimeUpdate(503, 505, true, 505));
+  expect(range.props.disabled).toBe(true);
+});
+
+it('открывает все публичные эфиры из обзора одним запросом в порядке Студии и не тянет сетку в архив', () => {
+  const streams = Array.from({ length: 5 }, (_, i) => ({
+    streamSlug: String(i + 1), streamName: 'Ковёр ' + (i + 1), isLive: true, hlsUrl: `/cam${i + 1}.m3u8`,
+  }));
+  client.setQueryData(['org-overview', 'club'], {
+    orgName: 'Клуб', orgSlug: 'club', overviewLayout: { preset: 'lead', slugs: ['5', '2'] },
+    streams: [...streams, { streamSlug: 'idle', isLive: false }],
+  });
+  const spy = jest.spyOn(api, 'get');
+  try {
+    const root = render(<OrgOverview orgSlug="club" />);
+    expect(root.findAllByType('video')).toHaveLength(0);
+    const toggle = () => root.findByProps({ 'aria-expanded': false }).props.onClick();
+    act(toggle);
+    expect(root.findAllByType('video').map(v => v.props.streamUrl)).toEqual([
+      '/cam5.m3u8', '/cam2.m3u8', '/cam1.m3u8', '/cam3.m3u8', '/cam4.m3u8',
+    ]);
+    expect(spy).not.toHaveBeenCalled();
+    act(() => tree.update(<QueryClientProvider client={client}><OrgOverview orgSlug="club" archiveMode /></QueryClientProvider>));
+    expect(root.findAllByType('video')).toHaveLength(0);
+  } finally { spy.mockRestore(); }
 });

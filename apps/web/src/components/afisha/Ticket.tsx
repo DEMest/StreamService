@@ -30,8 +30,8 @@ export function Ticket({ card, face = false }: { card: Card | Sample; face?: boo
       ? 'Шаблон ' + pad(card.number)
       : card.kind === 'live'
         ? card.org
-        : [card.date, card.time].filter(Boolean).join(' · ');
-  const playable = card.kind === 'record' || card.kind === 'live';
+        : [card.date, card.time].filter(Boolean).join(' · ') || card.org || card.status;
+  const playable = card.kind === 'record' || card.kind === 'live' || (card.kind === 'event' && card.broadcasting);
   const footer =
     card.kind === 'sample'
       ? card.sport

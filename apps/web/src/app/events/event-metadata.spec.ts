@@ -20,6 +20,16 @@ const event = {
 beforeEach(() => { fetchMock.mockReset(); });
 afterAll(() => fetchMock.mockRestore());
 
+it('старая ссылка на вкладку эфира переходит на общий экран, ссылка на схватку приоритетнее', async () => {
+  fetchMock.mockImplementation(async () => Response.json({ ...event, isLive: true, venues: [{ hlsUrl: '/live.m3u8' }] }));
+  const searchParams = { tab: 'broadcasts', venueNumber: '1' };
+  await expect(EventPage({ params, searchParams })).rejects.toMatchObject({
+    digest: expect.stringContaining('replace;/events/cup-1/multiview;'),
+  });
+  const bout = await EventPage({ params, searchParams: { ...searchParams, boutId: 'q-3' } });
+  expect(bout.props.incomingQuery).toContain('boutId=q-3');
+});
+
 it('показывает публичную афишу в метаданных и открывает переданную ссылкой схватку', async () => {
   fetchMock.mockImplementation(async () => Response.json(event));
   const meta = await generateMetadata({ params });

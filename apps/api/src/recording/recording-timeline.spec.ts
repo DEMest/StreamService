@@ -1,10 +1,27 @@
-import { recordingStartMs, recordingWindow } from './recording-timeline';
+import { boutPlaybackWindow, recordingStartMs, recordingWindow } from './recording-timeline';
 
 describe('таймлайн записей ковра', () => {
   const startMs = recordingStartMs('seg-0001-2026-12-10_10-20-30.mp4')!;
   const first = { startMs, offsetSeconds: 0, durationSeconds: 120 };
   const second = { startMs: startMs + 120_000, offsetSeconds: 120, durationSeconds: 180 };
   const padding = { beforeMs: 10_000, afterMs: 10_000 };
+
+  it('привязывает счёт к первому кадру и учитывает уточнения результата в конце видео', () => {
+    const firstFrame = startMs - 8200;
+    const playlist = `#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:${new Date(firstFrame).toISOString()}\n#EXTINF:18.200,\n#EXTINF:4.000,\n`;
+    expect(boutPlaybackWindow(playlist, startMs, startMs + 10_000, true)).toEqual({
+      videoStartMs: firstFrame, videoEndMs: startMs + 14_000,
+    });
+  });
+
+  it('восстанавливает начало старой записи по длительности и запасу после победы', () => {
+    expect(boutPlaybackWindow('#EXTINF:16.400,\n#EXTINF:10.0,', startMs, startMs + 10_000, true))
+      .toEqual({ videoStartMs: startMs - 6400, videoEndMs: startMs + 20_000 });
+    expect(boutPlaybackWindow('#EXTINF:16.400,', startMs, startMs + 10_000, false))
+      .toEqual({ videoStartMs: startMs - 6400, videoEndMs: startMs + 10_000 });
+    expect(boutPlaybackWindow('#EXTM3U', startMs, startMs + 10_000, true))
+      .toEqual({ videoStartMs: startMs, videoEndMs: startMs + 10_000 });
+  });
 
   it('добавляет запас к обеим границам и ждёт последние секунды живой записи', () => {
     expect(recordingWindow([first], startMs + 20_000, startMs + 60_000, 'live', padding)).toEqual({

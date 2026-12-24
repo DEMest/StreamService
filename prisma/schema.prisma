@@ -70,6 +70,7 @@ model Account {
   organizations     Organization[]
   sessions          AccountSession[]
   boutLikes         BoutLike[]
+  boutComments      BoutComment[]
   tournamentSubscriptions TournamentSubscription[]
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
@@ -260,14 +261,18 @@ model ChatMessage {
   // Финальный DROP orgId — отдельной миграцией после deploy data-migration.
   orgId     String?
   streamId  String?
+  /// Общий чат турнира не зависит от того, какой из его каналов выбрал зритель.
+  eventId   String?
   nickname  String
   content   String
   createdAt DateTime      @default(now())
   // Relations
   org       Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
   stream    Stream?       @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  event     Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@index([streamId, createdAt])
+  @@index([eventId, createdAt])
 }
 
 model Recording {
@@ -520,6 +525,7 @@ model Event {
   // Relations
   venues        Venue[]
   bouts         Bout[]
+  chatMessages  ChatMessage[]
   subscriptions TournamentSubscription[]
   tournamentStarted TournamentStarted?
   secretaryProfile   String?
@@ -787,6 +793,7 @@ model Bout {
   timing        TimingPoint[]
   scoreActions  BoutScoreAction[]
   likes         BoutLike[]
+  comments      BoutComment[]
   recordings    BoutRecording[]
 
   @@unique([eventId, externalId])
@@ -846,6 +853,20 @@ model BoutLike {
 
   @@id([accountId, boutId])
   @@index([boutId])
+}
+
+/// Обсуждение записи остаётся у схватки после завершения эфира.
+model BoutComment {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  boutId    String
+  bout      Bout     @relation(fields: [boutId], references: [id], onDelete: Cascade)
+  text      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  @@index([boutId, createdAt, id])
+  @@index([accountId])
 }
 
 model TournamentSubscription {

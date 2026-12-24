@@ -37,7 +37,7 @@ export function CatalogBack({ list }: { list: List }) {
     if (previous && previous.detail === window.location.pathname) setQuery(previous.query);
   }, [list]);
   // Иначе Next прокрутит корень списка поверх только что восстановленной позиции.
-  return <Link prefetch={false} scroll={false} className="catalog-link" href={list + query}>
-    <ArrowLeft aria-hidden />{list === '/events' ? 'Турниры' : 'Спортсмены'}
+  return <Link prefetch={false} scroll={false} className={list === '/events' ? 'catalog-action' : 'catalog-link'} href={list + query}>
+    {list === '/events' ? 'Турниры' : <><ArrowLeft aria-hidden />Спортсмены</>}
   </Link>;
 }

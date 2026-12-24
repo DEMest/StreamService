@@ -1,6 +1,7 @@
 import { environmentManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { MiniPlayerContext } from '@/hooks/useFeedMode';
 import { BoutFeed } from './BoutFeed';
 import type { Timeline, Timing } from '@/lib/timing';
 
@@ -29,12 +30,17 @@ const finished: Bout = {
   ...live, status: 'finished', revision: 2, endedAt: '2026-12-14T04:02:00Z', redScore: 7, blueScore: 2,
 };
 const clip = { hlsUrl: '/one/vod.m3u8', quad: 4 };
+const timingUrl = `/v1/public/events/cup/bouts/one/recording/${Date.parse(finished.endedAt!)}/timing`;
+const loadTiming = jest.fn();
+const loadComments = jest.fn();
+const discussion = { focus: jest.fn(), scrollIntoView: jest.fn() };
 const url = '/v1/public/events/cup';
 const lookup = url + '/bouts?boutId=one&limit=1';
 
 class Video extends EventTarget {
   src = '';
   currentTime = 0;
+  duration = 120;
   seekable = { length: 0 };
   muted = false;
   readyState = 2;
@@ -63,8 +69,13 @@ const loadCard = jest.fn();
 const loadNext = jest.fn();
 const loadMoments = jest.fn();
 const partner = { text: 'Школа борьбы', link: 'https://club.example/', logoUrl: '/api/v1/public/events/cup/partner/logo' };
+const closeMini = jest.fn();
 const page = (incomingQuery = '') => (
-  <QueryClientProvider client={client}><BoutFeed eventId="cup" incomingQuery={incomingQuery} /></QueryClientProvider>
+  <QueryClientProvider client={client}>
+    <MiniPlayerContext.Provider value={closeMini}>
+      <BoutFeed eventId="cup" incomingQuery={incomingQuery} />
+    </MiniPlayerContext.Provider>
+  </QueryClientProvider>
 );
 
 async function advance(ms = 20) {
@@ -75,24 +86,31 @@ function mount(...items: Bout[]) {
   return mountPage(items, null);
 }
 
-async function mountPage(items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto']) {
+async function mountPage(
+  items: Bout[], nextCursor: string | null, eventPartner?: ApiSchemas['EventPartnerDto'], query = '',
+) {
   jest.spyOn(api, 'get').mockImplementation(async (path, options) => {
-    if (path === url) return { partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
-    if (path === url + '/bouts') return { items, nextCursor };
+    if (path === url) return { id: 'cup', partner: eventPartner, venues: [{ ...live, liveBout: live, id: 'mat' }] };
+    if (path === url + (query ? '/bouts?boutId=one' : '/bouts')) return { items, nextCursor };
     if (path === url + '/bouts?cursor=next') return loadNext();
     if (path === url + '/bouts/one/highlights') return loadMoments();
+    if (path.startsWith(url + '/bouts/one/comments')) return loadComments(path);
+    if (path === timingUrl) return loadTiming();
     if (path === lookup) return loadCard(options?.signal);
     throw new Error(path);
   });
   act(() => {
-    tree = create(page(), {
+    tree = create(page(query), {
       createNodeMock({ type, props }) {
         if (type === 'video') {
           const video = new Video();
           videos.push(video);
           return video;
         }
-        if (type === 'canvas') return { width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage }) };
+        if (type === 'canvas') return {
+          width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage, fillRect: jest.fn() }),
+        };
+        if (type === 'section' && props['aria-label'] === 'Комментарии к схватке') return discussion;
         if (props.role === 'region') return viewport;
         return null;
       },
@@ -120,6 +138,10 @@ function rotate(type: string) {
 }
 
 beforeEach(() => {
+  loadTiming.mockReset();
+  loadComments.mockReset();
+  discussion.focus.mockClear();
+  discussion.scrollIntoView.mockClear();
   mockPath = '/events/cup';
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
@@ -156,6 +178,7 @@ beforeEach(() => {
   });
   client = new QueryClient();
   videos = [];
+  closeMini.mockClear();
   drawImage.mockClear();
   loadCard.mockReset();
   loadNext.mockReset();
@@ -528,6 +551,278 @@ it('из ленты можно вернуться к обзору турнира
   }
 });
 
+it.each(['multiview', 'broadcasts', 'recordings'])('из %s открывает видео схватки и возвращает к общему эфиру', async from => {
+  Object.assign(globalThis, { localStorage: { getItem: () => 'score', setItem: jest.fn() } });
+  try {
+    await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=' + from);
+    expect(current().findByType('video')).toBeDefined();
+    expect(closeMini).toHaveBeenCalledWith(undefined);
+    expect(tree.root.findByProps({ 'aria-label': 'К эфиру' }).props).toMatchObject({ href: '/events/cup/multiview', replace: true });
+    expect(tree.root.findAllByProps({ 'aria-label': 'Мультивью' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ 'aria-label': 'Режим просмотра' })).toHaveLength(0);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+it('после окончания эфира из записи возвращает к записям того же турнира', async () => {
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  act(() => { client.setQueryData(['public-event', 'cup'], { id: 'cup', venues: [{ id: 'mat', hlsUrl: null }] }); });
+  await advance();
+  expect(tree.root.findByProps({ 'aria-label': 'К записям' }).props).toMatchObject({ href: '/events/cup?tab=recordings', replace: true });
+});
+
+it('показывает табло по времени записи с запасом, паузой, обратной перемоткой и без часов текущего эфира', async () => {
+  const start = Date.parse(finished.startedAt!);
+  const opening = { ...official(), at: start, delayMs: 8_000 };
+  const paused = { ...opening, at: start + 40_000, clock: { ...opening.clock!, running: false, remainingMs: 50_000 } };
+  const points = [opening, { ...paused, redScore: 2 },
+    { ...paused, at: start + 99_000, redScore: 7, blueScore: 2, winner: 'red' }];
+  loadTiming.mockResolvedValue({ videoStartMs: start - 8_000, settings: { venueId: 'mat', overlay: true }, points });
+  mockTimelines.set('mat', { history: [{ ...official(), boutId: 'next', redScore: 10 }], offsetMs: 0 });
+  await mountPage([{ ...finished, recording: { ...clip, hasTiming: true } }], null, undefined, 'boutId=one&from=multiview');
+  await advance();
+  const board = () => current().findAll(n => n.props['aria-label']?.startsWith('Счёт на видео'))[0];
+  const seek = (valueAsNumber: number) => act(() =>
+    current().findByProps({ 'aria-label': 'Позиция в записи' }).props.onChange({ target: { valueAsNumber } }));
+  expect(loadTiming).toHaveBeenCalledTimes(1);
+  expect(board()).toBeUndefined();
+  seek(38);
+  expect(board().props['aria-label']).toBe('Счёт на видео 0 : 0');
+  expect(board().findByType('time').children).toEqual(['01:00']);
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Обновления задерживаются');
+  seek(93);
+  expect(board().props['aria-label']).toBe('Счёт на видео 2 : 0');
+  expect(board().findByType('time').children).toEqual(['00:50']);
+  seek(110);
+  expect(board().props['aria-label']).toBe('Счёт на видео 7 : 2');
+  click('Пауза');
+  seek(13);
+  await advance(1_000);
+  expect(board().findByType('time').children).toEqual(['01:25']);
+  expect(board().props['aria-label']).toBe('Счёт на видео 0 : 0');
+  click('На весь экран');
+  expect(current().findAllByProps({ 'aria-label': 'Счёт 7 : 2' })).toHaveLength(0);
+  expect(loadTiming).toHaveBeenCalledTimes(1);
+});
+
+it('продолжает показ записи при недоступности истории табло', async () => {
+  loadTiming.mockRejectedValue(new Error('Нет доступа'));
+  await mountPage([{ ...finished, recording: { ...clip, hasTiming: true } }], null, undefined, 'boutId=one&from=multiview');
+  await advance();
+  expect(loadTiming).toHaveBeenCalled();
+  expect(current().findByType('video')).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Счёт на видео');
+});
+
+it('встраивает управление в видео и переворачивает запись свайпом без потери позиции и паузы', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mountPage([{ ...finished, recording: clip, blueAthlete: athlete, winner: 'blue', victoryMethod: 'fall' }],
+    null, undefined, 'boutId=one&from=recordings');
+  const media = () => current().findByProps({ 'data-bout-media': 'inline' });
+  const controls = media().findByProps({ className: 'player-controls' });
+  for (const label of ['Пауза', 'На весь экран', 'Включить звук', 'Позиция в записи']) {
+    expect(controls.findByProps({ 'aria-label': label })).toBeDefined();
+  }
+  expect(current().findByProps({ 'aria-label': 'Комментарии' })).toBeDefined();
+  expect(current().findByProps({ 'aria-label': 'Поставить лайк' })).toBeDefined();
+  click('Пауза');
+  const video = videos[0];
+  video.currentTime = 31;
+  const slide = (dy: number, onSlider = false) => {
+    const target = { closest: () => onSlider };
+    act(() => media().props.onTouchStart({ target, touches: [{ clientX: 240, clientY: 100 }] }));
+    act(() => media().props.onTouchEnd({ touches: [], changedTouches: [{ clientX: 125, clientY: 100 + dy }],
+      preventDefault() {} }));
+  };
+  slide(0, true);
+  slide(170);
+  expect(loadMoments).not.toHaveBeenCalled();
+  slide(12);
+  expect(loadMoments).toHaveBeenCalledTimes(1);
+  expect(media().findByProps({ 'aria-label': 'К схватке' })).toBeDefined();
+  expect(media().findByProps({ children: 'Игорь Иванов' })).toBeDefined();
+  expect(media().findByProps({ children: 'Туше · Север' })).toBeDefined();
+  slide(0);
+  expect(media().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+  expect(videos).toHaveLength(1);
+  expect(video.currentTime).toBe(31);
+  click('О схватке');
+  click('К схватке');
+  expect(media().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+});
+
+it('при запуске с начала повторяет потерянный переход WebKit один раз и оставляет ручную перемотку', async () => {
+  loadMoments.mockResolvedValue({ recordingAvailable: true, highlights: [] });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  const video = videos[0];
+  video.currentTime = 21;
+  const replay = () => {
+    click('О схватке');
+    const button = current().findAllByType('button').find(node => node.children.includes('Смотреть запись целиком'))!;
+    act(() => button.props.onClick());
+  };
+  const seeked = (position: number) => act(() => {
+    video.currentTime = position;
+    video.dispatchEvent(new Event('seeked'));
+  });
+  replay();
+  expect(video.currentTime).toBe(0);
+  seeked(21);
+  expect(video.currentTime).toBe(0);
+  seeked(8);
+  expect(video.currentTime).toBe(8);
+  replay();
+  act(() => current().findByProps({ 'aria-label': 'Позиция в записи' }).props.onChange({ target: { valueAsNumber: 14 } }));
+  seeked(14);
+  expect(video.currentTime).toBe(14);
+});
+
+it('по кнопке прокручивает к обсуждению под записью, повторно возвращает к его началу без потери страниц', async () => {
+  const path = url + '/bouts/one/comments';
+  const item = { id: 'a', text: 'Бросок', author: 'Зритель', createdAt: finished.endedAt, mine: false };
+  loadComments.mockResolvedValueOnce({ signedIn: false, items: [item], nextCursor: 'next' })
+    .mockResolvedValueOnce({ signedIn: false, items: [{ ...item, id: 'b', text: 'Мост' }], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  expect(loadComments).not.toHaveBeenCalled();
+  const video = current().findByType('video');
+  click('Комментарии');
+  await advance();
+  expect(loadComments).toHaveBeenCalledWith(path);
+  const section = current().findByProps({ 'aria-label': 'Комментарии к схватке' });
+  expect(section.type).toBe('section');
+  expect(current().findAllByType('dialog')).toHaveLength(0);
+  expect(current().findAllByProps({ 'aria-label': 'Закрыть комментарии' })).toHaveLength(0);
+  expect(discussion.focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(discussion.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+  expect(current().findByProps({ href: '/profile' }).children).toContain('Войдите');
+  expect(current().findAllByType('textarea')).toHaveLength(0);
+  act(() => current().findByProps({ children: 'Показать ещё' }).props.onClick());
+  await advance();
+  expect(loadComments).toHaveBeenLastCalledWith(path + '?cursor=next');
+  const panel = current().findByProps({ 'aria-label': 'Обсуждение записи' });
+  expect(panel.findAllByType('p').map(p => p.children.join(''))).toEqual(['Бросок', 'Мост']);
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  click('Комментарии');
+  await advance();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(2);
+  expect(current().findByProps({ 'aria-label': 'Обсуждение записи' })).toBe(panel);
+  expect(loadComments).toHaveBeenCalledTimes(2);
+  expect(current().findByType('video')).toBe(video);
+  expect(current().findByProps({ 'aria-label': 'Пауза' })).toBeDefined();
+});
+
+it('из полного экрана переходит к пустому обсуждению и сохраняет паузу, позицию и прямой возврат в эфир', async () => {
+  loadComments.mockResolvedValue({ signedIn: false, items: [], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  click('Пауза');
+  videos[0].currentTime = 27;
+  click('На весь экран');
+  expect(current().findByProps({ 'data-bout-media': 'full' })).toBeDefined();
+  click('Комментарии');
+  await advance();
+  expect(current().findByProps({ 'data-bout-media': 'inline' })).toBeDefined();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(current().findByProps({ children: 'Оставьте первый комментарий' })).toBeDefined();
+  expect(tree.root.findByProps({ 'aria-label': 'К эфиру' }).props.href).toBe('/events/cup/multiview');
+  expect(videos).toHaveLength(1);
+  expect(videos[0].currentTime).toBe(27);
+  expect(current().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+});
+
+it('при повороте телефона сохраняет обсуждение, а после прокрутки к видео снова разворачивает его', async () => {
+  loadComments.mockResolvedValue({ signedIn: false, items: [], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  Object.assign(window, { matchMedia: (query: string) => ({ matches: !query.includes('reduced-motion') }) });
+  click('Комментарии');
+  await advance();
+  expect(discussion.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+  const article = { scrollTop: 340 };
+  Object.assign(document, { querySelector: (selector: string) =>
+    selector === '[data-bout-recording]' ? { closest: () => article } : null });
+  rotate('landscape-primary');
+  await advance(50);
+  expect(current().findByProps({ 'data-bout-media': 'inline' })).toBeDefined();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  rotate('portrait-primary');
+  article.scrollTop = 0;
+  rotate('landscape-primary');
+  await advance(50);
+  expect(current().findByProps({ 'data-bout-media': 'full' })).toBeDefined();
+  expect(loadComments).toHaveBeenCalledTimes(1);
+});
+
+it('показывает отключённое организатором обсуждение без формы и не останавливает запись', async () => {
+  loadComments.mockRejectedValue(new ApiRequestError(403, 'COMMENTS_DISABLED', 'Нет доступа'));
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=recordings');
+  click('Комментарии');
+  await advance();
+  expect(current().findByProps({ children: 'Обсуждение отключено организатором.' })).toBeDefined();
+  expect(current().findAllByType('textarea')).toHaveLength(0);
+  expect(current().findByProps({ 'aria-label': 'Пауза' })).toBeDefined();
+});
+
+it('добавляет и удаляет свой комментарий, оставляя несохранённый текст при сбое', async () => {
+  const path = url + '/bouts/one/comments';
+  loadComments.mockResolvedValue({ signedIn: true, items: [], nextCursor: null });
+  const post = jest.spyOn(api, 'post').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+    id: 'mine', text: 'Бросок', author: 'Зритель', mine: true, createdAt: finished.endedAt,
+  });
+  const remove = jest.spyOn(api, 'delete').mockResolvedValue(undefined);
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  click('Комментарии');
+  await advance();
+  const input = current().findByType('textarea');
+  const send = () => act(() => current().findByType('form').props.onSubmit({ preventDefault() {} }));
+  act(() => input.props.onChange({ target: { value: ' Бросок ' } }));
+  send();
+  await advance();
+  expect(input.props.value).toBe(' Бросок ');
+  expect(post).toHaveBeenCalledWith(path, { text: 'Бросок' });
+  send();
+  await advance();
+  expect(input.props.value).toBe('');
+  click('Удалить свой комментарий');
+  await advance();
+  expect(remove).toHaveBeenCalledWith(path + '/mine');
+  expect(current().findByProps({ children: 'Оставьте первый комментарий' })).toBeDefined();
+});
+
+it('на странице записи открывает обе стороны, стадию и перемотку, сохраняет паузу в полном экране', async () => {
+  const bout = { ...finished, recording: clip, stage: '1/4 Final', redAthlete: athlete,
+    blueAthlete: { ...athlete, id: 'blue', firstName: 'Олег', lastName: 'Петров' } };
+  await mountPage([bout], null, undefined, 'boutId=one&from=multiview');
+  expect(loadTiming).not.toHaveBeenCalled();
+  const video = videos[0];
+  video.currentTime = 36;
+  act(() => { video.dispatchEvent(new Event('timeupdate')); });
+  const slider = () => current().findByProps({ 'aria-label': 'Позиция в записи' });
+  expect(slider().props['aria-valuetext']).toBe('0:36 из 2:00');
+  const times = () => current().findByProps({ className: 'player-time' }).findAllByType('span');
+  expect(times().map(span => span.children[0])).toEqual(['0:36', '2:00']);
+  for (const id of ['red', 'blue']) expect(current().findByProps({ href: '/events/cup/athletes/' + id })).toBeDefined();
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('1/4 финала · Ковёр 1');
+  expect(text).toContain('Олег Петров');
+  click('Пауза');
+  act(() => slider().props.onChange({ target: { valueAsNumber: 70 } }));
+  expect(video.currentTime).toBe(70);
+  expect(times().map(span => span.children[0])).toEqual(['1:10', '2:00']);
+  canvasHeight = 840;
+  click('На весь экран');
+  await advance(50);
+  expect(drawImage).toHaveBeenCalledWith(video, 640, 360, 640, 360, 0, 240, 640, 360);
+  expect(slider()).toBeDefined();
+  expect(current().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+  click('Продолжить');
+  expect(videos).toHaveLength(1);
+});
+
+it('сохраняет мини-плеер при обычном переходе в ленту турнира', async () => {
+  await mount(live);
+  expect(closeMini).not.toHaveBeenCalled();
+});
+
 it('для ссылки на схватку игнорирует фильтры ковра и не перезаписывает их', async () => {
   Object.assign(navigator, { userAgent: 'Desktop' });
   const storage = { getItem: jest.fn(() => 'venueNumber=2'), setItem: jest.fn() };
@@ -657,7 +952,7 @@ it('сменяет эфир на итог и запись той же схват
   expect(videos[0].load).toHaveBeenCalled();
   expect(tree.root.findAllByType('video')).toHaveLength(0);
   expect(tree.root.findAllByType('img')).toHaveLength(0);
-  expect(tree.root.findByProps({ type: 'button', 'aria-label': 'Чат ковра' }).props.disabled).toBe(true);
+  expect(tree.root.findByProps({ type: 'button', 'aria-label': 'Чат турнира' }).props.disabled).toBe(true);
   expect(tree.root.findAllByType('span').map(node => node.children.join(''))).toEqual(expect.arrayContaining(['7', '2']));
   await advance(10_100);
   expect(videos).toHaveLength(1);
@@ -739,7 +1034,7 @@ it('подгружает только следующую запись без з�
 
 it('сохраняет открытый чат с черновиком, когда зритель сворачивает вкладку', async () => {
   await mount(live);
-  act(() => tree.root.findByProps({ type: 'button', 'aria-label': 'Чат ковра' }).props.onClick());
+  act(() => tree.root.findByProps({ type: 'button', 'aria-label': 'Чат турнира' }).props.onClick());
   const input = tree.root.findByType('input');
   hideTab(true);
   expect(tree.root.findAllByType('video')).toHaveLength(0);

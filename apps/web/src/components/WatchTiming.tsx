@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { venueViewMode } from '@/lib/bout-media';
 import type { MatPlayerHandle } from './MatPlayer';
@@ -10,23 +10,15 @@ import type { PlayerViewMode } from './ViewSwitcher';
 export type WatchVenue = { eventId: string; venueId: string; quad: number | null };
 type Player = RefObject<MatPlayerHandle>;
 
-function EventTiming({ venues, player, split }: { venues: WatchVenue[]; player: Player; split: boolean }) {
-  const { timelines } = usePublicScoreboard(venues[0].eventId);
-  return <>{venues.map(({ venueId, quad }) => {
-    const timeline = timelines.get(venueId);
-    if (!timeline) return null;
-    return <div key={venueId} className="absolute inset-0" data-quad={split ? quad : undefined} style={split && quad ? {
-      width: '50%', height: '50%', left: quad % 2 === 0 ? '50%' : 0, top: quad > 2 ? '50%' : 0,
-    } : undefined}>
-      <TimingOverlay timeline={timeline} player={player} />
-    </div>;
-  })}</>;
+export function TimingRegion({ quad, children }: { quad?: number | null; children: ReactNode }) {
+  return <div className="absolute inset-0" data-quad={quad} style={quad ? {
+    width: '50%', height: '50%', left: quad % 2 === 0 ? '50%' : 0, top: quad > 2 ? '50%' : 0,
+  } : undefined}>{children}</div>;
 }
 
-export function WatchTiming({ venues, player, composite, viewMode, inset }: {
-  venues: WatchVenue[]; player: Player; composite: boolean; viewMode: PlayerViewMode; inset: boolean;
+export function TimingFrame({ player, split, inset, children }: {
+  player: Player; split: boolean; inset?: boolean; children: ReactNode;
 }) {
-  const split = composite && viewMode === 'multicam';
   const [aspect, setAspect] = useState(16 / 9);
   useEffect(() => {
     const video = player.current?.getVideoElement();
@@ -38,6 +30,31 @@ export function WatchTiming({ venues, player, composite, viewMode, inset }: {
     video.addEventListener('resize', measure);
     return () => video.removeEventListener('resize', measure);
   }, [player, split]);
+  return <div
+    className="watch-timing pointer-events-none absolute inset-0 grid place-items-center [container-type:size]">
+    <div className="relative h-full w-full" style={split
+      ? { width: `min(100%, ${aspect * 100}cqh)`, height: `min(100%, ${100 / aspect}cqw)` }
+      : { height: inset ? 'calc(100% - 7rem)' : '100%' }}>
+      {children}
+    </div>
+  </div>;
+}
+
+function EventTiming({ venues, player, split }: { venues: WatchVenue[]; player: Player; split: boolean }) {
+  const { timelines } = usePublicScoreboard(venues[0].eventId);
+  return <>{venues.map(({ venueId, quad }) => {
+    const timeline = timelines.get(venueId);
+    if (!timeline) return null;
+    return <TimingRegion key={venueId} quad={split ? quad : undefined}>
+      <TimingOverlay timeline={timeline} player={player} />
+    </TimingRegion>;
+  })}</>;
+}
+
+export function WatchTiming({ venues, player, composite, viewMode, inset }: {
+  venues: WatchVenue[]; player: Player; composite: boolean; viewMode: PlayerViewMode; inset: boolean;
+}) {
+  const split = composite && viewMode === 'multicam';
   const events = new Map<string, WatchVenue[]>();
   for (const venue of venues) {
     // При ошибочной двойной привязке одной камеры не назначаем ей произвольный счёт.
@@ -48,11 +65,7 @@ export function WatchTiming({ venues, player, composite, viewMode, inset }: {
     events.set(venue.eventId, group);
   }
 
-  return <div className="watch-timing pointer-events-none absolute inset-0 grid place-items-center [container-type:size]">
-    <div className="relative h-full w-full" style={split
-      ? { width: `min(100%, ${aspect * 100}cqh)`, height: `min(100%, ${100 / aspect}cqw)` }
-      : { height: inset ? 'calc(100% - 7rem)' : '100%' }}>
-      {Array.from(events, ([id, group]) => <EventTiming key={id} venues={group} player={player} split={split} />)}
-    </div>
-  </div>;
+  return <TimingFrame player={player} split={split} inset={inset}>
+    {Array.from(events, ([id, group]) => <EventTiming key={id} venues={group} player={player} split={split} />)}
+  </TimingFrame>;
 }

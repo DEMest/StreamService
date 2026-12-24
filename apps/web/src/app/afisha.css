@@ -611,6 +611,7 @@
 }
 @media (max-width:759px) {
   .af .cover-city { gap: 7px; margin-left: 1px; }
+  .af .poster:has(.custom-photo) .poster-title:not(.one-line) { height: 29%; }
   .af .cover-city .mono { gap: 6px; }
   .af-home .showcase .section { margin-top: 7px; margin-bottom: 5px; }
   .af .cut .subject { overflow: hidden; background: var(--tint); border-radius: 50%; aspect-ratio: 1; left: 20%; width: 60%; top: 32.5%; }
@@ -740,6 +741,10 @@
 .af .fields select { padding-right: 46px; cursor: pointer; }
 .af .fields .select { position: relative; }
 .af .fields .select svg { position: absolute; top: 50%; right: 19px; translate: 0 -50%; pointer-events: none; }
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .af .fields select { appearance: base-select; --select-height: 50px; }
+  .af .fields .select svg { display: none; }
+}
 .af .form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .af .palette { display: flex; gap: 4px; justify-content: space-between; }
 .af .tone { height: 44px; min-width: 0; flex: 0 1 43px; position: relative; isolation: isolate; }
@@ -759,7 +764,7 @@
   .af .editor { grid-template-columns: 1.12fr 1fr; gap: 20px; }
   .af .fields { gap: 12px; }
   .af .fields input, .af .fields select { font-size: 16px; height: 46px; padding-left: 13px; }
-  .af .fields select { padding-right: 34px; }
+  .af .fields select { padding-right: 34px; --select-height: 46px; }
   .af .canvas-wrap { border-radius: 18px; }
   .af .fields label { font-size: 13px; }
   .af .preset-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }

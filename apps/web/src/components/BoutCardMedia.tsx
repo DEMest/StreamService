@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
 import type { ApiSchemas } from '@/lib/api';
@@ -118,12 +118,14 @@ type BoutCardMediaProps = {
   eventId: string;
   bout: BoutCard;
   cover?: boolean;
+  standaloneRecording?: boolean;
   onReady?: () => void;
   onStall?: () => void;
   timeline?: Timeline;
   playback?: 'active' | 'preload' | 'idle';
   volume?: number;
   playerRef?: Ref<MatPlayerHandle>;
+  controls?: ComponentProps<typeof VenueVideo>['playback'];
   pending?: ReactNode;
   onMutedFallback?: () => void;
   renderFrame?: RenderFrame;
@@ -131,11 +133,12 @@ type BoutCardMediaProps = {
 
 export function BoutCardMedia({
   eventId, bout, playback = 'active', volume = 0, playerRef, pending, onMutedFallback, renderFrame, cover, onReady,
-  onStall, timeline,
+  onStall, timeline, controls, standaloneRecording,
 }: BoutCardMediaProps) {
   const { hlsUrl, viewMode } = boutMedia(bout);
   const active = playback === 'active';
-  const fallback = <BoutScoreboard eventId={eventId} bout={bout} playback={playback} timeline={timeline} />;
+  const fallback = standaloneRecording ? null :
+    <BoutScoreboard eventId={eventId} bout={bout} playback={playback} timeline={timeline} />;
   if (!hlsUrl || playback === 'idle') return renderFrame ? renderFrame(fallback, false) : fallback;
   return (
     <VenueVideo
@@ -150,6 +153,7 @@ export function BoutCardMedia({
       fallback={fallback}
       pending={pending}
       playerRef={playerRef}
+      playback={controls}
       volume={volume}
       onMutedFallback={onMutedFallback}
       renderFrame={renderFrame}

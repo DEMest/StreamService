@@ -46,7 +46,6 @@
   /* Задержка ограничена даже на длинных страницах. */
   .catalog-main > :is(.catalog-grid:not(:empty), .catalog-section, .catalog-notice),
   .catalog-tab-content > :is(.catalog-summary, .catalog-categories, .catalog-partner, [role=status]),
-  .catalog-tab-content > .catalog-tv > aside,
   .catalog-tab-content > section > :is(h2, .catalog-list-header, .catalog-grid, .catalog-bracket, .catalog-table),
   .catalog-tab-content > section > :is(.catalog-bout-list, .catalog-note, .catalog-welcome, .catalog-empty),
   .catalog-people > .catalog-grid, .catalog-profile-content > section > :is(.catalog-history, .catalog-note),

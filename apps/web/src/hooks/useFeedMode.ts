@@ -8,7 +8,7 @@ type Mode = 'video' | 'score';
 // Мобильный мини-плеер живёт в корневом layout и переживает смену страниц.
 export const MiniPlayerContext = createContext<((eventId?: string) => void) | null>(null);
 
-export function useFeedMode(incomingQuery: string) {
+export function useFeedMode(incomingQuery: string, openRecording = false) {
   const closeMini = useContext(MiniPlayerContext);
   const [mode, setMode] = useState<Mode>();
   const lastStall = useRef<number>();
@@ -38,6 +38,7 @@ export function useFeedMode(incomingQuery: string) {
   useEffect(() => {
     const feed = new URLSearchParams(incomingQuery).get('feed');
     if (feed === 'score') return setMode(feed);
+    if (openRecording) return setMode('video');
     try {
       const preference = localStorage.getItem(STORAGE_KEY);
       if (preference === 'video' || preference === 'score') return setMode(preference);
@@ -49,10 +50,11 @@ export function useFeedMode(incomingQuery: string) {
     }).connection;
     const slow = connection?.effectiveType === '2g' || connection?.effectiveType === 'slow-2g';
     setMode(connection?.saveData || slow ? 'score' : 'video');
-  }, [incomingQuery]);
+  }, [incomingQuery, openRecording]);
   useEffect(() => {
-    if (mode === 'score') closeMini?.(undefined);
-  }, [mode, closeMini]);
+    // На странице записи второй плеер перекрывает кадр и продолжает тянуть эфир.
+    if (openRecording || mode === 'score') closeMini?.(undefined);
+  }, [mode, openRecording, closeMini]);
 
   return { mode, select, onStall, suggest };
 }

@@ -3,7 +3,7 @@ import { GridFour, VideoCamera } from '@phosphor-icons/react';
 
 export type ViewMode = 'multicam' | 'cam1' | 'cam2' | 'cam3' | 'cam4';
 export type CompositeViewMode = ViewMode;
-export type PlayerViewMode = CompositeViewMode;
+export type PlayerViewMode = CompositeViewMode | 'single';
 
 const COMPOSITE_MODES: { key: CompositeViewMode; label: string }[] = [
   { key: 'multicam', label: 'Мультикам' },
@@ -12,11 +12,6 @@ const COMPOSITE_MODES: { key: CompositeViewMode; label: string }[] = [
   { key: 'cam3', label: 'Камера 3' },
   { key: 'cam4', label: 'Камера 4' },
 ];
-
-export function nextCamera(mode: CompositeViewMode) {
-  const index = COMPOSITE_MODES.findIndex(item => item.key === mode);
-  return COMPOSITE_MODES[(index + 1) % COMPOSITE_MODES.length].key;
-}
 
 type Props = {
   mode: CompositeViewMode;
@@ -53,7 +48,8 @@ export default function ViewSwitcher({ mode, onChange, feedMode = 'composite', c
             ) : (
               <VideoCamera size={16} weight={active ? 'fill' : 'regular'} />
             ))}
-            {compact ? (m.key === 'multicam' ? 'Все' : m.key.slice(-1)) : m.key === 'multicam' && feedMode === 'single' ? 'Весь кадр' : m.label}
+            {compact && m.key === 'multicam' ? <GridFour size={19} weight="fill" />
+              : m.key === 'multicam' && feedMode === 'single' ? 'Весь кадр' : m.label}
           </button>
         );
       })}

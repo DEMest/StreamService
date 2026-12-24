@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowSquareOut, Play } from '@phosphor-icons/react';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
+import { BoutReplayInfo } from './BoutReplayInfo';
 import { BoutResult, boutLastNames, boutScoreText } from './BoutResult';
 
 type Partner = ApiSchemas['EventPartnerDto'];
@@ -81,17 +82,17 @@ function RecordingOptions({ eventId, bout, play }: { eventId: string; bout: Bout
   );
 }
 
-export function BoutCardBack({ eventId, bout, partner, play }: {
-  eventId: string; bout: Bout; partner?: Partner | null; play: PlayRecording;
+export function BoutCardBack({ eventId, bout, partner, play, standalone = false }: {
+  eventId: string; bout: Bout; partner?: Partner | null; play: PlayRecording; standalone?: boolean;
 }) {
   const showRecording = bout.status === 'finished' && bout.victoryMethod !== 'walkover';
   const split = partner && showRecording;
   const { red, blue } = boutLastNames(bout);
   return (
-    <div className={`viewer-page bout-info mx-auto w-full max-w-md space-y-4 rounded-3xl border p-4
+    <div className={standalone ? 'mx-auto w-full max-w-lg' : `viewer-page bout-info mx-auto w-full max-w-md space-y-4 rounded-3xl border p-4
       [overflow-wrap:anywhere] ${split ? `landscape:max-lg:grid landscape:max-lg:max-w-2xl landscape:max-lg:grid-cols-2
         landscape:max-lg:items-center landscape:max-lg:gap-3 landscape:max-lg:space-y-0 landscape:max-lg:p-3` : ''}`}>
-      <div className="col-span-2">
+      {standalone ? <BoutReplayInfo bout={bout} /> : <div className="col-span-2">
         <h2 className="font-semibold">{red ?? 'Красный'} — {blue ?? 'Синий'}</h2>
         <p className="mt-1 text-sm text-zinc-400">
           {[`Ковёр ${bout.venueNumber}`, bout.sequence && `Схватка № ${bout.sequence}`, bout.weightClass].filter(Boolean).join(' · ')}
@@ -100,7 +101,7 @@ export function BoutCardBack({ eventId, bout, partner, play }: {
           <p className="mt-2 text-center font-semibold tabular-nums">{boutScoreText(bout)}</p>
         )}
         <BoutResult bout={bout} />
-      </div>
+      </div>}
       {showRecording && (
         bout.recording && bout.startedAt && bout.endedAt
           ? <RecordingOptions eventId={eventId} bout={bout} play={play} />

@@ -81,7 +81,7 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
   .catalog-tabs :is(a,button), .catalog-chips :is(a,button) { transition: background-color .18s, color .18s, border-color .18s; }
   .catalog-tab-content, .catalog-profile-content { margin-top: 1.15em; gap: 1.4em; }
   .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.45em 1em; }
-  .catalog-lead, .catalog-summary, .catalog-tv, .catalog-welcome { gap: 1.1em; }
+  .catalog-lead, .catalog-summary, .catalog-welcome { gap: 1.1em; }
   .catalog-lead { padding-block: 1em; }
   .catalog-lead.viewer-lead { padding-top: 0; }
   .liga-catalog .catalog-title, .viewer-home .viewer-lead .catalog-title { font-size: clamp(28px, 7.8vw, 40px); }
@@ -96,10 +96,10 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
   .catalog-section .catalog-link { flex: none; }
   .liga-catalog h2 { font-size: 1.35em; }
   .catalog-facts > div { grid-template-columns: 31% minmax(0, 1fr); gap: .5em; }
-  .catalog-summary, .catalog-tv { gap: 1em; }
+  .catalog-summary { gap: 1em; }
   .catalog-docs .catalog-buttons { gap: .35em 1em; }
   .catalog-categories summary { align-content: center; }
-  .catalog-buttons .catalog-select { flex: 1 1 10em; }
+  .catalog-list-header .catalog-buttons .catalog-select { flex: 1 1 9em; min-width: 0; }
   .catalog-list-header { margin-bottom: .8em; }
   .catalog-bout-row, .catalog-bout-row > a { gap: .6em; }
   .catalog-score { min-width: 0; gap: .3em; }
@@ -116,7 +116,7 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
 }
 
 @media (width < 720px) {
-  .catalog-lead, .catalog-summary, .catalog-welcome, .catalog-tv { grid-template-columns: minmax(0, 1fr); }
+  .catalog-lead, .catalog-summary, .catalog-welcome { grid-template-columns: minmax(0, 1fr); }
   .catalog-lead > :is(.catalog-media-link, .catalog-media) { grid-row: 1; }
   .catalog-lead { gap: .95em; }
   .catalog-lead .catalog-buttons .catalog-action { flex: 1 0 auto; max-width: 100%; }
@@ -131,7 +131,8 @@ html:has(dialog.mobile-sheet[open], .viewer-dialog) { overflow: hidden; }
 }
 @media (width < 560px) {
   .catalog-grid { grid-template-columns: minmax(0, 1fr); }
-  .catalog-buttons .catalog-select { flex-basis: 100%; }
+  .catalog-list-header .catalog-buttons { width: 100%; }
+  .catalog-list-header .catalog-buttons .catalog-select { flex-basis: 8em; padding-inline-start: .8em; }
   .catalog-section h2 { font-size: 1.22em; }
 }
 
@@ -341,14 +342,6 @@ dialog.mobile-sheet {
   .poster-feed .poster-slide .catalog-art > span { margin-left: 46%; max-width: 46%; }
   .catalog-select { width: 100%; }
   .catalog-table :is(td,th) { padding: .6em; }
-  .catalog-player > button { display: grid; place-items: center; right: 9px; bottom: 9px; }
-  .catalog-player > button.venue-screen { right: 65px; }
-  .catalog-player[data-player-full] { aspect-ratio: auto; border-radius: 0; }
-  .catalog-player[data-player-full] > button { bottom: max(10px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)); }
-  .catalog-player[data-player-full] > button.venue-screen { right: calc(56px + max(10px, env(safe-area-inset-right))); }
-  .venue-schedule { grid-column: 1/-1; }
-  .venue-schedule > button { width: 100%; }
-  .venue-schedule > section { margin-top: 1em; }
   .viewer-fights > header { padding: 0; }
   .viewer-fights > header > div:first-child { padding-inline: var(--gutter); gap: .35em; }
   .viewer-fights > header h1 { font-size: 19px; }
@@ -427,13 +420,6 @@ dialog.mobile-sheet {
   .catalog-table tr :is(th,.standing-athlete) { grid-row: 1; grid-column: 1/-1; font-weight: 650; }
   .catalog-table .catalog-competitor { min-width: 0; }
   .catalog-table td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--low); margin-bottom: .35em; }
-  .catalog-tv .catalog-player { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; }
-  .catalog-tv aside { flex-direction: row; flex-wrap: wrap; gap: .4em; }
-  .catalog-tv aside h2 { display: none; }
-  .catalog-tv aside button { flex: 1 1 6em; justify-content: center; font-size: .9em; padding-inline: .5em; }
-  .catalog-tv aside .catalog-link { flex-basis: 100%; margin-top: .2em; }
-  .catalog-tv aside svg { flex: none; }
-  .catalog-tv { gap: .7em; }
   .catalog-grid .catalog-current-bout + .catalog-current-bout { margin-top: 0; }
   .viewer-competitor h1 { font-size: 26px; }
 }
@@ -481,18 +467,9 @@ dialog.mobile-sheet {
     min-width: 0;
     max-width: 100%;
   }
-  /* В WebKit нативный select может игнорировать min-height и оставаться 25px. */
   :is(.liga-catalog, .viewer-page, .viewer-dialog, .studio-workspace) select:not([multiple], .opacity-0, .player-setting select) {
-    appearance: none;
     height: 46px;
     text-overflow: ellipsis;
-    padding-right: 2.25rem;
-    background-image:
-      linear-gradient(45deg, transparent 47%, currentColor 50% 65%, transparent 68%),
-      linear-gradient(-45deg, transparent 47%, currentColor 50% 65%, transparent 68%);
-    background-size: 6px 6px;
-    background-position: right 19px center, right 14px center;
-    background-repeat: no-repeat;
   }
 }
 

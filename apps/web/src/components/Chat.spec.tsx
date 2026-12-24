@@ -66,6 +66,18 @@ it('при получении истории и нового сообщения 
   expect(list.scrollTop).toBe(625);
 });
 
+it('передаёт турнир при входе и изолирует черновик при смене турнира на том же канале', () => {
+  act(() => { tree.update(<Chat {...first} eventId="cup-1" />); });
+  const socket = sockets[1];
+  expect(socket.emit).toHaveBeenCalledWith('join', expect.objectContaining({ eventId: 'cup-1', streamSlug: 'a' }));
+  socket.receive('history', [message]);
+  act(() => { input().onChange({ target: { value: 'Старый черновик' } }); });
+  act(() => { tree.update(<Chat {...first} eventId="cup-2" />); });
+  expect(socket.disconnect).toHaveBeenCalled();
+  expect(input().value).toBe('');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Ковёр А');
+});
+
 it('при смене ковра сразу убирает историю и черновик, не принимает запоздалые ответы', () => {
   const [a] = sockets;
   a.receive('history', [message]);

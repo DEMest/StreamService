@@ -1,6 +1,7 @@
 'use client';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import Hls from 'hls.js';
+import { QUAD } from '@/lib/bout-media';
 import type { PlayerViewMode } from './ViewSwitcher';
 import type { FrameTime } from '@/lib/timing';
 
@@ -10,6 +11,10 @@ interface PropsBase {
   volume?: number;
   isArchive?: boolean;
   paused?: boolean;
+  dvr?: boolean;
+  /** Верхняя ступень ABR в текущей раскладке мультивью. */
+  maxAutoHeight?: number;
+  gridTile?: boolean;
   onFirstFrame?: () => void;
   onEnded?: () => void;
   onPlaybackError?: () => void;
@@ -55,10 +60,6 @@ export interface MatPlayerHandle {
   setQualityLevel: (index: number) => void;
   getCurrentQuality: () => number;
 }
-
-const QUAD: Record<string, [number, number]> = {
-  cam1: [0, 0], cam2: [1, 0], cam3: [0, 1], cam4: [1, 1],
-};
 
 function drawFrame(
   ctx: CanvasRenderingContext2D,
@@ -151,6 +152,32 @@ function attachNativeTelemetry(
   };
 }
 
+function setMultiviewQuality(hls: Hls, height: number, starting: boolean) {
+  // На сетке из 16 окон десятиминутный буфер каждого потока быстро
+  // исчерпает память. При перемотке старые сегменты доступны по плейлисту.
+  hls.config.backBufferLength = height <= 480 ? 30 : 600;
+  if (hls.levels.length < 2) return;
+  // hls.js упорядочивает варианты по битрейту. Если меньшей ступени
+  // у источника нет, оставляем самый лёгкий вариант.
+  let level = 0;
+  hls.levels.forEach((item, index) => {
+    if (item.height > 0 && item.height <= height) level = index;
+  });
+  if (!starting && height > 480 && hls.autoLevelCapping >= 0 && level > hls.autoLevelCapping) {
+    // В сетке канал делил соединение с другими камерами. Сеттер сбрасывает
+    // накопленную оценку скорости, дальше ABR измеряет её на одной камере.
+    hls.bandwidthEstimate = hls.abrEwmaDefaultEstimate;
+  }
+  hls.autoLevelCapping = level;
+  if (starting) {
+    hls.startLevel = level;
+  } else {
+    // Уходим из ручного выбора в авто без пересоздания video и потери позиции.
+    hls.nextAutoLevel = level;
+    hls.nextLevel = -1;
+  }
+}
+
 function arrSig(arr: string[]): string {
   return arr.join('');
 }
@@ -182,22 +209,30 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   const streamUrlsSig = arrSig(rawUrls);
   const streamUrls = useMemo<string[]>(() => rawUrls, [streamUrlsSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const primaryVideoRef = useRef<HTMLVideoElement>(null);
+  const primaryVideoRef = useRef<HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }>(null);
   const primaryHlsRef   = useRef<Hls | null>(null);
+  const maxAutoHeight = useRef(props.maxAutoHeight);
+  maxAutoHeight.current = props.maxAutoHeight;
   const pausedLoader = useRef<Hls | null>(null);
+  const waitingForTrack = useRef(false);
   const canvasRef = useMatCanvas({
-    getVideo: getActiveVideo, viewMode, cover: props.cover, paused, onFirstFrame, source: streamUrls[0],
+    getVideo: getActiveVideo, viewMode, cover: props.cover, paused: paused && !props.dvr,
+    onFirstFrame, source: streamUrls[0],
   });
 
   const pausedRef = useRef(paused);
   const onMutedFallbackRef = useRef(onMutedFallback);
+  const onQualityChangeRef = useRef(onQualityChange);
+  const onTimeUpdateRef = useRef(onTimeUpdate);
 
   pausedRef.current = paused;
   onMutedFallbackRef.current = onMutedFallback;
+  onQualityChangeRef.current = onQualityChange;
+  onTimeUpdateRef.current = onTimeUpdate;
 
   const playWhenActive = useCallback(() => {
     const video = primaryVideoRef.current;
-    if (!video || pausedRef.current || pausedLoader.current) return;
+    if (!video || pausedRef.current || pausedLoader.current || (waitingForTrack.current && video.muted)) return;
     video.play().catch((error: DOMException) => {
       if (video !== primaryVideoRef.current || pausedRef.current || pausedLoader.current
         || (pausedRef.current !== undefined && error.name !== 'NotAllowedError')) return;
@@ -214,7 +249,12 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
   useImperativeHandle(ref, () => ({
     seekTo(time: number) {
       const video = primaryVideoRef.current;
-      if (video) video.currentTime = time;
+      if (!video) return;
+      video.currentTime = time;
+      // WebKit может прислать endstreaming на паузе. Без возобновления
+      // загрузки переход за границу буфера ждёт нажатия «Продолжить».
+      const hls = primaryHlsRef.current;
+      if (isArchive && hls?.bufferingEnabled === false) hls.resumeBuffering();
     },
     seekToLive() {
       const video = primaryVideoRef.current;
@@ -250,7 +290,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       // hls.js продолжает сдвигать currentTime за пределом liveMaxLatencyDuration
       // даже на паузе. Удерживаем вместе последний кадр и привязанный к нему счёт.
-      if (!isArchive && hls && video && video.readyState >= 2 && !pausedLoader.current) {
+      if (!props.dvr && !isArchive && hls && video && video.readyState >= 2 && !pausedLoader.current) {
         pausedLoader.current = hls;
         hls.stopLoad();
       }
@@ -310,7 +350,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const hls = primaryHlsRef.current;
       return hls ? hls.currentLevel : -1;
     },
-  }), [isArchive]);
+  }), [isArchive, props.dvr]);
 
   // ─── Composite media setup ────────────────────────────────────────────
   useEffect(() => {
@@ -322,7 +362,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     let hls: Hls | null = null;
     let nativeCleanup: (() => void) | null = null;
 
-    const cardBuffer = pausedRef.current !== undefined
+    const cardBuffer = pausedRef.current !== undefined && !props.dvr
       ? { maxBufferLength: 4, maxMaxBufferLength: 8, backBufferLength: 4 } : {};
     if (isArchive) {
       if (Hls.isSupported()) {
@@ -335,7 +375,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
           if (data.fatal) onPlaybackError?.();
         });
         hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-          onQualityChange?.(data.level);
+          onQualityChangeRef.current?.(data.level);
         });
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         video.src = compositeUrl;
@@ -343,14 +383,16 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     } else if (Hls.isSupported()) {
       hls = new Hls({
+        // Сначала разбираем мастер-плейлист, чтобы 16 камер не начали с HD.
+        autoStartLoad: maxAutoHeight.current == null,
         liveDurationInfinity: true,
         lowLatencyMode: false,
         liveSyncDuration: 20,
-        // Отстали больше ~40c (≈ окну сегментов на сервере) → догоняем эфир,
-        // а не ждём уже удалённый сегмент (иначе стоп-кадр в бесконечность).
-        liveMaxLatencyDuration: 40,
+        // В режиме перемотки остаёмся на выбранном кадре, пока он есть в окне HLS.
+        // Остальные плееры автоматически догоняют эфир при большом отставании.
+        liveMaxLatencyDuration: props.dvr ? Infinity : 40,
         // Плавный догон ускорением до 1.5x вместо резкого прыжка, когда отставание умеренное.
-        maxLiveSyncPlaybackRate: 1.5,
+        maxLiveSyncPlaybackRate: props.dvr ? 1 : 1.5,
         maxBufferLength: 45,
         maxMaxBufferLength: 60,
         // Перепрыгивать дыры до 1c (пропущенные/битые сегменты), а не вставать на них.
@@ -362,9 +404,15 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       primaryHlsRef.current = hls;
       hls.loadSource(compositeUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, playWhenActive);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (hls && maxAutoHeight.current != null) {
+          setMultiviewQuality(hls, maxAutoHeight.current, true);
+          if (!pausedLoader.current) hls.startLoad();
+        }
+        playWhenActive();
+      });
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-        onQualityChange?.(data.level);
+        onQualityChangeRef.current?.(data.level);
         onRendition?.(renditionOf(hls?.levels?.[data.level]?.url?.[0]));
       });
       hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
@@ -403,6 +451,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         // Застревание буфера у hls.js — НЕ фатально, но на живом стриме требует
         // прыжка к эфиру, иначе плеер молча стоит на месте.
         if (!isArchive && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+          if (props.dvr && (video.seeking || video.paused)) return;
           onStall?.();
           seekToLive();
           return;
@@ -442,9 +491,28 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         onRendition,
       });
     }
+    // В WebKit даже беззвучная плитка запускает аудиодекодер. Остановка
+    // сразу 15 таких дорожек при приближении задерживает и выбранное видео.
+    // У новой камеры вне сетки дорожка должна быть готова сразу. Её повторное
+    // включение после перемотки на паузе сбрасывает кадр в WebKit.
+    const tracks = video.audioTracks;
+    const prepareTrack = () => {
+      waitingForTrack.current = false;
+      if (video.muted && !pausedRef.current && tracks?.length === 1) tracks[0].enabled = false;
+      if (video.paused) playWhenActive();
+    };
+    if (hls && props.gridTile && tracks) {
+      waitingForTrack.current = true;
+      video.addEventListener('loadeddata', prepareTrack, { once: true });
+    }
     return () => {
+      if (waitingForTrack.current) video.removeEventListener('loadeddata', prepareTrack);
+      waitingForTrack.current = false;
       nativeCleanup?.();
       pausedLoader.current = null;
+      // При одновременном отключении плиток WebKit может задержать отрисовку
+      // выбранной камеры, если остальные видео ещё играют при сбросе src.
+      if (maxAutoHeight.current != null && !video.paused) video.pause();
       hls?.destroy();
       primaryHlsRef.current = null;
       if (!hls && pausedRef.current !== undefined) {
@@ -453,11 +521,19 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streamUrls[0], isArchive]);
+  }, [streamUrls[0], isArchive, props.dvr]);
+
+  useEffect(() => {
+    const hls = primaryHlsRef.current;
+    if (props.maxAutoHeight != null && hls?.levels.length) {
+      setMultiviewQuality(hls, props.maxAutoHeight, false);
+    }
+  }, [props.maxAutoHeight]);
 
   // ─── Time-update wiring ───────────────────────────────────────────────
+  const trackTime = !!onTimeUpdate;
   useEffect(() => {
-    if (!onTimeUpdate) return;
+    if (!trackTime) return;
     const video = getActiveVideo();
     if (!video) return;
 
@@ -469,13 +545,19 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       const start = !isArchive && ranges?.length ? ranges.start(0) : 0;
       const edge = ranges?.length ? ranges.end(ranges.length - 1) : video.duration;
       const end = isArchive ? video.duration : hls?.liveSyncPosition ?? edge;
-      onTimeUpdate(video.currentTime, Number.isFinite(end) ? end : start, !isArchive, start);
+      onTimeUpdateRef.current?.(video.currentTime, Number.isFinite(end) ? end : start, !isArchive, start);
     };
 
     video.addEventListener('timeupdate', handler);
-    return () => video.removeEventListener('timeupdate', handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onTimeUpdate, isArchive, streamUrls.length]);
+    if (props.dvr) video.addEventListener('loadeddata', handler);
+    // На паузе видео не шлёт timeupdate, но окно перемотки продолжает двигаться.
+    const timer = props.dvr && paused ? setInterval(handler, 1000) : undefined;
+    return () => {
+      clearInterval(timer);
+      video.removeEventListener('timeupdate', handler);
+      video.removeEventListener('loadeddata', handler);
+    };
+  }, [trackTime, isArchive, streamUrls.length, props.dvr, paused]);
 
   // ─── Volume routing ───────────────────────────────────────────────────
   useEffect(() => {
@@ -483,6 +565,9 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     if (!video) return;
     video.volume = volume;
     video.muted = volume === 0;
+    if (volume && maxAutoHeight.current != null && primaryHlsRef.current && video.audioTracks?.length === 1) {
+      video.audioTracks[0].enabled = true;
+    }
   }, [volume]);
 
   useEffect(() => {
@@ -524,12 +609,15 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
         onError={onPlaybackError}
         onEnded={props.onEnded}
         playsInline
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }}
+        style={{
+          position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none',
+          opacity: viewMode === 'single' ? 1 : 0, objectFit: props.cover ? 'cover' : 'contain',
+        }}
       />
-      <canvas
+      {viewMode !== 'single' && <canvas
         ref={canvasRef}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
-      />
+      />}
     </div>
   );
 });
@@ -537,10 +625,11 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
 function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' | 'onFirstFrame'> & {
   getVideo: () => HTMLVideoElement | null;
   source?: string;
-  onDetached?: () => void;
 }) {
   const { paused, source, cover } = options;
+  const direct = options.viewMode === 'single';
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = useRef<{ width: number; height: number }>();
   const latest = useRef(options);
   latest.current = options;
 
@@ -550,38 +639,52 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const ro = new ResizeObserver(() => {
-      canvas.width  = Math.round(canvas.offsetWidth  * dpr);
-      canvas.height = Math.round(canvas.offsetHeight * dpr);
+      size.current = { width: Math.round(canvas.offsetWidth * dpr), height: Math.round(canvas.offsetHeight * dpr) };
     });
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, []);
+  }, [direct]);
 
   // ─── Draw loop ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || paused) return;
+    if ((!canvas && !direct) || paused) return;
     let animId: number;
     let hasDrawnFrame = false;
+    let held: { time: number; width: number; height: number; mode: PlayerViewMode } | undefined;
 
     const draw = () => {
-      animId = requestAnimationFrame(draw);
       const video = latest.current.getVideo();
-      if (!video) {
-        if (hasDrawnFrame) latest.current.onDetached?.();
-        hasDrawnFrame = false;
+      const ready = video && video.readyState >= 2 && video.videoWidth;
+      // Для отдельного потока достаточно дождаться первого кадра. Копирование
+      // видео на холст в WebKit блокируется при отключении соседних камер.
+      if (direct && ready && !video.seeking) {
+        latest.current.onFirstFrame?.();
         return;
       }
-      if (video.readyState < 2 || !video.videoWidth) return;
+      animId = requestAnimationFrame(draw);
+      if (!ready || !canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const cw = canvas.width;
-      const ch = canvas.height;
+      const { width: cw, height: ch } = size.current ?? canvas;
       if (cw === 0 || ch === 0) return;
       const mv = latest.current.viewMode;
       const vw = video.videoWidth;
       const vh = video.videoHeight;
 
+      // На паузе перерисовываем только после перемотки, смены камеры или поворота экрана.
+      if (video.paused) {
+        if (video.seeking) return;
+        if (held && held.time === video.currentTime && held.width === cw && held.height === ch && held.mode === mv) {
+          return;
+        }
+        held = { time: video.currentTime, width: cw, height: ch, mode: mv };
+      } else held = undefined;
+
+      // Изменение размера очищает холст. Делаем это только вместе с отрисовкой
+      // кадра, чтобы при увеличении камеры не мелькал чёрный фон.
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
       if (mv === 'cam1' || mv === 'cam2' || mv === 'cam3' || mv === 'cam4') {
         const [qx, qy] = QUAD[mv];
         drawFrame(ctx, video, qx * vw / 2, qy * vh / 2, vw / 2, vh / 2, cw, ch, !!cover);
@@ -596,30 +699,9 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [source, paused, cover]);
+  }, [source, paused, cover, direct]);
 
   return canvasRef;
-}
-
-/** Ещё один ракурс того же видео. Подключение HLS, звук и повторы остаются у исходного плеера. */
-export function MatMirror({ player, viewMode, fallback }: {
-  player: RefObject<MatPlayerHandle>;
-  viewMode: PlayerViewMode;
-  fallback: ReactNode;
-}) {
-  const [ready, setReady] = useState(false);
-  const canvasRef = useMatCanvas({
-    getVideo: () => player.current?.getVideoElement() ?? null,
-    viewMode,
-    onFirstFrame: () => setReady(true),
-    onDetached: () => setReady(false),
-  });
-  return (
-    <>
-      {!ready && fallback}
-      <canvas ref={canvasRef} aria-hidden={!ready} className={`absolute inset-0 h-full w-full ${ready ? '' : 'opacity-0'}`} />
-    </>
-  );
 }
 
 MatPlayer.displayName = 'MatPlayer';

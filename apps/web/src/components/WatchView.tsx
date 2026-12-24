@@ -3,17 +3,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { CaretLeft, CaretRight, ChatCircle, Eye, X } from '@phosphor-icons/react';
-import { api } from '@/lib/api';
+import { api, type ApiSchemas } from '@/lib/api';
+import { liveChat } from '@/lib/bout-media';
 import { useQoeBeacon } from '@/hooks/useQoeBeacon';
+import { useCompositeZoom } from '@/hooks/useCameraZoom';
 import { usePlayerScreen } from '@/hooks/usePlayerScreen';
 import MatPlayer from './MatPlayer';
 import { WatchTiming, type WatchVenue } from './WatchTiming';
-import ViewSwitcher, { CameraSelect, nextCamera, type PlayerViewMode } from './ViewSwitcher';
+import ViewSwitcher, { CameraSelect, type ViewMode } from './ViewSwitcher';
 import { Chat } from './Chat';
 import { useCatalogDesktop } from './catalog/useCatalog';
 import { WatchBar, WatchIdle } from './WatchPanels';
 import { Header } from './Header';
 import { AdBanner } from './AdBanner';
+import { BoutReplays } from './BoutReplays';
+import { TournamentPlayer } from './TournamentMultiview';
 import { PlayerControls, usePlayback } from './PlayerControls';
 
 interface Me { sub: string; role: string; orgSlug?: string }
@@ -33,6 +37,8 @@ interface OrgWatch {
 
 interface StreamInfo {
   hlsUrl: string;
+  tournaments?: ApiSchemas['LiveTournamentDto'][];
+  replayEventId?: string;
   scoreboard?: WatchVenue[];
   feedMode: 'single' | 'composite';
 }
@@ -62,17 +68,13 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   });
   const isOwner = me?.orgSlug === orgSlug;
 
-  const [viewMode, setViewMode] = useState<PlayerViewMode>('multicam');
+  const [viewMode, setViewMode] = useState<ViewMode>('multicam');
+  const zoom = useCompositeZoom(viewMode, setViewMode);
   const [chatOpen, setChatOpen] = useState(true);
   const [overlayChat, setOverlayChat] = useState(false);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
   const [viewerCount, setViewerCount] = useState<number | null>(null);
   const touchStart = useRef<number>();
-
-  // Телеметрия ёмкости: сколько плееров реально тянут эфир и не рвётся ли у
-  // них воспроизведение. Только для живого просмотра — архив раздаётся из S3
-  // и на канал сервера не влияет.
-  const qoe = useQoeBeacon({ orgSlug, streamSlug: streamSlug ?? '', enabled: true });
 
   const apiUrl = previewKey
     ? `${apiBasePath}?key=${previewKey}`
@@ -116,40 +118,34 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
 
   // ── Derived state ───────────────────────────────────────────────────────
   const stream = canWatch ? streamData : undefined;
-  const compositeUrl = stream?.hlsUrl;
-
-  const screen = usePlayerScreen(!!compositeUrl && !desktop);
+  const publicStream = org?.streamIsPublic && !streamFailed && stream?.hlsUrl ? stream : undefined;
+  const eventId = publicStream?.replayEventId;
+  const withCameras = !!eventId && !!liveChat(stream?.hlsUrl ?? null);
+  const tournament = useQuery({
+    queryKey: ['public-event', eventId],
+    queryFn: ({ signal }) => api.get<ApiSchemas['EventDetailDto']>(
+      `/v1/public/events/${encodeURIComponent(eventId!)}`, { signal }),
+    enabled: withCameras,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const event = withCameras && tournament.data?.id === eventId && tournament.data?.isLive
+    ? tournament.data : undefined;
+  const linked = event?.venues.filter(v => v.hlsUrl === stream?.hlsUrl) ?? [];
+  const showTournament = event && linked.length > 0 && event.venues.filter(v => v.hlsUrl).length > 1;
+  const checkingCameras = withCameras && tournament.isPending;
+  const replayEventId = withCameras && tournament.data && !linked.length ? undefined : eventId;
+  const compositeUrl = checkingCameras ? undefined : stream?.hlsUrl;
+  // В сетке каждая камера передаёт собственные метрики через VenueVideo.
+  const qoe = useQoeBeacon({ orgSlug, streamSlug, enabled: !showTournament });
+  const screen = usePlayerScreen(!showTournament && !!compositeUrl && !desktop);
   const playback = usePlayback(compositeUrl, screen.full, !desktop);
   const showChat = screen.full ? overlayChat : chatOpen;
 
   useEffect(() => { if (!screen.full) setOverlayChat(false); }, [screen.full]);
   useEffect(() => {
-    if (!compositeUrl && screen.full) screen.close();
-  }, [compositeUrl, screen.full]);
-
-  function handleVideoClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!desktop) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      if (composite && !screen.full && e.clientX > rect.left + rect.width / 2) {
-        setViewMode(nextCamera);
-        playback.show();
-      } else {
-        playback.tap();
-      }
-      return;
-    }
-    playback.setMenu(false);
-    if (!stream || stream.feedMode === 'single') return;
-
-    if (viewMode !== 'multicam') { setViewMode('multicam'); return; }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    if      (x < 0.5 && y < 0.5) setViewMode('cam1');
-    else if (x >= 0.5 && y < 0.5) setViewMode('cam2');
-    else if (x < 0.5)             setViewMode('cam3');
-    else                           setViewMode('cam4');
-  }
+    if ((!compositeUrl || showTournament) && screen.full) screen.close();
+  }, [compositeUrl, screen.full, showTournament]);
 
   const archiveBasePath = `/watch/${orgSlug}/${streamSlug}/archive`;
   const archiveLink = previewKey
@@ -163,19 +159,36 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
   const retry = !org && orgFailed ? () => void reloadOrg()
     : org?.isLive && streamFailed ? () => void reloadStream() : undefined;
   const composite = stream?.feedMode === 'composite';
+  if (showTournament && event) {
+    return <div className="viewer-page viewer-watch flex flex-col" data-replays="">
+      <Header />
+      <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
+        hasImage={org?.hasImage} streamTitle={event.title} live archive={archiveLink} chatOpen={false}
+        tournamentId={event.id} />
+      <div className="watch-replays">
+        <TournamentPlayer key={event.id} event={event} phone={phone}
+          initial={linked.length === 1 ? linked[0].number : undefined}
+          watch={{ orgSlug, streamSlug, authorName: isOwner ? org?.name : undefined, authLoading: meLoading }}
+          refresh={() => { handleAccessChanged(); void tournament.refetch(); }} />
+      </div>
+    </div>;
+  }
   // Один экземпляр MatPlayer на весь эфир, в том числе при смене ориентации.
-  return <div className="viewer-page viewer-watch flex flex-col" data-expanded={screen.full || undefined}>
+  return <div className="viewer-page viewer-watch flex flex-col" data-expanded={screen.full || undefined}
+    data-replays={!!replayEventId && !screen.full || undefined}>
     {!screen.full && <Header />}
     {!screen.full && <WatchBar orgSlug={orgSlug} streamSlug={streamSlug} orgHref={orgHref} orgTitle={orgTitle}
       hasImage={org?.hasImage} streamTitle={accessDenied ? '' : streamTitle}
+      tournamentId={replayEventId} tournaments={publicStream?.tournaments}
       live={!!compositeUrl} archive={compositeUrl ? archiveLink : undefined}
       chatOpen={chatOpen} toggleChat={accessDenied ? undefined : () => setChatOpen(v => !v)} />}
 
     <div className="watch-stage flex-1 flex overflow-hidden" ref={screen.frame}
       data-player-full={screen.full || undefined}>
-      <div className="watch-video flex-1 relative overflow-hidden bg-black" onMouseMove={playback.onMouseMove}>
+      <div className="watch-video flex-1 relative overflow-hidden bg-black" {...playback.surface}>
         {compositeUrl ? <>
-          <div className="absolute inset-0 cursor-pointer" onClick={handleVideoClick}
+          <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
+            onClick={event => playback.onVideoClick(event, () => { if (composite) zoom.toggle(event); })}
             onTouchStart={event => {
               if (!screen.full && !desktop && event.touches.length === 1) touchStart.current = event.touches[0].clientY;
             }}
@@ -184,12 +197,13 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
               if (touchStart.current !== undefined && event.changedTouches[0].clientY - touchStart.current > 200) router.back();
               touchStart.current = undefined;
             }}>
-            <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? viewMode : 'multicam'}
+            <MatPlayer {...playback.media} streamUrl={compositeUrl} viewMode={composite ? zoom.displayMode : 'multicam'}
+              dvr={!!replayEventId}
               onStall={qoe.onStall} onFragLoad={qoe.onFragLoad} onAlive={qoe.onAlive} onRendition={qoe.onQuality} />
+            {!!stream?.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
+              player={playback.player} composite={composite} viewMode={zoom.displayMode}
+              inset={!desktop && screen.full && playback.visible} />}
           </div>
-          {!!stream.scoreboard?.length && <WatchTiming key={compositeUrl} venues={stream.scoreboard}
-            player={playback.player} composite={composite} viewMode={viewMode}
-            inset={!desktop && screen.full && playback.visible} />}
           {viewerCount !== null && <div className="watch-count">
             <Eye size={14} aria-hidden />{viewerCount}
           </div>}
@@ -199,7 +213,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
         </> : <WatchIdle denied={accessDenied} pending={!org || org.isLive} retry={retry}
           archive={org && !accessDenied ? archiveLink : undefined} />}
         {desktop && <AdBanner isFullscreen={screen.full} />}
-        {desktop && !screen.full && compositeUrl && <>
+        {desktop && !screen.full && compositeUrl && composite && <>
           <button type="button" aria-label="Выбор камеры" aria-expanded={viewPanelOpen}
             onClick={() => setViewPanelOpen(v => !v)}
             className="camera-toggle absolute top-1/2 -translate-y-1/2 z-10 bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/50 p-1.5 rounded-r-lg transition-all text-white"
@@ -207,12 +221,12 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
             {viewPanelOpen ? <CaretLeft size={14} /> : <CaretRight size={14} />}
           </button>
           {viewPanelOpen && <div className="absolute left-0 inset-y-0 w-40 bg-zinc-950/95 p-4 flex flex-col justify-center z-[9] overflow-y-auto">
-            <ViewSwitcher mode={viewMode} onChange={setViewMode} feedMode={stream?.feedMode} />
+            <ViewSwitcher mode={viewMode} onChange={zoom.select} feedMode={stream?.feedMode} />
           </div>}
         </>}
         {compositeUrl && <PlayerControls live playback={playback} toggleScreen={screen.toggle}>
           {!desktop && screen.full && <>
-            {composite && <CameraSelect mode={viewMode} onChange={setViewMode} />}
+            {composite && <CameraSelect mode={viewMode} onChange={zoom.select} />}
             <button type="button" aria-label={overlayChat ? 'Скрыть чат' : 'Открыть чат'}
               aria-expanded={overlayChat} aria-controls="watch-chat" onClick={() => setOverlayChat(v => !v)}>
               <ChatCircle aria-hidden />
@@ -220,7 +234,7 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
           </>}
         </PlayerControls>}
       </div>
-      {!desktop && !screen.full && composite && <ViewSwitcher mode={viewMode} onChange={setViewMode} compact />}
+      {!desktop && !screen.full && composite && <ViewSwitcher mode={viewMode} onChange={zoom.select} compact />}
       {!accessDenied && <div id="watch-chat" aria-hidden={!showChat}
         className="watch-chat overflow-hidden shrink-0 transition-[width] duration-200"
         style={{ width: showChat ? 300 : 0 }}>
@@ -228,11 +242,15 @@ export function WatchView({ orgSlug, streamSlug, phone = false }: WatchViewProps
           <X aria-hidden />Скрыть чат
         </button>}
         <div className="h-full" style={{ width: 300 }}>
-          {org && <Chat orgSlug={orgSlug} streamSlug={streamSlug} previewKey={previewKey}
+          {org && !checkingCameras && (!canWatch || stream) && <Chat orgSlug={orgSlug} streamSlug={streamSlug}
+            eventId={replayEventId} previewKey={previewKey}
             onViewersChange={setViewerCount} onAccessChanged={handleAccessChanged}
             authorName={isOwner ? (org.name ?? 'Автор') : undefined} authLoading={meLoading} />}
         </div>
       </div>}
     </div>
+    {replayEventId && !checkingCameras && !screen.full && <div className="watch-replays">
+      <BoutReplays key={replayEventId} eventId={replayEventId} venues={event?.venues} from="multiview" />
+    </div>}
   </div>;
 }

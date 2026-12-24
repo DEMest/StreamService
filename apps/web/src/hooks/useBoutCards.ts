@@ -1,13 +1,33 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { ApiRequestError, api, type ApiSchemas } from '@/lib/api';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
+import { eventPath } from '@/lib/catalog';
 import { usePublicScoreboard } from './usePublicScoreboard';
 
 type BoutCard = ApiSchemas['BoutCardDto'];
+export type BoutSection = 'matches' | 'schedule' | 'recordings' | 'results';
 
-async function loadCard(eventId: string, id: string, signal: AbortSignal) {
+export function useBoutSection(eventId: string, section: BoutSection, { mat, weight, live, limit }: {
+  mat?: string; weight?: string; live: boolean; limit?: number;
+}) {
+  return useInfiniteQuery({
+    queryKey: ['public-bouts', eventId, 'catalog', section, mat, weight, limit],
+    queryFn: ({ pageParam, signal }) => {
+      const query = new URLSearchParams({ section });
+      if (limit) query.set('limit', String(limit));
+      if (pageParam) query.set('cursor', pageParam);
+      if (mat) query.set('venueNumber', mat);
+      if (weight) query.set('weightClass', weight);
+      return api.get<ApiSchemas['BoutFeedPageDto']>(`/v1/public${eventPath(eventId)}/bouts?${query}`, { signal });
+    },
+    initialPageParam: null as string | null, getNextPageParam: page => page.nextCursor,
+    refetchInterval: live ? 15_000 : false, retry: retryRateLimitedRead,
+  });
+}
+
+async function loadBoutCard(eventId: string, id: string, signal: AbortSignal) {
   const url = `/v1/public/events/${encodeURIComponent(eventId)}/bouts?boutId=${encodeURIComponent(id)}&limit=1`;
   const { items: [card] } = await api.get<ApiSchemas['BoutFeedPageDto']>(url, { signal });
   return card?.id === id ? card : null;
@@ -75,7 +95,7 @@ export function useUpdatedCards(
   const replacements = useQueries({
     queries: changed.map(({ id, redAthlete, blueAthlete }) => ({
       queryKey: ['bout-athletes', eventId, id, redAthlete?.id, blueAthlete?.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) => loadCard(eventId, id, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => loadBoutCard(eventId, id, signal),
       staleTime: Infinity, gcTime: 0, retry: 1,
     })),
   });
@@ -127,7 +147,7 @@ export function useBoutRecording(eventId: string, bout: BoutCard | undefined, ch
     initialDataUpdatedAt: checkedAt ?? 0,
     queryFn: async ({ signal }) => {
       if (!pending) return null;
-      const card = await loadCard(eventId, pending.id, signal);
+      const card = await loadBoutCard(eventId, pending.id, signal);
       return card?.status === 'finished'
         && card.startedAt === pending.startedAt && card.endedAt === pending.endedAt
         ? card.recording : null;

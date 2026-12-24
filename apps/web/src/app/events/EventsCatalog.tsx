@@ -51,10 +51,8 @@ export function Headliner({ event }: { event: CatalogEvent }) {
           <Icon aria-hidden weight={Icon === Play ? 'fill' : 'bold'} />{label}
         </Link>
         <div className="af"><Bookmark id={`e-${event.id}`} /></div>
-        {!!info?.liveCount && info.venueCount > 1 ?
-          <Link className="catalog-outline" prefetch={false} href={`${path}/multiview`}>
-            <SquaresFour aria-hidden />Мультивью
-          </Link> : info?.source === 'local' && <TournamentSubscription eventId={event.id} subscribed={event.subscribed} compact />}
+        {!info?.liveCount && info?.source === 'local' &&
+          <TournamentSubscription eventId={event.id} subscribed={event.subscribed} compact />}
       </div>
     </div>
     <Link className="catalog-media-link" prefetch={false} href={href} aria-label={`${label} · ${event.title}`}>

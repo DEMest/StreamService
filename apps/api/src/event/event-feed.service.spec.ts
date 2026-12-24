@@ -132,6 +132,17 @@ describe('публичная лента турниров', () => {
     expect(page.items[0]).not.toHaveProperty('posterPath');
   });
 
+  it('отмечает на афише только доступную зрителю трансляцию и не раскрывает данные потока', async () => {
+    const streams = [publicStream, { ...publicStream, isPublic: false }, { ...publicStream, orgId: 'other' },
+      { ...publicStream, isLive: false }];
+    const events = streams.map((stream, i) => ({ ...event, id: 'event' + i, venues: [{ ...venue, stream }] }));
+    db.$queryRaw.mockResolvedValue(events);
+    prisma.event.findMany.mockResolvedValue(events);
+    const page = await service.listEvents({ limit: 5 });
+    expect(page.items.map(item => !!item.hasLiveVideo)).toEqual([true, false, false, false]);
+    for (const card of page.items) expect(card.venues[0]).not.toHaveProperty('stream');
+  });
+
   it('скрывает видео и стоп-кадр закрытого или чужого потока, сохраняя ковёр', async () => {
     prisma.event.findFirst.mockResolvedValue({
       ...event,

@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import { api, type ApiSchemas } from '@/lib/api';
-import { computeCanvasLayout } from '@/lib/canvas-layout-presets';
-import { ordered, type Panel, type Preset, type ScorePosition } from '@/lib/viewer-layout';
-import { buttonClass, ErrorMessage, Field, inputClass, primaryClass, studioEventsUrl } from './tournament/StudioFields';
+import { computeCanvasLayout, tileStyle } from '@/lib/canvas-layout-presets';
+import { cameraPages, groupSources, ordered, type Preset, type ScorePosition } from '@/lib/viewer-layout';
+import { buttonClass, ErrorMessage, inputClass, primaryClass, studioEventsUrl } from './tournament/StudioFields';
 
 type Tile = {
   id: string;
   name: string;
   thumbnail?: string;
+  streamId?: string | null;
   quad?: number | null;
   live?: boolean;
 };
@@ -19,11 +20,19 @@ type Props = { items: Tile[]; refresh: () => Promise<unknown> } & (
   | { eventId?: undefined; layout?: ApiSchemas['OverviewLayoutDto'] | null }
 );
 
+const sourceId = (tile: Tile) => tile.streamId ?? tile.id;
+
 const presets: [Preset, string][] = [['grid', 'Сетка'], ['lead', 'Главный слева'], ['row', 'В ряд'], ['stack', 'Столбец']];
 const scores: [ScorePosition, string][] = [
-  ['below', 'Под видео'], ['above', 'Над видео'], ['overlayTop', 'В кадре сверху'],
+  ['overlayTop', 'В кадре сверху'],
   ['overlayBottom', 'В кадре снизу'], ['hidden', 'Скрыть'],
 ];
+
+function scorePosition(value?: ScorePosition) {
+  if (value === 'above') return 'overlayTop';
+  if (!value || value === 'below') return 'overlayBottom';
+  return value;
+}
 
 function TilePicture({ item }: { item: Tile }) {
   const [failed, setFailed] = useState(false);
@@ -55,7 +64,8 @@ function LayoutForm(props: Props) {
   const tournament = eventId !== undefined;
   const layout = props.layout;
   const [preset, setPreset] = useState<Preset>(layout?.preset ?? 'grid');
-  const [panel, setPanel] = useState<Panel>(props.eventId ? props.layout?.panel ?? 'right' : 'right');
+  // Сохраняем поле старого API. Место справа в новом плеере занимает чат.
+  const panel = props.eventId ? props.layout?.panel ?? 'right' : 'right';
   const [positions, setPositions] = useState<Record<string, ScorePosition>>(() =>
     Object.fromEntries((props.eventId ? props.layout?.tiles ?? [] : []).map(t => [t.id, t.score])));
   const [order, setOrder] = useState(() => layout && ('tiles' in layout ? layout.tiles.map(t => t.id) : layout.order));
@@ -65,9 +75,14 @@ function LayoutForm(props: Props) {
   const [error, setError] = useState<unknown>();
   const tiles = ordered(items, order ?? undefined, item => item.id);
   const live = tiles.filter(t => t.live);
-  const preview = tournament ? tiles : (live.length >= 2 ? live : tiles).slice(0, 4);
-  const side = tournament && (panel === 'left' || panel === 'right');
-  const canvas = tournament ? null : computeCanvasLayout(preview.length, { preset, isMobile: false });
+  const [page, setPage] = useState(0);
+  const itemsToShow = !tournament && live.length >= 2 ? live : tiles;
+  const pages = cameraPages(itemsToShow, false, sourceId);
+  const index = Math.min(page, pages.length - 1);
+  const preview = pages[index];
+  const groups = groupSources(preview, sourceId);
+  const canvas = computeCanvasLayout(groups.size, { preset, isMobile: false });
+  const slots = new Map(Array.from(groups.keys(), (key, i) => [key, canvas.tiles[i]]));
 
   function swap(from: string, to: string) {
     setSelected(undefined);
@@ -115,66 +130,66 @@ function LayoutForm(props: Props) {
         {name}
       </button>)}
     </div>
-    {tournament && <Field label="Панель выбранного ковра">
-      <select className={inputClass} value={panel} onChange={e => setPanel(e.target.value as Panel)}>
-        <option value="right">Справа</option><option value="left">Слева</option>
-        <option value="above">Над сеткой</option><option value="below">Под сеткой</option>
-      </select>
-    </Field>}
     <div>
       <h3 className="mb-1 text-sm font-semibold">Предпросмотр</h3>
       <p className="mb-3 text-xs leading-5 text-studio-muted">
         Перетащите плитку на другую или нажмите на две плитки по очереди.
-        {tournament ? ' Прочерки обозначают место для счёта. На ковре без видео табло остаётся видимым. На узком экране сетка и панель адаптируются по ширине.'
-          : ' Зрители видят до четырёх публичных каналов в эфире. На телефоне они идут друг под другом.'}
+        {tournament ? ' Порядок задаёт кнопки камер и расположение отдельных потоков. '
+          + 'Четверти одного потока остаются в исходном кадре. Табло UWWTiming настраивается отдельно.'
+          : ' В эфире видны только открытые каналы.'}
+        {' '}На компьютере в группе до 16 камер, на телефоне до четырёх.
+        Если потоков в группе больше четырёх, плеер подбирает сетку автоматически.
       </p>
-      <div className={`flex max-h-96 gap-2 overflow-auto rounded-lg bg-black p-2 ${side ? 'items-center' : 'flex-col'}`}>
-        {tournament && <div className={`shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300 ${side ? 'w-1/4' : ''}
-          ${panel === 'right' || panel === 'below' ? 'order-last' : ''}`}>Табло<strong className="block text-white">— : —</strong></div>}
-        <div className="relative mx-auto grid w-full min-w-0 flex-auto items-center gap-1" style={canvas ? {
-          aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect, flexShrink: 0,
-        } : {
-          maxWidth: preset === 'stack' ? '10rem' : preset === 'grid' ? '32rem' : undefined,
-          gridTemplateColumns: preview.length < 2 || preset === 'stack' ? '1fr' : preset === 'lead' ? '2fr 1fr'
-            : `repeat(${preset === 'row' ? Math.min(preview.length, 4) : 2}, minmax(0, 1fr))`,
+      <div className="flex max-h-96 items-center gap-2 overflow-auto rounded-lg bg-black p-2">
+        {tournament && <div
+          className="order-last w-1/4 shrink-0 rounded-md bg-zinc-800 p-2 text-center text-xs text-zinc-300">
+          Чат турнира
+        </div>}
+        <div className="relative mx-auto w-full min-w-0" style={{
+          aspectRatio: canvas.aspect, maxWidth: 360 * canvas.aspect,
         }}>
-          {preview.map((item, index) => {
-            const score = positions[item.id] ?? 'below';
-            const rect = canvas?.tiles[index];
-            const center = tournament && preset === 'grid' && preview.length === 3 && index === 2;
+          {preview.map(item => {
+            const score = scorePosition(positions[item.id]);
+            const key = sourceId(item);
+            const rect = slots.get(key)!;
+            const quad = groups.get(key)!.length > 1 ? item.quad : null;
             return <button key={item.id} type="button" draggable={!busy} aria-pressed={selected === item.id}
-              aria-label={`Позиция ${index + 1} · ${item.name}`}
-              className={`${rect ? 'absolute' : 'relative'} flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs aria-pressed:border-studio-primary
-                ${center ? 'col-span-2 w-1/2 justify-self-center' : ''}`}
-              style={rect && canvas ? {
-                left: `${100 * rect.x}%`, top: `${100 * rect.y * canvas.aspect}%`,
-                width: `${100 * rect.w}%`, height: `${100 * rect.h * canvas.aspect}%`,
-              } : preset === 'lead' && index === 0 && preview.length > 2 ? { gridRow: `span ${preview.length === 4 ? 3 : 2}` } : undefined}
+              aria-label={`Позиция ${itemsToShow.indexOf(item) + 1} · ${item.name}`}
+              className="absolute flex min-w-0 cursor-grab flex-col overflow-hidden rounded-md border-2 border-transparent bg-zinc-900 text-xs aria-pressed:border-studio-primary"
+              style={tileStyle(rect, canvas.aspect, quad)}
               onDragStart={e => e.dataTransfer.setData('application/x-viewer-tile', item.id)}
               onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); swap(e.dataTransfer.getData('application/x-viewer-tile'), item.id); }}
               onClick={() => selected ? swap(selected, item.id) : setSelected(item.id)}>
-              <span className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-700 to-zinc-950">
+              <span className="relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-700 to-zinc-950">
                 <TilePicture key={item.thumbnail} item={item} />
                 <span className="relative max-w-full truncate rounded bg-black/70 px-1.5 py-1 text-white">{item.name}</span>
               </span>
               {tournament && score !== 'hidden' && <strong className={`w-full bg-black/80 text-center text-white
-                ${score === 'above' ? 'order-first' : score === 'overlayTop' ? 'absolute top-0' : score === 'overlayBottom' ? 'absolute bottom-0' : ''}`}>
+                ${score === 'overlayTop' ? 'absolute top-0' : 'absolute bottom-0'}`}>
                 — : —
               </strong>}
             </button>;
           })}
         </div>
       </div>
+      {pages.length > 1 && <div className="mt-2 flex items-center justify-center gap-3 text-sm">
+        <button type="button" aria-label="Предыдущие камеры" className={buttonClass}
+          disabled={!index} onClick={() => setPage(index - 1)}>←</button>
+        <span aria-live="polite">{index + 1} / {pages.length}</span>
+        <button type="button" aria-label="Следующие камеры" className={buttonClass}
+          disabled={index === pages.length - 1} onClick={() => setPage(index + 1)}>→</button>
+      </div>}
     </div>
-    {tournament && <p className="text-sm font-medium">Положение табло на каждом ковре</p>}
+    {tournament && <p className="text-sm font-medium">Положение ручного табло</p>}
     <ol className="max-h-96 divide-y divide-studio-line overflow-auto">
       {tiles.map(({ id, name, live }, i) => <li key={id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
         <span className="min-w-0 flex-1 basis-32 break-words">{i + 1}. {name}
           {live && <span className="ml-2 text-xs text-studio-success">В эфире</span>}
         </span>
         {tournament && <select className={`${inputClass} order-last sm:order-none sm:!w-auto`} aria-label={`Табло · ${name}`}
-          value={positions[id] ?? 'below'} onChange={e => setPositions({ ...positions, [id]: e.target.value as ScorePosition })}>
+          value={scorePosition(positions[id])}
+          onChange={e => setPositions({ ...positions, [id]: e.target.value as ScorePosition })}>
           {scores.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
         </select>}
         <div className="flex gap-1">

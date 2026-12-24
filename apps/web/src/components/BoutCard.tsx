@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
-import type { ApiSchemas } from '@/lib/api';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowsClockwise, ArrowsOut, CaretLeft, ChatCircle, SpeakerHigh, SpeakerSlash, X,
+} from '@phosphor-icons/react';
+import { api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { boutMedia } from '@/lib/bout-media';
 import { BOUT_STATUS_LABELS } from '@/lib/scoreboard';
-import { latestTiming, type Timeline, type Timing } from '@/lib/timing';
-import { TimingOverlay } from './TimingOverlay';
+import { latestTiming, recordingTimingAt, type Timeline, type Timing } from '@/lib/timing';
+import { usePlayback } from './PlayerControls';
+import { BoutRecordingView } from './BoutRecordingView';
+import { BroadcastBoard, TimingOverlay } from './TimingOverlay';
+import { TimingFrame } from './WatchTiming';
 import { AthleteFace } from './AthleteFace';
 import { BoutCardBack, PartnerLogo } from './BoutCardBack';
 import { BoutCardMedia, BoutElapsedTime } from './BoutCardMedia';
@@ -16,6 +22,25 @@ import { Chat } from './Chat';
 import type { MatPlayerHandle } from './MatPlayer';
 
 type Bout = ApiSchemas['BoutCardDto'];
+
+function RecordingOverlay({ eventId, bout, position, bottom }: {
+  eventId: string; bout: Bout; position: number; bottom: boolean;
+}) {
+  const { data } = useQuery({
+    queryKey: ['bout-recording-timing', eventId, bout.id, bout.endedAt],
+    queryFn: ({ signal }) => api.get<ApiSchemas['BoutRecordingTimingDto']>(
+      `/v1/public/events/${encodeURIComponent(eventId)}/bouts/${encodeURIComponent(bout.id)}/recording/${Date.parse(bout.endedAt!)}/timing`,
+      { signal },
+    ),
+    staleTime: 60_000, retry: retryRateLimitedRead,
+  });
+  if (!data) return null;
+  const point = recordingTimingAt(data, bout.id, position);
+  if (!point) return null;
+  const settings = data.settings;
+  return <BroadcastBoard point={point} time={point.at} venueName={settings.name} bottom={bottom}
+    design={settings.overlayStyle} logo={settings.logoUrl} background={settings.backgroundUrl} />;
+}
 
 function Action({ label, children, onClick, pressed }: {
   label: string;
@@ -38,14 +63,16 @@ function Action({ label, children, onClick, pressed }: {
   );
 }
 
-function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
+function VideoScore({ bout, active, venueName }: { bout: Bout; active: boolean; venueName?: string | null }) {
   const { red, blue } = boutLastNames(bout);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-xs font-semibold sm:gap-4 sm:text-base">
       <span className={`rounded-lg px-1.5 py-1 text-center text-[10px] leading-tight sm:px-3 sm:text-sm ${
         bout.status === 'live' ? 'bg-red-600' : 'bg-zinc-700'}`}>
         {BOUT_STATUS_LABELS[bout.status]}<span className="hidden sm:inline"> · </span>
-        <span className="block sm:inline">Ковёр {bout.venueNumber}</span>
+        <span className="block max-w-[25vw] truncate sm:inline-block sm:align-bottom">
+          {venueName || `Ковёр ${bout.venueNumber}`}
+        </span>
       </span>
       <span className="flex-1 truncate text-right text-rose-200">{red || 'Красный'}</span>
       <span className="text-lg font-bold tabular-nums sm:text-3xl" aria-label={`Счёт ${bout.redScore} : ${bout.blueScore}`}>
@@ -60,12 +87,14 @@ function VideoScore({ bout, active }: { bout: Bout; active: boolean }) {
 export function BoutVideoScore({ eventId, bout, active, timing, venueName }: {
   eventId: string; bout: Bout; active: boolean; timing?: Timing; venueName?: string | null;
 }) {
+  const venue = venueName || `Ковёр ${bout.venueNumber}`;
+  const meta = [venue, timing?.discipline, timing?.stage];
   return (
     <div className="bout-summary border px-3 py-2.5 sm:px-5 sm:py-4
       landscape:max-lg:p-2 lg:col-start-2 lg:row-start-1">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs font-medium">
         <span className="min-w-0 truncate text-zinc-300">
-          {[venueName || `Ковёр ${bout.venueNumber}`, timing?.discipline, timing?.stage].filter(Boolean).join(' · ')}
+          {meta.filter(Boolean).join(' · ')}
         </span>
         <span className={bout.status === 'live' ? 'font-bold text-emerald-400' : 'text-zinc-400'}>
           {BOUT_STATUS_LABELS[bout.status]}
@@ -90,10 +119,9 @@ export function BoutVideoScore({ eventId, bout, active, timing, venueName }: {
   );
 }
 
-export function BoutCard({
-  eventId, partner, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
-  sidePanel, timeline, onStall, onPosition, venueName,
-}: {
+type BoutCardProps = {
+  sidebar?: ReactNode;
+  wide?: boolean;
   eventId: string;
   partner?: ApiSchemas['EventPartnerDto'] | null;
   bout: Bout;
@@ -106,15 +134,35 @@ export function BoutCard({
   expanded: boolean;
   onReady?: () => void;
   sidePanel: boolean;
+  single?: boolean;
   timeline?: Timeline;
   venueName?: string | null;
   onStall?: () => void;
   onPosition?: (at: number) => void;
   expand: () => void;
   collapse: () => void;
-}) {
+};
+
+export function BoutCard(props: BoutCardProps) {
+  return props.single && props.bout.status === 'finished' && props.bout.recording
+    ? <RecordingCard {...props} /> : <Card {...props} />;
+}
+
+// Управление архивом нужно одной открытой схватке, а не каждому превью в ленте.
+function RecordingCard(props: BoutCardProps) {
+  const recording = usePlayback(props.bout.recording?.hlsUrl, props.expanded, !props.wide, props.sound ? 1 : 0);
+  return <Card {...props} recording={recording} />;
+}
+
+function Card({
+  eventId, partner, bout, active, visible, warm, sound, onSound, onAccessChanged, expanded, onReady, expand, collapse,
+  sidePanel, timeline, onStall, onPosition, venueName, recording, sidebar,
+}: BoutCardProps & { recording?: ReturnType<typeof usePlayback> }) {
   const { hlsUrl, thumbnailUrl, viewMode, chat } = boutMedia(bout);
-  const player = useRef<MatPlayerHandle>(null);
+  const feedPlayer = useRef<MatPlayerHandle>(null);
+  const player = recording?.player ?? feedPlayer;
+  const recordedTiming = bout.status === 'finished' && !!bout.endedAt && bout.recording?.hasTiming;
+  const [position, setPosition] = useState(0);
   const timed = bout.status === 'live' ? latestTiming(timeline, bout.id) : undefined;
   const chatDialog = useRef<HTMLDialogElement>(null);
   const [back, setBack] = useState(false);
@@ -135,6 +183,7 @@ export function BoutCard({
 
   useEffect(() => {
     setAudioBlocked(false);
+    setPosition(0);
   }, [active, hlsUrl]);
 
   useEffect(() => {
@@ -145,11 +194,12 @@ export function BoutCard({
     if (!active || !hlsUrl || bout.status !== 'finished') return;
     // После конца записи или ошибки VenueVideo уже размонтировал плеер.
     if (!player.current?.getVideoElement()) setRestart((value) => value + 1);
+    recording?.setPaused(false);
     setReplay({ src: hlsUrl, start, end });
     setBack(false);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!replay) return;
     if (!active || back || hlsUrl !== replay.src) {
       setReplay(undefined);
@@ -157,11 +207,22 @@ export function BoutCard({
     }
     const video = player.current?.getVideoElement();
     if (!video) return;
-    const seek = () => { video.currentTime = replay.start; };
+    // Возвращаясь с оборота, задаём позицию до play(). Иногда WebKit подтверждает
+    // seeked на старом кадре. Повторяем один раз, пока зритель сам не сдвинул бегунок.
+    let waiting = false;
+    const seeked = () => {
+      waiting = false;
+      if (Math.abs(video.currentTime - replay.start) > .5) player.current?.seekTo(replay.start);
+    };
+    const seek = () => {
+      video.addEventListener('seeked', seeked, { once: true });
+      player.current?.seekTo(replay.start);
+      waiting = video.seeking;
+    };
     if (video.readyState >= 1) seek();
     else video.addEventListener('loadedmetadata', seek, { once: true });
     const checkEnd = () => {
-      if (replay.end !== undefined && video.currentTime >= replay.end) setBack(true);
+      if (!waiting && !video.seeking && replay.end !== undefined && video.currentTime >= replay.end) setBack(true);
     };
     const finish = () => setBack(true);
     if (replay.end !== undefined) {
@@ -170,6 +231,7 @@ export function BoutCard({
     }
     return () => {
       video.removeEventListener('loadedmetadata', seek);
+      video.removeEventListener('seeked', seeked);
       video.removeEventListener('timeupdate', checkEnd);
       video.removeEventListener('ended', finish);
     };
@@ -206,6 +268,33 @@ export function BoutCard({
   ) : null;
 
   function renderFrame(media: ReactNode, showVideo: boolean) {
+    const overlays = <>
+      {showVideo && bout.recording?.partial && (
+        <span className="pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-[max(0.5rem,env(safe-area-inset-left))] rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">
+          Запись до обрыва
+        </span>
+      )}
+      {showVideo && active && timed && timeline && <TimingOverlay
+        timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
+        venueName={venueName} onPosition={onPosition} />}
+      {showVideo && active && !back && recordedTiming && <TimingFrame player={player} split={!!recording}>
+        <RecordingOverlay eventId={eventId} bout={bout} position={recording?.time.position ?? position} bottom={!!partner} />
+      </TimingFrame>}
+      {!back && partner && (active || warm) && (
+        <div className={`bout-partner absolute left-2 ${expanded && !recording ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
+          <PartnerLogo partner={partner} />
+        </div>
+      )}
+    </>;
+    const details = back && active && (
+      <BoutCardBack eventId={eventId} bout={bout} partner={partner} play={playRecording} standalone={!!recording} />
+    );
+    if (recording) return <BoutRecordingView eventId={eventId} bout={bout} venueName={venueName} active={active}
+      playback={recording} ready={showVideo} toggleScreen={expanded ? collapse : expand}
+      sidebar={sidebar} back={details} flip={() => setBack(!back)} onSeek={() => setReplay(undefined)}>
+      {media}{overlays}
+    </BoutRecordingView>;
+
     // В свёрнутой горизонтальной ленте подгоняем ширину видео 16:9 под
     // высоту article. Справа оставляем место для табло, пяти кнопок и зазора.
     const compactLayout = showVideo && !back ? `landscape:max-lg:grid landscape:max-lg:grid-cols-[minmax(0,1fr)_16.25rem]
@@ -225,19 +314,7 @@ export function BoutCard({
         <div data-bout-media={expanded ? 'full' : 'inline'}
           className={expanded ? expandedMedia : `relative overflow-hidden rounded-xl bg-zinc-900 ${inlineMedia}`}>
           <div className={showVideo ? 'h-full' : ''}>{media}</div>
-          {showVideo && bout.recording?.partial && (
-            <span className="pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-[max(0.5rem,env(safe-area-inset-left))] rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">
-              Запись до обрыва
-            </span>
-          )}
-          {showVideo && active && timed && timeline && <TimingOverlay
-            timeline={timeline} player={player} bottom={expanded || !!partner} boutId={bout.id}
-            venueName={venueName} onPosition={onPosition} />}
-          {!back && partner && (active || warm) && (
-            <div className={`bout-partner absolute left-2 ${expanded ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'top-2'}`}>
-              <PartnerLogo partner={partner} />
-            </div>
-          )}
+          {overlays}
         </div>
       </div>
     );
@@ -247,20 +324,20 @@ export function BoutCard({
       : `flex w-full max-w-3xl
       lg:max-w-[min(100%,calc(155dvh_-_8rem))] flex-col gap-3 sm:gap-4 ${compactLayout}`}>
       {frame}
-      {back && active && (
+      {details && (
         <div className={expanded ? `grid h-full items-center overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))]
           pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]
           pr-[calc(4rem+env(safe-area-inset-right))]` : ''}>
-          <BoutCardBack eventId={eventId} bout={bout} partner={partner} play={playRecording} />
+          {details}
         </div>
       )}
       {expanded && (
-        <div className="absolute inset-x-0 top-0 flex items-center gap-1 bg-black/70 pb-1 sm:gap-3
+        <div className="bout-overlay-header absolute inset-x-0 top-0 flex items-center gap-1 bg-black/70 pb-1 sm:gap-3
           pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]
           pt-[max(0.25rem,env(safe-area-inset-top))]">
           <Action label="Закрыть полноэкранный режим" onClick={active ? collapse : undefined}><CaretLeft size={22} /></Action>
-          {showVideo && !timed && <div className="min-w-0 flex-1">
-            <VideoScore bout={bout} active={active} />
+          {showVideo && !timed && !recordedTiming && <div className="min-w-0 flex-1">
+            <VideoScore bout={bout} active={active} venueName={venueName} />
             <BoutResult bout={bout} />
           </div>}
         </div>
@@ -270,7 +347,7 @@ export function BoutCard({
           flex flex-col gap-2 [@media(max-height:280px)]:flex-row`
         : 'bout-actions flex justify-center gap-2.5'} aria-label="Действия со схваткой">
         <BoutLike eventId={eventId} bout={bout} active={active} />
-        <Action label="Чат ковра" onClick={active && chat ? () => {
+        <Action label="Чат турнира" onClick={active && chat ? () => {
           chatDialog.current?.showModal();
           setChatOpen(true);
         } : undefined}><ChatCircle size={20} /></Action>
@@ -293,36 +370,40 @@ export function BoutCard({
         key={restart}
         eventId={eventId}
         bout={bout}
-        cover={expanded}
+        cover={expanded && !recording}
+        standaloneRecording={!!recording}
         onReady={onReady}
         onStall={onStall}
         timeline={timeline}
         playback={playback}
-        volume={muted ? 0 : 1}
+        controls={recording ? { paused: recording.paused, onTimeUpdate: recording.media.onTimeUpdate,
+          onQualityChange: recording.media.onQualityChange }
+          : active && recordedTiming ? { paused: false, onTimeUpdate: setPosition } : undefined}
+        volume={recording?.volume ?? (muted ? 0 : 1)}
         playerRef={player}
         pending={pending ?? (timed ? <div className="grid h-full place-items-center">Загружаем эфир…</div> : null)}
-        onMutedFallback={() => setAudioBlocked(true)}
+        onMutedFallback={recording?.media.onMutedFallback ?? (() => setAudioBlocked(true))}
         renderFrame={renderFrame}
       />
 
-      <dialog
+      {!recording && <dialog
         ref={chatDialog}
         className={`viewer-page bout-chat max-h-none max-w-none backdrop:bg-black/70 ${expanded
           ? 'ml-auto mr-0 h-dvh w-[min(100%,24rem)] pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]'
           : 'w-[min(calc(100%-2rem),30rem)] rounded-3xl'}`}
-        aria-label="Чат ковра"
+        aria-label="Чат турнира"
         onClose={() => setChatOpen(false)}
       >
         <div className={`flex flex-col ${expanded ? 'h-full' : 'h-[min(65dvh,28rem)]'}`}>
           <div className="flex items-center justify-between border-b px-3 py-1.5">
-            <span className="font-semibold">Чат · ковёр {bout.venueNumber}</span>
+            <span className="font-semibold">Чат турнира</span>
             <Action label="Закрыть чат" onClick={() => chatDialog.current?.close()}><X size={19} /></Action>
           </div>
           <div className="min-h-0 flex-1">
-            {chatOpen && chat && active && <Chat {...chat} onAccessChanged={onAccessChanged} />}
+            {chatOpen && chat && active && <Chat {...chat} eventId={eventId} onAccessChanged={onAccessChanged} />}
           </div>
         </div>
-      </dialog>
+      </dialog>}
     </>
   );
 }

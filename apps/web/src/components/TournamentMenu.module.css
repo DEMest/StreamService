@@ -1,0 +1,193 @@
+.bar {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 1em;
+  min-height: var(--menu-height, 52px);
+  touch-action: pan-y pinch-zoom;
+}
+.bar h1 {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(16px, 1.4vw, 22px);
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+.bar > a {
+  flex: none;
+  min-height: 44px;
+  padding: 0 clamp(12px, 1.25vw, 25px);
+  font-size: clamp(14px, 1.1vw, 18px);
+  font-weight: 560;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+}
+.trigger, .title button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  gap: .55em;
+  font-size: 15px;
+  font-weight: 600;
+}
+.trigger {
+  padding-right: 1em;
+  position: relative;
+}
+.trigger::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  height: 20px;
+  width: 1px;
+  background: var(--line);
+}
+.trigger:hover { color: var(--blue); }
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  color: #c72412;
+  font-weight: 650;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.live::before {
+  content: '';
+  width: .56em;
+  height: .56em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sidebar {
+  --sidebar-width: clamp(176px, 13vw, 212px);
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  width: var(--sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  margin-inline-end: var(--sections-gap, clamp(12px, 1.3vw, 26px));
+  overflow: hidden;
+}
+.sidebar[aria-hidden=true] {
+  width: 0;
+  margin-inline-end: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar {
+    transition: width .26s cubic-bezier(.25,.75,.25,1), margin-inline-end .26s cubic-bezier(.25,.75,.25,1),
+      opacity .2s ease, visibility .26s;
+  }
+  .sidebar .items { animation: slide .26s cubic-bezier(.25,.75,.25,1); }
+}
+/* Меняется место под панель. Сами пункты выезжают целиком, не сжимаясь. */
+.sidebar .items {
+  flex: none;
+  width: var(--sidebar-width);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: var(--cover-radius, 14px);
+  color: var(--ink);
+  background: var(--paper);
+}
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  font-size: clamp(14px, 1vw, 16px);
+  font-weight: 560;
+}
+.items > :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  line-height: 1.2;
+  padding: .52em .65em;
+  border-radius: .82em;
+  gap: .55em;
+  text-align: left;
+}
+.sidebar .items > :is(a, button) {
+  flex: 0 1 44px;
+  min-height: 36px;
+  gap: .45em;
+  padding-inline: .5em;
+  white-space: nowrap;
+}
+.items > :is(a, button):focus-visible { outline-offset: -2px; }
+.items svg { flex: none; }
+.items > :is(a, button):hover { color: var(--blue); background: var(--wash); }
+.items > :is(a, button)[aria-current] { color: var(--paper); background: var(--ink); }
+.items :is(a,button) > span {
+  flex: none;
+  margin-left: auto;
+  padding: .2em .5em;
+  color: var(--low);
+  background: var(--wash);
+  border-radius: 99px;
+  font-size: .83em;
+}
+.items [aria-current] > span { color: inherit; background: #ffffff30; }
+.drawer {
+  touch-action: pan-y pinch-zoom;
+  color-scheme: light;
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: min(86vw, 360px);
+  height: 100dvh;
+  max-height: none;
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  animation: slide .2s ease-out;
+}
+.drawer::backdrop { background: #080b1766; }
+.drawer > div {
+  min-height: 100%;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: .75em .75em .75em 1.5em;
+  gap: .5em;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.drawer .items { padding: 1em; font-size: 16px; }
+.drawer .items :is(a,button) { min-height: 48px; }
+@media (width < 1024px) {
+  .bar { gap: .55em; }
+  .trigger { padding: 0; margin-left: -.75em; }
+  .trigger::after { display: none; }
+  .live { font-size: 12px; }
+}
+@media (width < 640px) {
+  .bar > a + h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+}
+@keyframes slide { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .drawer { animation: none; }
+}
