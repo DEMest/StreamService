@@ -89,21 +89,21 @@ it.each([false, true])('на ручной паузе не даёт HLS сдви�
   }
 });
 
-it('в сетке отключает фоновую дорожку после первого кадра и возвращает её при выборе камеры', () => {
+it.each([true, false])('отключает фоновую дорожку только в сетке, плитка = %s', gridTile => {
   const track = { enabled: true };
   const video = Object.assign(new EventTarget(), {
     audioTracks: [track], readyState: 1, paused: true, pause: jest.fn(), play: jest.fn().mockResolvedValue(undefined),
   });
   const render = (volume: number) => <MatPlayer streamUrl="/live.m3u8" viewMode="multicam"
-    volume={volume} maxAutoHeight={240} paused={false} dvr />;
+    volume={volume} maxAutoHeight={gridTile ? 240 : 1080} gridTile={gridTile} paused={false} dvr />;
   let tree!: ReactTestRenderer;
   try {
     act(() => { tree = create(render(0), { createNodeMock: n => n.type === 'video' ? video : null }); });
     expect(track.enabled).toBe(true);
-    expect(video.play).not.toHaveBeenCalled();
+    if (gridTile) expect(video.play).not.toHaveBeenCalled();
     video.readyState = 2;
     video.dispatchEvent(new Event('loadeddata'));
-    expect(track.enabled).toBe(false);
+    expect(track.enabled).toBe(!gridTile);
     expect(video.play).toHaveBeenCalledTimes(1);
     act(() => tree.update(render(.5)));
     expect(track.enabled).toBe(true);

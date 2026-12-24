@@ -7,6 +7,7 @@ jest.mock('@phosphor-icons/react', () => new Proxy({}, { get: (_, key) => key ==
 jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
 jest.mock('./BoutReplays', () => ({ BoutReplays: () => null }));
 let mockLayout: unknown;
+let mockCatalog: unknown;
 let mockFirstUrl: string | null;
 let mockFirstQuad: number | null;
 let mockSecondUrl: string;
@@ -18,6 +19,7 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: {
       id: 'cup',
+      catalog: mockCatalog,
       multiviewLayout: mockLayout,
       venues: [
         { id: 'a', number: 1, hlsUrl: mockFirstUrl, quad: mockFirstQuad },
@@ -77,6 +79,7 @@ beforeEach(() => {
     cancelAnimationFrame: clearTimeout,
   });
   mockLayout = undefined;
+  mockCatalog = undefined;
   mockFirstUrl = '/a.m3u8';
   mockFirstQuad = null;
   mockSecondUrl = '/b.m3u8';
@@ -279,6 +282,91 @@ it('при приближении сохраняет старый кадр до 
   expect(drawImage).toHaveBeenLastCalledWith(video, 640, 0, 640, 360, 0, 0, 960, 540);
 });
 
+it('показывает предыдущую камеру со звуком до первого кадра новой, затем оставляет только новую', () => {
+  const first = videos[0];
+  first.readyState = 2;
+  advance(20);
+  click('Камера 1');
+  click('Включить звук');
+  click('Камера 2');
+  const next = videos.at(-1)!;
+  advance(800);
+  expect(first.load).not.toHaveBeenCalled();
+  expect([first.muted, next.muted]).toEqual([false, true]);
+  expect(tree.root.findByProps({ 'data-switch': 'waiting' })).toBeDefined();
+  next.readyState = 2;
+  advance(20);
+  expect([first.muted, next.muted]).toEqual([true, false]);
+  expect(tree.root.findByProps({ 'data-switch': 'enter' })).toBeDefined();
+  expect(tree.root.findAllByType('video')).toHaveLength(2);
+  advance(300);
+  expect(first.load).toHaveBeenCalledTimes(1);
+  expect(next.load).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+});
+
+it('при смене выбора до загрузки не перезапускает исходную камеру', () => {
+  const first = videos[0];
+  first.readyState = 2;
+  advance(20);
+  click('Камера 1');
+  click('Камера 2');
+  const canceled = videos.at(-1)!;
+  click('Камера 1');
+  advance(300);
+  expect(first.load).not.toHaveBeenCalled();
+  expect(canceled.load).toHaveBeenCalledTimes(1);
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+});
+
+it('возврат в сетку во время загрузки сохраняет звук последней видимой камеры', () => {
+  const first = videos[0];
+  first.readyState = 2;
+  advance(20);
+  click('Камера 1');
+  click('Включить звук');
+  click('Камера 2');
+  click('Все ковры');
+  expect([first.muted, videos.at(-1)!.muted]).toEqual([false, true]);
+  expect(first.load).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType('video')).toHaveLength(2);
+});
+
+it('если новая камера недоступна, оставляет зрителя на прежней и позволяет повторить выбор', () => {
+  const first = videos[0];
+  first.readyState = 2;
+  advance(20);
+  click('Камера 1');
+  click('Включить звук');
+  click('Камера 2');
+  advance(3000);
+  first.currentTime = 3;
+  act(() => { first.dispatchEvent(new Event('timeupdate')); });
+  advance(3100);
+  expect(first.load).not.toHaveBeenCalled();
+  expect(first.muted).toBe(false);
+  expect(tree.root.findAllByType('video')).toHaveLength(1);
+  expect(tree.root.findByProps({ 'aria-label': 'Камера 1' }).props['aria-pressed']).toBe(true);
+  const notices = tree.root.findAllByProps({ role: 'status' }).map(node => node.children.join(''));
+  expect(notices).toContain('Камера 2 недоступна');
+  click('Камера 2');
+  expect(tree.root.findByProps({ 'data-switch': 'waiting' })).toBeDefined();
+});
+
+it('не раскрывает новый поток, пока браузер ищет нужный кадр на паузе', () => {
+  videos[1].readyState = 2;
+  advance(20);
+  click('Камера 2');
+  click('Пауза');
+  click('Камера 1');
+  const next = Object.assign(videos.at(-1)!, { readyState: 2, seeking: true });
+  advance(120);
+  expect(tree.root.findByProps({ 'data-switch': 'waiting' })).toBeDefined();
+  next.seeking = false;
+  advance(20);
+  expect(tree.root.findByProps({ 'data-switch': 'enter' })).toBeDefined();
+});
+
 it('при смене камеры на паузе не теряет кадр, по возврате добавляет к задержке время паузы', () => {
   const [a, b] = videos;
   for (const video of videos) {
@@ -389,6 +477,16 @@ it('возвращает табло одного ковра после трёх�
   }
   expect(boards()).toEqual(['Счёт на видео 2 : 0', 'Счёт на видео 0 : 4']);
   expect(videos).toHaveLength(4);
+});
+
+it.each([false, true])('расписание доступно из разделов и не дублируется рядом с камерами, телефон = %s', phone => {
+  mockCatalog = { source: 'local', boutCount: 3, finishedCount: 1 };
+  act(() => tree.update(<TournamentMultiview eventId="cup" phone={phone} />));
+  const switcher = tree.root.findByProps({ 'aria-label': 'Камеры' }).parent!;
+  expect(switcher.findAllByType('button').map(button => button.props['aria-label']))
+    .toEqual(['Все ковры', 'Камера 1', 'Камера 2']);
+  if (phone) click('Разделы турнира');
+  expect(tree.root.findByProps({ href: '/events/cup?tab=schedule' })).toBeDefined();
 });
 
 it('расписание позволяет выбрать ковёр без видео и открыть его очередь, не сворачивая сетку', () => {

@@ -95,6 +95,34 @@
   container-type: size;
 }
 .waiting { display: grid; height: 100%; place-items: center; font-size: .88rem; color: #b7b7bd; }
+.video[data-switch="waiting"] { opacity: 0; }
+.video[data-switch="enter"] {
+  --camera-slide: 2%;
+  animation: camera-change 180ms cubic-bezier(.2, .8, .25, 1) both;
+}
+.video[data-reverse] { --camera-slide: -2%; }
+@keyframes camera-change {
+  from { opacity: 0; transform: translateX(var(--camera-slide)) scale(1.045); }
+  to { opacity: 1; transform: none; }
+}
+.connecting {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: .5rem .85rem;
+  border-radius: 2rem;
+  color: white;
+  background: #101012cc;
+  font-size: .875rem;
+  pointer-events: none;
+  animation: camera-wait .12s .45s backwards;
+}
+@keyframes camera-wait { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .video[data-switch="enter"] { animation: none; }
+  .connecting { animation-duration: 0s; }
+}
 .score {
   position: absolute;
   top: .65em;
@@ -163,7 +191,6 @@
 .switcher button:enabled:hover:not([aria-pressed=true]) { background: var(--line); }
 .switcher button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .switcher button[aria-expanded=true] { color: var(--blue); }
-.switcher > button:last-child { margin-left: auto; }
 .cameras:empty { display: none; }
 .chat {
   min-height: 0;
@@ -214,8 +241,7 @@
   }
   .frame[data-sections] .switcher { grid-column: 2; }
   .frame[data-sections] .chat { grid-column: 3; width: clamp(268px, 21vw, 380px); margin-inline-start: var(--sections-gap); }
-  .frame[data-chat] .switcher > button:last-child { display: none; }
-  .frame:not([data-chat]) .switcher > button { margin-left: 0; }
+  .frame[data-chat] .switcher > button { display: none; }
 }
 @container cameras (width < 890px) {
   .switcher button { padding-inline: .62em; font-size: 14px; }
@@ -292,7 +318,6 @@
   .switcher > button { padding-inline: 1em; }
   .pages { margin-inline: auto; }
   .pages button { font-size: 18px; }
-  .switcher > button:last-child { margin-left: 0; }
   .cameras > button { width: 44px; font-size: 1.15rem; }
   .choices button { flex: 1 1 0; }
   .cameras button[aria-pressed=true] { background: var(--ink); color: var(--paper); }

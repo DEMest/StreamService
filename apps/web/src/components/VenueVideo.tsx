@@ -22,6 +22,7 @@ export function VenueVideo({
   playback?: {
     paused: boolean;
     maxAutoHeight?: number;
+    gridTile?: boolean;
     onTimeUpdate: (position: number, end: number, live: boolean, start: number) => void;
     onQualityChange?: (index: number) => void;
   };
@@ -101,6 +102,7 @@ export function VenueVideo({
             onRendition={channel ? qoe.onQuality : undefined}
             onQualityChange={playback?.onQualityChange}
             maxAutoHeight={playback?.maxAutoHeight}
+            gridTile={playback?.gridTile}
             volume={active ? volume : 0}
             onMutedFallback={onMutedFallback}
             onFirstFrame={() => setState('ready')}

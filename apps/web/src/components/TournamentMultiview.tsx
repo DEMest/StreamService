@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDots, ChatCircle, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
+import { ChatCircle, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
 import { usePublicScoreboard } from '@/hooks/usePublicScoreboard';
 import { ApiRequestError, api, retryRateLimitedRead, type ApiSchemas } from '@/lib/api';
 import { ordered } from '@/lib/viewer-layout';
@@ -102,9 +102,7 @@ export function TournamentPlayer({
   const missing = unavailable(snapshot.error);
   const layout = event.multiviewLayout;
   const venues = ordered(missing ? [] : event.venues, layout?.tiles.map(tile => tile.id), venue => venue.id);
-  const view = useMultiview(venues, {
-    desktop, initial, mini, onSelect: venue => { if (schedule) setSchedule(venue.id); },
-  });
+  const view = useMultiview(venues, { desktop, initial, mini });
   const { active, lead, screen, playback, resetFocus } = view;
   const [lastChannel, setLastChannel] = useState<string>();
   const [chatOpen, setChatOpen] = useState<boolean>();
@@ -196,10 +194,6 @@ export function TournamentPlayer({
             banner={watch && desktop && <AdBanner isFullscreen={screen.full} />}
             fullscreenControls={screen.full && chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
               aria-expanded={showChat} onClick={toggleChat}><ChatCircle /></button>}>
-            <button aria-label="Расписание" aria-expanded={!!scheduled}
-              onClick={() => setSchedule(scheduled ? undefined : active?.id)}>
-              <CalendarDots size={20} />Расписание
-            </button>
             {chat && <button aria-label={showChat ? 'Скрыть чат' : 'Открыть чат'}
               aria-expanded={showChat} onClick={toggleChat}><ChatCircle size={20} />Чат</button>}
           </MultiviewPlayer>

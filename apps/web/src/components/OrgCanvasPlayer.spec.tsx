@@ -83,7 +83,7 @@ it('после шестнадцатой камеры есть ещё одна г
   expect(videos().every(v => v.props.volume === 0)).toBe(true);
 });
 
-it('приближает камеру с живыми соседями и не переносит обратное движение на новую группу', () => {
+it.each([4, 1])('приближает камеру с живыми соседями и возвращает соседние кадры из камеры %i', selected => {
   mockDesktop = false;
   const box = { left: 0, top: 0, width: 400, height: 225 };
   const drawImage = jest.fn();
@@ -97,10 +97,12 @@ it('приближает камеру с живыми соседями и не �
     style: { transform: '', setProperty() {}, removeProperty() {} },
     getBoundingClientRect: () => box,
     parentElement: { style: {}, getBoundingClientRect: () => box },
-    querySelectorAll: () => [{
-      dataset: { cameraId: '4' },
-      getBoundingClientRect: () => videos().length === 1 ? box : { left: 200, top: 112.5, width: 200, height: 112.5 },
-    }],
+    querySelectorAll: () => ['4', '1'].map(id => ({
+      dataset: { cameraId: id },
+      getBoundingClientRect: () => videos().length === 1 ? box : {
+        left: id === '4' ? 200 : 0, top: id === '4' ? 112.5 : 0, width: 200, height: 112.5,
+      },
+    })),
   };
   let nextFrame: FrameRequestCallback | undefined;
   function tick(now: number) {
@@ -109,6 +111,7 @@ it('приближает камеру с живыми соседями и не �
     draw?.(now);
   }
   Object.assign(window, {
+    setTimeout, clearTimeout,
     matchMedia: () => ({ matches: false }),
     requestAnimationFrame: (callback: FrameRequestCallback) => { nextFrame = callback; return 1; },
     cancelAnimationFrame() { nextFrame = undefined; },
@@ -120,6 +123,7 @@ it('приближает камеру с живыми соседями и не �
     });
   });
   const fourth = videos()[3];
+  act(() => fourth.props.onFirstFrame());
   click('Камера 4');
   const start = grid.style.transform;
   // Даже если браузер задержал первый кадр при переключении звука,
@@ -132,9 +136,18 @@ it('приближает камеру с живыми соседями и не �
     for (let frame = 1; frame <= 20; frame++) tick(firstFrame + 16 * frame);
   });
   expect(tree.root.findByType('video')).toBe(fourth);
+  if (selected !== 4) {
+    click('Камера 1');
+    const first = videos().find(v => v.props.streamUrl === tiles[0].hlsUrl)!;
+    act(() => first.props.onFirstFrame());
+    const entering = tree.root.findByProps({ 'data-switch': 'enter' });
+    act(() => entering.props.onAnimationEnd({ target: entering, currentTarget: entering }));
+    expect(tree.root.findByType('video')).toBe(first);
+  }
   click('Все камеры');
   expect(grid.style.transform).toBeTruthy();
   expect(tree.root.findAllByType('canvas')).toHaveLength(3);
+  expect(videos()[selected - 1].props.streamUrl).toBe(tiles[selected - 1].hlsUrl);
   click('Следующие камеры');
   expect(grid.style.transform).toBe('');
   expect(tree.root.findAllByType('canvas')).toHaveLength(0);

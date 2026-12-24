@@ -14,6 +14,7 @@ interface PropsBase {
   dvr?: boolean;
   /** Верхняя ступень ABR в текущей раскладке мультивью. */
   maxAutoHeight?: number;
+  gridTile?: boolean;
   onFirstFrame?: () => void;
   onEnded?: () => void;
   onPlaybackError?: () => void;
@@ -492,14 +493,15 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
     }
     // В WebKit даже беззвучная плитка запускает аудиодекодер. Остановка
     // сразу 15 таких дорожек при приближении задерживает и выбранное видео.
-    // Дожидаемся loadeddata: отключение до первого кадра может сорвать старт.
+    // У новой камеры вне сетки дорожка должна быть готова сразу. Её повторное
+    // включение после перемотки на паузе сбрасывает кадр в WebKit.
     const tracks = video.audioTracks;
     const prepareTrack = () => {
       waitingForTrack.current = false;
-      if (video.muted && tracks?.length === 1) tracks[0].enabled = false;
+      if (video.muted && !pausedRef.current && tracks?.length === 1) tracks[0].enabled = false;
       if (video.paused) playWhenActive();
     };
-    if (hls && maxAutoHeight.current != null && tracks) {
+    if (hls && props.gridTile && tracks) {
       waitingForTrack.current = true;
       video.addEventListener('loadeddata', prepareTrack, { once: true });
     }
@@ -656,7 +658,7 @@ function useMatCanvas(options: Pick<PropsBase, 'viewMode' | 'cover' | 'paused' |
       const ready = video && video.readyState >= 2 && video.videoWidth;
       // Для отдельного потока достаточно дождаться первого кадра. Копирование
       // видео на холст в WebKit блокируется при отключении соседних камер.
-      if (direct && ready) {
+      if (direct && ready && !video.seeking) {
         latest.current.onFirstFrame?.();
         return;
       }

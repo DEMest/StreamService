@@ -3,8 +3,8 @@ import type { ViewMode } from '@/components/ViewSwitcher';
 import { QUAD, venueViewMode } from '@/lib/bout-media';
 
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
-type Zoom<T> = { id: T; next?: T; start: Box; stageHeight: number };
-const DURATION_MS = 320;
+type Zoom<T> = { id: T; from?: T; next?: T; start: Box; stageHeight: number };
+const DURATION_MS = 210;
 const MAX_STEP_MS = 1000 / 30;
 
 function relative(box: Box, stage: Box) {
@@ -31,26 +31,27 @@ export function useCameraZoom<T extends string>(
 ) {
   const grid = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState<Zoom<T>>();
-  const crop = useRef(0);
+  const crop = useRef<number[]>();
   const finish = useCallback(() => setZoom(undefined), []);
 
   function prepare(next?: T) {
     if (next === focus) return;
     const node = grid.current;
     const id = next ?? focus;
-    if (!node || !id || (next && focus) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!node || !id || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return finish();
     }
-    const camera = measure(node, id, !!focus && !zoom);
+    const from = next && focus;
+    const camera = measure(node, from ?? id, !!focus && !zoom);
     const stage = node.parentElement?.getBoundingClientRect();
     if (!camera?.width || !stage) return finish();
-    setZoom({ id, next, start: relative(camera, stage), stageHeight: stage.height });
+    setZoom({ id, from, next, start: relative(camera, stage), stageHeight: stage.height });
     return true;
   }
 
   useLayoutEffect(() => {
     if (!zoom) {
-      crop.current = focus ? 1 : 0;
+      crop.current = undefined;
       return;
     }
     const node = grid.current;
@@ -60,12 +61,18 @@ export function useCameraZoom<T extends string>(
 
     const area = stage.getBoundingClientRect();
     const bounds = node.getBoundingClientRect();
-    const from = frame(bounds, camera, zoom.start);
+    // У четвертей одного видео общий декодер. При смене камеры перемещаем
+    // видимое окно по исходному кадру, без промежуточного возврата к сетке.
+    const origin = zoom.from ? measure(node, zoom.from, false) : camera;
+    if (!origin?.width || !origin.height) return finish();
+    const from = frame(bounds, origin, zoom.start);
     const to = frame(bounds, camera, relative(focus ? area : camera, area));
-    const startCrop = crop.current;
-    const left = camera.left - bounds.left;
-    const top = camera.top - bounds.top;
-    const edges = [top, bounds.width - left - camera.width, bounds.height - top - camera.height, left];
+    function edges(box: Box) {
+      const { left, top } = relative(box, bounds);
+      return [top, bounds.width - left - box.width, bounds.height - top - box.height, left];
+    }
+    const startCrop = crop.current ?? edges(zoom.from || !focus ? origin : bounds);
+    const endCrop = edges(focus ? camera : bounds);
 
     // При изменении высоты плеера cqh пересчитывает сетку. Фиксируем её размеры
     // и двигаем оба элемента в одном кадре, чтобы в WebKit они не расходились.
@@ -82,7 +89,7 @@ export function useCameraZoom<T extends string>(
       elapsed += Math.min(MAX_STEP_MS, Math.max(0, now - last));
       last = now;
       const progress = Math.min(1, elapsed / DURATION_MS);
-      const ease = progress * progress * (3 - 2 * progress);
+      const ease = 1 - (1 - progress) ** 3;
       const mix = (a: number, b: number) => a + (b - a) * ease;
       const x = mix(from.x, to.x);
       const y = mix(from.y, to.y);
@@ -91,8 +98,8 @@ export function useCameraZoom<T extends string>(
       node.style.setProperty('--camera-scale', String(scale));
       // Когда пропорции плеера отличаются от видео, соседние камеры должны
       // плавно уходить за границу кадра и не попадать в чёрные поля.
-      crop.current = mix(from.scale * startCrop, focus ? to.scale : 0) / scale;
-      node.style.clipPath = `inset(${edges.map(edge => `${edge * crop.current}px`).join(' ')})`;
+      crop.current = startCrop.map((edge, i) => mix(edge * from.scale, endCrop[i] * to.scale) / scale);
+      node.style.clipPath = `inset(${crop.current.map(edge => `${edge}px`).join(' ')})`;
       if (zoom.stageHeight !== area.height) stage.style.height = `${mix(zoom.stageHeight, area.height)}px`;
       if (progress === 1) finish();
       else raf = window.requestAnimationFrame(draw);
@@ -110,7 +117,7 @@ export function useCameraZoom<T extends string>(
     };
   }, [zoom, focus, measure, finish]);
 
-  return { grid, prepare, finish, moving: !!zoom };
+  return { grid, prepare, finish, moving: !!zoom, from: zoom?.from };
 }
 
 // В отдельном эфире и архиве нет плиток. Четверти считаем по видимому видео

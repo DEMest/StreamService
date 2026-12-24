@@ -9,9 +9,10 @@ function source() {
 }
 
 export function useMultiviewPlayback(
-  sources: string[], lead: string | undefined, full: boolean, compact: boolean,
+  sources: string[], lead: string | undefined, full: boolean, compact: boolean, switching: boolean,
 ) {
-  const single = sources.length === 1;
+  // При смене камеры два видео ненадолго занимают одну и ту же плитку.
+  const single = switching || sources.length === 1;
   const playback = usePlayback(sources.length ? 'live' : undefined, full, compact, 0, single ? lead : null);
   const delay = useRef(0);
   const pausedAt = useRef<number>();
@@ -69,6 +70,7 @@ export function useMultiviewPlayback(
       playerRef: channel.player,
       playback: {
         paused: playback.paused,
+        gridTile: !single,
         // С третьего ряда сетки достаточно 240p. Общий кадр четырёх ковров остаётся одним видео.
         maxAutoHeight: single ? 1080 : sources.length <= 6 ? 480 : 240,
         onQualityChange: single && channel === active ? playback.media.onQualityChange : undefined,
