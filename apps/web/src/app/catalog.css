@@ -389,7 +389,8 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-facts dd .catalog-link, .catalog-notice .catalog-link { margin-left: 1em; }
 .catalog-docs .catalog-buttons, .catalog-categories .catalog-tags { margin-top: .82em; }
 .catalog-categories summary { font-weight: 600; cursor: pointer; }
-.catalog-categories .catalog-outline, .catalog-select { font-size: .88em; }
+.catalog-categories .catalog-outline { font-size: .88em; }
+.catalog-select { font-size: max(.88em, .9375rem); }
 .catalog-docs .catalog-buttons { gap: 1.8em; }
 .catalog-partner { justify-content: flex-start; width: fit-content; }
 .catalog-partner img { max-width: 10em; max-height: 3.5em; }
@@ -400,6 +401,26 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-current-bout > span { font-size: .85em; font-weight: 600; }
 .catalog-list-header { margin-bottom: 1em; }
 .catalog-list-header .catalog-buttons { max-width: 100%; }
+.catalog-list-header .catalog-select {
+  min-height: 44px;
+  min-width: 10.5rem;
+  padding-inline-start: 1em;
+  border-radius: 999px;
+  border-color: transparent;
+  background-color: var(--wash);
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+.catalog-list-header .catalog-buttons .catalog-select { width: 10.5rem; }
+.catalog-list-header .catalog-select:hover { background-color: var(--line); }
+.catalog-list-header .catalog-buttons .catalog-select:has(option:checked:not([value=""])):not(:open) {
+  background-color: var(--ink);
+  color: var(--paper);
+}
+.catalog-list-header .catalog-select:open {
+  border-color: var(--ink);
+  background-color: var(--paper);
+}
 .catalog-bout-row, .catalog-bout-row > a { display: flex; align-items: center; gap: 1.5em; }
 .catalog-bout-row { padding-block: 1em; border-top: 1px solid var(--line); }
 .catalog-bout-row > a { flex: 1; }

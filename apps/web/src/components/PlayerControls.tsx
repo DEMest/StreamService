@@ -152,6 +152,10 @@ export function PlayerControls({ playback, toggleScreen, live, children, onSeek 
   const VolumeIcon = volume === 0 ? SpeakerSlash : volume <= .5 ? SpeakerLow : SpeakerHigh;
   const options = [{ index: -1, name: 'Авто' }, ...levels];
   return <div className="player-controls" data-visible={visible} onPointerDown={show}
+    onKeyDownCapture={event => {
+      // Первый Escape закрывает выбор камеры или качества, сохраняя полноэкранный режим.
+      if (event.key === 'Escape' && event.target instanceof HTMLOptionElement) event.stopPropagation();
+    }}
     onFocus={show} onClick={event => event.stopPropagation()}>
     <button type="button" aria-label={paused ? 'Продолжить' : 'Пауза'} onClick={playback.togglePause}>
       {paused ? <Play weight="fill" /> : <Pause weight="fill" />}

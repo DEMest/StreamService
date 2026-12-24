@@ -345,10 +345,12 @@ html:has([data-player-full]) { overflow: hidden; }
   pointer-events: none;
   transition: opacity .18s;
 }
-.player-controls[data-visible=false]:not(:has(:focus-visible, [data-dragging])) {
+.player-controls[data-visible=false]:not(:has(:is(:focus-visible, [data-dragging], select:open))) {
   opacity: 0;
 }
-.player-controls:is([data-visible=true], :has(:focus-visible, [data-dragging])) > * { pointer-events: auto; }
+.player-controls:is([data-visible=true], :has(:is(:focus-visible, [data-dragging], select:open))) > * {
+  pointer-events: auto;
+}
 /* При смене иконки под курсором WebKit может потерять pointerleave вместе со старым SVG. */
 .player-controls button > * { pointer-events: none; }
 .player-controls :is(button, .player-setting) {

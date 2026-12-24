@@ -118,7 +118,9 @@ export function CatalogFilters({ controls, hasBroadcast }: { controls: CatalogCo
   const options = quick[kind];
   const tags = Array.from(params.entries()).filter(([key, value]) => key !== 'q' &&
     !((key === selected || ['period', 'source'].includes(key) && value === selected) && options.some(([k]) => k === selected)));
-  return <div className="catalog-controls" onKeyDown={e => { if (!compact && e.key === 'Escape') setExpanded(false); }}>
+  return <div className="catalog-controls" onKeyDown={e => {
+    if (!compact && e.key === 'Escape' && !(e.target instanceof HTMLOptionElement)) setExpanded(false);
+  }}>
     <div className="catalog-strip">
       <div role="group" aria-label={kind === 'athletes' ? 'Категории спортсменов' : 'Период'} className="catalog-chips">
         {options.map(([key, label]) => (

@@ -233,6 +233,27 @@ it('в записях турнира показывает те же превью
   expect(tree.root.findByProps({ 'aria-label': 'Вес' })).toBeDefined();
 });
 
+it('при выборе и сбросе веса сохраняет выбранный ковёр', async () => {
+  mockParams.set('tab', 'matches');
+  get.mockImplementation(async path => {
+    if (path.endsWith('?catalog=world')) return { ...card, venues: [{ id: 'm', number: 2, name: 'Ковёр Б' }] };
+    if (path.endsWith('/bout-filters')) return { weightClasses: ['74 кг'] };
+    return { items: [], nextCursor: null };
+  });
+  await render(<TournamentPage eventId="cup" />);
+  const field = (label: string) => tree.root.findByProps({ 'aria-label': label });
+  const choose = (label: string, value: string) => act(() => field(label).props.onChange({ target: { value } }));
+  choose('Ковёр', '2');
+  choose('Вес', '74 кг');
+  const path = '/v1/public/events/cup/bouts?section=matches&venueNumber=2';
+  const weight = new URLSearchParams({ weightClass: '74 кг' });
+  expect(get).toHaveBeenLastCalledWith(`${path}&${weight}`, expect.anything());
+  choose('Вес', '');
+  expect(field('Ковёр').props.value).toBe('2');
+  expect(field('Вес').props.value).toBe('');
+  expect(get).toHaveBeenLastCalledWith(path, expect.anything());
+});
+
 it('показывает пустое состояние, если запись больше не доступна зрителю', async () => {
   await renderRecordings(null);
   expect(hrefs()).not.toContain('/events/cup?boutId=first&from=recordings');

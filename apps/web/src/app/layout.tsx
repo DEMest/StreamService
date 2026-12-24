@@ -9,6 +9,7 @@ import './viewer-media.css';
 import './entrance.css';
 import './mobile.css';
 import './afisha.css';
+import './select.css';
 import { Providers } from './providers';
 import { JsonLd } from '@/components/JsonLd';
 import { websiteJsonLd } from '@/lib/json-ld';
