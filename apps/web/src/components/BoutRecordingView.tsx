@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowsClockwise, ChatCircle, CornersIn, X } from '@phosphor-icons/react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ArrowsClockwise, ChatCircle, CornersIn } from '@phosphor-icons/react';
 import { useSwipeTurn } from '@/hooks/useSwipeTurn';
 import { useFullscreenFrame } from '@/hooks/usePlayerScreen';
 import type { ApiSchemas } from '@/lib/api';
@@ -24,42 +24,46 @@ export function BoutRecordingView({
   sidebar?: ReactNode; back: ReactNode; children: ReactNode;
   flip: () => void; toggleScreen: () => void; onSeek: () => void;
 }) {
-  const { full, compact, show } = playback;
+  const { full, show } = playback;
   const { frame, request } = useFullscreenFrame(full, toggleScreen);
-  const [discuss, setDiscuss] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const modal = compact;
+  const [discussion, setDiscussion] = useState<'hidden' | 'requested' | 'open'>('hidden');
+  const comments = useRef<HTMLElement>(null);
+  const commentsId = useId();
   const swipe = useSwipeTurn(flip);
   const details = !!back;
   const visible = ready && !details;
   useEffect(() => { if (visible) show(); }, [visible, show]);
   useEffect(() => {
-    if (!active) setDiscuss(false);
-    if (!discuss || !modal) return;
-    const sheet = dialog.current;
-    sheet?.showModal();
-    return () => sheet?.close();
-  }, [discuss, modal, active]);
+    if (!active) return setDiscussion('hidden');
+    if (full || discussion !== 'requested') return;
+    function reveal() {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      comments.current?.focus({ preventScroll: true });
+      comments.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+      setDiscussion('open');
+    }
+    // В нативном полном экране браузер восстанавливает прокрутку при выходе.
+    if (document.fullscreenElement && document.fullscreenElement === frame.current) {
+      document.addEventListener('fullscreenchange', reveal, { once: true });
+      return () => document.removeEventListener('fullscreenchange', reveal);
+    }
+    reveal();
+  }, [active, discussion, full, frame]);
 
   const venue = venueName || `Ковёр ${bout.venueNumber}`;
   const meta = [stageLabel(bout.stage, true), venue, bout.weightClass].filter(Boolean).join(' · ');
   const actions = <div className={styles.actions}>
     <BoutLike eventId={eventId} bout={bout} active={active} />
-    <button type="button" aria-label="Комментарии" aria-expanded={discuss} aria-haspopup={modal ? 'dialog' : undefined}
-      onClick={() => setDiscuss(!discuss)}>
+    <button type="button" aria-label="Комментарии" aria-controls={discussion === 'hidden' ? undefined : commentsId}
+      onClick={() => {
+        if (full) toggleScreen();
+        setDiscussion('requested');
+      }}>
       <ChatCircle size={20} aria-hidden /><span>Комментарии</span>
     </button>
   </div>;
-  const comments = discuss && <div className={styles.discussion}>
-    <header>
-      <h2>Комментарии</h2>
-      <button type="button" aria-label="Закрыть комментарии" onClick={() => setDiscuss(false)}><X size={20} /></button>
-    </header>
-    <BoutComments eventId={eventId} boutId={bout.id} />
-  </div>;
-
   return <div ref={frame} data-bout-recording className={full ? styles.full : styles.recording}
-    data-sections={!!sidebar || undefined} data-comments={discuss && !modal || undefined}>
+    data-sections={!!sidebar || undefined}>
     {sidebar}
     <div data-bout-media={full ? 'full' : 'inline'} className={styles.media} {...swipe} {...playback.surface}>
       <div hidden={details} className={styles.video}
@@ -95,10 +99,10 @@ export function BoutRecordingView({
       </div>
       <BoutResult bout={bout} />
     </div>}
-    {comments && (modal
-      ? <dialog className={styles.sheet} ref={dialog} aria-label="Комментарии к схватке"
-          onCancel={() => setDiscuss(false)}
-          onClick={e => { if (e.target === e.currentTarget) setDiscuss(false); }}>{comments}</dialog>
-      : <aside aria-label="Комментарии к схватке" className={styles.panel}>{comments}</aside>)}
+    {discussion !== 'hidden' && <section id={commentsId} ref={comments} className={styles.discussion}
+      tabIndex={-1} aria-label="Комментарии к схватке" hidden={full}>
+      <h2>Комментарии</h2>
+      <BoutComments eventId={eventId} boutId={bout.id} />
+    </section>}
   </div>;
 }

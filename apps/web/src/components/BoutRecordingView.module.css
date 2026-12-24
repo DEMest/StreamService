@@ -1,25 +1,15 @@
 .recording {
   --info-height: 138px;
-  --gap: clamp(12px, 1.3vw, 26px);
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr);
-  column-gap: var(--gap);
   min-width: 0;
   align-content: start;
 }
 .recording[data-sections] { grid-template-columns: auto minmax(0, 1fr); }
-.recording[data-comments] { grid-template-columns: minmax(0, 1fr) clamp(268px, 23vw, 390px); }
-.recording[data-sections][data-comments] { grid-template-columns: auto minmax(0, 1fr) clamp(268px, 23vw, 390px); }
-.recording [data-tournament-sidebar] { contain: size; grid-area: 1 / 1; }
-.recording[data-sections] :is(.media, .result) { grid-column: 2; }
+.recording [data-tournament-sidebar] { contain: size; grid-area: 1 / 1; position: sticky; top: 0; }
+.recording[data-sections] :is(.media, .result, .discussion) { grid-column: 2; }
 .full, .full .media { width: 100%; height: 100%; }
-.full[data-comments] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(268px, 23vw, 390px);
-  grid-template-rows: minmax(0, 1fr);
-}
-.full .panel { border: 0; border-radius: 0; }
 .media {
   position: relative;
   min-width: 0;
@@ -34,6 +24,7 @@
 .recording .media {
   grid-area: 1 / 1;
   width: 100%;
+  height: fit-content;
   aspect-ratio: 16 / 9;
   max-height: max(115px, 100cqh - var(--info-height));
   border-radius: var(--cover-radius);
@@ -43,6 +34,7 @@
 .video > div:first-child > button { margin: 0; }
 .video > span { bottom: 56px; z-index: 3; }
 .media :global(.player-controls) { color: white; }
+.recording .media :global(.player-seek) input[type=range] { touch-action: pan-y pinch-zoom; }
 .media :global(.player-controls) :focus-visible { outline-color: white; }
 .media:has(:global(.player-controls[data-visible=true])) [data-board-position^="bottom"] {
   bottom: var(--controls-height, 56px);
@@ -144,7 +136,6 @@
 }
 .actions > button > span { font-size: 14px; }
 .actions > button:hover { color: var(--blue); }
-.actions > button[aria-expanded=true] { background: var(--ink); color: var(--paper); }
 .actions > button[aria-pressed=true] { color: var(--ruby, #c52d19); }
 .full .actions { margin: 0; }
 .full .actions > button { padding: 0; color: white; background: transparent; gap: 0; }
@@ -171,65 +162,25 @@
 .result > span { margin-top: 6px; }
 .result > span :global(.text-sky-200) { color: var(--blue); }
 .result > span :global(.text-rose-200) { color: var(--ruby); }
-.panel, .sheet {
-  color: var(--ink);
-  background: white;
-  color-scheme: light;
-  overflow: hidden;
-}
-.panel {
-  contain: size;
-  min-width: 0;
-  min-height: 0;
-  grid-row: 1;
-  grid-column: -2 / -1;
-  border-radius: var(--cover-radius);
-  border: 1px solid var(--line);
-}
-.recording, .full { --sheet-height: min(64dvh, 590px, 100dvh - var(--keyboard-inset, 0px)); }
-.sheet {
-  position: fixed;
-  inset: auto 0 var(--keyboard-inset, 0px);
-  width: min(100%, 520px);
-  max-width: none;
-  max-height: none;
-  height: var(--sheet-height);
-  margin: 0 auto;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-radius: 18px 18px 0 0;
-}
-.sheet::backdrop { background: #090e1666; }
-.full .sheet::backdrop { background: transparent; }
-.full:has(.sheet[open]) .media { height: calc(100% - var(--sheet-height) - var(--keyboard-inset, 0px)); }
-.full:has(.sheet[open]) :is(.flip, :global(.player-controls)) { visibility: hidden; }
-@media (width < 1024px) and (orientation: portrait) {
-  .recording .sheet {
-    height: min(590px, max(240px, 100dvh - 56.25vw - var(--mobile-top, 64px) - 52px), 100dvh - var(--keyboard-inset, 0px));
-  }
-}
 .discussion {
-  --low: var(--ash);
-  --line: var(--hair);
-  --paper: #fff;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  font-size: 14px;
-  line-height: 1.4;
+  grid-area: 3 / 1;
+  width: min(100%, 840px);
+  min-width: 0;
+  /* У начала короткого обсуждения такое же положение, как у длинного. */
+  min-height: 100cqh;
+  margin: 20px auto 0;
+  padding: 20px 4px max(24px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
 }
-.discussion header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 6px 4px 15px;
-  border-bottom: 1px solid var(--line);
-}
-.discussion h2 { font-size: 17px; font-weight: 660; }
-.discussion header button { display: grid; place-items: center; width: 44px; height: 44px; }
+.recording .discussion:focus { outline: none; }
+.discussion h2 { font-size: 21px; font-weight: 700; letter-spacing: -.03em; }
 @media (width < 1024px) {
   .media { --controls-height: 88px; }
   .recording .media { border-radius: 0; }
-  .result { padding-inline: max(12px, 4vw); }
+  .result, .discussion { padding-inline: max(12px, 4vw); }
   .video > span { bottom: 88px; font-size: 11px; }
 }
 @media (width < 640px) {
@@ -237,7 +188,7 @@
   .meta { font-size: 12px; }
   .meta .actions { gap: 4px; }
   .actions > button { padding-inline: 8px; gap: 4px; }
-  .meta .actions > button[aria-expanded] span { display: none; }
+  .meta .actions button:not([aria-pressed]) span { display: none; }
   .pair { gap: 8px; margin-top: 6px; }
   .pair > :is(:first-child, :last-child) { flex-direction: column; gap: 4px; }
   .pair > :is(:first-child, :last-child) > span:last-child { text-align: center; line-height: 1.2; }
@@ -250,16 +201,9 @@
   .meta > span, .result > span { display: none; }
   .meta .actions { order: 2; }
   .meta .actions button { padding: 0 8px; }
-  .meta .actions button[aria-expanded] span { display: none; }
+  .meta .actions button:not([aria-pressed]) span { display: none; }
   .pair { flex: 1; min-width: 0; gap: 6px; margin-block: 0; }
   .pair > :is(:first-child,:last-child) > span:first-child { display: none; }
   .pair > :is(:first-child,:last-child) > span:last-child { font-size: 14px; text-align: center; }
   .score strong { font-size: 21px; }
-  .sheet {
-    inset: 0 0 auto auto;
-    width: min(55vw, 380px);
-    height: calc(100dvh - var(--keyboard-inset, 0px));
-    border-radius: 0;
-  }
-  .full:has(.sheet[open]) .media { width: calc(100% - min(55vw, 380px)); height: 100%; }
 }

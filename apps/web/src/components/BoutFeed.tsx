@@ -66,6 +66,9 @@ function useFinishOnVideo(
 }
 
 function canAutoExpand() {
+  // При чтении комментариев поворот не должен возвращать зрителя к началу записи.
+  const article = document.querySelector('[data-bout-recording]')?.closest('article');
+  if (article && article.scrollTop > 0) return false;
   return !document.activeElement?.matches('input, textarea, select')
     && !document.querySelector('dialog[open], #bout-filter-options:not([hidden])');
 }
@@ -385,7 +388,7 @@ export function BoutFeed({ eventId, incomingQuery, initialTitle }: {
       className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold"
     >
       <CaretLeft size={16} aria-hidden />
-      <span className="hidden sm:inline">{backLabel}</span>
+      <span className={replaySource ? undefined : 'hidden sm:inline'}>{backLabel}</span>
     </Link>
   );
   const recordingPage = !!singleBout && activeBout?.status === 'finished' && !!activeBout.recording;

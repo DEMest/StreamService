@@ -55,10 +55,35 @@
   background: currentColor;
 }
 .sidebar {
-  width: clamp(176px, 13vw, 212px);
+  --sidebar-width: clamp(176px, 13vw, 212px);
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  width: var(--sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  margin-inline-end: var(--sections-gap, clamp(12px, 1.3vw, 26px));
+  overflow: hidden;
+}
+.sidebar[aria-hidden=true] {
+  width: 0;
+  margin-inline-end: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar {
+    transition: width .26s cubic-bezier(.25,.75,.25,1), margin-inline-end .26s cubic-bezier(.25,.75,.25,1),
+      opacity .2s ease, visibility .26s;
+  }
+  .sidebar .items { animation: slide .26s cubic-bezier(.25,.75,.25,1); }
+}
+/* Меняется место под панель. Сами пункты выезжают целиком, не сжимаясь. */
+.sidebar .items {
+  flex: none;
+  width: var(--sidebar-width);
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
   border: 1px solid var(--line);
   border-radius: var(--cover-radius, 14px);
@@ -83,7 +108,6 @@
   gap: .55em;
   text-align: left;
 }
-.sidebar .items { max-height: 100%; }
 .sidebar .items > :is(a, button) { flex: 0 1 44px; min-height: 36px; }
 .items > :is(a, button):focus-visible { outline-offset: -2px; }
 .items svg { flex: none; }

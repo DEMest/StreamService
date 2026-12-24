@@ -25,15 +25,15 @@ type MenuOptions = {
   select?: (section: Section) => void;
 };
 
-function MenuItems({ event, section, select, close }: {
-  event: Detail; close: () => void;
+function MenuItems({ event, section, select, close, expanded }: {
+  event: Detail; close: () => void; expanded: boolean;
 } & Pick<MenuOptions, 'section' | 'select'>) {
   // Видео загружается независимо от метаданных каталога. В самом каталоге они уже есть.
   const detail = useQuery({
     queryKey: ['public-event', event.id, 'world'],
     queryFn: ({ signal }) => api.get<Detail>(`/v1/public${eventPath(event.id)}?catalog=world`, { signal }),
-    enabled: !event.catalog,
-    refetchInterval: !event.catalog && event.isLive ? 15_000 : false,
+    enabled: expanded && !event.catalog,
+    refetchInterval: expanded && !event.catalog && event.isLive ? 15_000 : false,
     staleTime: 10_000, retry: retryRateLimitedRead,
   });
   const info = event.catalog ?? detail.data?.catalog;
@@ -108,13 +108,14 @@ export function useTournamentMenu(event: Detail | undefined, {
     },
   };
   const expanded = desktop ? !collapsed : open;
-  const items = visible && expanded && <MenuItems event={event} section={section} select={select} close={close} />;
+  const items = visible && (desktop || open) &&
+    <MenuItems event={event} section={section} select={select} close={close} expanded={expanded} />;
   return {
     gestures,
     toolbar: visible && <header ref={bar} className={styles.bar}>
       <button type="button" ref={trigger} className={styles.trigger} aria-label="Разделы турнира"
         title={desktop && expanded ? 'Свернуть разделы' : 'Разделы турнира'}
-        aria-controls={expanded ? id : undefined} aria-expanded={expanded} aria-haspopup={desktop ? undefined : 'dialog'}
+        aria-controls={items ? id : undefined} aria-expanded={expanded} aria-haspopup={desktop ? undefined : 'dialog'}
         onClick={() => desktop ? setCollapsed(!collapsed) : setOpen(!open)}>
         <List size={20} aria-hidden />{desktop && 'Разделы'}
       </button>
@@ -123,7 +124,8 @@ export function useTournamentMenu(event: Detail | undefined, {
       {status ?? (section === 'broadcasts' && event.isLive && event.venues.some(venue => venue.hlsUrl) &&
         <span className={styles.live}>В эфире</span>)}
     </header>,
-    sidebar: desktop && items && <aside id={id} className={styles.sidebar} data-tournament-sidebar="">{items}</aside>,
+    sidebar: desktop && items && <aside id={id} className={styles.sidebar} data-tournament-sidebar=""
+      aria-hidden={collapsed || undefined} ref={node => { if (node) node.inert = collapsed; }}>{items}</aside>,
     drawer: visible && open && !desktop && (
       <dialog id={id} className={styles.drawer} ref={drawer} aria-label="Разделы турнира"
         onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>

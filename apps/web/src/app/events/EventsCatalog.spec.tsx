@@ -239,7 +239,14 @@ it('показывает разделы рядом с эфиром и свора
   expect(nav.findByProps({ 'aria-current': 'page' }).children).toContain('Трансляции');
   const toggle = tree.root.findByProps({ 'aria-label': 'Разделы турнира', 'aria-expanded': true });
   act(() => toggle.props.onClick());
-  expect(tree.root.findAllByType('nav')).toHaveLength(0);
+  expect(toggle.props['aria-expanded']).toBe(false);
+  const sidebar = tree.root.findByType('aside');
+  expect(sidebar.props['aria-hidden']).toBe(true);
+  expect(sidebar.findByType('nav')).toBe(nav);
+  act(() => toggle.props.onClick());
+  expect(toggle.props['aria-expanded']).toBe(true);
+  expect(sidebar.props['aria-hidden']).toBeFalsy();
+  expect(sidebar.findByType('nav')).toBe(nav);
   expect(tree.root.findAllByType(VenueVideo)[0]).toBe(video);
   for (const { id, number, hlsUrl } of venues) {
     act(() => button(`Камера ${number}`).props.onClick());

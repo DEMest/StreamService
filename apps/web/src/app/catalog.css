@@ -363,13 +363,12 @@ a:hover .catalog-play { background: var(--blue); color: white; }
 .catalog-tournament-body {
   display: flex;
   align-items: flex-start;
-  gap: clamp(16px, 2vw, 40px);
+  --sections-gap: clamp(16px, 2vw, 40px);
 }
 .catalog-tournament-body [data-tournament-sidebar] {
   position: sticky;
   top: 8px;
   max-height: calc(100dvh - 126px);
-  flex: none;
 }
 .catalog-tournament-body .catalog-tab-content {
   flex: 1;

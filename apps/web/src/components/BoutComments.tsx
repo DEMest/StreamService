@@ -1,8 +1,8 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { PaperPlaneRight, Trash } from '@phosphor-icons/react';
+import { ChatCircleDots, PaperPlaneRight, Trash } from '@phosphor-icons/react';
 import { api, ApiRequestError, retryRateLimitedRead, sessionVersion, type ApiSchemas } from '@/lib/api';
 import { eventPath } from '@/lib/catalog';
 import styles from './BoutComments.module.css';
@@ -20,7 +20,6 @@ function CommentThread({ eventId, boutId, version }: { eventId: string; boutId: 
   const client = useQueryClient();
   const queryKey = ['public-bout-comments', eventId, boutId, version];
   const [text, setText] = useState('');
-  const list = useRef<HTMLDivElement>(null);
   const feed = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => api.get<Page>(url + (pageParam ? '?cursor=' + encodeURIComponent(pageParam) : ''), { signal }),
@@ -37,7 +36,7 @@ function CommentThread({ eventId, boutId, version }: { eventId: string; boutId: 
       if (version !== sessionVersion()) return;
       await client.cancelQueries({ queryKey });
       if (version !== sessionVersion()) return;
-      // Пока шла отправка, зритель мог закрыть обсуждение и заново открыть его с пустым кэшем.
+      // Пока шла отправка, зритель мог вернуться к записи с пустым кэшем.
       if (!client.getQueryData(queryKey)) {
         await client.invalidateQueries({ queryKey });
         return;
@@ -48,10 +47,7 @@ function CommentThread({ eventId, boutId, version }: { eventId: string; boutId: 
           ...page, items: added && !index ? [added, ...page.items] : page.items.filter(item => item.id !== removed),
         })),
       });
-      if (added) {
-        setText('');
-        if (list.current) list.current.scrollTop = 0;
-      }
+      if (added) setText('');
     },
   });
   const error = feed.error ?? action.error;
@@ -65,9 +61,30 @@ function CommentThread({ eventId, boutId, version }: { eventId: string; boutId: 
   </p>;
   const items = feed.data.pages.flatMap(page => page.items);
   const login = !feed.data.pages[0].signedIn || (error instanceof ApiRequestError && [401, 403].includes(error.status));
+  const empty = !items.length && !feed.hasNextPage;
   return <>
-    <div className={styles.list} ref={list} tabIndex={0} role="region" aria-label="Обсуждение записи">
-      {items.length === 0 && <p className={styles.state}>Пока нет комментариев.</p>}
+    {empty && <div className={styles.empty}>
+      <ChatCircleDots aria-hidden size={34} />
+      <p>Оставьте первый комментарий</p>
+    </div>}
+    {login ? <p className={styles.login}>
+      {error instanceof ApiRequestError && error.code === 'CONSENT_REQUIRED'
+        ? <a href="/profile">Подтвердите согласие в профиле</a>
+        : empty ? <a href="/profile" className={styles.signIn}>Войти</a>
+        : <><a href="/profile">Войдите</a>, чтобы оставить комментарий.</>}
+    </p> : <form className={styles.form} onSubmit={event => {
+      event.preventDefault();
+      if (text.trim() && !action.isPending) action.mutate({ text: text.trim() });
+    }}>
+      {action.isError && <p role="alert">{error instanceof ApiRequestError && error.status === 429
+        ? 'Слишком много комментариев. Попробуйте позже.' : 'Не удалось сохранить изменение. Попробуйте ещё раз.'}</p>}
+      <textarea rows={2} placeholder="Ваш комментарий" aria-label="Ваш комментарий" maxLength={500}
+        value={text} readOnly={action.isPending} onChange={event => setText(event.target.value)} />
+      <button type="submit" aria-label="Отправить комментарий" disabled={!text.trim() || action.isPending}>
+        <PaperPlaneRight size={21} weight="fill" aria-hidden />
+      </button>
+    </form>}
+    <div className={styles.list} role="region" aria-label="Обсуждение записи">
       {items.map(item => <article key={item.id}>
         <div>
           <strong>{item.author}{item.mine && ' · Вы'}</strong>
@@ -82,21 +99,5 @@ function CommentThread({ eventId, boutId, version }: { eventId: string; boutId: 
         {feed.isFetchNextPageError ? 'Повторить загрузку' : feed.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
       </button>}
     </div>
-    {login ? <p className={styles.login}>
-      {error instanceof ApiRequestError && error.code === 'CONSENT_REQUIRED'
-        ? <a href="/profile">Подтвердите согласие в профиле</a>
-        : <><a href="/profile">Войдите</a>, чтобы оставить комментарий.</>}
-    </p> : <form className={styles.form} onSubmit={event => {
-      event.preventDefault();
-      if (text.trim() && !action.isPending) action.mutate({ text: text.trim() });
-    }}>
-      {action.isError && <p role="alert">{error instanceof ApiRequestError && error.status === 429
-        ? 'Слишком много комментариев. Попробуйте позже.' : 'Не удалось сохранить изменение. Попробуйте ещё раз.'}</p>}
-      <textarea rows={2} placeholder="Ваш комментарий" aria-label="Ваш комментарий" maxLength={500}
-        value={text} readOnly={action.isPending} onChange={event => setText(event.target.value)} />
-      <button type="submit" aria-label="Отправить комментарий" disabled={!text.trim() || action.isPending}>
-        <PaperPlaneRight size={21} weight="fill" aria-hidden />
-      </button>
-    </form>}
   </>;
 }

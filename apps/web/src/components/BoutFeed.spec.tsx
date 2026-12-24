@@ -33,6 +33,7 @@ const clip = { hlsUrl: '/one/vod.m3u8', quad: 4 };
 const timingUrl = `/v1/public/events/cup/bouts/one/recording/${Date.parse(finished.endedAt!)}/timing`;
 const loadTiming = jest.fn();
 const loadComments = jest.fn();
+const discussion = { focus: jest.fn(), scrollIntoView: jest.fn() };
 const url = '/v1/public/events/cup';
 const lookup = url + '/bouts?boutId=one&limit=1';
 
@@ -109,6 +110,7 @@ async function mountPage(
         if (type === 'canvas') return {
           width: 640, get height() { return canvasHeight; }, getContext: () => ({ drawImage, fillRect: jest.fn() }),
         };
+        if (type === 'section' && props['aria-label'] === 'Комментарии к схватке') return discussion;
         if (props.role === 'region') return viewport;
         return null;
       },
@@ -138,6 +140,8 @@ function rotate(type: string) {
 beforeEach(() => {
   loadTiming.mockReset();
   loadComments.mockReset();
+  discussion.focus.mockClear();
+  discussion.scrollIntoView.mockClear();
   mockPath = '/events/cup';
   jest.useFakeTimers({ now: Date.parse(finished.endedAt!) });
   environmentManager.setIsServer(() => false);
@@ -671,7 +675,7 @@ it('при запуске с начала повторяет потерянны�
   expect(video.currentTime).toBe(14);
 });
 
-it('только по кнопке загружает обсуждение этой записи и даёт гостю листать его без остановки видео', async () => {
+it('по кнопке прокручивает к обсуждению под записью, повторно возвращает к его началу без потери страниц', async () => {
   const path = url + '/bouts/one/comments';
   const item = { id: 'a', text: 'Бросок', author: 'Зритель', createdAt: finished.endedAt, mine: false };
   loadComments.mockResolvedValueOnce({ signedIn: false, items: [item], nextCursor: 'next' })
@@ -682,6 +686,12 @@ it('только по кнопке загружает обсуждение эт�
   click('Комментарии');
   await advance();
   expect(loadComments).toHaveBeenCalledWith(path);
+  const section = current().findByProps({ 'aria-label': 'Комментарии к схватке' });
+  expect(section.type).toBe('section');
+  expect(current().findAllByType('dialog')).toHaveLength(0);
+  expect(current().findAllByProps({ 'aria-label': 'Закрыть комментарии' })).toHaveLength(0);
+  expect(discussion.focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(discussion.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
   expect(current().findByProps({ href: '/profile' }).children).toContain('Войдите');
   expect(current().findAllByType('textarea')).toHaveLength(0);
   act(() => current().findByProps({ children: 'Показать ещё' }).props.onClick());
@@ -689,9 +699,54 @@ it('только по кнопке загружает обсуждение эт�
   expect(loadComments).toHaveBeenLastCalledWith(path + '?cursor=next');
   const panel = current().findByProps({ 'aria-label': 'Обсуждение записи' });
   expect(panel.findAllByType('p').map(p => p.children.join(''))).toEqual(['Бросок', 'Мост']);
-  click('Закрыть комментарии');
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  click('Комментарии');
+  await advance();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(2);
+  expect(current().findByProps({ 'aria-label': 'Обсуждение записи' })).toBe(panel);
+  expect(loadComments).toHaveBeenCalledTimes(2);
   expect(current().findByType('video')).toBe(video);
   expect(current().findByProps({ 'aria-label': 'Пауза' })).toBeDefined();
+});
+
+it('из полного экрана переходит к пустому обсуждению и сохраняет паузу, позицию и прямой возврат в эфир', async () => {
+  loadComments.mockResolvedValue({ signedIn: false, items: [], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  click('Пауза');
+  videos[0].currentTime = 27;
+  click('На весь экран');
+  expect(current().findByProps({ 'data-bout-media': 'full' })).toBeDefined();
+  click('Комментарии');
+  await advance();
+  expect(current().findByProps({ 'data-bout-media': 'inline' })).toBeDefined();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(current().findByProps({ children: 'Оставьте первый комментарий' })).toBeDefined();
+  expect(tree.root.findByProps({ 'aria-label': 'К эфиру' }).props.href).toBe('/events/cup/multiview');
+  expect(videos).toHaveLength(1);
+  expect(videos[0].currentTime).toBe(27);
+  expect(current().findByProps({ 'aria-label': 'Продолжить' })).toBeDefined();
+});
+
+it('при повороте телефона сохраняет обсуждение, а после прокрутки к видео снова разворачивает его', async () => {
+  loadComments.mockResolvedValue({ signedIn: false, items: [], nextCursor: null });
+  await mountPage([{ ...finished, recording: clip }], null, undefined, 'boutId=one&from=multiview');
+  Object.assign(window, { matchMedia: (query: string) => ({ matches: !query.includes('reduced-motion') }) });
+  click('Комментарии');
+  await advance();
+  expect(discussion.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+  const article = { scrollTop: 340 };
+  Object.assign(document, { querySelector: (selector: string) =>
+    selector === '[data-bout-recording]' ? { closest: () => article } : null });
+  rotate('landscape-primary');
+  await advance(50);
+  expect(current().findByProps({ 'data-bout-media': 'inline' })).toBeDefined();
+  expect(discussion.scrollIntoView).toHaveBeenCalledTimes(1);
+  rotate('portrait-primary');
+  article.scrollTop = 0;
+  rotate('landscape-primary');
+  await advance(50);
+  expect(current().findByProps({ 'data-bout-media': 'full' })).toBeDefined();
+  expect(loadComments).toHaveBeenCalledTimes(1);
 });
 
 it('показывает отключённое организатором обсуждение без формы и не останавливает запись', async () => {
@@ -727,7 +782,7 @@ it('добавляет и удаляет свой комментарий, ост
   click('Удалить свой комментарий');
   await advance();
   expect(remove).toHaveBeenCalledWith(path + '/mine');
-  expect(current().findByProps({ children: 'Пока нет комментариев.' })).toBeDefined();
+  expect(current().findByProps({ children: 'Оставьте первый комментарий' })).toBeDefined();
 });
 
 it('на странице записи открывает обе стороны, стадию и перемотку, сохраняет паузу в полном экране', async () => {
