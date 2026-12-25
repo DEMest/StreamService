@@ -134,8 +134,9 @@ def check_archive(directory, request, origin, external, bypass):
         for name in ["Range", "Cookie", "Origin", "Authorization", "X-Archive-CDN-Bypass"]:
             assert not origin.headers.get(name)
     assert origin.blocks == 2
-    origin.cache = "public, immutable"
-    assert request(VOD, 200, host).getheader("Cache-Control") == "no-store"
+    for policy in ["public, immutable", VOD_TTL + ", stale-if-error=60", VOD_TTL.replace("=5", "=50")]:
+        origin.cache = policy
+        assert request(VOD, 200, host).getheader("Cache-Control") == "no-store"
     assert request(VOD, 200, host, {}, "HEAD").getheader("Cache-Control") == "no-store"
     origin.cache = VOD_TTL
     origin.code = 502
@@ -212,6 +213,7 @@ def external_config(tmp, port, upstream):
     config = re.sub(r"^ +ssl_.*$", "", config, flags=re.MULTILINE)
     config = config.replace("streamservice-web:3000", upstream).replace("streamservice-api:3001", upstream)
     return """
+map_hash_bucket_size 64;
 limit_req_zone $binary_remote_addr zone=global:10m rate=10r/s;
 limit_conn_zone $binary_remote_addr zone=conns:10m;
 limit_req_status 429;
