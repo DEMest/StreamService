@@ -386,13 +386,22 @@ export class RecordingService {
    * независимо от ОС, на которой запущен сервис).
    */
   async getRecordingKeyPrefix(broadcastId: string, slotIndex = 1): Promise<string> {
+    return (await this.getReadyRecording(broadcastId, slotIndex)).keyPrefix;
+  }
+
+  async getReadyRecording(broadcastId: string, slotIndex = 1) {
     const recording = await this.prisma.recording.findUnique({
       where: { broadcastId_slotIndex: { broadcastId, slotIndex } },
+      select: { status: true, manifestPath: true, fileSize: true, expiresAt: true },
     });
     if (!recording || recording.status !== 'ready' || !recording.manifestPath) {
       throw new NotFoundException('Recording not found or not ready');
     }
-    return path.posix.dirname(recording.manifestPath);
+    return {
+      keyPrefix: path.posix.dirname(recording.manifestPath),
+      fileSize: recording.fileSize,
+      expiresAt: recording.expiresAt,
+    };
   }
 
   /**

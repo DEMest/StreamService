@@ -15,6 +15,7 @@ map $uri $edge_uri_route {
 }
 map $host $edge_route {
   hls-origin.liga-live.ru cdn_origin;
+  vod-origin.liga-live.ru vod_origin;
   default $edge_uri_route;
 }
 # При ошибке соединения с upstream nginx тоже заполняет upstream_status.

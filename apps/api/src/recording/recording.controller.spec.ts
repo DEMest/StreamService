@@ -10,7 +10,9 @@ const mockPrisma = {
   stream: { findFirst: jest.fn() },
 };
 
+const mockArchiveCdn = { redirect: jest.fn() };
 const mockRecordingService = {
+  getReadyRecording: jest.fn(),
   getRecordingKeyPrefix: jest.fn(),
 };
 const mockS3 = {
@@ -40,7 +42,7 @@ function makeRes() {
   return res;
 }
 
-const PUBLIC_BROADCAST = { id: 'b1', stream: { isPublic: true, previewKey: null } };
+const PUBLIC_BROADCAST = { id: 'b1', endedAt: new Date(), stream: { isPublic: true, previewKey: null } };
 
 describe('RecordingController', () => {
   let controller: RecordingController;
@@ -66,6 +68,7 @@ describe('RecordingController', () => {
       mockS3 as any,
       mockPrisma as any,
       liveAccess,
+      mockArchiveCdn as any,
     );
   });
 
@@ -169,7 +172,7 @@ describe('RecordingController', () => {
   describe('serveHlsNamed — archive HLS (playlist proxy + segment presigned redirect)', () => {
     it('looks up broadcast with named streamSlug filter', async () => {
       mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/foo/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/foo/b1' });
 
       const res = makeRes();
       await controller.serveHlsNamed('org1', 'foo', 'b1', 'master.m3u8', res);
@@ -180,6 +183,24 @@ describe('RecordingController', () => {
         slug: 'foo',
         org: { slug: 'org1', isActive: true },
       });
+    });
+
+    it('перенаправляет только готовый публичный MP4 на CDN без кэширования подписи', async () => {
+      mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
+      mockRecordingService.getReadyRecording.mockResolvedValue({
+        keyPrefix: 'archive/org1/foo/b1', fileSize: 2048n, expiresAt: null,
+      });
+      mockArchiveCdn.redirect.mockResolvedValueOnce('https://cdn.example/video');
+      const res = makeRes();
+      res.req.method = 'GET';
+      res.req.headers.range = 'bytes=0-100';
+      await controller.serveHlsNamed('org1', 'foo', 'b1', 'download.mp4', res);
+      expect(mockArchiveCdn.redirect).toHaveBeenCalledWith(
+        { key: 'archive/org1/foo/b1/download.mp4', broadcastId: 'b1', fileSize: 2048n }, res.req.headers,
+      );
+      expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+      expect(res.redirect).toHaveBeenCalledWith(302, 'https://cdn.example/video');
+      expect(mockS3.getPresignedUrl).not.toHaveBeenCalled();
     });
 
     it('returns 404 when broadcast does not exist under named Stream', async () => {
@@ -197,7 +218,7 @@ describe('RecordingController', () => {
       // финального URL ответа. Редирект плейлиста на S3 сломал бы подпись
       // у всех вложенных сегментов (см. serveArchiveHlsImpl JSDoc).
       mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/foo/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/foo/b1' });
       const res = makeRes();
 
       await controller.serveHlsNamed('org1', 'foo', 'b1', 'master.m3u8', res);
@@ -211,7 +232,7 @@ describe('RecordingController', () => {
 
     it('returns 404 when the playlist object is missing in S3', async () => {
       mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/foo/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/foo/b1' });
       mockS3.getObjectText.mockRejectedValueOnce(new Error('NoSuchKey'));
       const res = makeRes();
 
@@ -223,7 +244,7 @@ describe('RecordingController', () => {
 
     it('redirects SEGMENTS (.mp4) to a per-object presigned S3 URL', async () => {
       mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/foo/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/foo/b1' });
       const res = makeRes();
 
       await controller.serveHlsNamed('org1', 'foo', 'b1', 'slot-1/seg-0001.mp4', res);
@@ -257,7 +278,7 @@ describe('RecordingController', () => {
   describe('serveHlsDefault — archive HLS for the org default Stream (slug=\'\')', () => {
     it('looks up broadcast with an empty streamSlug filter (default Stream)', async () => {
       mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/b1' });
 
       const res = makeRes();
       await controller.serveHlsDefault('org1', 'b1', 'master.m3u8', res);
@@ -299,7 +320,7 @@ describe('RecordingController', () => {
 
     it('адрес с верным ключом отдаёт плейлист и presigned-кусок', async () => {
       mockPrisma.broadcast.findFirst.mockResolvedValue(PRIVATE_BROADCAST);
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/foo/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/foo/b1' });
 
       const playlist = makeRes();
       await controller.serveHlsNamedPrivate('org1', 'foo', KEY, 'b1', 'vod.m3u8', playlist);
@@ -321,7 +342,7 @@ describe('RecordingController', () => {
       await controller.serveHlsDefault('org1', 'b1', 'master.m3u8', defaultPublic);
       expect(defaultPublic.status).toHaveBeenCalledWith(404);
 
-      mockRecordingService.getRecordingKeyPrefix.mockResolvedValue('archive/org1/b1');
+      mockRecordingService.getReadyRecording.mockResolvedValue({ keyPrefix: 'archive/org1/b1' });
       const defaultPrivate = makeRes();
       await controller.serveHlsDefaultPrivate('org1', KEY, 'b1', 'master.m3u8', defaultPrivate);
       expect(defaultPrivate.status).not.toHaveBeenCalledWith(404);

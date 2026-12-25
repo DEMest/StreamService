@@ -10,6 +10,8 @@ interface PropsBase {
   cover?: boolean;
   volume?: number;
   isArchive?: boolean;
+  /** Страница записи предлагает повтор вручную после краткого сетевого сбоя. */
+  manualRetry?: boolean;
   paused?: boolean;
   dvr?: boolean;
   /** Верхняя ступень ABR в текущей раскладке мультивью. */
@@ -366,7 +368,15 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       ? { maxBufferLength: 4, maxMaxBufferLength: 8, backBufferLength: 4 } : {};
     if (isArchive) {
       if (Hls.isSupported()) {
-        hls = new Hls(cardBuffer);
+        // Шесть автоматических повторов hls.js при отказе CDN откладывают
+        // появление кнопки примерно на полминуты. Оставляем один повтор.
+        const retry = { maxNumRetry: 1, retryDelayMs: 1000, maxRetryDelayMs: 1000 };
+        hls = new Hls(props.manualRetry ? {
+          ...cardBuffer,
+          fragLoadPolicy: { default: {
+            ...Hls.DefaultConfig.fragLoadPolicy.default, errorRetry: retry, timeoutRetry: retry,
+          } },
+        } : cardBuffer);
         primaryHlsRef.current = hls;
         hls.loadSource(compositeUrl);
         hls.attachMedia(video);
@@ -521,7 +531,7 @@ const MatPlayer = forwardRef<MatPlayerHandle, Props>((props, ref) => {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streamUrls[0], isArchive, props.dvr]);
+  }, [streamUrls[0], isArchive, props.dvr, props.manualRetry]);
 
   useEffect(() => {
     const hls = primaryHlsRef.current;

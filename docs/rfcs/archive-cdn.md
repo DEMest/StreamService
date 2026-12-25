@@ -1,6 +1,7 @@
 # RFC. CDN для публичных записей трансляций
 
-**Проект решения от 25 декабря 2026 года.** Пилот ещё не запущен.
+**25 декабря 2026 года.** Код готов, пилот по умолчанию выключен.
+До подключения зрителей нужна [проверка отдельного ресурса Timeweb](../../infra/deploy/TIMEWEB-ARCHIVE.md).
 Продолжение [RFC об инфраструктуре и CDN](002-infrastructure-and-cdn.md).
 [Карта изменений](#карта-изменений) · [Проверки](#проверки) · [Включение и откат](#включение-и-откат)
 
@@ -28,7 +29,7 @@
    сведения о записях. [getOrgBroadcasts](../../apps/api/src/public/public.service.ts#L436)
    выдаёт адрес `hlsUrl` для конкретного канала. Статус готовности проверяется
    отдельно. Само наличие ссылки готовность не подтверждает.
-2. [RecordingController](../../apps/api/src/recording/recording.controller.ts#L39)
+2. [RecordingController](../../apps/api/src/recording/recording.controller.ts#L40)
    принимает четыре варианта адреса, с именем канала и без него,
    с приватным ключом и без него. API читает `master.m3u8` и `vod.m3u8`
    из S3 и отдаёт их текстом. Относительные URI разрешаются от адреса API.
@@ -36,9 +37,9 @@
    `EXT-X-MAP` для инициализации и `EXT-X-BYTERANGE` для фрагментов одного
    файла. [Склейка и индекс](../../apps/api/src/recording/recording.service.ts#L151)
    уже есть у готовых записей. Сохраняем один MP4, все смещения и длительности.
-4. Сейчас каждый запрос к `…/recording/hls/download.mp4` проходит
+4. По умолчанию каждый запрос к `…/recording/hls/download.mp4` проходит
    [проверку доступа](../../apps/api/src/stream/stream-access.ts#L51).
-   API отвечает `302` со [ссылкой S3 на 300 секунд](../../apps/api/src/storage/s3.service.ts#L171).
+   API отвечает `302` со [ссылкой S3 на 300 секунд](../../apps/api/src/storage/s3.service.ts#L185).
    Плеер переносит `Range`, хранилище отвечает `206 Partial Content`.
 
 25 декабря на одной публичной записи ответ на `Range: bytes=0-1247` занял
@@ -77,7 +78,7 @@
 Пилот требует `Broadcast.endedAt != null`, активную организацию, публичный
 Stream, отсутствие ключа в пути и [Recording](../../prisma/schema.prisma#L278)
 с `slotIndex=1`, `status=ready`, `manifestPath` и `expiresAt=null`.
-Последний признак исключает [старые архивы до завершения переноса](../../apps/api/src/recording/recording.service.ts#L615).
+Последний признак исключает [старые архивы до завершения переноса](../../apps/api/src/recording/recording.service.ts#L624).
 Канал с пустым slug проходит те же проверки.
 
 ### Версия файла и право просмотра
@@ -115,8 +116,10 @@ Range, сохраняют прежний срок 300 секунд. Если т�
 
 ## Карта изменений
 
-Номера строк сверены с кодом [исходной ревизии](https://github.com/DEMest/StreamService/commit/4d798ab2f6636e57e99909ee8dbd8f3ef77c23f5).
-Имена новых файлов и параметров ниже предложены для реализации.
+[Исходная ревизия](https://github.com/DEMest/StreamService/commit/4d798ab2f6636e57e99909ee8dbd8f3ef77c23f5) фиксирует поведение до пилота.
+Ссылки ниже ведут к реализации. Начните с [выбора адреса и подписи](../../apps/api/src/recording/archive-cdn.service.ts#L75),
+[проверки запроса от CDN](../../apps/api/src/recording/archive-cdn.controller.ts#L42)
+и [метрик источника](../../apps/api/src/recording/archive-cdn.metrics.ts#L4).
 
 ### Шаг 1. Проверить Timeweb на тестовом файле
 
@@ -137,19 +140,19 @@ Range, сохраняют прежний срок 300 секунд. Если т�
 
 [Ресурс прямых эфиров](../../infra/deploy/TIMEWEB-HLS.md#источник-публичных-эфиров)
 пропускает плейлисты и TS, для Range задан `no-store`. Сохраняем его
-настройки. Замена [S3_PUBLIC_ENDPOINT](../../apps/api/src/storage/s3.service.ts#L41)
+настройки. Замена [S3_PUBLIC_ENDPOINT](../../apps/api/src/storage/s3.service.ts#L44)
 затронула бы все ссылки, включая скачивание и приватные записи. SigV4 учитывает
 Host. Подключать весь приватный бакет к публичному ресурсу нельзя.
 
-### Шаг 2. Добавить выбор адреса в API
+### Шаг 2. Выбор адреса в API
 
-| Где работать | Что сделать |
+| Где смотреть | Что проверять |
 |---|---|
-| [recording.controller.spec.ts](../../apps/api/src/recording/recording.controller.spec.ts#L169) | Начать с теста на `download.mp4` с Range. Существующий тест проверяет старый `slot-1/seg-0001.mp4`. Зафиксировать оба режима и отсутствие обращений к CDN для приватных адресов |
-| [RecordingController.serveArchiveHlsImpl](../../apps/api/src/recording/recording.controller.ts#L115) | Одна развилка после проверки доступа, пути и ветки плейлиста, перед `getPresignedUrl`. Читать метод и Range из `res.req`. Передать в сервис уже проверенный контекст. Сохранить обе пары маршрутов |
-| [RecordingService.getRecordingKeyPrefix](../../apps/api/src/recording/recording.service.ts#L388) | Выделить общую загрузку готовой записи с полями для проверки пилота. Сохранить контракт получения префикса для скачивания. Текущий поиск Broadcast уже ограничен парой org/stream, добавить в выборку `endedAt` |
-| [S3Service](../../apps/api/src/storage/s3.service.ts#L104) | Расширить чтение метаданных рядом с `getObjectSize`. Добавить потоковое чтение диапазона с `IfMatch` и AbortSignal. Существующий `getObjectRange` собирает Buffer для индекса, его потребителей не менять |
-| [RecordingModule](../../apps/api/src/recording/recording.module.ts#L8) | Рядом создать `archive-cdn.service.ts` с выбором записи, построением пути и подписью, `archive-cdn.controller.ts` для источника. Зарегистрировать provider и controller. Отдельно протестировать сериализацию пути и времени с фиксированными часами |
+| [recording.controller.spec.ts](../../apps/api/src/recording/recording.controller.spec.ts#L188) | Проверки `download.mp4` с Range, старого `slot-1/seg-0001.mp4` и приватных адресов |
+| [RecordingController.serveArchiveHlsImpl](../../apps/api/src/recording/recording.controller.ts#L113) | Одна развилка после проверки доступа, пути и ветки плейлиста, перед `getPresignedUrl`. Читать метод и Range из `res.req`. Передать в сервис уже проверенный контекст. Сохранить обе пары маршрутов |
+| [RecordingService.getRecordingKeyPrefix](../../apps/api/src/recording/recording.service.ts#L388) | [getReadyRecording](../../apps/api/src/recording/recording.service.ts#L392) загружает статус, путь, размер и признак переноса. Поиск Broadcast ограничен парой org/stream и возвращает `endedAt` |
+| [S3Service](../../apps/api/src/storage/s3.service.ts#L108) | `getObjectMetadata` читает размер и ETag. [openObjectRange](../../apps/api/src/storage/s3.service.ts#L117) передаёт `IfMatch` и AbortSignal. `getObjectRange` по-прежнему собирает Buffer для индекса |
+| [RecordingModule](../../apps/api/src/recording/recording.module.ts#L12) | Регистрирует контроллер источника, сервис подписи и метрики в том же реестре Prometheus |
 | [Правила доступа](../../apps/api/src/stream/stream-access.ts#L42) | Повторно использовать `canServeMedia`. Для источника всегда передавать `undefined` вместо приватного ключа. `canView` служит для метаданных. `liveHlsUrl` продолжает управлять только эфиром |
 
 Если конфигурация неполна, нет сильного ETag, подпись не построена или
@@ -160,7 +163,7 @@ Host. Подключать весь приватный бакет к публи�
 целостность записи. Отказ в доступе или ошибка БД никогда не запускают
 резервную выдачу. Не писать в логи Location, токены, ключи или query.
 
-### Шаг 3. Реализовать источник для промахов CDN
+### Шаг 3. Источник для промахов CDN
 
 Новый виртуальный хост внешнего nginx передаёт запросы `/vod/v1/<broadcastId>/<version>/download.mp4`
 во внутренний контроллер по пути
@@ -169,7 +172,7 @@ Host. Подключать весь приватный бакет к публи�
 Не открывать `/v1/internal` на сайте или на домене мобильного API.
 
 1. Рядом с [nginx-streamservice.conf](../../infra/deploy/nginx-streamservice.conf)
-   создать `nginx-archive-cdn.conf`. Разрешить только точную форму пути,
+   подключить [nginx-archive-cdn.conf](../../infra/deploy/nginx-archive-cdn.conf). Разрешить только точную форму пути,
    GET и HEAD. OPTIONS для браузера обслуживает CDN. Отклонять query,
    двойное кодирование, обход каталогов, произвольные файлы и приватные пути.
    Отбрасывать Cookie, Authorization, Origin и подставленные служебные поля.
@@ -210,32 +213,32 @@ Host. Подключать весь приватный бакет к публи�
    API. Не применять [лимит на IP зрителя](../../infra/deploy/DEPLOY.md#лимит-прямого-live-hls-на-liga-liveru)
    к общему IP узла CDN.
 
-### Шаг 4. Подключить конфигурацию и наблюдение
+### Шаг 4. Конфигурация и наблюдение
 
-| Параметр API | Куда добавить и что означает |
+| Параметр API | Назначение |
 |---|---|
 | `ARCHIVE_CDN_ORIGIN` | HTTPS-домен выдачи из панели. Разрешить только ожидаемый технический домен ресурса без пути, credentials, query и fragment. Исключить домены источника и live |
 | `ARCHIVE_CDN_BROADCASTS` | Пустое значение выключает пилот. Список точных `Broadcast.id` через запятую. В первом выпуске не поддерживать `*` |
 | `ARCHIVE_CDN_SIGNING_KEY` | Секрет Secure token только у API и Timeweb |
 | `ARCHIVE_CDN_ORIGIN_SECRET` | Независимый секрет заголовка между CDN и источником. Не использовать ключи S3 или live |
 
-- Добавить пустые переменные в [.env.example](../../.env.example#L68)
-  и только в [сервис API Compose](../../docker-compose.yml#L113).
-  Несекретные параметры идут в [базовый ConfigMap](../../k8s/base/configmap.yaml#L33)
-  и [production overlay](../../k8s/overlays/prod/kustomization.yaml#L53).
-  Для двух секретов добавить пустые поля в [шаблон Secret](../../k8s/overlays/prod/secret.example.yaml).
+- Пустые значения указаны в [.env.example](../../.env.example#L75)
+  и только в [сервисе API Compose](../../docker-compose.yml#L115).
+  Несекретные параметры идут в [базовый ConfigMap](../../k8s/base/configmap.yaml#L35)
+  и [production overlay](../../k8s/overlays/prod/kustomization.yaml#L70).
+  Оба секрета пусты в [шаблоне Secret](../../k8s/overlays/prod/secret.example.yaml).
   [API получает оба объекта через envFrom](../../k8s/base/api.yaml#L66).
   Значения секретов хранятся вне Git, в Web ничего передавать не нужно.
 - В [основном location сайта](../../infra/deploy/nginx-streamservice.conf#L250)
-  предусмотреть принудительный переход на S3 через заголовок
+  можно вернуть выдачу S3 через заголовок
   `X-Archive-CDN-Bypass: 1`. По умолчанию nginx удаляет входящий заголовок.
   Для отката оператор выставляет `1`. API учитывает только отключение
   и только после проверки доступа. Проверить прохождение через
   [прокси Next.js](../../apps/web/next.config.mjs#L7).
-- Добавить точный host с меткой `vod_origin` в
+- Метка `vod_origin` задана по точному имени хоста в
   [edge-events.inc](../../k8s/overlays/prod/edge-events.inc#L16),
-  [список маршрутов](../../apps/api/src/capacity/edge.metrics.ts#L6)
-  и [тест](../../apps/api/src/capacity/edge.metrics.spec.ts#L32).
+  [списке маршрутов](../../apps/api/src/capacity/edge.metrics.ts#L6)
+  и [тесте](../../apps/api/src/capacity/edge.metrics.spec.ts#L33).
   По [инструкции для внешнего nginx](../edge-metrics.md#внешний-edge-nginx-на-hostkey)
   подключить журнал один раз. [График по маршрутам](../../infra/monitoring/grafana/dashboards/streams.json#L99)
   показывает 429 и 502. Для замеров нужны ещё число и байты успешных чтений
@@ -244,16 +247,16 @@ Host. Подключать весь приватный бакет к публи�
   [live-логи](../../apps/api/src/capacity/nginx-log.ts#L46) и
   [QoE эфиров](../../apps/web/src/hooks/useQoeBeacon.ts#L42) для этого не подходят.
 
-### Шаг 5. Обработать недоступность видео
+### Шаг 5. Обработка недоступности видео
 
-[MatPlayer](../../apps/web/src/components/MatPlayer.tsx#L374) сообщает о фатальной
+[MatPlayer](../../apps/web/src/components/MatPlayer.tsx#L385) сообщает о фатальной
 ошибке через `onPlaybackError`. [Peek](../../apps/web/src/components/afisha/Peek.tsx#L86)
-уже обрабатывает её. На [странице записи](../../apps/web/src/components/ArchiveView.tsx#L187)
+уже обрабатывает её. На [странице записи](../../apps/web/src/components/ArchiveView.tsx#L214)
 [usePlayback](../../apps/web/src/components/PlayerControls.tsx#L107) передаёт
-обработчики буферизации и времени. Добавить для архива обработчик ошибки,
-сообщение и «Повторить». По нажатию заново открыть исходный `hlsUrl`,
-восстановить позицию и камеру той же записи. При выборе другой записи
-сбросить ошибку. Не извлекать подписанный адрес из ответа и не строить
+обработчики буферизации и времени. На странице архива hls.js пробует повторить
+запрос фрагмента один раз. После фатальной ошибки зритель видит «Повторить».
+Кнопка заново открывает исходный `hlsUrl`, восстанавливает позицию и камеру.
+При выборе другой записи ошибка сбрасывается. Не извлекать подписанный адрес из ответа и не строить
 прямую ссылку S3 на клиенте.
 
 ## Что оставить совместимым
@@ -263,10 +266,10 @@ Host. Подключать весь приватный бакет к публи�
 | [Каталог](../../apps/web/src/app/archive/ArchiveFeed.tsx#L16), [обложка](../../apps/web/src/components/catalog/RecordingPoster.tsx#L33), [ссылки](../../apps/web/src/lib/watch-path.ts#L8), [поиск](../../apps/web/src/components/SearchView.tsx#L173) | Сохраняются ссылки на страницу архива и `?broadcast=`. CDN-домен в карточки не вставляем |
 | [Именованный канал](../../apps/web/src/app/watch/%5BorgSlug%5D/%5BstreamSlug%5D/archive/page.tsx#L54), [канал без slug](../../apps/web/src/app/watch/%5BorgSlug%5D/archive/page.tsx#L51) → [ArchiveView](../../apps/web/src/components/ArchiveView.tsx#L69) | Сохраняются `hlsUrl`, выбор записи, обработка `?key=`, `t`, `cam`, повторный запрос во время обработки и состояние ошибки |
 | [Peek.previewSource](../../apps/web/src/components/afisha/Peek.tsx#L31), [позиция просмотра](../../apps/web/src/components/afisha/progress.ts#L43) | Предпросмотр получает тот же адрес, отсекает приватные записи, перематывает к нужному кадру. Обновление подписи не сбрасывает позицию |
-| [MatPlayer, ветка isArchive](../../apps/web/src/components/MatPlayer.tsx#L367), [video и canvas](../../apps/web/src/components/MatPlayer.tsx#L606) | Проверить hls.js и нативный HLS на iOS, в том числе кадрирование composite. Менять `crossOrigin` только при воспроизводимой проблеме с проверкой приватного S3 |
-| [Правила медиа-URL](../api-contract.md#где-лежит-контракт), [внешний nginx](../../infra/deploy/nginx-streamservice.conf#L657), [nginx в k3s](../../k8s/overlays/prod/edge.conf#L67) | Сохранить `307` с мобильного API на сайт, относительный адрес master и перенос Range на конечный домен |
+| [MatPlayer, ветка isArchive](../../apps/web/src/components/MatPlayer.tsx#L369), [video и canvas](../../apps/web/src/components/MatPlayer.tsx#L619) | Проверить hls.js и нативный HLS на iOS, в том числе кадрирование composite. Менять `crossOrigin` только при воспроизводимой проблеме с проверкой приватного S3 |
+| [Правила медиа-URL](../api-contract.md#где-лежит-контракт), [внешний nginx](../../infra/deploy/nginx-streamservice.conf#L661), [nginx в k3s](../../k8s/overlays/prod/edge.conf#L71) | Сохранить `307` с мобильного API на сайт, относительный адрес master и перенос Range на конечный домен |
 | [Кнопка «Скачать»](../../apps/web/src/app/dashboard/streams/%5Bid%5D/page.tsx#L634) → [downloadRecording](../../apps/api/src/recording/recording.controller.ts#L300), [превью](../../apps/api/src/public/public.controller.ts#L109) | Остаются проверка роли и организации, имя вложения, подписанное скачивание и текущая выдача картинок |
-| [Финализация](../../apps/api/src/recording/recording.service.ts#L267), [повтор](../../apps/api/src/recording/recording.service.ts#L443), [зеркало](../../infra/deploy/ARCHIVE-MIRROR.md) | Без миграции БД, пересборки старых MP4 и зависимости готовности от CDN. Порядок прежний — S3, статус ready, очистка |
+| [Финализация](../../apps/api/src/recording/recording.service.ts#L267), [повтор](../../apps/api/src/recording/recording.service.ts#L452), [зеркало](../../infra/deploy/ARCHIVE-MIRROR.md) | Без миграции БД, пересборки старых MP4 и зависимости готовности от CDN. Порядок прежний — S3, статус ready, очистка |
 
 ### Клипы схваток
 
@@ -290,10 +293,10 @@ Host. Подключать весь приватный бакет к публи�
 
 ## Проверки
 
-В [infra/delivery](../../infra/delivery/) добавить `smoke-archive-cdn.py`.
-Взять чтение плейлистов из [smoke-media.py](../../infra/delivery/smoke-media.py#L98).
-Основной сценарий того скрипта публикует эфир, для проверки архива он не подходит.
-Новому скрипту передавать публичный `hlsUrl` и ожидаемые домены. Следовать
+Использовать [smoke-archive-cdn.py](../../infra/delivery/smoke-archive-cdn.py)
+по [инструкции](../../infra/deploy/TIMEWEB-ARCHIVE.md#проверка-по-сети).
+[smoke-media.py](../../infra/delivery/smoke-media.py#L98) публикует эфир, для проверки архива он не подходит.
+Скрипту архива передавать публичный `hlsUrl` и ожидаемые домены. Следовать
 только разрешённым редиректам, проверять статус и длину до чтения тела.
 Для сравнения с S3 использовать тот же файл при отключённом CDN.
 Выводить только статусы, размеры, время, совпадение байтов и число запросов.
@@ -311,40 +314,41 @@ Host. Подключать весь приватный бакет к публи�
 [отключение и удаление организации](../../apps/api/src/admin/admin.service.ts#L140),
 [удаление эфира](../../apps/api/src/org/org.service.ts#L180) и
 [удаление канала](../../apps/api/src/stream/stream.service.ts#L891).
-Сохраняем [очистку S3 до каскада](../../apps/api/src/recording/recording.service.ts#L404).
+Сохраняем [очистку S3 до каскада](../../apps/api/src/recording/recording.service.ts#L413).
 Очистка CDN не должна блокировать закрытие канала или удаление записи.
 
 ### Где разместить автоматические проверки
 
-- API — [контроллер и приватные пути](../../apps/api/src/recording/recording.controller.spec.ts#L284),
+- API — [контроллер и приватные пути](../../apps/api/src/recording/recording.controller.spec.ts#L305),
   [готовность записи](../../apps/api/src/recording/recording.service.spec.ts#L387),
-  [S3](../../apps/api/src/storage/s3.service.spec.ts#L103),
+  [S3](../../apps/api/src/storage/s3.service.spec.ts#L101),
   [плейлисты](../../apps/api/src/recording/hls-vod.spec.ts) и
   [контракт списка](../../apps/api/src/public/public.service.spec.ts#L599).
-  Рядом создать `archive-cdn.service.spec.ts` и `archive-cdn.http.spec.ts`.
-  Во втором пройти оба HTTP-маршрута с настоящими заголовками и подменой S3,
+  [Подпись и настройки](../../apps/api/src/recording/archive-cdn.service.spec.ts) тестируются отдельно.
+  [HTTP-тесты](../../apps/api/src/recording/archive-cdn.http.spec.ts) проходят оба маршрута с PostgreSQL и подменой S3,
   включая прерывание чтения. Проверить [исключение из OpenAPI](../../apps/api/src/common/api/openapi.spec.ts#L17).
 - При добавлении зависимости в конструктор RecordingController обновить
-  [ручное создание контроллера](../../apps/api/src/recording/recording.controller.spec.ts#L64)
-  и два тестовых модуля — [лента турнира](../../apps/api/src/event/event-feed.http.spec.ts#L40)
-  и [права исполнителя](../../apps/api/src/stream/executor-stream.http.spec.ts#L83).
+  [ручное создание контроллера](../../apps/api/src/recording/recording.controller.spec.ts#L66)
+  и два тестовых модуля — [лента турнира](../../apps/api/src/event/event-feed.http.spec.ts#L47)
+  и [права исполнителя](../../apps/api/src/stream/executor-stream.http.spec.ts#L92).
   Для второго задать `TEST_DATABASE_URL` изолированного PostgreSQL
   [как в CI](../../.github/workflows/ci.yml#L75), иначе Jest его пропустит.
 - Инфраструктура — подключить реальный фрагмент нового хоста в
-  [test-edge.py](../../infra/delivery/test-edge.py#L134), проверить секрет,
+  [test-edge.py](../../infra/delivery/test-edge.py#L199), проверить секрет,
   передачу Range, обход CDN при откате и отсутствие кэша nginx.
-  В [test-release.sh](../../infra/delivery/test-release.sh#L12) проверить
+  В [test-release.sh](../../infra/delivery/test-release.sh#L25) проверить
   значения по умолчанию и отсутствие секретов в рендере ConfigMap.
-- Web — [страница архива](../../apps/web/src/components/ViewerPages.spec.tsx#L96),
+- Web — [страница архива](../../apps/web/src/components/ViewerPages.spec.tsx#L131),
   [предпросмотр](../../apps/web/src/components/afisha/Peek.spec.ts#L47),
   [позиция](../../apps/web/src/components/afisha/progress.spec.tsx#L28)
-  и [плеер](../../apps/web/src/components/MatPlayer.spec.tsx#L63).
+  и [плеер](../../apps/web/src/components/MatPlayer.spec.tsx#L45).
   При изменении общих компонентов проверить также
   [ленту](../../apps/web/src/components/BoutFeed.spec.tsx) и
   [повторы](../../apps/web/src/components/BoutReplays.spec.tsx).
   Проверить повтор после ошибки в мобильном и полноэкранном режимах.
 
-После добавления тестов запустить из корня репозитория следующие проверки.
+Для HTTP-тестов архива и исполнителя задайте `TEST_DATABASE_URL` изолированного PostgreSQL.
+Из корня репозитория выполните следующие проверки.
 
 ```bash
 pnpm --filter api exec jest --runInBand --runTestsByPath \
@@ -352,12 +356,16 @@ pnpm --filter api exec jest --runInBand --runTestsByPath \
   src/recording/recording.controller.spec.ts src/recording/recording.service.spec.ts \
   src/recording/hls-vod.spec.ts src/storage/s3.service.spec.ts src/public/public.service.spec.ts \
   src/event/event-feed.http.spec.ts src/stream/executor-stream.http.spec.ts \
-  src/capacity/edge.metrics.spec.ts src/common/api/openapi.spec.ts
+  src/capacity/edge.metrics.spec.ts src/common/api/openapi.spec.ts src/stream/stream-access.spec.ts \
+  src/org/studio-knowledge.spec.ts
+python3 -B infra/delivery/test-archive-cdn.py
 python3 infra/delivery/test-edge.py
 bash infra/delivery/test-release.sh
 pnpm --filter web exec jest --runInBand --runTestsByPath \
   src/components/ViewerPages.spec.tsx src/components/MatPlayer.spec.tsx \
-  src/components/afisha/Peek.spec.ts src/components/afisha/progress.spec.tsx
+  src/components/afisha/Peek.spec.ts src/components/afisha/progress.spec.tsx \
+  src/components/BoutFeed.spec.tsx src/components/BoutReplays.spec.tsx \
+  src/app/dashboard/help/search.spec.ts src/app/dashboard/help/page.spec.tsx
 pnpm --filter web exec tsc --noEmit
 pnpm --filter web build
 ```
@@ -394,11 +402,11 @@ pnpm --filter web build
 ## Включение и откат
 
 1. Выпустить код с пустым списком записей. Проверить прежний маршрут S3.
-   **Изменение docker-compose.yml в будущем PR требует окна для перезапуска
+   **Изменение docker-compose.yml требует окна для перезапуска
    MediaMTX и может оборвать приём эфиров.** На k3s соблюдать
    [проверку простоя](../../infra/delivery/rollout-apps.sh#L260).
    Под активным эфиром не перезапускать API и MediaMTX.
-2. Подготовить инструкцию `infra/deploy/TIMEWEB-ARCHIVE.md` рядом с
+2. Свериться с [инструкцией для архива](../../infra/deploy/TIMEWEB-ARCHIVE.md) и
    [Timeweb для live](../../infra/deploy/TIMEWEB-HLS.md#настройки-timeweb).
    Проверить DNS, ACME и [актуальные имена сертификата](../../infra/deploy/renew-certs.sh#L16).
    Внешний [edge-nginx](../../infra/deploy/DEPLOY.md#где-на-самом-деле-живёт-nginx)
@@ -413,15 +421,14 @@ pnpm --filter web build
    фактическое включение по домену ответа для одного выбранного ID и S3
    для контрольного ID, не выводя подписанные URL.
 4. После проверок добавить несколько записей. Массовое включение рассмотреть
-   отдельным решением с результатами замеров и бюджетом. В PR с обработкой
-   ошибки плеера обновить
-   [справку об архиве](../knowledge-base/recordings.md) и
+   отдельным решением с результатами замеров и бюджетом. Обработка ошибки плеера
+   описана в [справке об архиве](../knowledge-base/recordings.md) и
    [приватности](../knowledge-base/privacy.md).
 5. **Быстрый откат.** На внешнем nginx выставить bypass, проверить конфигурацию
    и перечитать её. Убедиться, что следующий запрос к исходному адресу
    `download.mp4` получает S3 и правильный `206` после перехода. После
-   уже отправленного `302` API не может сменить адрес у клиента. Может
-   понадобиться повторное открытие записи. При инциденте доступа немедленно
+   уже отправленного `302` API не может сменить адрес у клиента. Зритель
+   может нажать «Повторить». При инциденте доступа немедленно
    приостановить ресурс и очистить кэш. В штатном случае дождаться истечения
    выданных ссылок перед отключением источника.
 6. Очистить `ARCHIVE_CDN_BROADCASTS` в ConfigMap и при следующем безопасном

@@ -1,6 +1,7 @@
 import { Controller, Get, Logger, Param, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { RecordingService } from './recording.service';
+import { ArchiveCdnService } from './archive-cdn.service';
 import { DOWNLOAD_FILE } from './hls-vod';
 import { LiveAccessCache } from './live-access-cache';
 import { S3Service } from '../storage/s3.service';
@@ -22,8 +23,7 @@ const LEGACY_LIVE_FILE = /^(?:master\.m3u8|(?:hd|p720|p480|p240)\/(?:index\.m3u8
  * Несовпадение адреса с режимом — всегда 404, как и несуществующий стрим:
  * медиа-адрес не отличает «закрыт» от «нет такого».
  *
- * edge-nginx кэширует оба адреса. Это безопасно: ключ — часть пути, а значит
- * и ключа кэша, и записи приватной ссылки достаются только её обладателям.
+ * Архивный CDN получает только проверенные публичные версии MP4.
  */
 @Controller()
 export class RecordingController {
@@ -34,6 +34,7 @@ export class RecordingController {
     private s3: S3Service,
     private prisma: PrismaService,
     private liveAccess: LiveAccessCache,
+    private archiveCdn: ArchiveCdnService,
   ) {}
 
   // ─────────── archive HLS ───────────
@@ -48,7 +49,6 @@ export class RecordingController {
     @Param('0') wildcard: string,
     @Res() res: Response,
   ) {
-    this.logger.debug(`serveHlsNamed: orgSlug=${orgSlug} streamSlug=${streamSlug} broadcastId=${broadcastId} wildcard=${JSON.stringify(wildcard)} originalUrl=${res.req.originalUrl}`);
     await this.serveArchiveHlsImpl(orgSlug, streamSlug, undefined, broadcastId, wildcard, res);
   }
 
@@ -77,7 +77,6 @@ export class RecordingController {
     @Param('0') wildcard: string,
     @Res() res: Response,
   ) {
-    this.logger.debug(`serveHlsDefault: orgSlug=${orgSlug} broadcastId=${broadcastId} wildcard=${JSON.stringify(wildcard)} originalUrl=${res.req.originalUrl}`);
     await this.serveArchiveHlsImpl(orgSlug, '', undefined, broadcastId, wildcard, res);
   }
 
@@ -103,11 +102,10 @@ export class RecordingController {
    *    `download.mp4` резолвился бы в S3-адрес БЕЗ подписи → 403 на каждый
    *    кусок приватного бакета. Прокси же оставляет базой API-URL, и каждый
    *    кусок приходит сюда за собственным свежеподписанным редиректом.
-   *  - MP4 (тяжёлые байты) — presigned 302 в S3, мимо канала API. Плеер
-   *    просит у download.mp4 байтовые диапазоны (`EXT-X-BYTERANGE`); заголовок
-   *    Range браузер переносит через редирект, и S3 отдаёт 206 только кусок.
+   *  - Для MP4 браузер переносит Range через 302 на подписанный адрес S3
+   *    или Timeweb. Адрес плейлиста остаётся тем же и после истечения подписи.
    *
-   * S3-ключ вычисляется через getRecordingKeyPrefix(broadcastId); streamSlug
+   * S3-ключ вычисляется через getReadyRecording(broadcastId); streamSlug
    * используется только для tenancy-фильтра в БД (404 на чужие пути).
    * Режим доступа проверяется на КАЖДЫЙ запрос, включая байтовые куски
    * download.mp4: presigned-ссылка выдаётся на минуты, а не на сеанс.
@@ -125,7 +123,7 @@ export class RecordingController {
         id: broadcastId,
         stream: { slug: streamSlug, org: { slug: orgSlug, isActive: true } },
       },
-      select: { id: true, stream: { select: { isPublic: true, previewKey: true } } },
+      select: { id: true, endedAt: true, stream: { select: { isPublic: true, previewKey: true } } },
     });
     if (!broadcast || !canServeMedia(broadcast.stream, pathKey)) {
       res.status(404).json({ message: 'Broadcast not found' });
@@ -149,8 +147,8 @@ export class RecordingController {
       return;
     }
 
-    const keyPrefix = await this.recording.getRecordingKeyPrefix(broadcastId);
-    const key = `${keyPrefix}/${relativePath}`;
+    const recording = await this.recording.getReadyRecording(broadcastId);
+    const key = `${recording.keyPrefix}/${relativePath}`;
 
     if (relativePath.endsWith('.m3u8')) {
       try {
@@ -164,8 +162,13 @@ export class RecordingController {
       return;
     }
 
-    const url = await this.s3.getPresignedUrl(key);
-    res.redirect(302, url);
+    res.setHeader('Cache-Control', 'private, no-store');
+    let cdn: string | undefined;
+    if (broadcast.stream.isPublic && broadcast.endedAt && recording.expiresAt === null &&
+      relativePath === DOWNLOAD_FILE && res.req.method === 'GET') {
+      cdn = await this.archiveCdn.redirect({ broadcastId, key, fileSize: recording.fileSize }, res.req.headers);
+    }
+    res.redirect(302, cdn ?? await this.s3.getPresignedUrl(key));
   }
 
   // ─────────── live HLS ───────────

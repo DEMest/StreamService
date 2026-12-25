@@ -8,6 +8,7 @@ import { join } from 'path';
 import { configureApi } from '../common/api/configure-api';
 import { PrismaService } from '../prisma/prisma.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
+import { ArchiveCdnService } from '../recording/archive-cdn.service';
 import { RecordingController } from '../recording/recording.controller';
 import { RecordingService } from '../recording/recording.service';
 import { ImageService } from '../storage/image.service';
@@ -43,6 +44,7 @@ describe('HLS из карточки турнира', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ImageService, useValue: {} },
         { provide: ThumbnailService, useValue: {} },
+        { provide: ArchiveCdnService, useValue: {} },
         { provide: RecordingService, useValue: {} },
         { provide: S3Service, useValue: {} },
         { provide: JwtService, useValue: {} },

@@ -16,6 +16,7 @@ import { OrgController } from '../org/org.controller';
 import { OrgService } from '../org/org.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
+import { ArchiveCdnService } from '../recording/archive-cdn.service';
 import { RecordingController } from '../recording/recording.controller';
 import { RecordingService } from '../recording/recording.service';
 import { SeoPingService } from '../seo/seo-ping.service';
@@ -88,6 +89,7 @@ describePostgres('выборочный доступ к каналам через
         { provide: ChatService, useValue: {} },
         { provide: ChatGateway, useValue: { accessChanged: jest.fn(), getViewers: () => 1 } },
         { provide: StatsService, useValue: { getSnapshot: () => ({ viewers: 1 }) } },
+        { provide: ArchiveCdnService, useValue: {} },
         { provide: RecordingService, useValue: { getRecordingKeyPrefix: () => 'test' } },
         { provide: LiveAccessCache, useValue: { invalidate: jest.fn() } },
         { provide: S3Service, useValue: { getPresignedUrl: signedUrl } },
