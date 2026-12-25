@@ -67,9 +67,6 @@ patches:
         value: "*"
       # Пилот архива включается отдельно после проверки источника и кэша.
       - op: replace
-        path: /data/ARCHIVE_CDN_ORIGIN
-        value: ""
-      - op: replace
         path: /data/ARCHIVE_CDN_BROADCASTS
         value: ""
       # Отдельный внутренний сервис из k8s/photon/production.yaml.

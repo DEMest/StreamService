@@ -7,12 +7,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../storage/s3.service';
 import { canServeMedia } from '../stream/stream-access';
 import { ArchiveCdnMetrics } from './archive-cdn.metrics';
-import { ArchiveCdnService, archiveKeyMatches, closedRange, objectVersion } from './archive-cdn.service';
+import { ArchiveCdnService, archiveKeyMatches } from './archive-cdn.service';
 import { DOWNLOAD_FILE } from './hls-vod';
 
-// Размер блока на ресурсе Timeweb. Зритель может запросить несколько блоков за раз.
-const BLOCK_SIZE = 1024 * 1024;
-const ORIGIN_TIMEOUT_MS = 10_000;
+const ORIGIN_TIMEOUT_MS = 20_000;
 const PREFIX = 'v1/internal/archive-cdn';
 
 /** Не завершаем ответ заданной длины до подтверждения конца потока S3. */
@@ -29,7 +27,7 @@ async function* checkedBody(source: AsyncIterable<Buffer>, remaining: number) {
   yield last;
 }
 
-/** Доступен через отдельный origin-хост. Публичный сайт этот путь не проксирует. */
+/** За /vod/v1/ на общем источнике эфиров. На сайте этот путь закрыт. */
 @Controller(PREFIX)
 export class ArchiveCdnController {
   constructor(
@@ -39,23 +37,24 @@ export class ArchiveCdnController {
     private readonly metrics: ArchiveCdnMetrics,
   ) {}
 
-  @Get(':broadcastId/:version/download.mp4')
+  @Get(':broadcastId/:version/:bounds/:signature.m4s')
   async serve(
     @Param('broadcastId') broadcastId: string,
     @Param('version') version: string,
+    @Param('bounds') bounds: string,
+    @Param('signature') signature: string,
     @Req() req: Request,
     @Res() res: Response,
   ) {
     res.setHeader('Cache-Control', 'no-store');
-    if (!this.cdn.acceptsOrigin(req.headers['x-archive-origin'])) return res.status(403).end();
-    if (!this.cdn.includes(broadcastId) || !/^[A-Za-z0-9_-]{4,174}$/.test(version) ||
-      req.originalUrl !== `/${PREFIX}/${broadcastId}/${version}/${DOWNLOAD_FILE}`) return res.status(404).end();
+    if (req.originalUrl !== `/${PREFIX}/${broadcastId}/${version}/${bounds}/${signature}.m4s`) {
+      return res.status(404).end();
+    }
+    const fragment = this.cdn.verify(broadcastId, version, bounds, signature);
+    if (!fragment) return res.status(404).end();
 
-    // Express вызывает GET-обработчик и для HEAD.
+    const { start, end, etag } = fragment;
     const head = req.method === 'HEAD';
-    const range = closedRange(req.headers.range);
-    if (!head && (!range || range.end - range.start >= BLOCK_SIZE)) return res.status(400).end();
-
     const stop = !head && this.metrics.blocks.startTimer();
     const controller = new AbortController();
     // Успешный ответ тоже вызывает close до разрешения Promise от pipeline.
@@ -79,18 +78,18 @@ export class ArchiveCdnController {
       if (!archiveKeyMatches(key, broadcastId)) return res.status(404).end();
       const { signal } = controller;
       signal.throwIfAborted();
-      const { size, etag } = await this.cdn.metadata(key, 'origin', signal);
-      if (objectVersion(etag) !== version) return res.status(404).end();
-      if (!Number.isSafeInteger(size) || size <= 0 || BigInt(size) !== row.fileSize) return res.status(502).end();
-
-      const headers = { 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4', ETag: etag };
-      if (head) return res.status(200).set(headers).set('Content-Length', String(size)).end();
-      if (range.start >= size) return res.status(416).set('Content-Range', `bytes */${size}`).end();
-
-      const end = Math.min(range.end, size - 1);
-      const length = end - range.start + 1;
-      const contentRange = `bytes ${range.start}-${end}/${size}`;
-      const object = await this.s3.openObjectRange(key, range.start, end, etag, signal);
+      const size = Number(row.fileSize);
+      if (!Number.isSafeInteger(size) || end >= size) return res.status(404).end();
+      const length = end - start + 1;
+      const headers = { 'Content-Type': 'video/mp4', 'Content-Length': String(length) };
+      if (head) {
+        const current = await this.cdn.metadata(key, 'origin', signal);
+        if (current.etag !== etag || current.size !== size) return res.status(404).end();
+        return res.status(200).set(headers).end();
+      }
+      // IfMatch одновременно проверяет версию и читает диапазон. Второй HEAD не нужен.
+      const contentRange = `bytes ${start}-${end}/${size}`;
+      const object = await this.s3.openObjectRange(key, start, end, etag, signal);
       const body = object.Body;
       if (!(body instanceof Readable)) return res.status(502).end();
       if (object.$metadata?.httpStatusCode !== 206 || object.ContentRange !== contentRange ||
@@ -98,9 +97,8 @@ export class ArchiveCdnController {
         body.destroy();
         return res.status(502).end();
       }
-      // TTL блока задаёт CDN. Не наследуем immutable и прочие заголовки бакета.
-      res.removeHeader('Cache-Control');
-      res.status(206).set(headers).set({ 'Content-Range': contentRange, 'Content-Length': String(length) });
+      // На общем ресурсе кэшируется самостоятельный файл. Зритель должен перепроверять его.
+      res.status(200).set(headers).set('Cache-Control', 'public, max-age=0, s-maxage=5, must-revalidate');
       await pipeline(body, source => checkedBody(source, length), res, { signal });
       this.metrics.bytes.inc(length);
     } catch (error) {

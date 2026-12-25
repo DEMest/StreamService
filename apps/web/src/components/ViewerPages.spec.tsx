@@ -160,11 +160,13 @@ it.each([false, true])('после ошибки повторяет просмо�
   const full = root.findByProps({ 'data-player-full': true });
   expect(full.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить запись');
   act(() => full.findAllByType('button').find(b => b.children.includes('Повторить'))!.props.onClick());
-  expect(full.findByType('video').props).toMatchObject({ streamUrl: url, viewMode: 'cam2' });
+  expect(full.findByType('video').props).toMatchObject({ streamUrl: privateMode ? url : url + '?delivery=s3', viewMode: 'cam2' });
   expect(seekTo).toHaveBeenLastCalledWith(121.5);
   expect(root.findAllByProps({ role: 'alert' })).toHaveLength(0);
 
   act(() => root.findByType('video').props.onPlaybackError());
+  expect(root.findAllByType('video')).toHaveLength(0);
+  expect(root.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить запись');
   act(() => root.findAllByType('article')[1].findByType('button').props.onClick());
   expect(root.findByType('video').props).toMatchObject({ streamUrl: '/next.m3u8', viewMode: 'multicam' });
   expect(root.findAllByProps({ role: 'alert' })).toHaveLength(0);

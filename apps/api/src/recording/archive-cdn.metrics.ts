@@ -9,19 +9,19 @@ export class ArchiveCdnMetrics {
   constructor(registry: Registry) {
     this.head = new Histogram({
       name: 'archive_cdn_head_seconds',
-      help: 'Время проверки версии в S3 до перенаправления или чтения на источнике.',
+      help: 'Время проверки версии в S3 при сборке плейлиста или запросе HEAD к источнику.',
       labelNames: ['source'],
       registers: [registry],
     });
     this.blocks = new Histogram({
       name: 'archive_cdn_origin_block_seconds',
-      help: 'Время запроса блока на источнике, включая проверку версии и передачу.',
+      help: 'Время запроса фрагмента на источнике, включая проверку версии и передачу.',
       labelNames: ['result'],
       registers: [registry],
     });
     this.bytes = new Counter({
       name: 'archive_cdn_origin_bytes_total',
-      help: 'Байты полностью отданных источником блоков MP4.',
+      help: 'Байты полностью отданных источником фрагментов MP4.',
       registers: [registry],
     });
   }

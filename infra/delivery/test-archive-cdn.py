@@ -1,4 +1,4 @@
-"""Проверка smoke-archive-cdn.py без сети, реальных ключей и ожидания TTL."""
+"""Проверка smoke-archive-cdn.py без сети и реальных ключей."""
 import importlib.util
 import unittest
 from contextlib import redirect_stdout
@@ -12,7 +12,7 @@ spec.loader.exec_module(smoke)
 SITE = "https://site.test"
 CDN = "https://cdn.test"
 MASTER = "/api/v1/public/orgs/club/broadcasts/b1/recording/hls/master.m3u8"
-URL = CDN + "/md5(aaaaaaaaaaaaaaaaaaaaaa,1800000030)/vod/v1/b1/ImEi/download.mp4"
+URL = CDN + "/vod/v1/b1/ImEi/0-2/" + "a" * 43 + ".m4s"
 
 
 def response(status, **headers):
@@ -62,22 +62,30 @@ class ArchiveProbeTest(unittest.TestCase):
                 self.probe.request(URL, [206], length=3)
             item.read.assert_not_called()
 
-    @patch.object(smoke.time, "sleep")
-    @patch.object(smoke.time, "time", return_value=1800000000)
-    def test_rejects_bad_unsigned_expired_tokens_on_both_ranges(self, _, sleep):
-        self.probe.size = 50
-        headers = {"Access-Control-Allow-Origin": SITE, "Cache-Control": "private, no-store"}
-        self.reply.side_effect = [
-            response(204, **headers, **{"Access-Control-Allow-Headers": "Range", "Access-Control-Allow-Methods": "GET"}),
-            response(200, **headers, **{"Content-Length": "50"}),
-            *(response(code, **headers) for code in (403, 403, 410, 410, 403, 403)),
-        ]
+    def test_fragment_structure_matches_original(self):
+        original = ('#EXT-X-MAP:URI="download.mp4",BYTERANGE="3@0"\n'
+                    '#EXTINF:6.000,\n#EXT-X-BYTERANGE:10@3000000000\ndownload.mp4\n#EXT-X-ENDLIST\n')
+        media = URL.replace("/0-2/", "/3000000000-3000000009/")
+        playlist = f'#EXT-X-MAP:URI="{URL}"\n#EXTINF:6.000,\n{media}\n#EXT-X-ENDLIST\n'
+        self.assertEqual(self.probe.fragments(playlist, original)["first"], (media, 10))
+        for source, change in [(CDN, "https://other.invalid"), ("3000000009", "3000000008"),
+                               ("/b1/", "/b2/"), ("6.000", "6.001"), (media, media.replace("ImEi", "ImJi"))]:
+            with self.assertRaises(smoke.CheckError):
+                self.probe.fragments(playlist.replace(source, change), original)
+        self.client.assert_not_called()
+
+    def test_rejects_bad_and_unsigned_fragments(self):
+        self.reply.side_effect = [response(404, **{"Cache-Control": "no-store"}) for _ in range(2)]
         output = StringIO()
         with redirect_stdout(output):
-            self.probe.guards(URL, [(0, 1), (12, 14)])
-        sleep.assert_called_once_with(32)
-        self.assertEqual(self.reply.call_count, 8)
-        self.assertNotIn("md5(", output.getvalue())
+            self.probe.guards(URL)
+        self.assertEqual(self.reply.call_count, 2)
+        self.assertNotIn("a" * 43, output.getvalue())
+
+    def test_does_not_accept_cached_errors(self):
+        self.reply.return_value = response(404, **{"Cache-Control": "public"})
+        with self.assertRaises(smoke.CheckError):
+            self.probe.guards(URL)
 
 
 if __name__ == "__main__":

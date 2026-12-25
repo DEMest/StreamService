@@ -13,8 +13,8 @@ from pathlib import Path
 
 PROD = Path(__file__).resolve().parents[2] / "k8s/overlays/prod"
 EXTERNAL = Path(__file__).resolve().parents[1] / "deploy/nginx-streamservice.conf"
-VOD = "/vod/v1/b1/Im9iamVjdC0xIg/download.mp4"
-VOD_SECRET = secrets.token_hex(16)
+VOD = "/vod/v1/b1/Im9iamVjdC0xIg/0-2/" + "a" * 43 + ".m4s"
+VOD_TTL = "public, max-age=0, s-maxage=5, must-revalidate"
 
 
 def check_events(directory, request, path):
@@ -46,19 +46,13 @@ class Origin(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/internal/archive-cdn/"):
             self.server.blocks += 1
             assert self.path == VOD.replace("/vod/v1/", "/v1/internal/archive-cdn/")
-            if self.headers.get("X-Archive-Origin") != VOD_SECRET:
-                self.send_response(403)
-            elif self.headers.get("Range") == "bytes=0-2":
-                self.send_response(206)
-                self.send_header("Content-Range", "bytes 0-2/100")
-                self.send_header("Content-Length", "3")
-                self.send_header("Cache-Control", "immutable")
-                self.send_header("Set-Cookie", "a=b")
-                self.send_header("X-Archive-Origin", VOD_SECRET)
-            else:
-                self.send_response(200 if self.command == "HEAD" else 502)
+            self.send_response(self.server.code)
+            self.send_header("Content-Length", "3")
+            self.send_header("Cache-Control", self.server.cache)
+            self.send_header("Set-Cookie", "a=b")
+            self.send_header("Access-Control-Allow-Origin", "https://other.invalid")
             self.end_headers()
-            if self.command == "GET" and self.headers.get("Range") == "bytes=0-2":
+            if self.command == "GET":
                 self.wfile.write(b"abc")
             return
         self.server.forwarded = (self.headers.get_all("X-Real-IP"), self.headers.get_all("X-GeoIP-Proxy-Token"))
@@ -101,7 +95,7 @@ def check_limits(request):
 
 
 def check_archive(directory, request, origin, external, bypass):
-    headers = {"X-Archive-Origin": VOD_SECRET, "Range": "bytes=0-2", "X-Archive-CDN-Bypass": "1",
+    headers = {"Range": "bytes=0-2", "X-Archive-CDN-Bypass": "1",
                "Cookie": "key=hidden", "Authorization": "Bearer hidden", "Origin": "https://example.test"}
     media = "/v1/public/orgs/club/streams/mat/broadcasts/b1/recording/hls/download.mp4"
     redirect = request(media, 307, "api.liga-live.ru", headers)
@@ -109,37 +103,46 @@ def check_archive(directory, request, origin, external, bypass):
     request("/api" + media, 200, headers=headers)
     assert origin.headers.get("Range") == "bytes=0-2"
     assert origin.headers.get("X-Archive-CDN-Bypass") == ("1" if bypass else None)
-    assert not origin.headers.get("X-Archive-Origin")
     internal = VOD.replace("/vod/v1/", "/v1/internal/archive-cdn/")
     request("/api" + internal, 404, headers=headers)
     request(internal, 404, "api.liga-live.ru", headers)
     if not external:
         return
 
-    host = "vod-origin.liga-live.ru"
+    host = "hls-origin.liga-live.ru"
     origin.blocks = 0
     for path in [VOD + "?key=hidden", VOD + "/", VOD.replace("b1", "../b1"),
                  VOD.replace("b1", "private/b1"), VOD.replace("b1", "%621"),
-                 VOD.replace("b1", "%252e%252e"), VOD.replace("download.mp4", "master.m3u8")]:
+                 VOD.replace("b1", "%252e%252e"), VOD.replace(".m4s", ".mp4"), "/vod/v1/download.mp4"]:
         assert request(path, 404, host, headers).getheader("Cache-Control") == "no-store"
     request(VOD, 405, host, headers, "POST")
-    request(VOD, 403, host)
+    request("/api" + media, 404, host)
+    request("/api/v1/public/orgs/club/streams/mat/private/example/live/hls/master.m3u8", 404, host)
+    live = "/api/v1/public/orgs/club/streams/mat/live/hls/"
+    for name, ttl in [("master.m3u8", 1), ("hd/seg00003.ts", 5)]:
+        response = request(live + name, 200, host)
+        assert response.getheader("Cache-Control") == f"public, max-age=0, s-maxage={ttl}"
     assert origin.blocks == 0
-    request(VOD, 403, host, {"X-Archive-Origin": "x" * 24})
+    origin.code = 200
+    origin.cache = VOD_TTL
     for _ in range(2):
-        response = request(VOD, 206, host, headers)
-        assert response.getheader("Content-Range") == "bytes 0-2/100"
-        for name in ["Set-Cookie", "Cache-Control", "X-Archive-Origin"]:
+        response = request(VOD, 200, host, headers)
+        assert response.getheader("Cache-Control") == VOD_TTL
+        assert response.getheader("Content-Length") == "3"
+        for name in ["Set-Cookie", "Content-Range", "Access-Control-Allow-Origin"]:
             assert not response.getheader(name)
-        for name in ["Cookie", "Origin", "Authorization", "X-Archive-CDN-Bypass"]:
+        for name in ["Range", "Cookie", "Origin", "Authorization", "X-Archive-CDN-Bypass"]:
             assert not origin.headers.get(name)
-    assert origin.blocks == 3
-    request(VOD, 200, host, {"X-Archive-Origin": VOD_SECRET}, "HEAD")
-    error = request(VOD, 502, host, {"X-Archive-Origin": VOD_SECRET})
-    assert error.getheader("Cache-Control") == "no-store"
+    assert origin.blocks == 2
+    origin.cache = "public, immutable"
+    assert request(VOD, 200, host).getheader("Cache-Control") == "no-store"
+    assert request(VOD, 200, host, {}, "HEAD").getheader("Cache-Control") == "no-store"
+    origin.cache = VOD_TTL
+    origin.code = 502
+    assert request(VOD, 502, host).getheader("Cache-Control") == "no-store"
     events = (directory / "edge-events.log").read_text()
     assert events.count("|502|vod_origin|upstream|") == 1
-    assert VOD_SECRET not in events and "hidden" not in events and VOD not in events
+    assert "hidden" not in events and VOD not in events
 
 
 def check(directory, port, external, origin, token):
@@ -199,6 +202,10 @@ def check(directory, port, external, origin, token):
 def external_config(tmp, port, upstream):
     config = (PROD / "edge-events.inc").read_text() + EXTERNAL.read_text()
     config += EXTERNAL.with_name("nginx-archive-cdn.conf").read_text()
+    live = re.search(r"```nginx\n(.*?)\n```", EXTERNAL.with_name("TIMEWEB-HLS.md").read_text(), re.S)[1]
+    archive = EXTERNAL.with_name("nginx-archive-cdn.inc").read_text()
+    config += live.replace("include /etc/nginx/conf.d/nginx-archive-cdn.inc;", archive)
+    config = config.replace("172.18.0.1:32300", upstream).replace("172.18.0.1:32301", upstream)
     config = config.replace("listen 443 ssl;", f"listen 127.0.0.1:{port};")
     config = config.replace("listen 80;", f"listen unix:{tmp}/http.sock;")
     config = config.replace("listen 9443 ssl;", f"listen unix:{tmp}/minio.sock;")

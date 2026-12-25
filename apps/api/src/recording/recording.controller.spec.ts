@@ -10,7 +10,7 @@ const mockPrisma = {
   stream: { findFirst: jest.fn() },
 };
 
-const mockArchiveCdn = { redirect: jest.fn() };
+const mockArchiveCdn = { playlist: jest.fn() };
 const mockRecordingService = {
   getReadyRecording: jest.fn(),
   getRecordingKeyPrefix: jest.fn(),
@@ -183,24 +183,6 @@ describe('RecordingController', () => {
         slug: 'foo',
         org: { slug: 'org1', isActive: true },
       });
-    });
-
-    it('перенаправляет только готовый публичный MP4 на CDN без кэширования подписи', async () => {
-      mockPrisma.broadcast.findFirst.mockResolvedValue(PUBLIC_BROADCAST);
-      mockRecordingService.getReadyRecording.mockResolvedValue({
-        keyPrefix: 'archive/org1/foo/b1', fileSize: 2048n, expiresAt: null,
-      });
-      mockArchiveCdn.redirect.mockResolvedValueOnce('https://cdn.example/video');
-      const res = makeRes();
-      res.req.method = 'GET';
-      res.req.headers.range = 'bytes=0-100';
-      await controller.serveHlsNamed('org1', 'foo', 'b1', 'download.mp4', res);
-      expect(mockArchiveCdn.redirect).toHaveBeenCalledWith(
-        { key: 'archive/org1/foo/b1/download.mp4', broadcastId: 'b1', fileSize: 2048n }, res.req.headers,
-      );
-      expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
-      expect(res.redirect).toHaveBeenCalledWith(302, 'https://cdn.example/video');
-      expect(mockS3.getPresignedUrl).not.toHaveBeenCalled();
     });
 
     it('returns 404 when broadcast does not exist under named Stream', async () => {

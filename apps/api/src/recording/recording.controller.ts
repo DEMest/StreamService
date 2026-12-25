@@ -1,8 +1,10 @@
 import { Controller, Get, Logger, Param, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { RecordingService } from './recording.service';
 import { ArchiveCdnService } from './archive-cdn.service';
-import { DOWNLOAD_FILE } from './hls-vod';
+import { DOWNLOAD_FILE, VOD_PLAYLIST } from './hls-vod';
 import { LiveAccessCache } from './live-access-cache';
 import { S3Service } from '../storage/s3.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -14,6 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const HLS_LIVE_ROOT = '/hls/live';
+const gzipPlaylist = promisify(gzip);
 // Каталог legacy-потока содержит также каталоги именованных потоков.
 const LEGACY_LIVE_FILE = /^(?:master\.m3u8|(?:hd|p720|p480|p240)\/(?:index\.m3u8|seg(?:-[a-f0-9-]+-)?\d+\.ts))$/;
 
@@ -23,7 +26,7 @@ const LEGACY_LIVE_FILE = /^(?:master\.m3u8|(?:hd|p720|p480|p240)\/(?:index\.m3u8
  * Несовпадение адреса с режимом — всегда 404, как и несуществующий стрим:
  * медиа-адрес не отличает «закрыт» от «нет такого».
  *
- * Архивный CDN получает только проверенные публичные версии MP4.
+ * На общем CDN доступны только подписанные фрагменты выбранных публичных записей.
  */
 @Controller()
 export class RecordingController {
@@ -102,13 +105,10 @@ export class RecordingController {
    *    `download.mp4` резолвился бы в S3-адрес БЕЗ подписи → 403 на каждый
    *    кусок приватного бакета. Прокси же оставляет базой API-URL, и каждый
    *    кусок приходит сюда за собственным свежеподписанным редиректом.
-   *  - Для MP4 браузер переносит Range через 302 на подписанный адрес S3
-   *    или Timeweb. Адрес плейлиста остаётся тем же и после истечения подписи.
-   *
-   * S3-ключ вычисляется через getReadyRecording(broadcastId); streamSlug
-   * используется только для tenancy-фильтра в БД (404 на чужие пути).
-   * Режим доступа проверяется на КАЖДЫЙ запрос, включая байтовые куски
-   * download.mp4: presigned-ссылка выдаётся на минуты, а не на сеанс.
+   *  - Для пилота меняем только медиаплейлист. На общем CDN у каждого
+   *    фрагмента свой URL. Так live не зависит от настроек Range или токенов.
+   *    При промахе кэша источник проверяет доступ снова.
+   *  - Сам MP4, включая запросы Range по старым плейлистам, остаётся на S3.
    */
   private async serveArchiveHlsImpl(
     orgSlug: string,
@@ -151,24 +151,42 @@ export class RecordingController {
     const key = `${recording.keyPrefix}/${relativePath}`;
 
     if (relativePath.endsWith('.m3u8')) {
+      let body: string;
       try {
-        const body = await this.s3.getObjectText(key);
-        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.send(body);
+        body = await this.s3.getObjectText(key);
       } catch {
         res.status(404).json({ message: 'Playlist not found' });
+        return;
       }
+      let cdn: string | undefined;
+      // HLS не наследует query у относительных URI. При повторе передаём выбор явно.
+      const direct = res.req.query?.delivery === 's3' || res.req.headers['x-archive-cdn-bypass'] === '1';
+      if (direct && relativePath === 'master.m3u8' && broadcast.stream.isPublic) {
+        body = body.replace(/^vod\.m3u8$/m, 'vod.m3u8?delivery=s3');
+      } else if (!direct && relativePath === VOD_PLAYLIST && broadcast.stream.isPublic &&
+        broadcast.endedAt && recording.expiresAt === null) {
+        cdn = await this.archiveCdn.playlist({
+          broadcastId, key: recording.keyPrefix + '/' + DOWNLOAD_FILE, fileSize: recording.fileSize,
+        }, body);
+      }
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+      res.setHeader('Cache-Control', cdn ? 'private, no-store' : 'no-cache');
+      if (cdn) {
+        // Тысячи абсолютных адресов заметно увеличивают размер длинного VOD.
+        res.vary('Accept-Encoding');
+        if (res.req.acceptsEncodings('gzip', 'identity') === 'gzip') {
+          const compressed = await gzipPlaylist(cdn);
+          res.setHeader('Content-Encoding', 'gzip');
+          res.send(compressed);
+          return;
+        }
+      }
+      res.send(cdn ?? body);
       return;
     }
 
     res.setHeader('Cache-Control', 'private, no-store');
-    let cdn: string | undefined;
-    if (broadcast.stream.isPublic && broadcast.endedAt && recording.expiresAt === null &&
-      relativePath === DOWNLOAD_FILE && res.req.method === 'GET') {
-      cdn = await this.archiveCdn.redirect({ broadcastId, key, fileSize: recording.fileSize }, res.req.headers);
-    }
-    res.redirect(302, cdn ?? await this.s3.getPresignedUrl(key));
+    res.redirect(302, await this.s3.getPresignedUrl(key));
   }
 
   // ─────────── live HLS ───────────

@@ -1,6 +1,5 @@
 """Чтение публичного HLS-VOD. Не публикует эфир и не печатает адреса или токены."""
 import argparse
-import base64
 import hashlib
 import http.client
 import json
@@ -11,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 MASTER = re.compile(r"/api/v1/public/orgs/[\w-]+/(?:streams/[\w-]+/)?broadcasts/([\w-]+)/recording/hls/master\.m3u8", re.ASCII)
-TOKEN = re.compile(r"/md5\(([\w-]{22}),([0-9]{10})\)/vod/v1/([\w-]+)/([\w-]{4,174})/download\.mp4", re.ASCII)
+FRAGMENT = re.compile(r"/vod/v1/([\w-]+)/([\w-]{4,174})/(\d+)-(\d+)/([\w-]{43})\.m4s", re.ASCII)
 MAX_BYTES = 32 * 1024 * 1024
 
 
@@ -66,7 +65,6 @@ class Probe:
         self.mobile = mobile
         self.count = 0
         self.size = None
-        self.version = None
 
     def request(self, url, expected, headers=None, length=None, method="GET"):
         parts = https(url)
@@ -78,16 +76,16 @@ class Probe:
             conn.request(method, path, headers=headers or {})
             response = conn.getresponse()
             check(response.status in expected, f"Неожиданный статус HTTP {response.status}")
-            check(response.getheader("X-Archive-Origin") is None, "В ответ попал служебный заголовок")
             data = b""
-            if response.status == 206:
+            if length is not None:
+                check(0 < length <= MAX_BYTES, "Недопустимый размер ответа")
                 check(response.getheader("Content-Length") == str(length), "Некорректный Content-Length")
                 check(not response.getheader("Content-Encoding"), "MP4 пришёл в сжатом виде")
                 data = response.read(length + 1)
                 check(len(data) == length, "Неверная длина блока")
             elif response.status == 200 and method == "GET":
-                data = response.read(2 * 1024 * 1024 + 1)
-                check(len(data) <= 2 * 1024 * 1024, "Слишком большой плейлист")
+                data = response.read(6 * 1024 * 1024 + 1)
+                check(len(data) <= 6 * 1024 * 1024, "Слишком большой плейлист")
             return response, data
         finally:
             conn.close()
@@ -95,7 +93,7 @@ class Probe:
     def api(self, file, status, headers=None):
         target = urljoin(self.master, file)
         if self.mobile:
-            redirect, _ = self.request(self.mobile + https(target).path.removeprefix("/api"), [307], headers)
+            redirect, _ = self.request(self.mobile + target.removeprefix(self.site + "/api"), [307], headers)
             check(redirect.getheader("Location") == target, "Неверный переход с мобильного API")
         return self.request(target, [status], headers)
 
@@ -103,27 +101,13 @@ class Probe:
         response, _ = self.api("download.mp4", 302, {"Range": byte_range})
         url = response.getheader("Location")
         check(url and "https://" + https(url).netloc == self.delivery, "Неожиданный адрес выдачи MP4")
-        if self.cdn:
-            token = TOKEN.fullmatch(https(url).path)
-            check(token and not https(url).query and token[3] == self.broadcast, "Неожиданный путь CDN")
-            check(0 < int(token[2]) - time.time() <= 32, "Проверьте TTL и часы")
-            check(self.version in (None, token[4]), "Версия MP4 изменилась во время теста")
-            self.version = token[4]
-            check(response.getheader("Cache-Control") == "private, no-store", "302 может остаться в кэше")
         return url
 
-    def cors(self, response):
-        check(response.getheader("Access-Control-Allow-Origin") in (self.site, "*"), "Проверьте CORS")
-        if response.status == 206:
-            exposed = header_list(response, "Access-Control-Expose-Headers")
-            check("*" in exposed or {"content-range", "accept-ranges", "etag"} <= exposed,
-                  "CORS скрывает заголовки видео")
-
-    def read(self, label, bounds, url=None):
+    def read(self, label, bounds):
         start, end = bounds
         byte_range = f"bytes={start}-{end}"
         before = time.monotonic()
-        url = url or self.target(byte_range)
+        url = self.target(byte_range)
         redirected = time.monotonic()
         response, data = self.request(url, [206], {"Range": byte_range, "Origin": self.site}, end - start + 1)
         elapsed = time.monotonic() - redirected
@@ -131,61 +115,84 @@ class Probe:
         check(received and int(received[1]) > end, "Диапазон ответа не совпал с запросом")
         check(self.size in (None, int(received[1])), "Изменился размер записи")
         self.size = int(received[1])
-        if self.cdn:
-            self.cors(response)
-            check({"private", "no-store"} <= header_list(response, "Cache-Control"), "Кэш зрителя не отключён")
-            check(response.getheader("Accept-Ranges") == "bytes", "Источник не поддерживает Range")
-            etag = response.getheader("ETag", "").encode()
-            check(base64.urlsafe_b64encode(etag).decode().rstrip("=") == self.version, "Версия не совпала с ETag")
         print(f"{label} 206 {len(data)}/{self.size} B, API {(redirected-before)*1000:.0f} ms, MP4 {elapsed*1000:.0f} ms",
               flush=True)
-        return url, hashlib.sha256(data).hexdigest()
+        return hashlib.sha256(data).hexdigest()
 
-    def guards(self, url, ranges):
-        token = TOKEN.fullmatch(https(url).path)
-        expiry = int(token[2])
-        bad = url.replace("/md5(" + token[1], "/md5(" + ("A" if token[1][0] != "A" else "B") + token[1][1:])
-        unsigned = self.delivery + "/vod/v1/" + url.split("/vod/v1/", 1)[1]
-        headers = {"Origin": self.site, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "range"}
-        options, _ = self.request(url, [200, 204], headers, method="OPTIONS")
-        self.cors(options)
-        check(header_list(options, "Access-Control-Allow-Headers") & {"*", "range"}, "CORS запрещает Range")
-        check(header_list(options, "Access-Control-Allow-Methods") & {"*", "get"}, "CORS запрещает GET")
-        head, _ = self.request(url, [200], {"Origin": self.site}, method="HEAD")
-        self.cors(head)
-        check(head.getheader("Content-Length") == str(self.size), "HEAD вернул неверный размер MP4")
-        check({"private", "no-store"} <= header_list(head, "Cache-Control"), "Кэшируется ответ HEAD")
+    def fragments(self, playlist, original):
+        urls = []
+        version = None
 
-        def denied(target):
-            for start, end in ranges:
-                response, _ = self.request(target, [403, 410], {"Range": f"bytes={start}-{end}", "Origin": self.site})
-                self.cors(response)
-                check("no-store" in header_list(response, "Cache-Control"), "Кэшируется отказ CDN")
-                print(f"Доступ запрещён, HTTP {response.status}")
+        def restore(url, init):
+            nonlocal version
+            parts = https(url)
+            match = FRAGMENT.fullmatch(parts.path)
+            check(match and url == self.delivery + parts.path and match[1] == self.broadcast,
+                  "Неожиданный адрес фрагмента")
+            check(version in (None, match[2]), "В плейлисте смешаны версии")
+            version = match[2]
+            start, end = int(match[3]), int(match[4])
+            length = end - start + 1
+            check(0 < length <= 16 * 1024 * 1024, "Недопустимый размер фрагмента")
+            urls.append((url, length))
+            if init:
+                return f'#EXT-X-MAP:URI="download.mp4",BYTERANGE="{length}@{start}"'
+            return f"#EXT-X-BYTERANGE:{length}@{start}\ndownload.mp4"
 
-        denied(bad)
-        denied(unsigned)
-        check(time.time() < expiry, "За время проверки подпись успела истечь")
-        time.sleep(max(0, expiry + 2 - time.time()))
-        denied(url)
+        lines = []
+        for line in playlist.splitlines():
+            init = re.fullmatch(r'#EXT-X-MAP:URI="([^"]+)"', line)
+            if init:
+                lines.append(restore(init[1], True))
+            elif line and not line.startswith("#"):
+                lines.append(restore(line, False))
+            else:
+                check("BYTERANGE" not in line, "Смешаны две схемы адресации")
+                lines.append(line)
+        check(len(urls) >= 2 and "\n".join(lines).strip() == original.strip(), "Содержимое VOD разошлось с S3")
+        return {"init": urls[0], "first": urls[1], "seek": urls[1 + (len(urls)-1)//2], "last": urls[-1]}
+
+    def fragment(self, label, url, length):
+        before = time.monotonic()
+        response, data = self.request(url, [200], {"Origin": self.site}, length)
+        check(response.getheader("Access-Control-Allow-Origin") in (self.site, "*"), "Проверьте CORS")
+        check({"max-age=0", "s-maxage=5", "must-revalidate"} <= header_list(response, "Cache-Control"),
+              "Неожиданное время кэширования")
+        check(response.getheader("Content-Type") == "video/mp4" and not response.getheader("Content-Range"),
+              "Фрагмент должен быть самостоятельным MP4")
+        print(f"{label} 200 {len(data)} B, CDN {(time.monotonic()-before)*1000:.0f} ms", flush=True)
+        return hashlib.sha256(data).hexdigest()
+
+    def guards(self, url):
+        signature = FRAGMENT.fullmatch(https(url).path)[5]
+        wrong = ("B" if signature.startswith("A") else "A") + signature[1:]
+        for name in (wrong, "unsigned"):
+            bad = url.rsplit("/", 1)[0] + "/" + name + ".m4s"
+            response, _ = self.request(bad, [404], {"Origin": self.site})
+            check("no-store" in header_list(response, "Cache-Control"), "Кэшируется отказ CDN")
+            print("Недействительный адрес отклонён, HTTP 404")
 
     def run(self):
         master = self.api("master.m3u8", 200)[1].decode().splitlines()
         check([line for line in master if line and not line.startswith("#")] == ["vod.m3u8"], "Неверный master")
-        ranges = samples(self.api("vod.m3u8", 200)[1].decode().replace("\r\n", "\n"))
-        first, digest = self.read("init", ranges["init"])
+        response, body = self.api("vod.m3u8", 200)
+        playlist = body.decode().replace("\r\n", "\n")
         if self.cdn:
-            time.sleep(1.05)
-            second, repeated = self.read("init-2", ranges["init"])
-            check(first != second and digest == repeated, "Нужны разные подписи и одинаковые байты")
-        hashes = {"init": digest}
-        for name in ("seek", "first", "last", "block", "large"):
-            if name in ranges:
-                hashes[name] = self.read(name, ranges[name])[1]
-        if self.cdn:
-            fresh, repeated = self.read("init-3", ranges["init"])
-            check(repeated == digest, "Блок изменился после перемотки")
-            self.guards(fresh, (ranges["init"], ranges["seek"]))
+            check("no-store" in header_list(response, "Cache-Control"), "Кэшируется плейлист с подписями")
+            direct = self.api("master.m3u8?delivery=s3", 200)[1].decode().splitlines()
+            check([line for line in direct if line and not line.startswith("#")] == ["vod.m3u8?delivery=s3"],
+                  "Повтор не переключён на S3")
+            original = self.api("vod.m3u8?delivery=s3", 200)[1].decode().replace("\r\n", "\n")
+            samples(original)
+            files = self.fragments(playlist, original)
+            first = self.fragment("init", *files["init"])
+            check(first == self.fragment("init-repeat", *files["init"]), "Байты при повторе не совпали")
+            hashes = {"init": first}
+            for name in ("first", "seek", "last"):
+                hashes[name] = self.fragment(name, *files[name])
+            self.guards(files["init"][0])
+        else:
+            hashes = {name: self.read(name, bounds) for name, bounds in samples(playlist).items()}
         print(f"Запросов {self.count}")
         return {"size": self.size, "sha256": hashes}
 
@@ -201,7 +208,7 @@ def main():
     parser.add_argument("--mobile", help="дополнительно пройти через 307 с мобильного API")
     delivery = parser.add_mutually_exclusive_group(required=True)
     delivery.add_argument("--s3", help="ожидаемый HTTPS origin S3 с портом")
-    delivery.add_argument("--cdn", help="ожидаемый HTTPS origin CDN")
+    delivery.add_argument("--cdn", help="HTTPS-домен действующего CDN эфиров")
     report = parser.add_mutually_exclusive_group()
     report.add_argument("--save", type=Path, help="записать эталон S3 без адресов и токенов")
     report.add_argument("--compare", type=Path, help="сверить диапазоны с эталоном")
@@ -213,7 +220,11 @@ def main():
         with args.save.open("x") as output:
             json.dump(result, output)
     if args.compare:
-        check(result == baseline, "Байты или размер отличаются от S3")
+        if args.cdn:
+            check(all(baseline["sha256"].get(label) == value for label, value in result["sha256"].items()),
+                  "Байты CDN отличаются от S3")
+        else:
+            check(result == baseline, "Байты или размер отличаются от S3")
         print("Проверенные диапазоны совпали с S3")
 
 

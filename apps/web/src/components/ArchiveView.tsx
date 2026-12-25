@@ -118,20 +118,23 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const isFullscreen = screen.full && !!recordingUrl;
   const playerContainerRef = screen.frame;
   const attempt = retry?.url === recordingUrl ? retry : undefined;
-  const source = attempt?.failed ? null : recordingUrl;
-  const playback = usePlayback(source, isFullscreen, !desktop);
   const publicId = previewKey || recordingUrl?.includes('/private/') ? undefined : selected?.id;
+  // Повтор публичной записи запрашивает исходный плейлист с прямой выдачей из S3.
+  const playerUrl = attempt && publicId && recordingUrl?.endsWith('/master.m3u8')
+    ? recordingUrl + '?delivery=s3' : recordingUrl;
+  const source = attempt?.failed ? null : playerUrl;
+  const playback = usePlayback(source, isFullscreen, !desktop);
   const startAt = attempt?.at ?? (publicId ? offset : 0);
   useArchivePosition(playback.player, source, startAt, publicId, !!attempt);
   const selectedTitle = selected && recordingTitle(selected);
 
   function playbackFailed() {
-    if (!source) return;
+    if (!source || !recordingUrl) return;
     const video = playback.player.current?.getVideoElement();
     const at = video && (video.readyState || video.currentTime > 0) ? video.currentTime : startAt;
     // Убираем плеер до явного повтора. Даже приватную запись можно продолжить
     // в этой вкладке, при этом её позиция не попадает в хранилище браузера.
-    setRetry({ url: source, at, failed: true });
+    setRetry({ url: recordingUrl, at, failed: true });
     setViewPanelOpen(false);
   }
 
@@ -177,7 +180,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
           {!!publicId && source && startAt > 0 && (
             <button type="button" className="whitespace-nowrap" onClick={() => {
               playback.player.current?.seekTo(0);
-              setRetry(undefined);
+              if (attempt) setRetry({ ...attempt, at: 0 });
               setOffset(0);
             }}>С начала</button>
           )}
@@ -186,7 +189,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
       )}
 
       {/* Player */}
-      {selectedId && recordingUrl && (
+      {selectedId && playerUrl && (
         <div className={!isFullscreen ? 'recording-stage' : 'bg-black'}>
           <div
             ref={playerContainerRef}
@@ -211,7 +214,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
               </div>
             ) : <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
               onClick={event => playback.onVideoClick(event, () => zoom.toggle(event))}>
-              <MatPlayer {...playback.media} streamUrl={recordingUrl} viewMode={zoom.displayMode} isArchive manualRetry
+              <MatPlayer {...playback.media} streamUrl={playerUrl} viewMode={zoom.displayMode} isArchive manualRetry
                 onPlaybackError={playbackFailed} />
             </div>}
 
