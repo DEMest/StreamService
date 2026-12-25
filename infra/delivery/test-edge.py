@@ -13,6 +13,8 @@ from pathlib import Path
 
 PROD = Path(__file__).resolve().parents[2] / "k8s/overlays/prod"
 EXTERNAL = Path(__file__).resolve().parents[1] / "deploy/nginx-streamservice.conf"
+VOD = "/vod/v1/b1/Im9iamVjdC0xIg/0-2/" + "a" * 43 + ".m4s"
+VOD_TTL = "public, max-age=0, s-maxage=5, must-revalidate"
 
 
 def check_events(directory, request, path):
@@ -40,6 +42,19 @@ def check_events(directory, request, path):
 
 class Origin(BaseHTTPRequestHandler):
     def do_GET(self):
+        self.server.headers = self.headers
+        if self.path.startswith("/v1/internal/archive-cdn/"):
+            self.server.blocks += 1
+            assert self.path == VOD.replace("/vod/v1/", "/v1/internal/archive-cdn/")
+            self.send_response(self.server.code)
+            self.send_header("Content-Length", "3")
+            self.send_header("Cache-Control", self.server.cache)
+            self.send_header("Set-Cookie", "a=b")
+            self.send_header("Access-Control-Allow-Origin", "https://other.invalid")
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(b"abc")
+            return
         self.server.forwarded = (self.headers.get_all("X-Real-IP"), self.headers.get_all("X-GeoIP-Proxy-Token"))
         if "?upstream=429" in self.path:
             self.send_response(429)
@@ -53,6 +68,8 @@ class Origin(BaseHTTPRequestHandler):
             self.send_header("X-GeoIP-Proxy-Token", self.headers["X-GeoIP-Proxy-Token"])
         self.end_headers()
         self.wfile.write(self.path.encode())
+
+    do_HEAD = do_GET
 
     def log_message(self, *_):
         pass
@@ -77,11 +94,63 @@ def check_limits(request):
     exhaust("/api/v1/public/orgs")
 
 
+def check_archive(directory, request, origin, external, bypass):
+    headers = {"Range": "bytes=0-2", "X-Archive-CDN-Bypass": "1",
+               "Cookie": "key=hidden", "Authorization": "Bearer hidden", "Origin": "https://example.test"}
+    media = "/v1/public/orgs/club/streams/mat/broadcasts/b1/recording/hls/download.mp4"
+    redirect = request(media, 307, "api.liga-live.ru", headers)
+    assert redirect.getheader("Location") == "https://liga-live.ru/api" + media
+    request("/api" + media, 200, headers=headers)
+    assert origin.headers.get("Range") == "bytes=0-2"
+    assert origin.headers.get("X-Archive-CDN-Bypass") == ("1" if bypass else None)
+    internal = VOD.replace("/vod/v1/", "/v1/internal/archive-cdn/")
+    request("/api" + internal, 404, headers=headers)
+    request(internal, 404, "api.liga-live.ru", headers)
+    if not external:
+        return
+
+    host = "hls-origin.liga-live.ru"
+    origin.blocks = 0
+    for path in [VOD + "?key=hidden", VOD + "/", VOD.replace("b1", "../b1"),
+                 VOD.replace("b1", "private/b1"), VOD.replace("b1", "%621"),
+                 VOD.replace("b1", "%252e%252e"), VOD.replace(".m4s", ".mp4"), "/vod/v1/download.mp4"]:
+        assert request(path, 404, host, headers).getheader("Cache-Control") == "no-store"
+    request(VOD, 405, host, headers, "POST")
+    request("/api" + media, 404, host)
+    request("/api/v1/public/orgs/club/streams/mat/private/example/live/hls/master.m3u8", 404, host)
+    live = "/api/v1/public/orgs/club/streams/mat/live/hls/"
+    for name, ttl in [("master.m3u8", 1), ("hd/seg00003.ts", 5)]:
+        response = request(live + name, 200, host)
+        assert response.getheader("Cache-Control") == f"public, max-age=0, s-maxage={ttl}"
+    assert origin.blocks == 0
+    origin.code = 200
+    origin.cache = VOD_TTL
+    for _ in range(2):
+        response = request(VOD, 200, host, headers)
+        assert response.getheader("Cache-Control") == VOD_TTL
+        assert response.getheader("Content-Length") == "3"
+        for name in ["Set-Cookie", "Content-Range", "Access-Control-Allow-Origin"]:
+            assert not response.getheader(name)
+        for name in ["Range", "Cookie", "Origin", "Authorization", "X-Archive-CDN-Bypass"]:
+            assert not origin.headers.get(name)
+    assert origin.blocks == 2
+    for policy in ["public, immutable", VOD_TTL + ", stale-if-error=60", VOD_TTL.replace("=5", "=50")]:
+        origin.cache = policy
+        assert request(VOD, 200, host).getheader("Cache-Control") == "no-store"
+    assert request(VOD, 200, host, {}, "HEAD").getheader("Cache-Control") == "no-store"
+    origin.cache = VOD_TTL
+    origin.code = 502
+    assert request(VOD, 502, host).getheader("Cache-Control") == "no-store"
+    events = (directory / "edge-events.log").read_text()
+    assert events.count("|502|vod_origin|upstream|") == 1
+    assert "hidden" not in events and VOD not in events
+
+
 def check(directory, port, external, origin, token):
-    def request(path, status, host="liga-live.ru", headers=None):
+    def request(path, status, host="liga-live.ru", headers=None, method="GET"):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
         try:
-            connection.request("GET", path, headers={"Host": host, **(headers or {})})
+            connection.request(method, path, headers={"Host": host, **(headers or {})})
             response = connection.getresponse()
             response.read()
             expected = (status,) if isinstance(status, int) else status
@@ -98,8 +167,8 @@ def check(directory, port, external, origin, token):
             time.sleep(0.1)
     request("/api/metrics", 404)
     request("/API/METRICS", 404)
-    if not external:
-        request("/api/v1/internal", 404)
+    request("/api/v1/internal", 404)
+    check_archive(directory, request, origin, external, bool(token))
     native = "api.liga-live.ru"
     if external:
         forged = {"X-Real-IP": "192.0.2.1", "X-GeoIP-Proxy-Token": secrets.token_hex(32)}
@@ -132,12 +201,19 @@ def check(directory, port, external, origin, token):
 
 
 def external_config(tmp, port, upstream):
-    config = EXTERNAL.read_text().replace("listen 443 ssl;", f"listen 127.0.0.1:{port};")
+    config = (PROD / "edge-events.inc").read_text() + EXTERNAL.read_text()
+    config += EXTERNAL.with_name("nginx-archive-cdn.conf").read_text()
+    live = re.search(r"```nginx\n(.*?)\n```", EXTERNAL.with_name("TIMEWEB-HLS.md").read_text(), re.S)[1]
+    archive = EXTERNAL.with_name("nginx-archive-cdn.inc").read_text()
+    config += live.replace("include /etc/nginx/conf.d/nginx-archive-cdn.inc;", archive)
+    config = config.replace("172.18.0.1:32300", upstream).replace("172.18.0.1:32301", upstream)
+    config = config.replace("listen 443 ssl;", f"listen 127.0.0.1:{port};")
     config = config.replace("listen 80;", f"listen unix:{tmp}/http.sock;")
     config = config.replace("listen 9443 ssl;", f"listen unix:{tmp}/minio.sock;")
     config = re.sub(r"^ +ssl_.*$", "", config, flags=re.MULTILINE)
     config = config.replace("streamservice-web:3000", upstream).replace("streamservice-api:3001", upstream)
     return """
+map_hash_bucket_size 64;
 limit_req_zone $binary_remote_addr zone=global:10m rate=10r/s;
 limit_conn_zone $binary_remote_addr zone=conns:10m;
 limit_req_status 429;
@@ -158,6 +234,7 @@ def main(external, authenticated=False):
             config = external_config(tmp, port, upstream)
             if authenticated:
                 token = configure_proxy(directory)
+                config = config.replace('X-Archive-CDN-Bypass "";', 'X-Archive-CDN-Bypass "1";')
         else:
             config = (PROD / "edge.conf").read_text().replace("listen 8081", f"listen 127.0.0.1:{port}")
             # Внешний HTTPS origin проксирует прямо в Web. На loopback воспроизводим только выбор Host.

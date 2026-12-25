@@ -102,11 +102,25 @@ export class S3Service {
 
   /** Размер объекта в байтах. */
   async getObjectSize(key: string): Promise<number> {
+    return (await this.getObjectMetadata(key)).size ?? 0;
+  }
+
+  async getObjectMetadata(key: string, abortSignal?: AbortSignal) {
     const res = await this.client.send(new HeadObjectCommand({
       Bucket: this.bucket,
       Key: key,
-    }));
-    return res.ContentLength ?? 0;
+    }), { abortSignal });
+    return { size: res.ContentLength, etag: res.ETag };
+  }
+
+  /** Для CDN версия файла не должна измениться между HEAD и чтением блока. */
+  async openObjectRange(key: string, start: number, end: number, etag: string, abortSignal: AbortSignal) {
+    return this.client.send(new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Range: `bytes=${start}-${end}`,
+      IfMatch: etag,
+    }), { abortSignal });
   }
 
   /** Байты [offset, offset+length) объекта — range-GET, без скачивания целиком. */

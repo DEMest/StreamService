@@ -44,14 +44,16 @@ export function useArchivePosition(
   player: RefObject<MatPlayerHandle>,
   url: string | null,
   offset: number,
-  id?: string
+  id?: string,
+  retry = false
 ) {
   useEffect(() => {
     if (!url) return;
     const video = player.current?.getVideoElement();
     if (!video) return;
     const seek = () => {
-      if (offset > 0 && offset < video.duration - 3) player.current?.seekTo(offset);
+      // При обрыве в самом конце продолжаем с кадра остановки.
+      if (offset > 0 && offset < video.duration - (retry ? 0 : 3)) player.current?.seekTo(offset);
     };
     if (video.readyState >= 1) seek();
     else video.addEventListener('loadedmetadata', seek, { once: true });
@@ -90,5 +92,5 @@ export function useArchivePosition(
         window.removeEventListener('pagehide', save);
       }
     };
-  }, [player, url, offset, id]);
+  }, [player, url, offset, id, retry]);
 }

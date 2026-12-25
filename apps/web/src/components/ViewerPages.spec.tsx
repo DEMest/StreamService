@@ -15,7 +15,7 @@ jest.mock('./FeedbackButton', () => ({ FeedbackButton: () => null }));
 jest.mock('./AdBanner', () => ({ AdBanner: () => null }));
 jest.mock('./Chat', () => ({ Chat: 'aside' }));
 jest.mock('./MatPlayer', () => 'video');
-jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone }));
+jest.mock('./catalog/useCatalog', () => ({ useCatalogDesktop: (phone: boolean) => !phone && window.innerWidth >= 768 }));
 jest.mock('@/hooks/useQoeBeacon', () => ({ useQoeBeacon: () => ({}) }));
 jest.mock('socket.io-client', () => ({ io: () => ({
   on() { return this; }, connect() {}, removeAllListeners() { return this; }, disconnect() {},
@@ -28,6 +28,7 @@ beforeEach(() => {
   client.setQueryData(['me'], null);
   mockParams.delete('key');
   mockParams.delete('broadcast');
+  mockParams.delete('t');
   Object.assign(globalThis, {
     document: new EventTarget(),
     window: Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800, setInterval, clearInterval }),
@@ -125,6 +126,51 @@ it('открывает готовую запись по ссылке из общ
   expect(root.findByProps({ href: '/watch/club' })).toBeDefined();
   expect(root.findByType('img').props.src).toContain('/orgs/club/broadcasts/final/preview');
   expect(root.findByType('video').props.streamUrl).toBe('/recording.m3u8');
+});
+
+it.each([false, true])('после ошибки повторяет просмотр с той же камерой и позицией, приватный режим %s', privateMode => {
+  Object.assign(window, { innerWidth: 375 });
+  mockParams.set('broadcast', 'first');
+  mockParams.set('t', '12');
+  if (privateMode) mockParams.set('key', 'invite');
+  const url = privateMode ? '/private/invite/master.m3u8' : '/master.m3u8';
+  const first = {
+    id: 'first', title: 'Финал', startedAt: '2026-03-04T10:00:00Z', hlsUrl: url,
+    recording: { status: 'ready', duration: 123 },
+  };
+  client.setQueryData(['broadcasts', 'club', 'mat', privateMode ? 'invite' : undefined], [
+    first, { ...first, id: 'next', hlsUrl: '/next.m3u8' },
+  ]);
+  const seekTo = jest.fn();
+  const video = Object.assign(new EventTarget(), { currentTime: 0, readyState: 1, duration: 123, paused: true });
+  act(() => {
+    tree = create(<QueryClientProvider client={client}><ArchiveView orgSlug="club" streamSlug="mat" /></QueryClientProvider>, {
+      createNodeMock: ({ type }) => type === 'video' ? {
+        getQualityLevels: () => [], getVideoElement: () => video, seekTo,
+      } : null,
+    });
+  });
+  const root = tree.root;
+  expect(seekTo.mock.calls).toEqual(privateMode ? [] : [[12]]);
+  act(() => root.findByProps({ 'aria-label': 'Камера 2' }).props.onClick());
+  act(() => root.findByProps({ 'aria-label': 'На весь экран' }).props.onClick());
+  video.currentTime = 121.5;
+  act(() => root.findByType('video').props.onPlaybackError());
+  expect(root.findAllByType('video')).toHaveLength(0);
+  const full = root.findByProps({ 'data-player-full': true });
+  expect(full.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить запись');
+  act(() => full.findAllByType('button').find(b => b.children.includes('Повторить'))!.props.onClick());
+  expect(full.findByType('video').props).toMatchObject({ streamUrl: privateMode ? url : url + '?delivery=s3', viewMode: 'cam2' });
+  expect(seekTo).toHaveBeenLastCalledWith(121.5);
+  expect(root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+
+  act(() => root.findByType('video').props.onPlaybackError());
+  expect(root.findAllByType('video')).toHaveLength(0);
+  expect(root.findByProps({ role: 'alert' }).children).toContain('Не удалось загрузить запись');
+  act(() => root.findAllByType('article')[1].findByType('button').props.onClick());
+  expect(root.findByType('video').props).toMatchObject({ streamUrl: '/next.m3u8', viewMode: 'multicam' });
+  expect(root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+  expect(seekTo).toHaveBeenCalledTimes(privateMode ? 1 : 2);
 });
 
 it('после автоскрытия возвращает управление записью по движению мыши без смены камеры', () => {

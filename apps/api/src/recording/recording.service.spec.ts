@@ -390,6 +390,7 @@ describe('RecordingService', () => {
       await expect(service.getRecordingKeyPrefix('bcast1', 1)).rejects.toThrow(NotFoundException);
       expect(mockPrisma.recording.findUnique).toHaveBeenCalledWith({
         where: { broadcastId_slotIndex: { broadcastId: 'bcast1', slotIndex: 1 } },
+        select: { status: true, manifestPath: true, fileSize: true, expiresAt: true },
       });
     });
 
@@ -398,6 +399,7 @@ describe('RecordingService', () => {
       await expect(service.getRecordingKeyPrefix('bcast1')).rejects.toThrow(NotFoundException);
       expect(mockPrisma.recording.findUnique).toHaveBeenCalledWith({
         where: { broadcastId_slotIndex: { broadcastId: 'bcast1', slotIndex: 1 } },
+        select: { status: true, manifestPath: true, fileSize: true, expiresAt: true },
       });
     });
 

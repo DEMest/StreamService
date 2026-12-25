@@ -18,7 +18,7 @@ import { Header } from '@/components/Header';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import { recordingCamera, recordingTitle } from './afisha/cards';
 import { position, useArchivePosition } from './afisha/progress';
-import { X, CaretLeft, CaretRight, VideoCamera } from '@phosphor-icons/react';
+import { X, ArrowsClockwise, CaretLeft, CaretRight, VideoCamera } from '@phosphor-icons/react';
 
 interface BroadcastItem {
   id: string;
@@ -80,6 +80,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const appliedInitialBroadcast = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
+  const [retry, setRetry] = useState<{ url: string; at: number; failed: boolean }>();
   const [viewMode, setViewMode] = useState<ViewMode>('multicam');
   const zoom = useCompositeZoom(viewMode, setViewMode);
   const [viewPanelOpen, setViewPanelOpen] = useState(false);
@@ -116,10 +117,26 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   const screen = usePlayerScreen(!!recordingUrl && !desktop);
   const isFullscreen = screen.full && !!recordingUrl;
   const playerContainerRef = screen.frame;
-  const playback = usePlayback(recordingUrl, isFullscreen, !desktop);
+  const attempt = retry?.url === recordingUrl ? retry : undefined;
   const publicId = previewKey || recordingUrl?.includes('/private/') ? undefined : selected?.id;
-  useArchivePosition(playback.player, recordingUrl, publicId ? offset : 0, publicId);
+  // Повтор публичной записи запрашивает исходный плейлист с прямой выдачей из S3.
+  const playerUrl = attempt && publicId && recordingUrl?.endsWith('/master.m3u8')
+    ? recordingUrl + '?delivery=s3' : recordingUrl;
+  const source = attempt?.failed ? null : playerUrl;
+  const playback = usePlayback(source, isFullscreen, !desktop);
+  const startAt = attempt?.at ?? (publicId ? offset : 0);
+  useArchivePosition(playback.player, source, startAt, publicId, !!attempt);
   const selectedTitle = selected && recordingTitle(selected);
+
+  function playbackFailed() {
+    if (!source || !recordingUrl) return;
+    const video = playback.player.current?.getVideoElement();
+    const at = video && (video.readyState || video.currentTime > 0) ? video.currentTime : startAt;
+    // Убираем плеер до явного повтора. Даже приватную запись можно продолжить
+    // в этой вкладке, при этом её позиция не попадает в хранилище браузера.
+    setRetry({ url: recordingUrl, at, failed: true });
+    setViewPanelOpen(false);
+  }
 
   useEffect(() => {
     if (selectedId && recordingUrl) {
@@ -134,6 +151,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
   function closePlayer() {
     if (screen.full) screen.close();
     setSelectedId(null);
+    setRetry(undefined);
     setOffset(0);
     setViewMode('multicam');
     setViewPanelOpen(false);
@@ -159,9 +177,10 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             <CaretLeft size={14} weight="bold" />
             К трансляции
           </Link>
-          {!!publicId && offset > 0 && (
+          {!!publicId && source && startAt > 0 && (
             <button type="button" className="whitespace-nowrap" onClick={() => {
               playback.player.current?.seekTo(0);
+              if (attempt) setRetry({ ...attempt, at: 0 });
               setOffset(0);
             }}>С начала</button>
           )}
@@ -170,7 +189,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
       )}
 
       {/* Player */}
-      {selectedId && recordingUrl && (
+      {selectedId && playerUrl && (
         <div className={!isFullscreen ? 'recording-stage' : 'bg-black'}>
           <div
             ref={playerContainerRef}
@@ -182,20 +201,32 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             className={`recording-player relative overflow-hidden bg-black mx-auto w-full ${isFullscreen ? 'h-dvh' : 'max-w-[1100px] md:max-h-[70vh]'}`}
           >
             {!isFullscreen && <div className="w-full" style={{ paddingTop: '56.25%' }} />}
-            <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
+            {attempt?.failed ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-3 pt-6 text-center text-sm text-white">
+                <p role="alert">Не удалось загрузить запись</p>
+                <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 font-semibold text-black hover:bg-zinc-200"
+                  onClick={() => {
+                    setRetry({ ...attempt, failed: false });
+                    playerContainerRef.current?.focus({ preventScroll: true });
+                  }}>
+                  <ArrowsClockwise size={18} aria-hidden />Повторить
+                </button>
+              </div>
+            ) : <div ref={zoom.grid} className="absolute inset-0 origin-top-left cursor-pointer"
               onClick={event => playback.onVideoClick(event, () => zoom.toggle(event))}>
-              <MatPlayer {...playback.media} streamUrl={recordingUrl} viewMode={zoom.displayMode} isArchive />
-            </div>
+              <MatPlayer {...playback.media} streamUrl={playerUrl} viewMode={zoom.displayMode} isArchive manualRetry
+                onPlaybackError={playbackFailed} />
+            </div>}
 
             {/* Buffering spinner */}
-            {playback.buffering && (
+            {source && playback.buffering && (
               <div className="absolute inset-0 flex items-center justify-center z-[11] pointer-events-none">
                 <div className="w-12 h-12 border-3 border-zinc-600 border-t-white rounded-full animate-spin" />
               </div>
             )}
 
             {/* View panel toggle */}
-            {desktop && !isFullscreen && (
+            {source && desktop && !isFullscreen && (
               <>
                 <button
                   aria-label="Выбор камеры" aria-expanded={viewPanelOpen}
@@ -215,9 +246,9 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
               </>
             )}
 
-            <PlayerControls playback={playback} toggleScreen={screen.toggle}>
+            {source && <PlayerControls playback={playback} toggleScreen={screen.toggle}>
               {!desktop && screen.full && <CameraSelect mode={viewMode} onChange={zoom.select} />}
-            </PlayerControls>
+            </PlayerControls>}
 
             {/* Close button */}
             <button
@@ -228,14 +259,14 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             </button>
 
             {/* Title overlay */}
-            {selected && !isFullscreen && (
+            {source && selected && !isFullscreen && (
               <div className="recording-title pointer-events-none absolute top-0 inset-x-0 px-4 py-3 z-[15]" style={{ background: 'linear-gradient(rgba(0,0,0,0.7), transparent)' }}>
                 <div className="font-semibold text-sm text-zinc-100">{selectedTitle}</div>
                 <div className="text-zinc-500 text-xs mt-0.5">{formatRecordingDate(selected.startedAt)}</div>
               </div>
             )}
           </div>
-          {!desktop && !screen.full && <ViewSwitcher mode={viewMode} onChange={zoom.select} compact />}
+          {source && !desktop && !screen.full && <ViewSwitcher mode={viewMode} onChange={zoom.select} compact />}
         </div>
       )}
 
@@ -261,6 +292,7 @@ export function ArchiveView({ orgSlug, streamSlug }: ArchiveViewProps) {
             const title = recordingTitle(b);
             const choose = () => {
               if (!isReady) return;
+              setRetry(undefined);
               setOffset(0);
               setViewMode('multicam');
               setSelectedId(b.id);

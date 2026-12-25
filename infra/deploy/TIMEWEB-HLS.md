@@ -6,7 +6,7 @@
 
 На HostKey внешний `edge-nginx` принимает запросы к `hls-origin.liga-live.ru`. Для этого имени нужна A-запись на HostKey. Шаблон подключается в контексте `http`, зона `hls_cache` уже объявлена. Адрес `$upstream_web` должен вести к Web в текущем окружении.
 
-Источник пропускает только файлы публичного live HLS, включая старые пути без `/streams/<slug>`. API проверяет видимость потока при чтении с диска. Путь с `/private/<key>` и архив не проходят через этот виртуальный хост. Список в API управляет только выбором адреса для плеера.
+Для эфиров источник пропускает только файлы публичного live HLS, включая старые пути без `/streams/<slug>`. API проверяет видимость потока при чтении с диска. Путь с `/private/<key>` и обычные адреса архива здесь закрыты. Для [пилота архива](TIMEWEB-ARCHIVE.md) отдельно подключается только `/vod/v1/` с проверкой подписанных фрагментов. Без пилота пропустите строку `include` этого маршрута.
 
 ```nginx
 map $status:$uri:$http_range $cdn_pilot_cache_control {
@@ -57,6 +57,9 @@ server {
   proxy_ignore_headers Cache-Control Expires Set-Cookie;
   proxy_cache_lock on;
   add_header Cache-Control $cdn_pilot_cache_control always;
+
+  # Только после установки обоих файлов из TIMEWEB-ARCHIVE.md.
+  include /etc/nginx/conf.d/nginx-archive-cdn.inc;
 
   location ~ ^/api/v1/public/orgs/[A-Za-z0-9_-]+(?:/streams/[a-z0-9-]+)?/live/hls/(master\.m3u8|(hd|p720|p480|p240)/index\.m3u8)$ {
     limit_except GET { deny all; }

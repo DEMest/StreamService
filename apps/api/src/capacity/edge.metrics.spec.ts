@@ -30,6 +30,7 @@ describe('EdgeMetrics', () => {
     expect(before).toContain('edge_nginx_limits_total{route="hls",limiter="limit_req",action="rejected"} 0');
 
     expect(before).toContain('edge_nginx_responses_total{route="cdn_origin",status="502",source="upstream"} 0');
+    expect(before).toContain('edge_nginx_responses_total{route="vod_origin",status="502",source="upstream"} 0');
     fs.writeFileSync(file, '1797000001.123|429|hls|local|REJECTED|-\n');
     metrics.tick();
     const after = await registry.metrics();
@@ -55,6 +56,7 @@ describe('EdgeMetrics', () => {
       '1797000001.130|429|/private/secret|local|REJECTED|-',
       '1797000001.131|429|site|secret|REJECTED|-',
       '1797000001.132|502|cdn_origin|upstream|-|-',
+      '1797000001.133|502|vod_origin|upstream|-|-',
       '1797000001.133|502|hls-origin.liga-live.ru|upstream|-|-',
       'bad line',
       '',
@@ -65,6 +67,7 @@ describe('EdgeMetrics', () => {
     expect(text).not.toContain('secret');
     expect(text).not.toContain('hls-origin.liga-live.ru');
     expect(text).toContain('edge_nginx_responses_total{route="cdn_origin",status="502",source="upstream"} 1');
+    expect(text).toContain('edge_nginx_responses_total{route="vod_origin",status="502",source="upstream"} 1');
     expect(text).toContain('edge_nginx_responses_total{route="api",status="429",source="upstream"} 1');
     expect(text).toContain('edge_nginx_responses_total{route="site",status="502",source="upstream"} 1');
     expect(text).toContain('edge_nginx_responses_total{route="site",status="502",source="local"} 1');
@@ -73,7 +76,7 @@ describe('EdgeMetrics', () => {
     expect(text).toContain('edge_nginx_limits_total{route="qoe",limiter="limit_req",action="rejected"} 1');
     expect(text).toContain('edge_nginx_limits_total{route="static",limiter="limit_req",action="delayed"} 1');
     expect(text).toContain('edge_nginx_limits_total{route="site",limiter="limit_req",action="delayed"} 1');
-    expect(text.match(/^edge_nginx_\w+_total.+ [1-9]/gm)).toHaveLength(9);
+    expect(text.match(/^edge_nginx_\w+_total.+ [1-9]/gm)).toHaveLength(10);
   });
 
   it('пропускает историю при старте и читает новый журнал после ротации с начала', async () => {

@@ -22,6 +22,12 @@ if [[ ${1:-} != --rollout-only ]]; then
   fi
   for image in "${images[@]}"; do grep -Fq "$image" "$scratch/activate"; done
   grep -q 'host: api.liga-live.ru' "$scratch/activate"
+  grep -Fxq '  LIVE_HLS_CDN_ORIGIN: https://vff2txu865.cdn.twcstorage.ru' "$scratch/activate"
+  grep -q '^  ARCHIVE_CDN_BROADCASTS: ""$' "$scratch/activate"
+  if grep -q 'ARCHIVE_CDN_SIGNING_KEY' "$scratch/activate"; then
+    echo 'Секреты CDN должны оставаться вне рендера релиза.' >&2
+    exit 1
+  fi
 fi
 
 export RELEASE_CONNECT=127.0.0.1:28443

@@ -17,6 +17,7 @@ let mockPlayer: {
   config: { autoStartLoad?: boolean; backBufferLength: number };
 };
 jest.mock('hls.js', () => class {
+  static get DefaultConfig() { return { fragLoadPolicy: { default: { maxLoadTimeMs: 120000 } } }; }
   static isSupported() { return true; }
   static Events: Record<string, string> = { MANIFEST_PARSED: 'parsed' };
   levels: { height: number }[] = [];
@@ -38,6 +39,24 @@ jest.mock('hls.js', () => class {
   stopLoad = mockStop;
   bufferingEnabled = false;
   resumeBuffering = mockResume;
+});
+
+it.each([true, false])('ограничивает повторы только для записи с кнопкой повтора, ручной повтор %s', manualRetry => {
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(<MatPlayer streamUrl="/vod.m3u8" viewMode="multicam" isArchive manualRetry={manualRetry} />, {
+        createNodeMock: node => node.type === 'video' ? { play: jest.fn().mockResolvedValue(undefined) } : null,
+      });
+    });
+    if (manualRetry) {
+      expect(mockPlayer.config).toMatchObject({ fragLoadPolicy: { default: {
+        maxLoadTimeMs: 120000, errorRetry: { maxNumRetry: 1 }, timeoutRetry: { maxNumRetry: 1 },
+      } } });
+    } else {
+      expect(mockPlayer.config).not.toHaveProperty('fragLoadPolicy');
+    }
+  } finally { act(() => tree?.unmount()); }
 });
 
 it('после скачка видео измеряет отставание от последнего сегмента по текущему кадру', () => {

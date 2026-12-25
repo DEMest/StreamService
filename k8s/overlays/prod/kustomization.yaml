@@ -65,6 +65,10 @@ patches:
       - op: replace
         path: /data/LIVE_HLS_CDN_STREAM
         value: "*"
+      # Пилот архива включается отдельно после проверки источника и кэша.
+      - op: replace
+        path: /data/ARCHIVE_CDN_BROADCASTS
+        value: ""
       # Отдельный внутренний сервис из k8s/photon/production.yaml.
       - op: add
         path: /data/GEOCODER_URL
