@@ -743,14 +743,47 @@ it('оставляет ручной доступ, показывает тари�
   expect(post).not.toHaveBeenCalled();
   post.mockResolvedValueOnce({
     plans: [{ id: 'secretary-month', product: 'secretary', amountRub: 499, days: 30 }],
-    products: [{ product: 'secretary', status: 'available' }],
+    products: [{ product: 'secretary', status: 'available', validUntil: access.secretaryUntil }],
   });
-  act(() => button('Посмотреть тестовый тариф').props.onClick());
+  act(() => button('Продлить табло').props.onClick());
   await advance();
   const content = () => JSON.stringify(tree.toJSON());
   expect(content()).toContain('31.12.2085');
-  expect(content()).toContain('Купить за 499 ₽');
+  expect(content()).toContain('Продлить за 499 ₽');
+  expect(content()).toContain('30.01.2086');
   expect(content()).toContain('UWW Arena');
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  expect(put).not.toHaveBeenCalled();
+});
+
+it('даёт продлить табло из «Доступа» во время турнира с закреплённым профилем', async () => {
+  board = { ...board, organizer: true, canAssignSecretaries: true };
+  access.secretaryUntil = '2099-01-02T00:00:00.000Z';
+  const assign = jest.fn();
+  Object.assign(window, { location: { assign, hash: '#access' } });
+  const shop = { orgId: 'club', organization: 'Орг' };
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><PluginContext.Provider value={{ shop, open: false, show: jest.fn() }}>
+      <SecretaryPage params={{ eventId: 'cup' }} />
+    </PluginContext.Provider></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  await advance();
+  post.mockResolvedValueOnce({
+    plans: [{ id: 'secretary-month', product: 'secretary', amountRub: 499, days: 30 }],
+    products: [{ product: 'secretary', status: 'succeeded', validUntil: access.secretaryUntil }],
+  });
+  act(() => button('Продлить табло').props.onClick());
+  await advance();
+  const pay = (label: string) => tree.root.findAllByType('button').find(node => node.children.includes(label))!;
+  act(() => pay('Продлить за 499 ₽').props.onClick());
+  expect(JSON.stringify(tree.toJSON())).toContain('31.01.2099');
+  post.mockResolvedValueOnce({ confirmationUrl: 'https://yoomoney.ru/checkout/payments/test' });
+  act(() => pay('Перейти в ЮKassa').props.onClick());
+  await advance();
+  expect(post).toHaveBeenLastCalledWith('/v1/org/test-payments', {
+    product: 'secretary', planId: 'secretary-month', expectedOrgId: 'club', entry: 'secretary',
+    eventId: 'cup', renewFrom: access.secretaryUntil,
+  });
   expect(put).not.toHaveBeenCalled();
 });

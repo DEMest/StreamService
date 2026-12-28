@@ -33,10 +33,11 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [closing, setClosing] = useState(false);
-  const [renew, setRenew] = useState(false);
+  const [renewingUntil, setRenewingUntil] = useState<string>();
   const present = open || closing;
   const exhausted = status?.answersRemaining === 0;
-  const showChat = status?.enabled && !(exhausted && renew);
+  const renewKey = status?.validUntil ?? 'active';
+  const showChat = status?.enabled && renewingUntil !== renewKey;
   const sessions = useStudioChat(orgId, open && !!showChat);
   const { chat, prompt, setPrompt, send, sending, blocked, target, link, dirty, confirmChanges, editor,
     error, failed, retry, mode, show, channel, deleting } = sessions;
@@ -64,9 +65,9 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
 
   useLayoutEffect(() => { if (open) setClosing(false); }, [open]);
   useEffect(() => {
-    if (!present || !exhausted) setRenew(false);
-    else if (status?.paymentPending) setRenew(true);
-  }, [present, exhausted, status?.paymentPending]);
+    if (!present || !status?.enabled) setRenewingUntil(undefined);
+    else if (status.paymentPending) setRenewingUntil(renewKey);
+  }, [present, renewKey, status?.enabled, status?.paymentPending]);
 
   useLayoutEffect(() => {
     const panel = dialog.current;
@@ -135,7 +136,7 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
       className="fixed inset-y-0 left-auto right-0 z-[42] m-0 h-dvh max-h-none w-full border-studio-line bg-studio-panel p-0 text-studio-title shadow-2xl backdrop:bg-black/60 sm:border-l xl:shadow-none">
       <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         {!showChat ? <AssistantOffer status={status} retryStatus={retryStatus} onClose={close} open={open}
-          onBack={exhausted && status?.enabled ? () => setRenew(false) : undefined}
+          onBack={status?.enabled ? () => setRenewingUntil(undefined) : undefined}
           dirty={dirty} busy={!!sending || !!editor?.busy} /> : <>
         <header className="flex shrink-0 items-center gap-1 border-b border-studio-line px-2 py-3">
           {conversation
@@ -161,12 +162,16 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
             <X size={20} aria-hidden />
           </button>
         </header>
-        {status.answerLimit && <p className="studio-answer-balance" role="status">
-          <strong>{`${status.answersRemaining} из ${status.answerLimit}`} ответов</strong>
-          {status.validUntil && <span>до {new Date(status.validUntil).toLocaleString('ru-RU', {
-            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-          })}</span>}
-        </p>}
+        {status.answerLimit && <div className="studio-answer-balance">
+          <p role="status">
+            <strong>{`${status.answersRemaining} из ${status.answerLimit}`} ответов</strong>
+            {status.validUntil && <span>до {new Date(status.validUntil).toLocaleString('ru-RU', {
+              day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+            })}</span>}
+          </p>
+          {!exhausted && status.testPaymentsEnabled && <button type="button" disabled={!!sending || !!editor?.busy}
+            onClick={() => setRenewingUntil(renewKey)}>{status.paymentPending ? 'К оплате' : 'Продлить'}</button>}
+        </div>}
 
         {mode !== 'chat' ? <StudioSessionPicker mode={mode} orgId={orgId} items={sessions.items}
           selected={sessions.selected} draft={editor?.editable ? editor : undefined} streamId={sessions.streamId}
@@ -238,7 +243,8 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
 
           {exhausted ? <div className="studio-renew">
             <p>Ответы закончились. Историю можно читать до конца срока доступа.</p>
-            <button type="button" className="studio-buy" onClick={() => setRenew(true)}>Выбрать пакет</button>
+            {status.testPaymentsEnabled && <button type="button" className="studio-buy"
+              onClick={() => setRenewingUntil(renewKey)}>Выбрать пакет</button>}
           </div> : <form aria-label="Сообщение помощнику" className="shrink-0 p-4 pt-2"
             onSubmit={event => { event.preventDefault(); void send(); }}>
             <div className="flex items-end gap-1 rounded-2xl border border-studio-control bg-studio-inset p-2 focus-within:border-studio-primary">

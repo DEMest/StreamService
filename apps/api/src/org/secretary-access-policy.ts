@@ -1,5 +1,5 @@
-import type { Prisma } from '@prisma/client';
-import { testAccess, testAccessSelect, testShopIdentity, type TestAccessOrg } from './studio-test-shop';
+import type { Prisma, StudioTestPayment } from '@prisma/client';
+import { confirmedPayment, testAccess, testAccessSelect, testShopIdentity, type TestAccessOrg } from './studio-test-shop';
 
 export type SecretaryActor = { orgId?: string; accountId?: string; actorId: string };
 
@@ -27,8 +27,13 @@ export const secretarySelect = {
 type SecretaryOrg = { secretaryUntil: Date | null } & TestAccessOrg;
 
 export function secretaryUntil(org: SecretaryOrg) {
-  const trial = testAccess(org, 'secretary')?.validUntil;
-  return trial && (!org.secretaryUntil || trial > org.secretaryUntil) ? trial : org.secretaryUntil;
+  const order = testAccess(org, 'secretary');
+  return boardAccessUntil(org.secretaryUntil, order);
+}
+
+export function boardAccessUntil(manual: Date | null, order?: Pick<StudioTestPayment, 'validUntil' | 'status' | 'accessId'>) {
+  const trial = order && (order.status === 'succeeded' || order.accessId) ? order.validUntil : null;
+  return trial && (!manual || trial > manual) ? trial : manual;
 }
 
 // Bridge использует подписку организации независимо от выбора профиля на конкретном ковре.
@@ -42,7 +47,7 @@ export function subscribedBoardOrg(): Prisma.OrganizationWhereInput {
     OR: [
       { secretaryUntil: { gt: now } },
       ...(shop ? [{ id: orgId, testPayments: { some: {
-        orgId, product: 'secretary', shopId: shop.shopId, status: 'succeeded', validUntil: { gt: now },
+        orgId, product: 'secretary', shopId: shop.shopId, ...confirmedPayment, validUntil: { gt: now },
       } } }] : []),
     ],
   };

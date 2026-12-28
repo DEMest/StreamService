@@ -1,5 +1,5 @@
 import type { StudioTestPayment } from '@prisma/client';
-import type { Product } from './studio-test-payments.dto';
+import { planFor, type Product } from './studio-test-payments.dto';
 
 // Чату достаточно идентификаторов. Ключ магазина есть только у API, создающего платежи.
 export function testShopIdentity(orgId: string) {
@@ -20,13 +20,19 @@ export function testShop(orgId: string) {
 }
 
 const accessFields = {
-  id: true, orgId: true, shopId: true, product: true, planId: true, status: true, validUntil: true, answersUsed: true,
+  id: true, orgId: true, shopId: true, product: true, planId: true, status: true, validUntil: true,
+  accessId: true, answerLimit: true, answersUsed: true,
 } as const;
+type Payment = Pick<StudioTestPayment, keyof typeof accessFields>;
+
+// Состояние относится к последнему заказу. Во время продления прежнее право остаётся на месте.
+export const confirmedPayment = { OR: [{ status: 'succeeded' }, { accessId: { not: null } }] };
+
 export const testAccessSelect = {
   testPayments: {
     where: { OR: [
-      { status: 'succeeded' },
-      // Пока оформляется продление, прежний срок даёт право читать историю, но не отправлять запросы.
+      ...confirmedPayment.OR,
+      // При старом продлении исчерпанного пакета сохранялась только история.
       { product: 'assistant', answersUsed: { gt: 0 }, validUntil: { not: null } },
     ] },
     select: accessFields,
@@ -34,9 +40,17 @@ export const testAccessSelect = {
 };
 
 export type TestAccessOrg = {
-  testPayments?: Pick<StudioTestPayment, keyof typeof accessFields>[];
+  testPayments?: Payment[];
 };
 
 export function testAccess(org: TestAccessOrg, product: Product) {
   return org.testPayments?.find(row => row.product === product && testShopIdentity(row.orgId)?.shopId === row.shopId);
+}
+
+export function assistantBalance(order?: Payment) {
+  const plan = order && planFor(order);
+  if (plan?.product !== 'assistant' || !order.validUntil) return;
+  const limit = order.answerLimit ?? (order.status === 'succeeded' ? plan.answers : order.answersUsed);
+  if (!limit) return;
+  return { limit, remaining: Math.max(0, limit - order.answersUsed) };
 }

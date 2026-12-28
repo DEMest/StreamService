@@ -467,6 +467,59 @@ it('по возврату из ЮKassa сверяет оплату, открыв
   expect(text()).toContain('99 из 100');
 });
 
+it('показывает досрочное продление и прибавляет пакет к остатку в предварительном расчёте', async () => {
+  const assign = jest.fn();
+  Object.assign(window, { location: { assign, hash: '' } });
+  const validUntil = '2099-01-21T11:00:00.000Z';
+  get.mockResolvedValueOnce({ ...sandbox, enabled: true, answersRemaining: 80, answerLimit: 100, validUntil });
+  const current = { ...shop, products: [
+    { product: 'assistant', status: 'succeeded', planId: 'assistant-week', validUntil, answersRemaining: 80 },
+  ] };
+  post.mockResolvedValueOnce(current).mockResolvedValueOnce(current);
+  await render();
+  type('Мой вопрос');
+  click('Продлить');
+  await advance();
+  expect(text()).toContain('580 ответов');
+  click('Вернуться в чат');
+  await advance();
+  expect(field().props.value).toBe('Мой вопрос');
+  click('Продлить');
+  await advance();
+  click('7 дней · 299 ₽ · 100 ответов');
+  expect(text()).toContain('180 ответов');
+  click('Продлить за 299 ₽');
+  expect(text()).toContain('180 ответов');
+  expect(text()).toContain('28.01.2099');
+  expect(post.mock.calls.every(([url]) => url === payments + '/check')).toBe(true);
+  const confirmationUrl = 'https://yoomoney.ru/checkout/payments/test';
+  post.mockResolvedValueOnce({ confirmationUrl });
+  click('Перейти в ЮKassa');
+  await advance();
+  expect(post).toHaveBeenLastCalledWith(payments, {
+    product: 'assistant', expectedOrgId: 'club', planId: 'assistant-week', renewFrom: validUntil,
+  });
+  expect(assign).toHaveBeenCalledWith(confirmationUrl);
+});
+
+it('при возврате с продления ненулевого пакета показывает чат с пополненным балансом', async () => {
+  Object.assign(window, { location: { hash: '#studio-assistant' } });
+  const status = { ...sandbox, enabled: true, answersRemaining: 80, answerLimit: 100, validUntil: '2099-01-21T10:00:00Z' };
+  const next = { ...status, answerLimit: 200, answersRemaining: 180, validUntil: '2099-01-28T10:00:00Z' };
+  get.mockImplementation(async url => {
+    if (url === apiUrl + '/status') return post.mock.calls.length ? next : { ...status, paymentPending: true };
+    return url === sessions ? items : empty;
+  });
+  post.mockResolvedValueOnce({ ...shop, products: [
+    { product: 'assistant', status: 'succeeded', planId: 'assistant-week', validUntil: next.validUntil },
+  ] });
+  await render(false);
+  for (let i = 0; i < 7; i++) await advance();
+  expect(text()).toContain('180 из 200');
+  expect(field().props.disabled).toBe(false);
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
 it('оставляет историю при исчерпании лимита и открывает продление по кнопке', async () => {
   get.mockResolvedValueOnce({ ...sandbox, enabled: true, answersRemaining: 0, answerLimit: 500 });
   history = { ...empty, messages: [{ role: 'assistant', content: 'Последний ответ' }] };

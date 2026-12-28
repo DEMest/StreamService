@@ -78,7 +78,7 @@
 .studio-example-draft strong { display: block; font-size: 1rem; color: var(--ink); letter-spacing: -.03em; }
 
 .studio-pay-actions { display: grid; gap: .82rem; min-width: 0; }
-.studio-pay-body .studio-pay-actions { margin-top: clamp(0rem, 27vh - 12rem, 4.5rem); }
+.studio-chat-example + .studio-pay-actions { margin-top: clamp(0rem, 27vh - 12rem, 4.5rem); }
 .studio-pay-body:has(.studio-receipt) .studio-chat-example,
 .studio-pay-body:has(.studio-receipt) + .studio-frozen { display: none; }
 .studio-pay-body:has(.studio-receipt) .studio-pay-actions { margin-top: 0; }
@@ -122,6 +122,24 @@
   letter-spacing: -.055em;
 }
 .studio-plans span { color: var(--low); font-size: .88rem; }
+.studio-renewal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+  padding: 1rem;
+  background: var(--wash);
+  border-radius: 1.2rem;
+  font-size: .83rem;
+  line-height: 1.42;
+  color: var(--low);
+  font-variant-numeric: tabular-nums;
+}
+.studio-renewal > div { display: grid; gap: .25rem; }
+.studio-renewal strong { color: var(--ink); font-size: 1rem; letter-spacing: -.025em; }
+.studio-renewal > div:last-of-type { color: var(--ink); }
+.studio-renewal > div:last-of-type > :first-child, .studio-renewal svg { color: var(--studio-success); font-weight: 610; }
+.studio-renewal p { grid-column: 1 / -1; padding-top: .68rem; border-top: 1px solid var(--hair); }
 .studio-workspace .studio-buy, .studio-workspace .studio-pay-back {
   display: flex;
   align-items: center;
@@ -186,7 +204,8 @@
 .studio-receipt dl { background: var(--wash); padding: 1.2rem; border-radius: 1.45rem; margin-bottom: 1.3rem; }
 .studio-receipt dl div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .studio-receipt dl div + div { margin-top: 1.08rem; }
-.studio-receipt dt { color: var(--low); }
+.studio-receipt dt { color: var(--low); overflow-wrap: normal; }
+.studio-board-card .studio-receipt dt { flex: none; }
 .studio-receipt dd { min-width: 0; overflow-wrap: anywhere; font-weight: 600; text-align: right; }
 .studio-receipt dl div:last-child { padding-top: 1rem; border-top: 1px dashed #c5c6cb; }
 .studio-receipt dl div:last-child dt { font-weight: 610; color: var(--ink); }
@@ -263,6 +282,7 @@
 }
 .studio-answer-balance {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .35rem;
@@ -271,7 +291,20 @@
   background: var(--wash);
   font-size: .83rem;
 }
+.studio-answer-balance p { display: grid; gap: .16rem; }
 .studio-answer-balance strong { color: var(--ink); font-weight: 580; }
+[data-studio-chat] .studio-answer-balance button {
+  min-height: 42px;
+  padding-inline: 1rem;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 99px;
+  font-size: .88rem;
+  font-weight: 580;
+}
+[data-studio-chat] .studio-answer-balance button:hover { border-color: var(--ink); }
+[data-studio-chat] .studio-answer-balance button:disabled { opacity: .6; }
 .studio-renew { flex: none; padding: var(--side-padding); border-top: 1px solid var(--hair); }
 .studio-renew p { font-size: .92rem; color: var(--low); margin-bottom: .85rem; }
 @media (height < 800px) {
@@ -287,6 +320,7 @@
   [data-studio-chat] .studio-plans button { padding-inline: .75rem; }
   .studio-plans svg { top: .82rem; right: .56rem; }
   .studio-plans b { font-size: 1.68rem; }
+  .studio-renewal { gap: .5rem; padding: .8rem; }
   .studio-frozen textarea, .studio-pay-note { font-size: .75rem; }
 }
 @media (height < 690px) {

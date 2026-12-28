@@ -1,25 +1,47 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { StudioTestPayment } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import type { Prisma, StudioTestPayment } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { boardAccessUntil } from './secretary-access-policy';
 import { studioAssistantConfigured } from './studio-assistant.config';
 import {
   planFor, plans, products, TestCheckoutDto, TestPaymentInputDto, TestPaymentsDto, TestProductDto,
 } from './studio-test-payments.dto';
-import { testShop } from './studio-test-shop';
+import { assistantBalance, testShop } from './studio-test-shop';
 import { inStudioOrg } from './studio-transaction';
 import { testPayment } from './yookassa-test';
 
 const idempotencyWindowMs = 24 * 60 * 60 * 1000;
+type Shop = NonNullable<ReturnType<typeof testShop>>;
 
-function endOfSubscription(order: StudioTestPayment, captured: Date) {
+async function manualBoardEnd(tx: Prisma.TransactionClient, orgId: string) {
+  const org = await tx.organization.findUniqueOrThrow({ where: { id: orgId }, select: { secretaryUntil: true } });
+  return org.secretaryUntil;
+}
+
+function activeUntil(product: string, order: StudioTestPayment | undefined, manual: Date | null, at = new Date()) {
+  const end = product === 'secretary' ? boardAccessUntil(manual, order)
+    : assistantBalance(order) && order.validUntil;
+  return end && end > at ? end : undefined;
+}
+
+function grant(order: StudioTestPayment, captured: Date, manual: Date | null) {
   const plan = planFor(order);
   if (!plan) unavailable();
-  const end = new Date(captured);
-  // У «Секретаря» граница дня UTC как в админке. У ИИ срок отсчитывается с момента оплаты.
-  if (plan.product === 'secretary') end.setUTCHours(0, 0, 0, 0);
+  const previous = activeUntil(order.product, order, manual, captured);
+  const end = new Date(previous ?? captured);
+  // Дату считаем по моменту оплаты, даже если проверили её позже.
+  if (plan.product === 'secretary' && !previous) end.setUTCHours(0, 0, 0, 0);
   end.setUTCDate(end.getUTCDate() + plan.days);
-  return end;
+  const access = { validUntil: end, accessId: previous ? order.accessId : null };
+  if (plan.product === 'secretary') return access;
+  const balance = previous && assistantBalance(order);
+  return {
+    ...access, answerLimit: (balance?.limit ?? 0) + plan.answers,
+    // Пока шла оплата, в другом чате могли потратить ещё один ответ.
+    ...(balance ? {} : { answersUsed: 0 }),
+  };
 }
 
 function unavailable(): never {
@@ -31,7 +53,7 @@ function status(order?: StudioTestPayment): TestProductDto['status'] {
   const plan = planFor(order);
   if (!plan && !(order.product === 'secretary' && order.status === 'succeeded')) return 'available';
   if (order.status === 'succeeded' && (!order.validUntil || order.validUntil.getTime() <= Date.now() ||
-      (plan?.product === 'assistant' && order.answersUsed >= plan.answers))) return 'available';
+      assistantBalance(order)?.remaining === 0)) return 'available';
   if (!order.paymentId && Date.now() - order.createdAt.getTime() >= idempotencyWindowMs) return 'available';
   if (order.status === 'succeeded' || order.status === 'canceled') return order.status;
   return 'pending';
@@ -39,6 +61,8 @@ function status(order?: StudioTestPayment): TestProductDto['status'] {
 
 @Injectable()
 export class StudioTestPaymentsService {
+  private readonly logger = new Logger(StudioTestPaymentsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async checkout(orgId: string, input: TestPaymentInputDto): Promise<TestCheckoutDto> {
@@ -59,17 +83,27 @@ export class StudioTestPaymentsService {
       }
       const key = { orgId, shopId: shop.shopId, product };
       const previous = await tx.studioTestPayment.findUnique({ where: { orgId_shopId_product: key } });
-      if (!previous) return tx.studioTestPayment.create({ data: { ...key, planId } });
-      if (status(previous) === 'succeeded') return previous;
-      if (status(previous) === 'pending' && planFor(previous)) {
+      const state = status(previous);
+      if (state === 'pending') {
         if (previous.planId !== planId) throw new ConflictException('Уже начата оплата другого тарифа');
         return previous;
       }
+      if (!input.renewFrom && state === 'succeeded') return previous;
+      const manual = product === 'secretary' ? await manualBoardEnd(tx, orgId) : null;
+      const until = activeUntil(product, previous, manual);
+      // Старая форма или повтор после успешного платежа не могут открыть ещё один заказ.
+      if (input.renewFrom && until?.getTime() !== Date.parse(input.renewFrom)) {
+        throw new ConflictException('Срок доступа изменился. Проверьте обновлённые условия.');
+      }
+      if (!previous) return tx.studioTestPayment.create({ data: { ...key, planId } });
+      const keep = activeUntil(product, previous, null);
       return tx.studioTestPayment.update({
         where: { id: previous.id, orgId },
-        // Срок и счётчик исчерпанного пакета остаются до подтверждения нового платежа.
         data: {
           id: randomUUID(), planId, status: 'pending', createdAt: new Date(), paymentId: null,
+          accessId: keep ? previous.accessId ?? previous.id : null,
+          answerLimit: keep ? assistantBalance(previous)?.limit ?? null : null,
+          validUntil: keep ?? null, answersUsed: keep ? previous.answersUsed : 0,
         },
       });
     });
@@ -79,42 +113,70 @@ export class StudioTestPaymentsService {
     return this.sync(shop, order, back);
   }
 
-  async check(orgId: string): Promise<TestPaymentsDto> {
+  // Пользователь мог закрыть страницу ЮKassa после оплаты. Только читаем уже созданные платежи.
+  @Cron('0 * * * * *', { waitForCompletion: true })
+  async checkPending() {
+    const orgId = process.env.YOOKASSA_TEST_ORG_ID;
     const shop = testShop(orgId);
-    if (!shop) unavailable();
-    const where = { orgId, shopId: shop.shopId };
+    if (!shop) return;
+    try {
+      await this.refresh(orgId, shop);
+    } catch {
+      this.logger.warn('Не удалось проверить ожидающие тестовые платежи. Повторим в следующую минуту.');
+    }
+  }
+
+  private async refresh(orgId: string, shop: Shop) {
     const org = await this.prisma.organization.findUnique({
       where: { id: orgId, isActive: true },
-      select: { testPayments: { where: { ...where, status: 'pending', paymentId: { not: null } } } },
+      select: { testPayments: { where: { orgId, shopId: shop.shopId, status: 'pending', paymentId: { not: null } } } },
     });
     if (!org) unavailable();
     await Promise.all(org.testPayments.filter(planFor).map(order => this.sync(shop, order)));
-    const orders = await this.prisma.studioTestPayment.findMany({ where });
+  }
+
+  async check(orgId: string): Promise<TestPaymentsDto> {
+    const shop = testShop(orgId);
+    if (!shop) unavailable();
+    await this.refresh(orgId, shop);
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId, isActive: true },
+      select: { secretaryUntil: true, testPayments: { where: { orgId, shopId: shop.shopId } } },
+    });
+    if (!org) unavailable();
     return {
       amountRub: plans[0].amountRub, secretaryDays: plans.find(plan => plan.product === 'secretary').days,
       plans, assistantConfigured: studioAssistantConfigured(),
       products: products.map(product => {
-        const order = orders.find(item => item.product === product);
+        const order = org.testPayments.find(item => item.product === product);
         const state = status(order);
-        if (state === 'available') return { product, status: state };
-        return { product, status: state, planId: planFor(order)?.id,
-          validUntil: state === 'succeeded' ? order.validUntil?.toISOString() : undefined };
+        const until = activeUntil(product, order, org.secretaryUntil);
+        return {
+          product, status: state, planId: state !== 'available' ? planFor(order)?.id : undefined,
+          validUntil: until?.toISOString(), answersRemaining: until && assistantBalance(order)?.remaining,
+        };
       }),
     };
   }
 
-  private async sync(shop: ReturnType<typeof testShop>, order: StudioTestPayment, back?: string): Promise<TestCheckoutDto> {
+  private async sync(shop: Shop, order: StudioTestPayment, back?: string): Promise<TestCheckoutDto> {
     const payment = await testPayment(shop, order, back);
+    // При повторной проверке открытого счёта обновлять строку и блокировать организацию не нужно.
+    if (order.paymentId && payment.status === 'pending') return { confirmationUrl: payment.url };
     // Просроченный ответ не меняет новую попытку и не продлевает уже выданный доступ.
-    const updated = await this.prisma.studioTestPayment.updateMany({
-      where: {
-        id: order.id, orgId: order.orgId, status: 'pending', org: { isActive: true },
-        OR: [{ paymentId: null }, { paymentId: payment.id }],
-      },
-      data: {
-        paymentId: payment.id, status: payment.status,
-        ...(payment.status === 'succeeded' && { validUntil: endOfSubscription(order, payment.captured), answersUsed: 0 }),
-      },
+    const updated = await inStudioOrg(this.prisma, order.orgId, async tx => {
+      const manual = payment.status === 'succeeded' && order.product === 'secretary'
+        ? await manualBoardEnd(tx, order.orgId) : null;
+      return tx.studioTestPayment.updateMany({
+        where: {
+          id: order.id, orgId: order.orgId, status: 'pending', shopId: shop.shopId,
+          OR: [{ paymentId: null }, { paymentId: payment.id }],
+        },
+        data: {
+          paymentId: payment.id, status: payment.status,
+          ...(payment.status === 'succeeded' && grant(order, payment.captured, manual)),
+        },
+      });
     });
     return updated.count && payment.status === 'pending' ? { confirmationUrl: payment.url } : {};
   }

@@ -29,17 +29,19 @@ export function BoardOffer({ eventId, entry, subscribed, delegated, busy }: {
 }) {
   const shop = useStudioShop();
   const [preview, setPreview] = useState(false);
+  const [returning, setReturning] = useState(false);
   const block = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!shop || window.location?.hash !== '#board-payment') return;
     setPreview(true);
+    setReturning(true);
     block.current?.scrollIntoView?.({ block: 'center' });
     if (subscribed) window.history?.replaceState(window.history.state, '', window.location.pathname + window.location.search);
   }, [shop?.orgId, subscribed]);
   if (subscribed && (!shop || delegated)) return null;
   return <div ref={block} className="studio-board-offer">
     {subscribed && <button className="studio-preview-price" type="button" aria-expanded={preview}
-      onClick={() => setPreview(!preview)}>{preview ? 'Скрыть тестовый тариф' : 'Посмотреть тестовый тариф'}</button>}
+      onClick={() => { setPreview(!preview); setReturning(false); }}>{preview ? 'Скрыть тариф' : 'Продлить табло'}</button>}
     {(!subscribed || preview) && <div className="studio-board-card">
       <WrestlingExample />
       <div>
@@ -47,7 +49,7 @@ export function BoardOffer({ eventId, entry, subscribed, delegated, busy }: {
         <p>Одна подписка для пульта «Секретарь» и интеграции с судейским оборудованием.</p>
         {delegated ? <p>Подключить табло может организатор турнира.</p>
           : shop ? <StudioTestPayments {...shop} product="secretary" eventId={eventId} entry={entry} open
-              busy={busy} subscribed={subscribed} />
+              busy={busy} subscribed={subscribed} returning={returning} />
             : <Link className="studio-buy" href="/#contact">Обсудить подключение <ArrowRight size={18} aria-hidden /></Link>}
       </div>
     </div>}
