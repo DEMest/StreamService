@@ -70,9 +70,11 @@ function SecuritySettings({ me }: { me: User }) {
       <legend className="text-base font-semibold">Устройства</legend>
       {devices.data.devices.map(row => (
         <div key={row.id} className="rounded-2xl bg-[var(--paper)] p-3">
-          <h3 className="font-semibold">{row.clientLabel}</h3>
+          <h3 className="font-semibold">{row.detailsPending ? 'Устройство пока неизвестно' : row.clientLabel}</h3>
           {row.current && <p className="font-medium text-[var(--blue)]">Это устройство</p>}
-          <p className="text-zinc-400">{row.active ? 'Активность' : 'Вход завершён · подтверждено'} · {timeLabel(row.lastSeenAt)}</p>
+          <p className="text-zinc-400">{row.detailsPending
+            ? 'Данные появятся, когда этим сеансом снова воспользуются.'
+            : <>{row.active ? 'Активность' : 'Вход завершён · подтверждено'} · {timeLabel(row.lastSeenAt)}</>}</p>
           {row.trustedUntil ? <p>Доверие до {timeLabel(row.trustedUntil)}</p> :
             row.verifiedUntil && <p>Следующая проверка до {timeLabel(row.verifiedUntil)}</p>}
           {row.current && row.trustedUntil && <div className="flex flex-wrap gap-x-4">

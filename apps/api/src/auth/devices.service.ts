@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload } from './auth.service';
 import { digest, EmailCodesService, secretToken } from './email-codes.service';
 import { currentSession, deviceHash, LoginIdentityService } from './login-identity.service';
-import { ended, lockSessionOwner, TRUST_DURATION } from './session-info';
+import { ended, lockSessionOwner, TRUST_DURATION, UNKNOWN_CLIENT } from './session-info';
 import type { DevicesDto } from './devices.dto';
 import type { VerifyCodeDto } from './email-login.dto';
 
@@ -48,6 +48,7 @@ export class DevicesService {
     const linked = new Set(rows.map(row => row.deviceId));
     const devices: DevicesDto['devices'] = rows.map(row => ({
       id: publicId('session', row.id), clientLabel: row.clientLabel, lastSeenAt: row.lastSeenAt.toISOString(),
+      detailsPending: row.clientLabel === UNKNOWN_CLIENT || undefined,
       verifiedUntil: row.verifiedUntil?.toISOString(),
       active: true, current: current.id === row.id, trustedUntil: dates.get(row.deviceId),
     }));

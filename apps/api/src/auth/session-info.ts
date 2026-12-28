@@ -11,15 +11,24 @@ export type SessionInfo = {
 };
 
 export const TRUST_DURATION = 30 * 24 * 60 * 60_000;
+// Сеансы до появления списка устройств получили это значение и время миграции.
+export const UNKNOWN_CLIENT = 'Устройство';
 
-export function clientLabel(req: Request) {
+export function clientLabel(req: Request, app = wantsBodyTokens(req)) {
   const agent = req.headers['user-agent'] ?? '';
   const system = /Android/i.test(agent) ? 'Android' : /iPad|iPhone/i.test(agent) ? 'iOS'
     : /Windows/i.test(agent) ? 'Windows' : /Macintosh/i.test(agent) ? 'macOS' : /Linux/i.test(agent) ? 'Linux' : '';
-  const browser = wantsBodyTokens(req) ? 'Приложение' : /Edg[A-Za-z]*\//.test(agent) ? 'Edge'
+  const browser = app ? 'Приложение' : /Edg[A-Za-z]*\//.test(agent) ? 'Edge'
     : /YaBrowser/.test(agent) ? 'Яндекс Браузер' : /Firefox|FxiOS/.test(agent) ? 'Firefox'
     : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'Браузер';
   return [browser, system].filter(Boolean).join(' · ');
+}
+
+export function updatedClientLabel(current: string, req: Request) {
+  // При переносе старого refresh известен только тип клиента. X-Client нужен лишь при входе.
+  if (current !== UNKNOWN_CLIENT && current !== 'Браузер' && current !== 'Приложение') return;
+  const label = clientLabel(req, current === 'Приложение' || wantsBodyTokens(req));
+  return label === current ? undefined : label;
 }
 
 export function assertVerification(required: boolean, until?: Date | null) {

@@ -179,7 +179,7 @@ describePostgres('защита входа через HTTP и PostgreSQL', () => 
     expect(result.headers.has('set-cookie')).toBe(false);
   });
 
-  it('завершает прямой вход организации и служебную сессию приложения вместе с обоими JWT', async () => {
+  it('уточняет ОС и завершает сессии приложения для организации и сотрудника вместе с обоими JWT', async () => {
     await prisma.organization.create({ data: { name: 'Студия', slug: 'org-session', passwordHash } });
     await prisma.user.create({ data: { login: 'staff-session', passwordHash, role: 'ad_manager' } });
     for (const login of ['org-session', 'staff-session']) {
@@ -187,6 +187,8 @@ describePostgres('защита входа через HTTP и PostgreSQL', () => 
       const { accessToken, refreshToken } = await result.json();
       const me = () => fetch(base + 'me', { headers: bearer(accessToken) });
       expect((await me()).status).toBe(200);
+      const list = await fetch(base + 'devices', { headers: { ...bearer(accessToken), 'User-Agent': 'Android 14' } });
+      expect(await list.json()).toMatchObject({ devices: [{ current: true, clientLabel: 'Приложение · Android' }] });
       expect((await post('logout', { refreshToken })).status).toBe(200);
       expect((await me()).status).toBe(401);
       expect((await post('refresh', { refreshToken })).status).toBe(401);
@@ -249,6 +251,32 @@ describePostgres('защита входа через HTTP и PostgreSQL', () => 
       expect((await fetch(base + 'me', { headers: bearer(accessToken) })).ok).toBe(false);
       expect((await start(login)).status).toBe(202);
     } finally { clock.mockRestore(); }
+  });
+
+  it('определяет устройство старого сеанса при первом запросе, не затрагивая другие входы', async () => {
+    const owner = await account('old-devices@example.com');
+    const first = await appLogin(owner.email, owner.email, false);
+    const second = await appLogin(owner.email, owner.email, false);
+    const migrated = new Date(Date.now() - 60_000);
+    await prisma.accountSession.updateMany({
+      where: { accountId: owner.id }, data: { clientLabel: 'Устройство', lastSeenAt: migrated },
+    });
+    const list = async (token: string, agent: string) => {
+      const result = await fetch(base + 'devices', { headers: { ...bearer(token), 'User-Agent': agent } });
+      expect(result.status).toBe(200);
+      return (await result.json()).devices;
+    };
+    const [current, unknown] = await list(first.accessToken, 'Mozilla/5.0 (Macintosh) Chrome/131.0');
+    expect(current).toMatchObject({ current: true, clientLabel: 'Chrome · macOS' });
+    expect(Date.parse(current.lastSeenAt)).toBeGreaterThan(migrated.getTime());
+    expect(unknown).toMatchObject({ current: false, detailsPending: true, lastSeenAt: migrated.toISOString() });
+
+    const [other, previous] = await list(second.accessToken, 'Mozilla/5.0 (iPhone) Safari/605.1');
+    expect(other).toMatchObject({ current: true, clientLabel: 'Safari · iOS' });
+    expect(other.detailsPending).toBeFalsy();
+    expect(previous).toMatchObject({ current: false, clientLabel: 'Chrome · macOS' });
+    const [repeated] = await list(first.accessToken, 'Firefox/123.0');
+    expect(repeated).toMatchObject({ clientLabel: 'Chrome · macOS', lastSeenAt: current.lastSeenAt });
   });
 
   it('показывает сеансы только своего профиля и сохраняет текущее доверие при массовом выходе', async () => {
@@ -603,12 +631,14 @@ describePostgres('защита входа через HTTP и PostgreSQL', () => 
     const before = sendTo.mock.calls.length;
     expect((await post('register', input)).status).toBe(202);
     const token = sent.get(email)!.text.split('#verifyEmail=')[1];
-    const verified = await post('verify-email', { token, password }, client);
+    const verified = await post('verify-email', { token, password }, { ...client, 'User-Agent': 'Android 14' });
     expect(verified.status).toBe(200);
     const session = await verified.json();
     expect(session.recoveryCodes).toHaveLength(8);
     expect(session.deviceToken).toBeUndefined();
     expect(session.refreshToken).toBeTruthy();
+    const list = await fetch(base + 'devices', { headers: bearer(session.accessToken) });
+    expect(await list.json()).toMatchObject({ devices: [{ current: true, clientLabel: 'Приложение · Android' }] });
     expect(sendTo.mock.calls).toHaveLength(before + 1);
     expect((await post('register', { ...input, email: '  Registered-Protected@Example.com  ', password: 'new-password' })).status).toBe(202);
     expect(await prisma.account.count({ where: { email } })).toBe(1);

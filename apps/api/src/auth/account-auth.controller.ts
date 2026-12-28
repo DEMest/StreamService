@@ -20,6 +20,7 @@ import { sessionBody, wantsBodyTokens } from './auth-response';
 import { LogoutDto, SessionDto } from './auth.dto';
 import { SignInSessionDto } from './email-login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { clientLabel } from './session-info';
 
 @ApiTags('auth')
 @Controller('v1/auth')
@@ -59,7 +60,7 @@ export class AccountAuthController {
     @Body() body: AccountVerificationDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SignInSessionDto> {
-    const session = await this.accounts.verifyEmail(body);
+    const session = await this.accounts.verifyEmail(body, clientLabel(req));
     return { ...sessionBody(res, session, wantsBodyTokens(req)), recoveryCodes: session.recoveryCodes };
   }
 

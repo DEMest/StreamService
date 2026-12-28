@@ -2881,6 +2881,8 @@ export interface components {
         DeviceDto: {
             id: string;
             clientLabel: string;
+            /** @description До первого запроса старого сеанса подпись и время активности неизвестны. */
+            detailsPending?: boolean;
             /** Format: date-time */
             lastSeenAt: string;
             /** Format: date-time */
