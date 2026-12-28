@@ -6,6 +6,8 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
 import * as cookieParser from 'cookie-parser';
+import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import { configureApi } from '../common/api/configure-api';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -53,6 +55,7 @@ describePostgres('Тестовый магазин Студии через HTTP �
       controllers: [StudioTestPaymentsController, SecretaryAccessController, StudioEventController],
       providers: [
         StudioTestPaymentsService, SecretaryAccessService, StudioEventService, StudioEventAccess,
+        AccountSessionsService, SessionAccessService,
         { provide: PrismaService, useValue: prisma }, { provide: MailService, useValue: {} },
         { provide: S3Service, useValue: {} }, { provide: ImageService, useValue: {} },
       ],
@@ -160,8 +163,10 @@ describePostgres('Тестовый магазин Студии через HTTP �
 
   it('не создаёт заказы за другую организацию, без прав, с чужого сайта или в production', async () => {
     const body = { product: 'assistant', expectedOrgId: orgId };
-    const other = jwt.sign({ sub: 'other', orgId: 'other', role: 'org_admin' });
-    const viewer = jwt.sign({ sub: 'viewer', role: 'viewer' });
+    const outsider = await prisma.organization.create({ data: { name: 'other', slug: 'other', passwordHash: 'fixture' } });
+    const other = jwt.sign({ sub: outsider.id, orgId: outsider.id, role: 'org_admin' });
+    const reader = await prisma.user.create({ data: { login: 'viewer', role: 'ad_manager', passwordHash: 'fixture' } });
+    const viewer = jwt.sign({ sub: reader.id, role: reader.role });
     expect((await request(path, 'POST', body, '')).status).toBe(401);
     expect((await request(path, 'POST', body, viewer)).status).toBe(403);
     expect((await request(path, 'POST', body, token, 'https://other.invalid')).status).toBe(403);
@@ -173,6 +178,8 @@ describePostgres('Тестовый магазин Студии через HTTP �
     process.env.NODE_ENV = 'test';
     process.env.YOOKASSA_TEST_SECRET_KEY = 'not-a-test-key';
     expect((await start()).status).toBe(404);
+    await prisma.organization.update({ where: { id: orgId }, data: { legacyLoginEnabled: false } });
+    expect((await check()).status).toBe(401);
     expect(get).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
