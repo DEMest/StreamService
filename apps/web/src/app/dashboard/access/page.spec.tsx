@@ -89,6 +89,26 @@ it('сводит права по людям и находит исполните
   expect(printed()).toContain('никого не нашли');
 });
 
+it('выдаёт ИИ только выбранным турнирам и не смешивает его с правом назначать секретарей', async () => {
+  await render();
+  edit('Тренер');
+  const label = 'ИИ-помощник · Кубок лиги · 03.01.2027';
+  expect(tree.root.findByProps({ 'aria-label': label }).props.checked).toBe(false);
+  expect(printed()).toContain('пакета организации');
+  check(label, true);
+  check('Назначать секретарей · Кубок лиги · 03.01.2027', false);
+  check('Первенство', true);
+  check('Создать пустой черновик', true);
+  check('ИИ-помощник · Создать пустой черновик', true);
+  submit();
+  await advance();
+  expect(patch).toHaveBeenCalledWith(accessUrl + '/one', expect.objectContaining({
+    events: [{ eventId: 'a', canAssignSecretaries: false, canUseAssistant: true },
+      { eventId: 'b', canAssignSecretaries: false }],
+    createDraft: true, draftCanUseAssistant: true, draftCanAssignSecretaries: false, streamIds: ['closed'],
+  }));
+});
+
 it('различает турниры с одинаковыми названием и датой в карточке и при выборе', async () => {
   const second = { ...data.events[0], id: 'cup-20270103' };
   get.mockResolvedValue({

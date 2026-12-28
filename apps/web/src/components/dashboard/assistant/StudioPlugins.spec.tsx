@@ -576,3 +576,119 @@ it('предлагает продолжить только начатый тар
   expect(field().props.disabled).toBe(true);
   expect(get).toHaveBeenCalledTimes(1);
 });
+
+describe('личный ИИ исполнителя', () => {
+  const root = sessions + '/tournament/';
+  const current = root + 'cup/assignment';
+  const next = root + 'final/assignment';
+  const access = {
+    accountId: 'person', executorId: 'assignment', eventId: 'cup', orgId: 'club', title: 'Кубок',
+    enabled: true, editable: true, answerLimit: 100, answersRemaining: 80,
+  };
+  const chat = { ...empty, eventId: 'cup', title: 'Кубок' };
+  let granted: boolean;
+  beforeEach(() => {
+    granted = true;
+    mockUser = { role: 'account', sub: 'person', accountId: 'person' };
+    mockPath = '/dashboard/events/cup';
+    get.mockImplementation(async url => {
+      if (url === root + 'cup/status' && granted) return access;
+      if (url === root + 'final/status') return { ...access, eventId: 'final', title: 'Финал', editable: false };
+      if (url === current || url === next) return [];
+      throw new ApiRequestError(404, 'NOT_FOUND', 'Нет доступа');
+    });
+  });
+
+  it('показывает чат только с разрешения, проверяет смену аккаунта и отзыв в открытой вкладке', async () => {
+    granted = false;
+    await render(false);
+    expect(text()).not.toContain(toggle);
+    granted = true;
+    await act(async () => { await client.invalidateQueries({ queryKey: ['studio-assistant-status'] }); });
+    await advance();
+    expect(text()).toContain(toggle);
+    click(toggle);
+    await advance();
+    type('Неотправленное');
+    mockUser = { role: 'account', sub: 'other', accountId: 'other' };
+    act(() => tree.update(layout()));
+    expect(text()).not.toContain('Неотправленное');
+    await advance();
+    expect(text()).not.toContain(toggle);
+    mockUser = { role: 'account', sub: 'person', accountId: 'person' };
+    act(() => tree.update(layout()));
+    await advance();
+    if (!tree.root.findAllByType('dialog').length) click(toggle);
+    await advance();
+    granted = false;
+    await act(async () => { await client.invalidateQueries({ queryKey: ['studio-assistant-status'] }); });
+    await advance();
+    expect(text()).not.toContain(toggle);
+    expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('фиксирует турнир при отправке, изолирует историю и ввод, не показывает оплату и выбор контекста', async () => {
+    await render();
+    expect(text()).toContain('Личный чат');
+    expect(text()).toContain('80 из 100');
+    expect(text()).not.toMatch(/Создать турнир|Выбрать канал|Изменить привязку|ЮKassa|Продлить/);
+    post.mockResolvedValueOnce(chat).mockResolvedValueOnce({ ...chat, action: 'reply', version: 1, topic: 'broadcast',
+      messages: [{ role: 'assistant', content: 'Только для кубка' }] });
+    type('Помоги с афишей');
+    act(submit);
+    await advance();
+    expect(post).toHaveBeenNthCalledWith(1, current, { eventId: 'cup', expectedOrgId: 'club' });
+    expect(post).toHaveBeenNthCalledWith(2, current + '/one', expect.objectContaining({
+      eventId: 'cup', expectedOrgId: 'club', section: 'event', prompt: 'Помоги с афишей',
+    }));
+    expect(text()).toContain('Только для кубка');
+    expect(text()).not.toContain('/dashboard#channels');
+    type('Секрет кубка');
+    mockPath = '/dashboard/events/final';
+    act(() => tree.update(layout(false, false)));
+    expect(text()).not.toMatch(/Только для кубка|Секрет кубка/);
+    await advance();
+    click(toggle);
+    await advance();
+    expect(field().props.value).toBe('');
+    expect(text()).toContain('Финал');
+    expect(text()).not.toMatch(/Только для кубка|Секрет кубка|Добавить ковры|Создать турнир|Выбрать канал/);
+    click('Чаты');
+    await advance();
+    expect(text()).not.toContain('чаты вашей организации');
+    click('Новый чат');
+    type('Как работает табло?');
+    const final = { ...empty, eventId: 'final', title: 'Финал' };
+    post.mockResolvedValueOnce(final).mockResolvedValueOnce({ ...final, version: 1, action: 'reply' });
+    act(submit);
+    await advance();
+    expect(post).toHaveBeenNthCalledWith(3, next, { eventId: 'final', expectedOrgId: 'club' });
+    expect(post.mock.calls[3][1]).not.toHaveProperty('eventId');
+    expect(get.mock.calls.every(([url]) => url.startsWith(root))).toBe(true);
+    mockPath = '/dashboard/events';
+    act(() => tree.update(layout()));
+    expect(text()).not.toContain(toggle);
+  });
+
+  it('не показывает предложение купить пакет, если последний ответ уже использовал организатор', async () => {
+    await render();
+    post.mockResolvedValueOnce(chat).mockRejectedValueOnce(
+      new ApiRequestError(403, 'ASSISTANT_LIMIT_REACHED', 'Ответы закончились. Выберите новый пакет.'),
+    );
+    type('Помоги с афишей');
+    act(submit);
+    await advance();
+    expect(text()).toContain('Попросите организатора');
+    expect(text()).not.toContain('Выберите новый пакет');
+  });
+
+  it('при нуле ответов оставляет историю без покупки и продления', async () => {
+    get.mockResolvedValueOnce({ ...access, answersRemaining: 0 });
+    await render();
+    expect(text()).toContain('Ответы закончились');
+    expect(text()).toContain('организатор');
+    expect(text()).not.toMatch(/К оплате|Выбрать пакет|Продлить|ЮKassa/);
+    expect(tree.root.findAllByType('textarea')).toHaveLength(0);
+  });
+});

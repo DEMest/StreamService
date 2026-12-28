@@ -107,6 +107,7 @@ export default function AccessPage() {
                   <p className={grant.canAssignSecretaries ? 'text-xs text-studio-accent' : 'text-xs text-studio-muted'}>
                     {grant.canAssignSecretaries ? 'Может назначать секретарей' : 'Без назначения секретарей'}
                   </p>
+                  {grant.canUseAssistant && <p className="text-xs text-studio-accent">Разрешён ИИ-помощник</p>}
                 </li>)}
               </ul>
             </div>

@@ -8,7 +8,7 @@ import type { StudioExecutorInputDto } from './studio-event.dto';
 export type Tx = Prisma.TransactionClient;
 export type Person = { id: string; email: string };
 export const grants = {
-  events: { select: { eventId: true, canAssignSecretaries: true } },
+  events: { select: { eventId: true, canAssignSecretaries: true, canUseAssistant: true } },
   streams: { select: { streamId: true } },
 } satisfies Prisma.StudioExecutorSelect;
 type Grants = Prisma.StudioExecutorGetPayload<{ select: typeof grants }>;
@@ -63,9 +63,13 @@ export async function selection(tx: Tx, orgId: string, input: StudioExecutorInpu
   // Старый клиент присылал только ник (новый черновик) или ник и eventId.
   const legacy = !previous && input.events === undefined && input.streamIds === undefined && input.createDraft === undefined;
   if (input.eventId && !legacy) throw new BadRequestException('Укажите турниры одним списком');
+  // В старой форме нет поля ИИ. Смена ника или секретарей не должна сбрасывать выданное разрешение.
+  const granted = new Set(previous?.events.filter(e => e.canUseAssistant).map(e => e.eventId));
   const events = input.eventId
-    ? [{ eventId: input.eventId, canAssignSecretaries: true }]
-    : [...(input.events ?? [])];
+    ? [{ eventId: input.eventId, canAssignSecretaries: true, canUseAssistant: false }]
+    : (input.events ?? []).map(({ eventId, canAssignSecretaries, canUseAssistant }) => ({
+      eventId, canAssignSecretaries, canUseAssistant: canUseAssistant ?? granted.has(eventId),
+    }));
   const streamIds = input.streamIds ?? [];
   const createDraft = input.createDraft || (legacy && !input.eventId);
   if (!events.length && !streamIds.length && !createDraft) {
@@ -75,7 +79,10 @@ export async function selection(tx: Tx, orgId: string, input: StudioExecutorInpu
   await lockStreams(tx, orgId, streamIds);
   if (createDraft) {
     const draft = await tx.event.create({ data: { ...eventData({}), orgId }, select: { id: true } });
-    events.push({ eventId: draft.id, canAssignSecretaries: legacy || !!input.draftCanAssignSecretaries });
+    events.push({
+      eventId: draft.id, canAssignSecretaries: legacy || !!input.draftCanAssignSecretaries,
+      canUseAssistant: !!input.draftCanUseAssistant,
+    });
   }
   return { events, streams: streamIds.map(streamId => ({ streamId })) };
 }
@@ -150,10 +157,13 @@ export async function close(tx: Tx, row: Member, actorId: string, kind: 'leave' 
 }
 
 function sameRights(a: Grants, b: Grants) {
-  const events = new Map(a.events.map(e => [e.eventId, e.canAssignSecretaries]));
+  const events = new Map(a.events.map(e => [e.eventId, e]));
   const streams = new Set(a.streams.map(s => s.streamId));
   return events.size === b.events.length && streams.size === b.streams.length &&
-    b.events.every(e => events.get(e.eventId) === e.canAssignSecretaries) && b.streams.every(s => streams.has(s.streamId));
+    b.events.every(e => {
+      const current = events.get(e.eventId);
+      return current?.canAssignSecretaries === e.canAssignSecretaries && current.canUseAssistant === e.canUseAssistant;
+    }) && b.streams.every(s => streams.has(s.streamId));
 }
 
 export async function validateRequest(tx: Tx, row: Member, accountId: string) {

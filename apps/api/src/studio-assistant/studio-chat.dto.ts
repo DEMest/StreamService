@@ -1,8 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
-import { StudioAssistantInputDto, StudioAssistantMessageDto } from '../org/studio-event.dto';
+import { EVENT_ID_PATTERN, EventParamsDto } from '../event/event-feed.dto';
+import { StudioAssistantInputDto, StudioAssistantMessageDto, StudioAssistantStatusDto } from '../org/studio-event.dto';
 
 export const STUDIO_SECTIONS = ['studio', 'events', 'event', 'stream', 'scoreboard', 'secretary'] as const;
 export type StudioSection = (typeof STUDIO_SECTIONS)[number];
@@ -29,6 +29,27 @@ export class StudioChatSessionParamsDto {
   @Matches(EVENT_ID_PATTERN) id: string;
 }
 
+export class ExecutorChatsParamsDto extends EventParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN) executorId: string;
+}
+
+export class ExecutorChatParamsDto extends ExecutorChatsParamsDto {
+  @ApiProperty({ pattern: EVENT_ID_PATTERN.source })
+  @Matches(EVENT_ID_PATTERN) id: string;
+}
+
+export class ExecutorChatStatusDto extends PickType(StudioAssistantStatusDto, [
+  'enabled', 'validUntil', 'answerLimit', 'answersRemaining',
+] as const) {
+  @ApiProperty() accountId: string;
+  @ApiProperty() executorId: string;
+  @ApiProperty() orgId: string;
+  @ApiProperty() eventId: string;
+  @ApiProperty() title: string;
+  @ApiProperty() editable: boolean;
+}
+
 class StudioChatOrgDto {
   @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(128)
   expectedOrgId: string;
@@ -52,7 +73,7 @@ export class DeleteStudioChatSessionQueryDto extends StudioChatOrgDto {
 }
 
 class StudioChatContextDto {
-  @ApiPropertyOptional({ description: 'Выбранный черновик, пока он доступен для редактирования.' })
+  @ApiPropertyOptional({ description: 'Выбранный черновик организации или закреплённый турнир исполнителя.' })
   eventId?: string;
   @ApiPropertyOptional() title?: string;
   @ApiPropertyOptional() streamId?: string;

@@ -1659,6 +1659,34 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       }
     });
 
+    it('даёт ИИ отдельно на черновик и выбранный турнир, сохраняет выбор старого клиента и позволяет отозвать', async () => {
+      const me = await personal();
+      const one = await create(studioUrl, input);
+      const two = await create(studioUrl, input);
+      const events = [{ ...grant(one), canUseAssistant: true }, grant(two, true)];
+      const { token } = await invite(undefined, { events, createDraft: true, draftCanUseAssistant: true });
+      expect((await accept(me.session, token)).status).toBe(200);
+      expect((await approve(me.publicId)).status).toBe(204);
+      const person = (await access()).executors.find(row => row.accountId === me.id);
+      const path = accessUrl + '/' + person.id;
+      const draft = person.events.find(e => e.eventId !== one && e.eventId !== two);
+      expect(draft).toMatchObject({ canAssignSecretaries: false, canUseAssistant: true });
+      expect(person.events).toContainEqual({ ...grant(two, true), canUseAssistant: false });
+      expect((await list(me.session)).items.find(item => item.id === one).executions[0])
+        .toMatchObject({ canAssignSecretaries: false, canUseAssistant: true });
+      const patch = (version: number, rights: object[]) => send(path, 'PATCH', { nickname, version, events: rights });
+      expect((await patch(person.version, [grant(one, true), grant(two), draft])).status).toBe(200);
+      const saved = (await access()).executors.find(row => row.id === person.id);
+      expect(saved.events).toContainEqual({ ...grant(one, true), canUseAssistant: true });
+      const paused = jest.replaceProperty(process, 'env', { ...process.env, ACCOUNT_INVITATIONS_PAUSED: 'true' });
+      try {
+        expect((await patch(saved.version, [{ ...grant(two), canUseAssistant: true }])).status).toBe(503);
+        expect((await patch(saved.version, [{ ...grant(one, true), canUseAssistant: false }, draft])).status).toBe(200);
+      } finally { paused.restore(); }
+      expect((await access()).executors.find(row => row.id === person.id).events)
+        .toContainEqual({ ...grant(one, true), canUseAssistant: false });
+    });
+
     it('показывает организатору всех исполнителей и изменяет права по человеку, включая отзыв в открытой сессии', async () => {
       const first = await personal();
       const second = await personal();
@@ -1674,7 +1702,9 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       const directory = await access();
       const person = directory.executors.find(row => row.accountId === first.id);
       expect(person).toMatchObject({ displayName: nickname, streamIds: [fullStreamId] });
-      expect(person.events).toEqual(expect.arrayContaining([grant(one), grant(two, true)]));
+      expect(person.events).toEqual(expect.arrayContaining([
+        { ...grant(one), canUseAssistant: false }, { ...grant(two, true), canUseAssistant: false },
+      ]));
       expect(directory.streams.some(s => s.id === foreignStreamId)).toBe(false);
       expect(JSON.stringify(directory)).not.toMatch(/ingestKey|previewKey|tokenHash|passwordHash/);
       expect((await access(outsider)).executors).toHaveLength(0);
@@ -1754,13 +1784,13 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       expect(pending).toMatchObject({ accountId: null, invitationType: 'publicId', displayName: nickname });
       expect(JSON.stringify(pending)).not.toContain(me.email);
       const changed = await send(accessUrl + '/' + pending.id, 'PATCH', {
-        ...body, events: [grant(eventId, true)], version: pending.version,
+        ...body, events: [{ ...grant(eventId, true), canUseAssistant: true }], version: pending.version,
       });
       expect(changed.status).toBe(200);
       expect((await changed.json()).invitation.link).toBeUndefined();
       expect((await acceptId(me.session, old.id)).status).toBe(404);
       const [updated] = (await inbox(me.session)).invitations;
-      expect(updated.events[0].canAssignSecretaries).toBe(true);
+      expect(updated.events[0]).toMatchObject({ canAssignSecretaries: true, canUseAssistant: true });
       expect((await send(inboxUrl + '/' + updated.id + '/decline', 'POST', {}, me.session)).status).toBe(204);
       expect((await acceptId(me.session, updated.id)).status).toBe(404);
       expect((await send(invitations, 'POST', { ...body, publicId })).status).toBe(201);
@@ -1983,7 +2013,8 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       const other = await create(studioUrl, input, outsider);
       for (const body of [
         { events: [], streamIds: [] }, { events: [grant(id), grant(id)] }, { events: [null] },
-        { events: [{ eventId: id, canAssignSecretaries: 'false' }] }, { streamIds: [fullStreamId, fullStreamId] },
+        { events: [{ ...grant(id), canUseAssistant: 'false' }] }, { events: [{ ...grant(id), canUseAssistant: null }] },
+        { createDraft: true, draftCanUseAssistant: 1 }, { events: [{ eventId: id, canAssignSecretaries: 'false' }] }, { streamIds: [fullStreamId, fullStreamId] },
         { eventId: id, events: [grant(other)] }, { streamIds: null }, { events: [{}] },
       ]) expect((await send(invitations, 'POST', { nickname, ...body })).status).toBe(400);
       for (const body of [

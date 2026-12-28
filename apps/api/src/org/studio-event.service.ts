@@ -127,7 +127,7 @@ export class StudioEventService {
           where: { executor: delegated ? { accountId: scope.executorAccountId } : {
             orgId: scope.orgId, OR: [{ accountId: { not: null } }, { expiresAt: { gt: new Date() } }],
           } },
-          select: { canAssignSecretaries: true, executor: { select: {
+          select: { canAssignSecretaries: true, canUseAssistant: true, executor: { select: {
             id: true, nickname: true, accountId: true, expiresAt: true,
           } } }, orderBy: { executorId: 'asc' },
         },
@@ -135,9 +135,9 @@ export class StudioEventService {
       orderBy: { id: 'desc' }, take: query.limit + 1,
     });
     const items = rows.map(row => {
-      const executions = row.executors.map(({ canAssignSecretaries, executor }) => ({
+      const executions = row.executors.map(({ canAssignSecretaries, canUseAssistant, executor }) => ({
         id: executor.id, nickname: executor.nickname, pending: !executor.accountId,
-        expiresAt: executor.expiresAt?.toISOString() ?? null, canAssignSecretaries,
+        expiresAt: executor.expiresAt?.toISOString() ?? null, canAssignSecretaries, canUseAssistant,
       }));
       return {
         ...toSummary(row), orgName: row.org.name, executions,

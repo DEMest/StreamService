@@ -139,12 +139,13 @@ it('по открытой ссылке после предпросмотра о�
 
 it('во входящих показывает права адресата и принимает конкретное приглашение', async () => {
   const item = { id: 'one', orgName: 'Клуб', expiresAt: '2027-01-03T13:00:00Z', status: 'pending', nickname: 'Тренер',
-    events: [{ id: 'event', title: 'Кубок', canAssignSecretaries: true }], streams: [{ id: 'channel', name: 'Зал' }] };
+    events: [{ id: 'event', title: 'Кубок', canAssignSecretaries: true, canUseAssistant: true }], streams: [{ id: 'channel', name: 'Зал' }] };
   get.mockImplementation(async url => url === '/v1/me' ? identity : url === '/v1/auth/me'
     ? personal : { invitations: [item], assignments: [] });
   await render();
   await act(async () => { byText('Приглашения исполнителя').props.onClick(); await jest.advanceTimersByTimeAsync(20); });
   expect(JSON.stringify(tree.toJSON())).toContain('можно назначать секретарей');
+  expect(JSON.stringify(tree.toJSON())).toContain('разрешён ИИ-помощник');
   expect(JSON.stringify(tree.toJSON())).toContain('управление и ключи');
   post.mockResolvedValueOnce({ id: 'event' });
   await act(async () => { byText('Принять').props.onClick(); await jest.advanceTimersByTimeAsync(20); });

@@ -9,10 +9,13 @@ import * as cookieParser from 'cookie-parser';
 import { AccountSessionsService } from '../auth/account-sessions.service';
 import { SessionAccessService } from '../auth/session-access.service';
 import { configureApi } from '../common/api/configure-api';
+import { version as consentVersion } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
+import { ExecutorChatController } from '../studio-assistant/executor-chat.controller';
+import { ExecutorChatService } from '../studio-assistant/executor-chat.service';
 import { StudioChatController } from '../studio-assistant/studio-chat.controller';
 import { StudioChatService } from '../studio-assistant/studio-chat.service';
 import { SecretaryAccessController } from './secretary-access.controller';
@@ -60,10 +63,12 @@ describePostgres('Тестовый магазин Студии через HTTP �
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: randomUUID() })],
-      controllers: [StudioChatController, StudioTestPaymentsController, SecretaryAccessController, StudioEventController],
+      controllers: [
+        ExecutorChatController, StudioChatController, StudioTestPaymentsController, SecretaryAccessController, StudioEventController,
+      ],
       providers: [
-        StudioChatService, StudioTestPaymentsService, SecretaryAccessService, StudioEventService, StudioEventAccess,
-        AccountSessionsService, SessionAccessService,
+        ExecutorChatService, StudioChatService, StudioTestPaymentsService, SecretaryAccessService, StudioEventService,
+        StudioEventAccess, AccountSessionsService, SessionAccessService,
         { provide: PrismaService, useValue: prisma }, { provide: MailService, useValue: {} },
         { provide: S3Service, useValue: {} }, { provide: ImageService, useValue: {} },
       ],
@@ -271,6 +276,186 @@ describePostgres('Тестовый магазин Студии через HTTP �
     await prisma.studioTestPayment.update({ where: { id: orderId, orgId }, data: { answersUsed } });
     post.mockReset().mockResolvedValue(reply);
   }
+
+  describe('личный ИИ исполнителя', () => {
+    const url = chat + '/sessions';
+    const tournament = (eventId: string) => url + '/tournament/' + eventId;
+    const tool = (kind = 'update') => ({ data: { choices: [{
+      finish_reason: 'tool_calls', message: { tool_calls: [{ type: 'function', function: {
+        name: kind + '_tournament_draft', arguments: JSON.stringify({ title: 'Кубок исполнителя' }),
+      } }] },
+    }] } });
+    async function event(title: string) {
+      return (await prisma.event.create({ data: { orgId, title, sport: 'Борьба', level: 'local' } })).id;
+    }
+    async function person(ids: string[], allowed = true) {
+      const account = await prisma.account.create({ data: {
+        email: randomUUID() + '@example.test', passwordHash: 'fixture', displayName: 'Ведущий',
+        emailVerifiedAt: new Date(), consentAt: new Date(), consentVersion,
+      } });
+      const { accessToken } = await app.get(AccountSessionsService).open(account.id, account.credentialVersion);
+      const { id } = await prisma.studioExecutor.create({ data: {
+        orgId, accountId: account.id, nickname: 'Ведущий',
+        events: { create: ids.map(eventId => ({ eventId, canUseAssistant: allowed })) },
+      } });
+      const call = (path: string, method = 'GET', body?: object, from = origin) =>
+        request(path, method, body, accessToken, from);
+      const sessions = (eventId: string) => tournament(eventId) + '/' + id;
+      const create = (eventId: string, extra = {}) => call(sessions(eventId), 'POST', { expectedOrgId: orgId, eventId, ...extra });
+      async function open(eventId: string) {
+        const response = await create(eventId);
+        expect(response.status).toBe(201);
+        const initial = await response.json();
+        expect(initial).toMatchObject({ orgId, eventId, messages: [], version: 0 });
+        return initial.sessionId as string;
+      }
+      const send = (eventId: string, session: string, extra = {}) => call(sessions(eventId) + '/' + session, 'POST', {
+        expectedOrgId: orgId, eventId, section: 'event', version: 0, prompt: 'Измени название турнира', ...extra,
+      });
+      return { call, id, sessions, open, create, send, accountId: account.id };
+    }
+
+    it('требует разрешение на конкретный турнир и подключённый пакет, не раскрывает магазин', async () => {
+      const one = await event('Кубок');
+      const two = await event('Лига');
+      const me = await person([one]);
+      const denied = await person([one], false);
+      const status = tournament(one) + '/status';
+      expect((await me.create(one)).status).toBe(403);
+      await activate(20);
+      expect((await denied.call(status)).status).toBe(404);
+      expect((await denied.create(one)).status).toBe(404);
+      expect((await me.create(two)).status).toBe(404);
+      const wrongOrigin = await me.call(me.sessions(one), 'POST', { expectedOrgId: orgId, eventId: one }, 'https://other.example');
+      expect(wrongOrigin.status).toBe(403);
+      expect((await me.create(one, { eventId: two })).status).toBe(409);
+      expect((await me.create(one, { streamId: 'other' })).status).toBe(400);
+      expect((await me.create(one, { expectedOrgId: 'another' })).status).toBe(409);
+      const checkout = await me.call(path, 'POST', { product: 'assistant', planId: 'assistant-week', expectedOrgId: orgId });
+      expect(checkout.status).toBe(403);
+      expect((await me.call(chat)).status).toBe(403);
+      expect((await me.call(url)).status).toBe(403);
+      expect((await request(status)).status).toBe(403);
+      const response = await me.call(status);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(await response.json()).toEqual({
+        executorId: me.id, accountId: me.accountId, orgId, eventId: one, title: 'Кубок', editable: true,
+        enabled: true, answerLimit: 100, answersRemaining: 80, validUntil: expect.any(String),
+      });
+      expect(post).not.toHaveBeenCalled();
+      await prisma.account.update({ where: { id: me.accountId }, data: { consentAt: null } });
+      expect((await me.call(status)).status).toBe(403);
+    });
+
+    it('отделяет чаты от организации, других исполнителей и турниров, списывает из общего пакета', async () => {
+      await activate(20);
+      const one = await event('Первый кубок');
+      const two = await event('Второй кубок');
+      const me = await person([one, two]);
+      const other = await person([one]);
+      const messages = [{ role: 'user', content: 'Текст организатора' }];
+      await prisma.studioDraftChat.create({ data: { eventId: one, messages } });
+      const owner = await prisma.studioAssistantSession.create({ data: { orgId, eventId: one, messages } });
+      const id = await me.open(one);
+      expect((await me.send(one, id, { eventId: two })).status).toBe(409);
+      expect((await me.send(one, owner.id)).status).toBe(404);
+      expect((await me.send(one, 'legacy')).status).toBe(404);
+      expect((await request(url + '/' + id)).status).toBe(404);
+      expect((await other.call(me.sessions(one) + '/' + id)).status).toBe(404);
+      expect(post).not.toHaveBeenCalled();
+      post.mockResolvedValueOnce(tool());
+      const changed = await me.send(one, id, { prompt: 'Дай название первому турниру' });
+      expect(await changed.json()).toMatchObject({ eventId: one, action: 'update', title: 'Кубок исполнителя', version: 1 });
+      expect(JSON.stringify(post.mock.calls[0][1])).not.toContain('Текст организатора');
+      expect((await (await request(url)).json()).map(row => row.id)).toEqual([owner.id]);
+      for (const [actor, target] of [[me, two], [other, one]] as const) {
+        const list = actor.sessions(target);
+        expect(await (await actor.call(list)).json()).toEqual([]);
+        expect((await actor.call(list + '/' + id)).status).toBe(404);
+        expect((await actor.send(target, id)).status).toBe(404);
+        expect((await actor.call(list + '/' + id + '?version=1&expectedOrgId=' + orgId, 'DELETE')).status).toBe(404);
+      }
+      const second = await me.open(two);
+      expect((await me.send(two, second)).status).toBe(200);
+      const context = JSON.stringify(post.mock.calls[1][1]);
+      expect(context).toContain('Второй кубок');
+      expect(context).not.toMatch(/Дай название первому|Кубок исполнителя|Первый кубок/);
+      expect(await assistant()).toMatchObject({ answersRemaining: 78 });
+      expect(await (await me.call(me.sessions(one))).json()).toMatchObject([{ id, eventId: one, name: 'Дай название первому турниру' }]);
+      const detail = me.sessions(one) + '/' + id;
+      expect((await me.call(detail + '?version=0&expectedOrgId=' + orgId, 'DELETE')).status).toBe(409);
+      expect((await me.call(detail + '?version=1&expectedOrgId=' + orgId, 'DELETE')).status).toBe(204);
+      expect((await me.call(detail)).status).toBe(404);
+      expect((await me.call(me.sessions(two) + '/' + second)).status).toBe(200);
+    });
+
+    it('при отзыве во время ответа не меняет ни турнир, ни чат, ни остаток', async () => {
+      await activate(99);
+      const one = await event('Кубок');
+      const me = await person([one]);
+      const id = await me.open(one);
+      const change = (allowed: boolean) => prisma.studioExecutor.update({
+        where: { id: me.id, orgId }, data: { version: { increment: 1 },
+          events: { deleteMany: {}, create: [{ eventId: one, canUseAssistant: allowed }] } },
+      });
+      post.mockImplementationOnce(async () => { await change(false); return tool(); });
+      expect((await me.send(one, id)).status).toBe(404);
+      const detail = me.sessions(one) + '/' + id;
+      expect((await me.call(detail)).status).toBe(404);
+      await change(true);
+      post.mockImplementationOnce(async () => { await change(false); await change(true); return tool(); });
+      expect((await me.send(one, id)).status).toBe(409);
+      expect(await (await me.call(detail)).json()).toMatchObject({ version: 0, messages: [] });
+      expect((await prisma.event.findUnique({ where: { id: one, orgId } })).title).toBe('Кубок');
+      expect(await assistant()).toMatchObject({ answersRemaining: 1 });
+      post.mockImplementationOnce(async () => {
+        expect((await ask(0)).status).toBe(200);
+        return tool();
+      });
+      expect((await me.send(one, id)).status).toBe(403);
+      expect(await assistant()).toMatchObject({ answersRemaining: 0 });
+      expect(await (await me.call(detail)).json()).toMatchObject({ version: 0, messages: [] });
+      await prisma.studioExecutor.delete({ where: { id: me.id, orgId } });
+      expect(await prisma.studioExecutorChat.count({ where: { executorId: me.id } })).toBe(0);
+    });
+
+    it('подтверждает пары только в своём чате и на своём ковре даже после последнего ответа', async () => {
+      await activate(99);
+      const one = await event('Кубок');
+      const two = await event('Лига');
+      const me = await person([one, two]);
+      await prisma.venue.createMany({ data: [one, two].map(eventId => ({ eventId, number: 1 })) });
+      const id = await me.open(one);
+      const prompt = 'Добавь схватки, слева синий, справа красный\nИванов — Петров';
+      expect(await (await me.send(one, id, { prompt })).json()).toMatchObject({ canConfirmBouts: true });
+      const confirm = { version: 1, prompt: 'Подтверждаю' };
+      expect((await me.send(one, id, { ...confirm, eventId: two })).status).toBe(409);
+      expect((await me.send(two, id, confirm)).status).toBe(404);
+      expect(await (await me.send(one, id, confirm)).json()).toMatchObject({ action: 'update', eventId: one });
+      expect(await prisma.bout.findMany({
+        where: { event: { orgId } }, select: { eventId: true, redLabel: true, blueLabel: true },
+      })).toEqual([{ eventId: one, redLabel: 'Петров', blueLabel: 'Иванов' }]);
+      expect(await assistant()).toMatchObject({ answersRemaining: 0 });
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it('не создаёт другие турниры и после публикации оставляет только справку и личный диалог', async () => {
+      await activate();
+      const one = await event('Кубок');
+      const me = await person([one]);
+      const id = await me.open(one);
+      post.mockResolvedValueOnce(tool('create'));
+      expect((await me.send(one, id, { prompt: 'Создай новый турнир' })).status).toBe(422);
+      expect(await prisma.event.count({ where: { orgId } })).toBe(1);
+      await prisma.event.update({ where: { id: one, orgId }, data: { publishedAt: new Date() } });
+      expect((await me.send(one, id)).status).toBe(409);
+      const help = await me.send(one, id, { eventId: undefined, prompt: 'Как настроить табло?' });
+      expect(await help.json()).toMatchObject({ eventId: one, action: 'reply', title: 'Кубок' });
+      const tools = (post.mock.calls[1][1] as { tools: { function: { name: string } }[] }).tools;
+      expect(tools.map(t => t.function.name)).toEqual(['studio_guide', 'ask_clarification']);
+      expect(await assistant()).toMatchObject({ answersRemaining: 99 });
+    });
+  });
 
   function newAttempt() {
     paymentId = randomUUID();
