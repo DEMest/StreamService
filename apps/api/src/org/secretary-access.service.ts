@@ -12,7 +12,7 @@ import { ApiException } from '../common/api/api-error';
 import { SlidingWindowLimiter } from '../feedback/rate-limiter';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { secretaryEnabled } from './secretary-access-policy';
+import { secretaryEnabled, secretarySelect, secretaryUntil } from './secretary-access-policy';
 import { executorFilter } from './studio-event-access';
 import {
   SecretaryAccessDto, SecretaryAssignmentsDto, SecretaryInvitationInputDto, SecretaryInvitationLinkDto,
@@ -23,7 +23,7 @@ const INVITATION_TTL = 24 * 60 * 60 * 1000;
 const venueSelect = { id: true, number: true, name: true } satisfies Prisma.VenueSelect;
 const eventSelect = {
   id: true, title: true, endedAt: true, secretaryProfile: true, secretaryStartedAt: true,
-  org: { select: { name: true, secretaryUntil: true, ownerAccountId: true } },
+  org: { select: { name: true, ...secretarySelect.org.select, ownerAccountId: true } },
 } satisfies Prisma.EventSelect;
 
 type Tx = Prisma.TransactionClient;
@@ -232,11 +232,12 @@ export class SecretaryAccessService {
         const { venueId, assignmentVersion } = details as { venueId: string; assignmentVersion: number };
         return `${venueId}:${actorId}:${assignmentVersion}`;
       }));
+      const until = secretaryUntil(event.org);
       return {
         eventId, orgName: event.org.name, title: event.title || 'Турнир без названия', secretaryProfile: event.secretaryProfile,
-        secretaryUntil: event.org.secretaryUntil?.toISOString() ?? null, ended, locked,
+        secretaryUntil: until?.toISOString() ?? null, ended, locked,
         enabled: !ended && secretaryEnabled(event),
-        canActivate: !ended && !locked && !!event.org.secretaryUntil && event.org.secretaryUntil > new Date(),
+        canActivate: !ended && !locked && !!until && until > new Date(),
         venues: event.venues.map(({ secretaryAccount, ...v }) => ({
           ...v, secretaryName: secretaryAccount?.displayName ?? null,
           replacementRequested: needsReplacement.has(`${v.id}:${v.secretaryAccountId}:${v.assignmentVersion}`),
@@ -280,7 +281,8 @@ export class SecretaryAccessService {
     const { orgId } = actor;
     await this.prisma.$transaction(async tx => {
       const { event, venues } = await lock(tx, actor, eventId);
-      if (profile && (!event.org.secretaryUntil || event.org.secretaryUntil <= new Date())) {
+      const until = secretaryUntil(event.org);
+      if (profile && (!until || until <= new Date())) {
         throw new ApiException(HttpStatus.CONFLICT, 'SECRETARY_SUBSCRIPTION_REQUIRED',
           'Для подключения профиля нужна действующая подписка.');
       }
