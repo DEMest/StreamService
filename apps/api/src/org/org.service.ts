@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { OverviewLayoutDto } from '../common/viewer-layout.dto';
 import { inStudioOrg } from './studio-transaction';
+import { testShop } from './studio-test-shop';
 import { PrismaService } from '../prisma/prisma.service';
 import { RecordingService } from '../recording/recording.service';
 import { ChatGateway } from '../chat/chat.gateway';
@@ -72,7 +73,7 @@ export class OrgService {
       },
     });
     if (!org) throw new NotFoundException('Organization not found');
-    return org;
+    return org.isActive && testShop(orgId) ? { ...org, testPaymentsEnabled: true } : org;
   }
 
   saveOverviewLayout(orgId: string, { preset, order }: OverviewLayoutDto) {

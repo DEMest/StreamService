@@ -12,6 +12,7 @@ import { api, type ApiSchemas } from '@/lib/api';
 import { channelName } from '@/components/dashboard/channel';
 import { FormLoading } from '@/components/FormLoading';
 import { StorageCard } from '@/components/dashboard/StorageCard';
+import { StudioTestPayments } from '@/components/dashboard/StudioTestPayments';
 import { StudioCrop } from '@/components/dashboard/StudioCrop';
 import { useStudioConfirm } from '@/components/dashboard/StudioConfirm';
 import { Gear, Trash, Plus, HardDrives, MagnifyingGlass, DotsThreeVertical, PencilSimple, X, Warning } from '@phosphor-icons/react';
@@ -35,6 +36,7 @@ function hasBroadcast(stream: OrgStreamSummary) {
 }
 
 interface OrgProfile {
+  testPaymentsEnabled?: boolean;
   overviewLayout?: ApiSchemas['OverviewLayoutDto'] | null;
   id: string;
   slug: string;
@@ -392,6 +394,7 @@ export default function DashboardPage() {
               <p className="text-xs text-studio-muted sm:text-studio-hint">Применяется ко всем каналам организации.</p>
             </div>
           </div>
+          {profile?.testPaymentsEnabled && <StudioTestPayments key={profile.id} orgId={profile.id} />}
         </section>
       </div>
 

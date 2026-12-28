@@ -518,6 +518,23 @@ docker compose up -d mediamtx postgres minio
 помощник находит материалы в [Справке Студии](docs/knowledge-base/),
 в том числе [инструкцию для исполнителя турнира](docs/knowledge-base/executor.md).
 
+**Тестовые платежи ЮKassa в Студии**
+
+Для локального API используйте отдельную базу с применёнными миграциями и тестовую
+организацию. Задайте в корневом `.env` адрес сайта `SITE_URL=http://localhost:3000`,
+внутренний ID организации `YOOKASSA_TEST_ORG_ID` (поле `id` из `GET /v1/org/me`),
+`YOOKASSA_TEST_SHOP_ID` и `YOOKASSA_TEST_SECRET_KEY` из
+[тестового магазина ЮKassa](https://yookassa.ru/docs/support/merchant/payments/implement/test-store).
+Затем перезапустите локальный API. В production и с публичным адресом сайта оплата выключена.
+
+В «Каналах» откройте «Настройки организации» и выберите ИИ-помощника или борцовское табло.
+Оба сценария используют условные 10 ₽ и [тестовую карту](https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card).
+Сервер сверяет статус с ЮKassa при возврате в Студию или нажатии «Проверить оплату».
+Для локальной проверки HTTP-уведомления не нужны. Для работы чата нужен `DEEPSEEK_API_KEY`.
+У «Секретаря» срок составляет 30 календарных дней, включая день подключения по UTC.
+Уберите `YOOKASSA_TEST_ORG_ID` и перезапустите API, чтобы отключить пробный доступ.
+Ручные подключения сохранятся. Начатый турнир можно завершить по обычным правилам.
+
 Тесты API (Jest, `apps/api`):
 
 ```bash

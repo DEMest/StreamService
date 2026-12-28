@@ -1,3 +1,5 @@
+import { testAccess, testAccessSelect, type TestAccessOrg } from './studio-test-shop';
+
 export type SecretaryActor = { orgId?: string; accountId?: string; actorId: string };
 
 // Назначение на ковёр действует в обоих контекстах, исполнение турнира — только в личном.
@@ -18,14 +20,21 @@ export function deskPermissions(
 }
 
 export const secretarySelect = {
-  secretaryProfile: true, secretaryStartedAt: true, org: { select: { secretaryUntil: true } },
+  secretaryProfile: true, secretaryStartedAt: true, org: { select: { secretaryUntil: true, ...testAccessSelect } },
 } as const;
+
+type SecretaryOrg = { secretaryUntil: Date | null } & TestAccessOrg;
+
+export function secretaryUntil(org: SecretaryOrg) {
+  const trial = testAccess(org, 'secretary')?.validUntil;
+  return trial && (!org.secretaryUntil || trial > org.secretaryUntil) ? trial : org.secretaryUntil;
+}
 
 export function secretaryEnabled(event: {
   secretaryProfile: string | null;
   secretaryStartedAt: Date | null;
-  org: { secretaryUntil: Date | null };
+  org: SecretaryOrg;
 }): boolean {
   return event.secretaryProfile === 'greco-roman-v1'
-    && (!!event.secretaryStartedAt || (event.org.secretaryUntil?.getTime() ?? 0) > Date.now());
+    && (!!event.secretaryStartedAt || (secretaryUntil(event.org)?.getTime() ?? 0) > Date.now());
 }

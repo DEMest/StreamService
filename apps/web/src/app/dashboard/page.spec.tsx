@@ -1,5 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import DashboardPage from './page';
 
 jest.mock('@/components/Header', () => ({ Header: 'header' }));
@@ -11,6 +12,59 @@ jest.mock('@phosphor-icons/react', () => ({
   Gear: 'svg', HardDrives: 'svg', MagnifyingGlass: 'svg', Stack: 'svg', Plus: 'svg', ArrowRight: 'svg', DotsThreeVertical: 'svg',
   LockSimple: 'svg', VideoCamera: 'svg', Trash: 'svg', X: 'svg', PencilSimple: 'svg', Warning: 'svg',
 }));
+
+it('показывает пробную оплату только для тестовой организации и проверяет результат до подключения', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const org = { id: 'org', slug: 'arena', name: 'Зал' };
+  client.setQueryData(['org-profile'], org);
+  client.setQueryData(['org-streams-list'], []);
+  const post = jest.spyOn(api, 'post');
+  const assign = jest.fn();
+  Object.assign(globalThis, { window: { location: { assign, hash: '' } } });
+  const state = {
+    amountRub: 10, secretaryDays: 30, assistantConfigured: false,
+    products: [{ product: 'assistant', status: 'succeeded' }, { product: 'secretary', status: 'pending' }],
+  };
+  const path = '/v1/org/test-payments';
+  let tree!: ReactTestRenderer;
+  const text = () => JSON.stringify(tree.toJSON());
+  const advance = async () => act(async () => { await jest.advanceTimersByTimeAsync(50); });
+  jest.useFakeTimers();
+  try {
+    act(() => { tree = create(<QueryClientProvider client={client}><DashboardPage /></QueryClientProvider>,
+      { createNodeMock: () => ({}) }); });
+    expect(text()).not.toContain('ЮKassa');
+    expect(post).not.toHaveBeenCalled();
+    post.mockResolvedValueOnce(state);
+    act(() => { client.setQueryData(['org-profile'], { ...org, testPaymentsEnabled: true }); });
+    await advance();
+    expect(text()).toContain('ЮKassa');
+    expect(text()).toContain('Проверяем подключения');
+    await advance();
+    expect(text()).toContain('Модель не настроена');
+    expect(post.mock.calls[0][0]).toBe(path + '/check');
+    const url = 'https://yoomoney.ru/checkout/payments/test';
+    post.mockResolvedValueOnce({ confirmationUrl: url });
+    act(() => tree.root.findByProps({ children: 'Продолжить оплату' }).props.onClick());
+    await advance();
+    expect(post).toHaveBeenLastCalledWith(path, { product: 'secretary', expectedOrgId: org.id });
+    expect(assign).toHaveBeenCalledWith(url);
+    expect(text()).not.toContain('Включить профиль');
+    post.mockResolvedValueOnce({ ...state, products: [
+      { product: 'secretary', status: 'succeeded', validUntil: '2027-01-21T00:00:00Z' },
+    ] });
+    act(() => tree.root.findByProps({ children: 'Проверить оплату' }).props.onClick());
+    await advance();
+    expect(text()).toContain('Включить профиль');
+    expect(text()).toContain('20.01.2027');
+  } finally {
+    act(() => tree.unmount());
+    client.clear();
+    post.mockRestore();
+    Reflect.deleteProperty(globalThis, 'window');
+    jest.useRealTimers();
+  }
+});
 
 it('приостановленная загрузка каналов сообщает об ожидании сети', () => {
   const client = new QueryClient();
