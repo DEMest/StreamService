@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import * as os from 'node:os';
+import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -32,6 +35,7 @@ const confirmationUrl = 'https://yoomoney.ru/checkout/payments/test';
 
 describePostgres('Тестовый магазин Студии через HTTP и PostgreSQL', () => {
   const schema = 'test_shop_' + randomUUID().replaceAll('-', '');
+  let home: string;
   let prisma: PrismaClient;
   let app: INestApplication;
   let base: string;
@@ -44,6 +48,8 @@ describePostgres('Тестовый магазин Студии через HTTP �
   const post = jest.spyOn(axios, 'post');
 
   beforeAll(async () => {
+    home = mkdtempSync(join(os.tmpdir(), 'studio-payments-'));
+    jest.spyOn(os, 'homedir').mockReturnValue(home);
     const url = new URL(databaseUrl!);
     url.searchParams.set('schema', schema);
     execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], {
@@ -70,6 +76,7 @@ describePostgres('Тестовый магазин Студии через HTTP �
 
   afterAll(async () => {
     jest.restoreAllMocks();
+    if (home) rmSync(home, { recursive: true, force: true });
     await app?.close();
     if (prisma) {
       try { await prisma.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`); }
@@ -114,6 +121,25 @@ describePostgres('Тестовый магазин Студии через HTTP �
   const start = (product = 'assistant') => request(path, 'POST', { product, expectedOrgId: orgId });
   const check = () => request(path + '/check', 'POST');
   const assistant = () => request('/v1/org/events/assistant/status').then(r => r.json());
+
+  it('хранит только состояние теста вне БД и закрывает доступ при повреждении файла', async () => {
+    await start();
+    get.mockResolvedValueOnce(payment({ status: 'succeeded', paid: true }));
+    await check();
+    expect(await assistant()).toEqual({ enabled: true });
+    const dir = join(home, '.liga-live', 'yookassa-test');
+    const files = readdirSync(dir).map(name => join(dir, name));
+    const file = files.find(name => readFileSync(name, 'utf8').includes(orderId));
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, 'utf8')).not.toContain(process.env.YOOKASSA_TEST_SECRET_KEY);
+    process.env.YOOKASSA_TEST_SHOP_ID = '98765';
+    expect(await assistant()).toEqual({ enabled: false });
+    process.env.YOOKASSA_TEST_SHOP_ID = shopId;
+    writeFileSync(file, '{');
+    expect(await assistant()).toEqual({ enabled: false });
+    expect((await start()).status).toBe(503);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 
   it('переходит на страницу ЮKassa и открывает чат только после проверки успешного платежа', async () => {
     const result = await request(path, 'POST', { product: 'assistant', expectedOrgId: orgId, amount: 1, returnUrl: 'bad' });

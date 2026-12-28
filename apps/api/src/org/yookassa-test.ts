@@ -1,12 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import type { StudioTestPayment } from '@prisma/client';
 import axios from 'axios';
-import type { testShop } from './studio-test-shop';
+import type { TestOrder, TestShop } from './studio-test-shop';
 
 const api = 'https://api.yookassa.ru/v3';
 export const amountRub = 10;
 const amount = { value: amountRub.toFixed(2), currency: 'RUB' };
-type Shop = NonNullable<ReturnType<typeof testShop>>;
 
 function unavailable(): never {
   throw new ServiceUnavailableException('Не удалось проверить тестовый платёж ЮKassa. Повторите попытку.');
@@ -19,7 +17,7 @@ function confirmationUrl(value: unknown) {
   return url.href;
 }
 
-export async function testPayment(shop: Shop, order: StudioTestPayment) {
+export async function testPayment(shop: TestShop, order: TestOrder) {
   const options = { auth: { username: shop.shopId, password: shop.key }, timeout: 8000, maxRedirects: 0 };
   try {
     let payment;

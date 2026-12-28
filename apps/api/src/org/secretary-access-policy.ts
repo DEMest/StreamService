@@ -1,4 +1,4 @@
-import { testAccess, testAccessSelect, type TestAccessOrg } from './studio-test-shop';
+import { testAccess } from './studio-test-shop';
 
 export type SecretaryActor = { orgId?: string; accountId?: string; actorId: string };
 
@@ -20,14 +20,14 @@ export function deskPermissions(
 }
 
 export const secretarySelect = {
-  secretaryProfile: true, secretaryStartedAt: true, org: { select: { secretaryUntil: true, ...testAccessSelect } },
+  secretaryProfile: true, secretaryStartedAt: true, org: { select: { id: true, secretaryUntil: true } },
 } as const;
 
-type SecretaryOrg = { secretaryUntil: Date | null } & TestAccessOrg;
+type SecretaryOrg = { id: string; secretaryUntil: Date | null };
 
 export function secretaryUntil(org: SecretaryOrg) {
-  const trial = testAccess(org, 'secretary')?.validUntil;
-  return trial && (!org.secretaryUntil || trial > org.secretaryUntil) ? trial : org.secretaryUntil;
+  const trial = testAccess(org.id, 'secretary')?.validUntil;
+  return trial && (!org.secretaryUntil || trial > org.secretaryUntil.getTime()) ? new Date(trial) : org.secretaryUntil;
 }
 
 export function secretaryEnabled(event: {

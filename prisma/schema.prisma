@@ -246,27 +246,11 @@ model Organization {
   messages       ChatMessage[]
   assistantChat  StudioAssistantChat?
   assistantSessions StudioAssistantSession[]
-  testPayments   StudioTestPayment[]
   events         Event[]
   executors      StudioExecutor[]
   athletes       Athlete[]
 
   @@index([ownerAccountId])
-}
-
-/// Последняя попытка на каждый плагин в тестовом магазине. Боевые доступы выдаются отдельно.
-model StudioTestPayment {
-  id         String       @id @default(uuid())
-  orgId      String
-  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  shopId     String
-  product    String
-  paymentId  String?      @unique
-  status     String       @default("pending")
-  createdAt  DateTime     @default(now())
-  validUntil DateTime?
-
-  @@unique([orgId, shopId, product])
 }
 
 model Stream {

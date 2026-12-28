@@ -526,6 +526,9 @@ docker compose up -d mediamtx postgres minio
 `YOOKASSA_TEST_SHOP_ID` и `YOOKASSA_TEST_SECRET_KEY` из
 [тестового магазина ЮKassa](https://yookassa.ru/docs/support/merchant/payments/implement/test-store).
 Затем перезапустите локальный API. В production и с публичным адресом сайта оплата выключена.
+Состояние попыток хранится в `~/.liga-live/yookassa-test/` на компьютере разработчика.
+Отдельная миграция БД для тестового магазина не нужна. Если запускаете помощника
+отдельным процессом, используйте того же системного пользователя и те же настройки стенда.
 
 В «Каналах» откройте «Настройки организации» и выберите ИИ-помощника или борцовское табло.
 Оба сценария используют условные 10 ₽ и [тестовую карту](https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card).
