@@ -457,3 +457,120 @@ it('загружает подписки по запросу и открывае�
   expect(tree.root.findByProps({ href: '/events/cup2' }).children).toContain('Кубок 2');
   expect(byText('Ещё турниры')).toBeUndefined();
 });
+
+it('возвращает секретаря к исходному приглашению после кода и сохранения резервных кодов', async () => {
+  const token = 's'.repeat(43);
+  window.location.hash = '#secretaryInvitation=' + token;
+  const stored = mockSessionStorage();
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  post.mockResolvedValueOnce({ challengeId: 'ch', canTrust: true, maskedEmail: 'v***@example.test',
+    expiresAt: new Date(Date.now() + 300000).toISOString(), resendAt: new Date(Date.now() + 60000).toISOString() })
+    .mockResolvedValueOnce({ role: 'account', recoveryCodes: ['TEST-BACKUP'] });
+  await render();
+  await sendForm({ login: 'viewer@example.test', password: 'test-password' });
+  expect(byText('Принять приглашение')).toBeUndefined();
+  expect(get).toHaveBeenCalledTimes(1);
+  await sendForm({ code: '012345' });
+  expect(JSON.stringify(tree.toJSON())).toContain('TEST-BACKUP');
+  expect(stored.get('secretaryInvitation')).toBe(token);
+  await act(async () => { byText('Я сохранил коды').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(byText('Принять приглашение')).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).not.toContain('TEST-BACKUP');
+  expect(post).toHaveBeenCalledTimes(2);
+});
+
+it('в профиле оставляет текущий вход, перед выходом на остальных устройствах запрашивает подтверждение', async () => {
+  const here = { id: 'here', current: true, clientLabel: 'Safari · iOS', active: true,
+    lastSeenAt: new Date().toISOString(), trustedUntil: new Date(Date.now() + 8e6).toISOString() };
+  const away = { id: 'away', clientLabel: 'Chrome · Android', current: false, lastSeenAt: new Date().toISOString(), active: false };
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ devices: [here, away] }).mockResolvedValueOnce({ devices: [here] });
+  await render();
+  await act(async () => { byText('Безопасность').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(byText('Подтвердить устройство заново')).toBeDefined();
+  expect(byText('Завершить сеанс')).toBeUndefined();
+  expect(byText('Отозвать доверие')).toBeDefined();
+  act(() => byText('Выйти на всех других устройствах').props.onClick());
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => { byText('Выйти на остальных').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/devices/revoke-others', {});
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Chrome · Android');
+  expect(JSON.stringify(tree.toJSON())).toContain('Safari · iOS');
+});
+
+it('при потере почты проходит все шаги без досрочного входа и без пересылки старого пароля', async () => {
+  get.mockRejectedValue(guest);
+  post.mockRejectedValueOnce(new ApiRequestError(503, 'SERVICE_UNAVAILABLE', 'Письмо недоступно'))
+    .mockResolvedValueOnce({ grant: 'temporary', expiresAt: new Date(Date.now() + 90_000).toISOString() })
+    .mockResolvedValueOnce({ challengeId: 'new', maskedEmail: 'n***@example.test',
+      expiresAt: new Date(Date.now() + 300_000).toISOString(), resendAt: new Date(Date.now() + 60_000).toISOString() });
+  await render();
+  await sendForm({ login: 'old@example.test', password: 'foo' });
+  act(() => byText('Нет доступа к почте?').props.onClick());
+  await sendForm({ email: 'old@example.test', password: 'foo', recoveryCode: 'TEST' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/recovery/start', {
+    email: 'old@example.test', password: 'foo', recoveryCode: 'TEST',
+  });
+  await sendForm({ email: 'new@example.test' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/recovery/address', { grant: 'temporary', email: 'new@example.test' });
+  await sendForm({ code: '000100' });
+  expect(post).toHaveBeenLastCalledWith('/v1/auth/recovery/confirm', { grant: 'temporary', challengeId: 'new', code: '000100' });
+  expect(JSON.stringify(tree.toJSON())).toContain('Почта изменена');
+});
+
+it('показывает владельца и клуб, не предлагает завершить во время эфира и позволяет отменить', async () => {
+  const club = { orgId: 'org', name: 'Школа', action: 'bind' };
+  const root = '/v1/auth/org-link/org/';
+  get.mockImplementation(async path => path === '/v1/auth/me'
+    ? { role: 'org_admin', orgId: 'org', sub: 'org', organizationSecurity: club } : { busy: true });
+  post.mockResolvedValueOnce({ challengeId: 'attempt', maskedEmail: 'v***@example.test',
+    expiresAt: new Date(Date.now() + 300000).toISOString(), resendAt: new Date(Date.now() + 60000).toISOString() })
+    .mockResolvedValueOnce({ organization: 'Школа', displayName: 'Ирина', busy: true, grant: 'temporary',
+      expiresAt: new Date(Date.now() + 900000).toISOString() });
+  await render();
+  act(() => byText('Привязать почту').props.onClick());
+  expect(JSON.stringify(tree.toJSON())).toContain('первым');
+  await sendForm({ email: 'v@example.test', password: 'personal', orgPassword: 'common' });
+  await sendForm({ code: '000100' });
+  expect(post.mock.calls.map(([url]) => url)).toEqual([root + 'start', root + 'verify']);
+  expect(JSON.stringify(tree.toJSON())).toContain('Ирина');
+  expect(byText('Подтвердить и отключить вход по паролю организации').props.disabled).toBe(true);
+  await act(async () => { await byText('Отменить привязку').props.onClick(); });
+  expect(post).toHaveBeenLastCalledWith(root + 'cancel', { grant: 'temporary' });
+  expect(byText('Привязать почту')).toBeDefined();
+});
+
+it('при подтверждении регистрации даёт сохранить первый набор резервных кодов без второго письма', async () => {
+  get.mockRejectedValueOnce(guest).mockResolvedValueOnce({ countries: [] }).mockResolvedValueOnce(personal).mockResolvedValueOnce(identity);
+  post.mockResolvedValueOnce({ role: 'account', recoveryCodes: ['ONCE-ONLY'] });
+  const token = 'V'.repeat(43);
+  window.location.hash = '#verifyEmail=' + token;
+  await render();
+  await sendForm({ password: 'register-pass' });
+  expect(JSON.stringify(tree.toJSON())).toContain('ONCE-ONLY');
+  await act(async () => { byText('Я сохранил коды').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(tree.toJSON())).not.toContain('ONCE-ONLY');
+});
+
+it('предупреждает о включении кода при принятии клуба старым профилем и возвращает ко входу', async () => {
+  let accepted = false;
+  get.mockImplementation(async path => {
+    if (path === '/v1/auth/me') {
+      if (accepted) throw guest;
+      return { ...personal, hasOwnerInvitations: true };
+    }
+    if (path === '/v1/auth/owner-invitations') {
+      return { invitations: [{ orgId: 'new-club', name: 'Школа', expiresAt: '2027-01-03T13:00:00Z' }] };
+    }
+    return identity;
+  });
+  post.mockImplementation(async () => { accepted = true; return { ok: true }; });
+  await render();
+  expect(JSON.stringify(tree.toJSON())).toContain('После принятия включится вход с кодом');
+  await act(async () => { await byText('Стать владельцем').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/owner-invitations/new-club/accept', {});
+  expect(JSON.stringify(tree.toJSON())).toContain('Приглашение принято');
+  expect(byText('Стать владельцем')).toBeUndefined();
+  expect(byText('Войти')).toBeDefined();
+});

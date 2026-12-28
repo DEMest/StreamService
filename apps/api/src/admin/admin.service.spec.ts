@@ -12,6 +12,7 @@ const mockPrisma = {
   event: { findMany: jest.fn() },
   venue: { findMany: jest.fn() },
   athlete: { findMany: jest.fn() },
+  authRollout: { findUnique: jest.fn() },
   organization: {
     create: jest.fn(),
     findMany: jest.fn(),
@@ -66,6 +67,12 @@ describe('AdminService', () => {
     }));
     // Stream'ы больше не создаются автоматически при создании орги (Task 2).
     expect(mockPrisma.stream.create).not.toHaveBeenCalled();
+  });
+
+  it('не создаёт новый общий вход после запуска приглашений', async () => {
+    mockPrisma.authRollout.findUnique.mockResolvedValue({ name: 'organizations' });
+    await expect(service.createOrg({ slug: 'club', password: 'pass' })).rejects.toBeInstanceOf(ConflictException);
+    expect(mockPrisma.organization.create).not.toHaveBeenCalled();
   });
 
   it('throws ConflictException when slug already taken', async () => {

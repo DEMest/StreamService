@@ -9,7 +9,7 @@ import { StudioAssistantModule } from './studio-assistant.module';
 describe('Отдельное HTTP-приложение помощника', () => {
   const secret = 'test-only';
   const jwt = new JwtService({ secret });
-  const claims = { sub: 'club', orgId: 'club', role: 'org_admin' };
+  const claims = { sub: 'club', orgId: 'club', role: 'org_admin', orgSessionId: 'direct' };
   const token = jwt.sign(claims);
   const chat = '/v1/org/events/assistant/chat';
   const prisma = {
@@ -17,6 +17,9 @@ describe('Отдельное HTTP-приложение помощника', () =
     organization: { findUnique: jest.fn().mockResolvedValue({ studioAssistantEnabled: true }) },
     studioAssistantChat: { findUnique: jest.fn().mockResolvedValue(null) },
     studioAssistantSession: { findMany: jest.fn().mockResolvedValue([]) },
+    authRollout: { findFirst: jest.fn().mockResolvedValue(null) },
+    user: { findUnique: jest.fn().mockResolvedValue({ emailLoginRequired: false }) },
+    orgSession: { findUnique: jest.fn().mockResolvedValue({ id: 'direct', lastSeenAt: new Date() }) },
     accountSession: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   let app: INestApplication;
@@ -75,6 +78,12 @@ describe('Отдельное HTTP-приложение помощника', () =
     const response = await fetch(base + chat, { headers: { Cookie: `access_token=${revoked}` } });
     expect(response.status).toBe(401);
     expect(prisma.accountSession.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'revoked' } }));
+  });
+
+  it('проверяет прямой вход организации в общей базе с API', async () => {
+    prisma.orgSession.findUnique.mockResolvedValueOnce(null);
+    const response = await fetch(base + chat, { headers: { Cookie: `access_token=${token}` } });
+    expect(response.status).toBe(401);
   });
 
   it.each(['superadmin', 'ad_manager', 'viewer'])('запрещает чтение и запись роли %s', async role => {

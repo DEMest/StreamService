@@ -6,6 +6,8 @@ import * as cookieParser from 'cookie-parser';
 import { AddressInfo } from 'net';
 import { APP_CLIENT_HEADER, APP_CLIENT_VALUE } from './access-token';
 import { AuthController } from './auth.controller';
+import { AccountSessionsService } from './account-sessions.service';
+import { SessionAccessService } from './session-access.service';
 import { AuthService } from './auth.service';
 import { configureApi } from '../common/api/configure-api';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,14 +29,23 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
       imports: [JwtModule.register({ secret: 'test-me-secret' })],
       controllers: [AuthController],
       providers: [
-        JwtAuthGuard,
+        JwtAuthGuard, SessionAccessService,
+        { provide: AccountSessionsService, useValue: {} },
         AuthService,
         {
           provide: PrismaService,
           useValue: {
-            user: { findUnique: findUser }, organization: { findUnique: findOrg },
+            $transaction(fn: (tx: unknown) => Promise<unknown>) { return fn(this); },
+            $executeRaw: jest.fn(),
+            user: { findUnique: findUser }, organization: { findUnique: findOrg.mockResolvedValue({ id: 'org-1' }) },
+            orgSession: { create: jest.fn().mockResolvedValue({ id: 'org-session' }) },
+            authRollout: { findFirst: jest.fn().mockResolvedValue(null) },
             mainAdminIdentity: { findUnique: jest.fn().mockResolvedValue(null) },
-            staffSession: { deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }) },
+            staffSession: {
+              deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }),
+              update: async () => ({ id: 'web-session', user: await findUser() }),
+              findUnique: async () => ({ user: { emailLoginRequired: false }, lastSeenAt: new Date() }),
+            },
           },
         },
       ],
@@ -109,7 +120,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
     const password = 'test-password';
     const org = { id: 'org-1', slug: 'club', isActive: true, passwordHash: await bcrypt.hash(password, 4) };
     findUser.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
-    findOrg.mockResolvedValueOnce(org);
+    findOrg.mockClear().mockResolvedValueOnce(org);
     const login = (staffOnly?: boolean) => fetch(`${baseUrl}/v1/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -144,7 +155,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
   it('мобильная сессия проходит login → refresh → me без cookies', async () => {
     const password = 'test-password';
     const user = { id: 'manager-1', login: 'manager', role: 'ad_manager', passwordHash: await bcrypt.hash(password, 4) };
-    findUser.mockResolvedValueOnce(user).mockResolvedValueOnce({ ...user, role: 'superadmin' });
+    findUser.mockResolvedValueOnce(user).mockResolvedValueOnce(user);
 
     const login = await fetch(`${baseUrl}/v1/auth/login`, {
       method: 'POST',
@@ -170,7 +181,7 @@ describe('GET /v1/auth/me — cookie и Bearer', () => {
       headers: { Authorization: `Bearer ${renewed.accessToken}` },
     });
     expect(me.status).toBe(200);
-    await expect(me.json()).resolves.toMatchObject({ sub: user.id, role: 'superadmin' });
+    await expect(me.json()).resolves.toMatchObject({ sub: user.id, role: 'ad_manager' });
   });
 
   it('сайт может обновить cookie без тела запроса при включённой валидации DTO', async () => {

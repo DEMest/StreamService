@@ -66,7 +66,23 @@ export class SessionDto {
   refreshToken?: string;
 }
 
+export class OrganizationSecurityDto {
+  @ApiProperty() orgId: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ['bind', 'verify-owner', 'owner', 'finish', 'protected'] })
+  action: 'bind' | 'verify-owner' | 'owner' | 'finish' | 'protected';
+}
+
 export class CurrentUserDto {
+  @ApiPropertyOptional({ type: OrganizationSecurityDto })
+  organizationSecurity?: OrganizationSecurityDto;
+
+  @ApiPropertyOptional()
+  emailLoginRequired?: boolean;
+
+  @ApiPropertyOptional()
+  hasOwnerInvitations?: boolean;
+
   @ApiProperty()
   sub: string;
 

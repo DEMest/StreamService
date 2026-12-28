@@ -39,11 +39,31 @@ export function retryRateLimitedRead(failures: number, error: unknown): boolean 
  * именно его, а не плодят параллельные refresh-запросы. После завершения
  * сбрасывается в null.
  */
-let refreshInFlight: Promise<boolean> | null = null;
+type RefreshResult = boolean | 'expired';
+let refreshInFlight: Promise<RefreshResult> | null = null;
+export const SESSION_EXPIRED_EVENT = 'auth-session-expired';
+export type Confirmation = { complete: (success: boolean) => void };
+let confirmation: Promise<boolean> | null = null;
 
-async function callRefresh(): Promise<boolean> {
+// Все отклонённые действия ждут одну форму. Открытый эфир и анонимный
+// просмотр не должны прерываться из-за фонового запроса в шапке.
+function confirmSession(options?: RequestInit): Promise<boolean> {
+  if (typeof window === 'undefined' || (!inAuthSection() && window.location.pathname !== '/profile'
+    && (!options?.method || options.method === 'GET'))) return Promise.resolve(false);
+  if (!confirmation) {
+    confirmation = new Promise<boolean>(complete => {
+      const handled = !window.dispatchEvent(new CustomEvent<Confirmation>(SESSION_EXPIRED_EVENT, {
+        cancelable: true, detail: { complete },
+      }));
+      if (!handled) complete(false);
+    }).finally(() => { confirmation = null; });
+  }
+  return confirmation;
+}
+
+async function callRefresh(): Promise<RefreshResult> {
   if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
+  const flight = (async (): Promise<RefreshResult> => {
     try {
       const r = await fetch(`${API_BASE}/v1/auth/refresh`, {
         method: 'POST',
@@ -57,6 +77,7 @@ async function callRefresh(): Promise<boolean> {
         setSessionHint(true);
         if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_REFRESH_EVENT));
       } else if (r.status === 401) setSessionHint(false);
+      else if (r.status === 403 && (await r.json()).code === 'SESSION_CONFIRM_REQUIRED') return 'expired';
       return r.ok;
     } catch {
       // Сеть отвалилась — про сессию мы ничего не узнали, метку не трогаем.
@@ -64,11 +85,12 @@ async function callRefresh(): Promise<boolean> {
     } finally {
       // следующий 401 после завершения этого refresh будет начинать новый
       setTimeout(() => {
-        refreshInFlight = null;
+        if (refreshInFlight === flight) refreshInFlight = null;
       }, 0);
     }
   })();
-  return refreshInFlight;
+  refreshInFlight = flight;
+  return flight;
 }
 
 /**
@@ -165,14 +187,16 @@ async function request<T>(
 
   // Метку сессии ведём по ответам самого /v1/auth/* — только он знает,
   // появилась она или пропала (refresh отмечается внутри callRefresh).
-  if (path.startsWith('/v1/auth/login')) setSessionHint(res.ok);
+  const issued = res.status === 200 && (path === '/v1/auth/sign-in/start' || path === '/v1/auth/sign-in/verify');
+  if (issued) setSessionHint(true);
+  else if (path.startsWith('/v1/auth/login')) setSessionHint(res.ok);
   else if (path.startsWith('/v1/auth/logout')) setSessionHint(false);
   else if ((path.startsWith('/v1/auth/me') || path === '/v1/auth/verify-email') && res.ok) setSessionHint(true);
 
   // Cookie общая для вкладок одного хоста. Другие вкладки должны сбросить
   // прежний кабинет даже при смене организации без выхода из аккаунта.
-  if (res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent',
-    '/v1/auth/verify-email', '/v1/auth/reset-password'].includes(path)) {
+  if (issued || res.ok && ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/context', '/v1/auth/consent',
+    '/v1/auth/verify-email', '/v1/auth/reset-password', '/v1/auth/recovery/confirm'].includes(path)) {
     markSessionChanged();
     try {
       localStorage.setItem(SESSION_CHANGE_KEY, String(Date.now()));
@@ -189,12 +213,25 @@ async function request<T>(
     !retried &&
     !path.startsWith('/v1/auth/refresh') &&
     !path.startsWith('/v1/auth/login') &&
+    !path.startsWith('/v1/auth/sign-in/') &&
+    !path.startsWith('/v1/auth/staff/') &&
+    !['/v1/auth/devices/recheck', '/v1/auth/devices/resume', '/v1/auth/devices/resend-check',
+      '/v1/auth/recovery/start', '/v1/auth/recovery/resend-address',
+      '/v1/auth/recovery/address', '/v1/auth/recovery/confirm'].includes(path) &&
     (inAuthSection() || maybeHasSession(path, res))
   ) {
-    const ok = await callRefresh();
+    let ok = await callRefresh();
+    if (ok === 'expired' && startedIn === sessionVersion()) {
+      if (!await confirmSession(options) || startedIn !== sessionVersion()) {
+        throw new ApiRequestError(403, 'SESSION_CONFIRM_REQUIRED', 'Подтвердите вход заново');
+      }
+      const pending = refreshInFlight;
+      if (pending && await pending === 'expired' && pending === refreshInFlight) refreshInFlight = null;
+      ok = await callRefresh();
+    }
     if (startedIn === sessionVersion()) {
-      if (ok) return request<T>(path, options, true);
-      redirectToLogin();
+      if (ok === true) return request<T>(path, options, true);
+      if (ok !== 'expired') redirectToLogin();
     }
   }
 
@@ -202,6 +239,10 @@ async function request<T>(
     const error: Partial<ApiSchemas['ApiErrorDto']> = await res
       .json()
       .catch(() => ({ message: res.statusText }));
+    if (!retried && error.code === 'SESSION_CONFIRM_REQUIRED' && startedIn === sessionVersion()
+        && await confirmSession(options) && startedIn === sessionVersion()) {
+      return request<T>(path, options, true);
+    }
     throw new ApiRequestError(
       res.status,
       typeof error.code === 'string' ? error.code : undefined,

@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -16,6 +17,7 @@ describe('Управление организациями в админке', ()
     const moduleRef = await Test.createTestingModule({
       controllers: [AdminController],
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         AdminService,
         { provide: JwtService, useValue: jwt },
         { provide: PrismaService, useValue: { organization } },

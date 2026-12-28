@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { Test } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ChatGateway } from './chat.gateway';
@@ -17,6 +18,7 @@ function makeSocket(
   return {
     id,
     data: {} as Record<string, unknown>,
+    use: jest.fn(),
     handshake: {
       auth: opts.auth ?? {},
       headers: opts.authorization ? { authorization: opts.authorization } : {},
@@ -66,6 +68,7 @@ describe('ChatGateway — per-Stream rooms', () => {
     jwt = { verifyAsync: jest.fn() };
     const module = await Test.createTestingModule({
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         ChatGateway,
         { provide: ChatService, useValue: chat },
         { provide: JwtService, useValue: jwt },

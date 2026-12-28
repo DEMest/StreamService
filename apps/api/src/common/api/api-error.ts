@@ -43,6 +43,9 @@ export class ApiErrorDto {
     description: 'Ошибки по полям — только у `VALIDATION_FAILED`.',
   })
   fields?: ApiFieldErrorDto[];
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, description: 'Сколько секунд подождать перед повтором при ограничении частоты.' })
+  retryAfter?: number;
 }
 
 /** Тело ошибки, как оно уходит в ответ. */

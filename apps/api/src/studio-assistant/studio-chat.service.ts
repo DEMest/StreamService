@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Event, Prisma, StudioAssistantChat } from '@prisma/client';
-import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import type { JwtPayload } from '../auth/auth.service';
 import { requireAssistant } from '../org/studio-assistant.config';
 import { runStudioChat, type StudioChatAction } from '../org/studio-assistant.mcp';
@@ -63,7 +63,7 @@ async function visibleBinding(
 export class StudioChatService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly sessions: AccountSessionsService,
+    private readonly sessions: SessionAccessService,
   ) {}
 
   async listSessions(orgId: string): Promise<StudioChatSessionDto[]> {
@@ -168,7 +168,7 @@ export class StudioChatService {
 
     // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
     const persist = async (action: StudioChatAction | { kind: 'confirm' }) => {
-      if (user.sessionId) await this.sessions.access(user);
+      await this.sessions.check(user);
       return inStudioOrg(this.prisma, orgId, async (tx) => {
         const latest = await this.readChat(tx, orgId, sessionId, version);
         if (latest.eventId !== chat.eventId || latest.streamId !== chat.streamId) {

@@ -11,6 +11,7 @@ import { useHeaderMotion } from './afisha/useDockMotion';
 import { Brand } from './afisha/Brand';
 import { Dock, type DockTab } from './afisha/Dock';
 import { Icon } from './afisha/Icon';
+import { OrganizationWarning } from './dashboard/OrganizationWarning';
 import { StudioPopup } from './dashboard/StudioPopup';
 import { FeedbackModal } from './FeedbackModal';
 import { Footer } from './Footer';
@@ -70,6 +71,8 @@ function AccountMenu({ me }: { me?: User }) {
     {open && <StudioPopup trigger={trigger} close={() => setOpen(false)} id="studio-account-menu">
       {me && <strong>{me.role === 'org_admin' ? 'Организатор' : studio ? 'Исполнитель' : 'Профиль'}</strong>}
       <Link prefetch={false} href="/profile"><Icon name="user" />Мой профиль</Link>
+      {me?.role === 'org_admin' && me.organizationSecurity && <a href="/profile#organization-security"
+        target="_blank" rel="noopener noreferrer"><Icon name="user" />Защита организации</a>}
       {me?.orgSlug && <Link prefetch={false} href={'/watch/' + encodeURIComponent(me.orgSlug)}>
         <Icon name="play" />Моя страница
       </Link>}
@@ -111,6 +114,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
     </header>
+    {me?.role === 'org_admin' && me.organizationSecurity && me.organizationSecurity.orgId === me.orgId &&
+      <OrganizationWarning key={me.orgId} status={me.organizationSecurity} />}
     <main className="studio-container">{children}</main>
     <Footer variant="compact" containerClassName="studio-container" />
   </div>;

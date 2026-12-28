@@ -9,6 +9,7 @@ import * as sharp from 'sharp';
 import { MailService } from '../notify/mail.service';
 import { generateAccountPublicId } from '../auth/account-public-id';
 import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import { UwwSource } from '../catalog/uww.source';
 import { sourceId, type Reference } from '../catalog/catalog-source';
 import { configureApi } from '../common/api/configure-api';
@@ -87,7 +88,7 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
       ],
       providers: [
         OrgService, { provide: RecordingService, useValue: {} }, { provide: ChatGateway, useValue: {} },
-        StudioEventAccess, StudioExecutorService, StudioEventService, StudioChatService, AccountSessionsService,
+        StudioEventAccess, StudioExecutorService, StudioEventService, StudioChatService, AccountSessionsService, SessionAccessService,
         EventFeedService, ImageService, BoutHighlightsService,
         { provide: UwwSource, useValue: source },
         { provide: PrismaService, useValue: prisma },
@@ -104,7 +105,8 @@ describePostgres('мастер турниров через HTTP и PostgreSQL', 
     outsiderOrgId = other.id;
     organizer = jwt.sign({ sub: orgId, orgId, role: 'org_admin' });
     outsider = jwt.sign({ sub: outsiderOrgId, orgId: outsiderOrgId, role: 'org_admin' });
-    viewer = jwt.sign({ sub: 'viewer', role: 'viewer' });
+    const reader = await prisma.user.create({ data: { login: 'viewer', role: 'ad_manager', passwordHash: 'fixture' } });
+    viewer = jwt.sign({ sub: reader.id, role: reader.role });
     const [full, composite, foreign] = await Promise.all([
       { orgId, slug: 'full', feedMode: 'single' },
       { orgId, slug: 'composite', feedMode: 'composite' },

@@ -14,6 +14,9 @@ import { homeForRole, isAdminPath, organizerSections, panelHref, panelPages, sec
 import { EventSubscriptions } from './EventSubscriptions';
 import { SecretaryAssignments, SecretaryInvitation } from './SecretaryAssignments';
 import { AccountAccess, Consent, field, primary, secondary, type Access } from './AccountAccess';
+import { OrganizationSecurity, OwnerInvitations } from './OrganizationSecurity';
+import { Security } from './Security';
+import { useSignIn } from './useSignIn';
 import { useInvitationLink } from './useInvitationLink';
 import { ProfileNumber } from './ProfileNumber';
 
@@ -126,7 +129,13 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
   const [access, setAccess] = useState<Access>({ action: 'login' });
   const executor = useInvitationLink('executorInvitation');
 
+  const signIn = useSignIn(async () => {
+    setAccess({ action: 'login' });
+    await reloadProfile();
+  });
+
   function changeAccess(next: Access) {
+    signIn.cancel();
     setError('');
     setNotice('');
     setAccess(next);
@@ -161,12 +170,31 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
   const studio = studioHref(me);
   const personal = me?.role === 'account' && account && !account.technical && !account.needsContextSelection && !account.needsConsent;
 
+  async function reloadProfile() {
+    if (sectionFor(window.location.pathname)) {
+      window.location.reload();
+      return;
+    }
+    // Не переносим персональные отметки и данные прежнего кабинета между аккаунтами.
+    client.removeQueries({ type: 'inactive' });
+    await client.resetQueries({ queryKey: ['me'] });
+    router.refresh();
+  }
+
   async function submit(action: Access['action'] | 'logout' | 'consent' | 'context', body: unknown) {
     if (progress.current?.open) return;
     progress.current?.showModal();
     setError('');
     setNotice('');
     try {
+      if (action === 'login') {
+        await signIn.start(body as ApiSchemas['LoginDto']);
+        return;
+      }
+      if (action === 'verify-email') {
+        await signIn.accept(await api.post<ApiSchemas['SignInSessionDto']>('/v1/auth/verify-email', body));
+        return;
+      }
       await api.post(`/v1/auth/${action}`, body);
       setAccess({ action: 'login' });
       if (action === 'register' || action === 'forgot-password') {
@@ -180,15 +208,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
         window.location.replace('/login');
         return;
       }
-      if (sectionFor(window.location.pathname)) {
-        window.location.reload();
-        return;
-      }
-      // После смены сессии заново определяем роль. Данные прежнего кабинета
-      // и персональные отметки в ленте нельзя переносить между аккаунтами.
-      client.removeQueries({ type: 'inactive' });
-      await client.resetQueries({ queryKey: ['me'] });
-      router.refresh();
+      await reloadProfile();
     } catch (e) {
       if (e instanceof ApiRequestError && e.status === 401 && action !== 'login') await session.refetch();
       setError(e instanceof ApiRequestError
@@ -231,7 +251,7 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
       )}
       <SecretaryInvitation needsPublicId={account?.needsPublicId} signedIn={!!me} accountId={account && !account.technical && !account.needsConsent
         && !('token' in access) ? account.id : undefined} />
-      {session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
+      {signIn.step ? signIn.step : session.isPending ? <FormLoading rows={5}>Проверяем сессию…</FormLoading> : guest || 'token' in access ? (
         panel ? <a href="/login" className={secondary}>Войти</a>
           : <AccountAccess access={access} submit={submit} change={changeAccess} nickname={executor.nickname} />
       ) : !me ? <Retry retry={() => void session.refetch()} /> : (
@@ -267,6 +287,14 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
                   })}
                 </div>
               )}
+              {me.organizationSecurity && me.role === 'org_admin' && me.orgId === me.organizationSecurity.orgId &&
+                <OrganizationSecurity key={me.orgId} status={me.organizationSecurity} refresh={reloadProfile} />}
+              {me.hasOwnerInvitations && account && !account.technical &&
+                <OwnerInvitations accountId={account.id} enableCode={!me.emailLoginRequired} refresh={async () => {
+                  setNotice(me.emailLoginRequired ? 'Приглашение принято. Выберите организацию в профиле.' :
+                    'Приглашение принято. Войдите заново с кодом из письма и выберите организацию.');
+                  await reloadProfile();
+                }} />}
               {studio && (
                 <div className="space-y-3">
                   {!account && <p className="break-words font-semibold">Организация {me.orgSlug && `@${me.orgSlug}`}</p>}
@@ -303,11 +331,14 @@ export function ProfileAccount({ panel = false }: { panel?: boolean }) {
               )}
             </>
           )}
+          <Security key={me.sub} me={me} />
           <button type="button" className="min-h-11 w-full text-sm text-red-300" onClick={() => void submit('logout', {})}>
             Выйти
           </button>
         </>
       )}
+      {guest && error && access.action === 'login' && <button type="button" className="min-h-11 w-full text-sm underline"
+        onClick={() => { setError(''); signIn.lost(); }}>Нет доступа к почте?</button>}
       {error && <p ref={revealResponse} role="alert" className="scroll-my-4 text-sm text-red-300">{error}</p>}
     </div>
   );

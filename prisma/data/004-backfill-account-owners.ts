@@ -7,7 +7,7 @@ const issuer = new AccountPublicIdIssuer(prisma);
 
 async function backfill(): Promise<void> {
   const orgs = await prisma.organization.findMany({
-    where: { ownerAccountId: null },
+    where: { ownerAccountId: null, legacyLoginEnabled: true },
     select: { id: true },
   });
   let linked = 0;
@@ -16,7 +16,7 @@ async function backfill(): Promise<void> {
     const created = await issuer.issue('000', createdAt, publicId => prisma.$transaction(async (tx) => {
       const [org] = await tx.$queryRaw<{ slug: string; name: string; passwordHash: string }[]>`
         SELECT "slug", "name", "passwordHash" FROM "Organization"
-        WHERE id = ${id} AND "ownerAccountId" IS NULL FOR UPDATE
+        WHERE id = ${id} AND "ownerAccountId" IS NULL AND "legacyLoginEnabled" FOR UPDATE
       `;
       if (!org) return false;
       const owner = await tx.account.create({
@@ -45,7 +45,7 @@ async function assign(slug: string, rawEmail: string): Promise<void> {
   if (!account?.emailVerifiedAt) throw new Error('Аккаунт с подтверждённым адресом не найден');
   const updated = await prisma.organization.updateMany({
     where: {
-      slug,
+      slug, legacyLoginEnabled: true,
       OR: [
         { ownerAccountId: null },
         { ownerAccountId: account.id },
