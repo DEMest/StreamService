@@ -114,7 +114,8 @@ export function ExecutorInvitations({ accountId }: { accountId: string }) {
             </> : <>
               <p>Ник · {item.nickname}</p>
               {item.events.map(event => <p key={event.id}>Турнир · {event.title || 'Без названия'}
-                {event.canAssignSecretaries && ' · можно назначать секретарей'}</p>)}
+                {event.canAssignSecretaries && ' · можно назначать секретарей'}
+                {event.canUseAssistant && ' · разрешён ИИ-помощник'}</p>)}
               {item.streams.map(stream => <p key={stream.id}>Трансляция · {stream.name} · управление и ключи</p>)}
               <button type="button" className={primary} onClick={() => void send({ action: 'accept', body: { invitationId: item.id } })}>Принять</button>
               <button type="button" className={secondary} onClick={() => void send({ action: 'decline', id: item.id })}>Отклонить</button>

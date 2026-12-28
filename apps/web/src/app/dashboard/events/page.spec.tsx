@@ -218,9 +218,13 @@ it('добавляет турнир действующему исполните�
 });
 
 it('исполнителю показывает организацию, мастер и пульты без создания и передачи турниров', async () => {
-  get.mockResolvedValueOnce({ items: [{ ...draft, orgName: 'Клуб борьбы' }], delegated: true, nextCursor: null });
+  const grant = { id: 'one', nickname: 'Тренер', canAssignSecretaries: false, canUseAssistant: true, pending: false };
+  get.mockResolvedValueOnce({
+    items: [{ ...draft, orgName: 'Клуб борьбы', executions: [grant] }], delegated: true, nextCursor: null,
+  });
   await render();
   expect(text()).toContain('Передан в исполнение · Клуб борьбы');
+  expect(text()).toContain('разрешён ИИ-помощник');
   expect(button('Создать турнир')).toBeUndefined();
   expect(button('Передать в исполнение')).toBeUndefined();
   expect(button('Передать')).toBeUndefined();

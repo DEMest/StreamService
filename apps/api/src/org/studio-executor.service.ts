@@ -231,7 +231,7 @@ export class StudioExecutorService {
       if (input.createDraft ||
           input.streamIds?.some(id => !current.streams.some(s => s.streamId === id)) ||
           input.events?.some(e => !current.events.some(old => old.eventId === e.eventId &&
-            (!e.canAssignSecretaries || old.canAssignSecretaries)))) {
+            (!e.canAssignSecretaries || old.canAssignSecretaries) && (!e.canUseAssistant || old.canUseAssistant)))) {
         requireInvitations();
       }
       if (input.publicId !== undefined || input.email !== undefined) throw new BadRequestException('Исполнителя нельзя заменить');
@@ -298,7 +298,7 @@ export class StudioExecutorService {
           id: true, requestedById: true, executor: { select: {
             orgId: true, nickname: true, expiresAt: true, org: { select: { name: true } },
             events: { select: {
-              canAssignSecretaries: true, event: { select: { id: true, title: true, orgId: true } },
+              canAssignSecretaries: true, canUseAssistant: true, event: { select: { id: true, title: true, orgId: true } },
             } },
             streams: { select: { stream: { select: { id: true, name: true, slug: true, orgId: true } } } },
           } },
@@ -317,7 +317,9 @@ export class StudioExecutorService {
         // Заявка по ссылке не даёт доступа к закрытым названиям до подтверждения организатором.
         nickname: requestedById ? '' : row.nickname,
         events: requestedById ? [] : row.events.filter(e => e.event.orgId === row.orgId)
-          .map(({ event, canAssignSecretaries }) => ({ id: event.id, title: event.title, canAssignSecretaries })),
+          .map(({ event, canAssignSecretaries, canUseAssistant }) => ({
+            id: event.id, title: event.title, canAssignSecretaries, canUseAssistant,
+          })),
         streams: requestedById ? [] : row.streams.filter(s => s.stream.orgId === row.orgId)
           .map(({ stream }) => ({ id: stream.id, name: stream.name || '/' + stream.slug })),
       })),

@@ -72,10 +72,16 @@ export function assistantMessages(messages: Prisma.JsonValue): AssistantMessage[
       ? [{ role: message.role, content: message.content }] : []) : [];
 }
 
-export async function assistantContext(db: Prisma.TransactionClient, orgId: string, eventId?: string, expectedRevision?: string) {
+export async function assistantContext(
+  db: Prisma.TransactionClient, orgId: string, eventId?: string, expectedRevision?: string, executorId?: string,
+) {
   if (!eventId) return null;
   const event = await db.event.findUnique({
-    where: { id: eventId, orgId, org: { isActive: true } }, select: draftSelect,
+    where: {
+      id: eventId, orgId, org: { isActive: true },
+      ...(executorId && { executors: { some: { executorId, canUseAssistant: true } } }),
+    },
+    select: { ...draftSelect, draftChat: !executorId && draftSelect.draftChat },
   });
   if (!event) throw new NotFoundException('Турнир не найден');
   if (event.publishedAt || event.startedAt || event.endedAt) {

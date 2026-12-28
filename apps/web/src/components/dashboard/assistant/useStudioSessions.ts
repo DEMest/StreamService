@@ -9,18 +9,27 @@ type Binding = Pick<Chat, 'eventId' | 'title' | 'streamId' | 'streamName'>;
 type Mode = 'chat' | 'list' | 'new';
 
 export const assistantUrl = studioEventsUrl + '/assistant';
-export const statusKey = (orgId: string) => ['studio-assistant-status', orgId];
-const url = assistantUrl + '/chat/sessions';
-const endpoint = (id: string) => url + '/' + encodeURIComponent(id);
+export type Assignment = ApiSchemas['ExecutorChatStatusDto'];
+export const statusKey = (scope: string) => ['studio-assistant-status', scope];
+export const assignmentKey = (accountId: string, eventId: string) => 'executor:' + accountId + ':' + eventId;
+export const chatScope = (orgId: string, assignment?: Assignment) => assignment
+  ? assignmentKey(assignment.accountId, assignment.eventId) + ':' + assignment.executorId : orgId;
+const sessionsUrl = assistantUrl + '/chat/sessions';
+export const tournamentUrl = (eventId: string) => sessionsUrl + '/tournament/' + encodeURIComponent(eventId);
 
-function checked(chat: Chat, orgId: string, id?: string) {
-  if (chat.orgId !== orgId || !chat.sessionId || (id && chat.sessionId !== id)) {
+function checked(chat: Chat, orgId: string, assignment?: Assignment, id?: string) {
+  if (chat.orgId !== orgId || !chat.sessionId || (id && chat.sessionId !== id)
+      || (assignment && (chat.eventId !== assignment.eventId || chat.streamId))) {
     throw new Error('Чат или организация изменились. Обновите страницу.');
   }
   return { ...chat, sessionId: chat.sessionId };
 }
 
-export function useStudioSessions(orgId: string, open: boolean) {
+export function useStudioSessions(orgId: string, open: boolean, assignment?: Assignment) {
+  const scope = chatScope(orgId, assignment);
+  const statusScope = assignment ? assignmentKey(assignment.accountId, assignment.eventId) : orgId;
+  const url = assignment ? tournamentUrl(assignment.eventId) + '/' + encodeURIComponent(assignment.executorId) : sessionsUrl;
+  const endpoint = (id: string) => url + '/' + encodeURIComponent(id);
   const client = useQueryClient();
   const active = useRef(false);
   const pending = useRef(false);
@@ -29,19 +38,26 @@ export function useStudioSessions(orgId: string, open: boolean) {
   const [deleting, setDeleting] = useState(false);
   // undefined — ещё не прочитали список, null — явно открыли новый чат.
   const [selected, setSelected] = useState<string | null>();
-  const [binding, setBinding] = useState<Binding>({});
+  const [choice, setBinding] = useState<Binding>({});
+  const binding: Binding = assignment ? { eventId: assignment.eventId, title: assignment.title } : choice;
   const [prompts, setPrompts] = useState<Record<string, string>>({});
-  const storageKey = 'studio-assistant-session:' + orgId;
-  const listKey = ['studio-assistant-sessions', orgId];
-  const chatKey = (id?: string | null) => ['studio-assistant-chat', orgId, id];
+  const storageKey = 'studio-assistant-session:' + scope;
+  const listKey = ['studio-assistant-sessions', scope];
+  const chatKey = (id?: string | null) => ['studio-assistant-chat', scope, id];
   const list = useQuery({
     queryKey: listKey,
-    queryFn: ({ signal }) => api.get<Session[]>(url, { signal }),
+    queryFn: async ({ signal }) => {
+      const rows = await api.get<Session[]>(url, { signal });
+      if (assignment && rows.some(row => row.eventId !== assignment.eventId || row.streamId)) {
+        throw new Error('Турнир изменился. Откройте чат заново.');
+      }
+      return rows;
+    },
     enabled: open && (selected === undefined || mode === 'list'), retry: false, gcTime: 0,
   });
   const detail = useQuery({
     queryKey: chatKey(selected),
-    queryFn: async ({ signal }) => checked(await api.get<Chat>(endpoint(selected!), { signal }), orgId, selected!),
+    queryFn: async ({ signal }) => checked(await api.get<Chat>(endpoint(selected!), { signal }), orgId, assignment, selected!),
     enabled: open && !!selected && mode === 'chat', retry: false, gcTime: 0, staleTime: 1000,
   });
 
@@ -60,11 +76,13 @@ export function useStudioSessions(orgId: string, open: boolean) {
     try { sessionStorage.setItem(storageKey, selected ?? ''); } catch { /* Чаты сохраняются на сервере. */ }
   }, [storageKey, selected]);
   useEffect(() => {
-    if ([detail.error, list.error, error].some(e => e instanceof ApiRequestError && e.status === 403
-        && e.code !== 'ASSISTANT_LIMIT_REACHED')) {
-      client.setQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(orgId), data => ({ ...data, enabled: false }));
+    const failures = [detail.error, list.error, error];
+    if (failures.some(e => e instanceof ApiRequestError && e.status === 403 && e.code !== 'ASSISTANT_LIMIT_REACHED')) {
+      client.setQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(statusScope), data => ({ ...data, enabled: false }));
+    } else if (statusScope !== orgId && failures.some(e => e instanceof ApiRequestError && [401, 404].includes(e.status))) {
+      void client.invalidateQueries({ queryKey: statusKey(statusScope) });
     }
-  }, [client, orgId, detail.error, list.error, error]);
+  }, [client, statusScope, orgId, detail.error, list.error, error]);
 
   function show(next: Mode) {
     setError(undefined);
@@ -132,14 +150,14 @@ export function useStudioSessions(orgId: string, open: boolean) {
         const { streamId, eventId } = binding;
         const body: ApiSchemas['CreateStudioChatSessionDto'] = { expectedOrgId: orgId,
           ...(streamId && { streamId }), ...(eventId && { eventId }) };
-        const created = checked(await api.post<Chat>(url, body), orgId);
+        const created = checked(await api.post<Chat>(url, body), orgId, assignment);
         if (!active.current) return;
         id = created.sessionId;
         client.setQueryData(chatKey(id), created);
         setPrompts(values => ({ ...values, [created.sessionId]: values[''] ?? '', '': '' }));
         setSelected(id);
       }
-      const next = checked(await api.post<Chat>(endpoint(id), input), orgId, id);
+      const next = checked(await api.post<Chat>(endpoint(id), input), orgId, assignment, id);
       await client.cancelQueries({ queryKey: chatKey(id) });
       if (!active.current) return;
       client.setQueryData(chatKey(id), next);
@@ -155,8 +173,8 @@ export function useStudioSessions(orgId: string, open: boolean) {
       pending.current = false;
       if (active.current) {
         void client.invalidateQueries({ queryKey: listKey });
-        if (client.getQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(orgId))?.answerLimit) {
-          void client.invalidateQueries({ queryKey: statusKey(orgId) });
+        if (assignment || client.getQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(statusScope))?.answerLimit) {
+          void client.invalidateQueries({ queryKey: statusKey(statusScope) });
         }
       }
     }

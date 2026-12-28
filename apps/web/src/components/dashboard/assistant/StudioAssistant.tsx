@@ -4,10 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUp, Broadcast, Chats, LinkSimple, Plus, Sparkle, Trophy, X } from '@phosphor-icons/react';
-import type { ApiSchemas } from '@/lib/api';
+import { ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { ErrorMessage } from '../tournament/StudioFields';
 import { organizerUrl } from '../secretary/secretary';
 import { AssistantOffer } from './AssistantOffer';
+import type { Assignment } from './useStudioSessions';
 import { useStudioChat } from './useStudioChat';
 import { StudioSessionPicker } from './StudioSessionPicker';
 
@@ -24,8 +25,8 @@ const starters = {
   ],
 };
 
-export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
-  orgId: string; open: boolean; onClose: () => void;
+export function StudioAssistant({ orgId, open, onClose, status, retryStatus, assignment }: {
+  orgId: string; open: boolean; onClose: () => void; assignment?: Assignment;
   status?: ApiSchemas['StudioAssistantStatusDto']; retryStatus?: () => void;
 }) {
   const router = useRouter();
@@ -38,13 +39,14 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
   const exhausted = status?.answersRemaining === 0;
   const renewKey = status?.validUntil ?? 'active';
   const showChat = status?.enabled && renewingUntil !== renewKey;
-  const sessions = useStudioChat(orgId, open && !!showChat);
+  const sessions = useStudioChat(orgId, open && !!showChat, assignment);
   const { chat, prompt, setPrompt, send, sending, blocked, target, link, dirty, confirmChanges, editor,
     error, failed, retry, mode, show, channel, deleting } = sessions;
   const conversation = mode === 'chat';
   const name = sessions.items.find(item => item.id === sessions.selected)?.name;
   const contextHref = channel || (target && organizerUrl(target.id) + '?step=1');
-  const context = channel ? 'Канал · ' + chat?.streamName : 'Черновик · ' + (target?.title || 'Турнир без названия');
+  const context = assignment ? 'Личный чат · ' + (editor?.title || target?.title || assignment.title || 'Турнир без названия')
+    : channel ? 'Канал · ' + chat?.streamName : 'Черновик · ' + (target?.title || 'Турнир без названия');
   const headerButton = 'grid size-11 shrink-0 place-items-center rounded-xl text-studio-muted hover:bg-studio-soft hover:text-studio-primary disabled:opacity-40';
 
   async function followLink(event: React.MouseEvent<HTMLAnchorElement>, sameEditor: boolean) {
@@ -126,7 +128,9 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
     scroll.current.scrollTop = messages.length || sending || error ? scroll.current.scrollHeight : 0;
   }, [open, showChat, mode, chat?.sessionId, chat?.version, messages.length, sending, error]);
 
-  const examples = channel ? starters.channel : target ? starters.draft : starters.studio;
+  const helpOnly = !!assignment && !sessions.canEdit;
+  const limitError = assignment && error instanceof ApiRequestError && error.code === 'ASSISTANT_LIMIT_REACHED';
+  const examples = helpOnly ? [scoreboard] : channel ? starters.channel : target ? starters.draft : starters.studio;
   const chooseLabel = editor?.editable ? 'Выбрать канал или турнир' : 'Выбрать канал';
   if (!present) return null;
   return <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
@@ -148,7 +152,8 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
             <h2 id="studio-chat-title" className="text-base font-semibold">
               {conversation ? title : mode === 'list' ? 'Чаты' : 'Выбрать контекст'}
             </h2>
-            {conversation && (contextHref
+            {assignment ? <p className="line-clamp-2 text-xs text-studio-accent [overflow-wrap:anywhere]" title={context}>{context}</p>
+              : conversation && (contextHref
               ? <Link prefetch={false} href={contextHref} title={context}
                   onClick={event => followLink(event, !!target && target.id === editor?.id)}
                   className="block text-xs text-studio-accent hover:underline">{context}</Link>
@@ -164,16 +169,16 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
         </header>
         {status.answerLimit && <div className="studio-answer-balance">
           <p role="status">
-            <strong>{`${status.answersRemaining} из ${status.answerLimit}`} ответов</strong>
+            <strong>{`${status.answersRemaining} из ${status.answerLimit}`} ответов{assignment && ' организации'}</strong>
             {status.validUntil && <span>до {new Date(status.validUntil).toLocaleString('ru-RU', {
               day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
             })}</span>}
           </p>
-          {!exhausted && status.testPaymentsEnabled && <button type="button" disabled={!!sending || !!editor?.busy}
+          {!assignment && !exhausted && status.testPaymentsEnabled && <button type="button" disabled={!!sending || !!editor?.busy}
             onClick={() => setRenewingUntil(renewKey)}>{status.paymentPending ? 'К оплате' : 'Продлить'}</button>}
         </div>}
 
-        {mode !== 'chat' ? <StudioSessionPicker mode={mode} orgId={orgId} items={sessions.items}
+        {mode !== 'chat' ? <StudioSessionPicker mode={mode} orgId={orgId} items={sessions.items} personal={!!assignment}
           selected={sessions.selected} draft={editor?.editable ? editor : undefined} streamId={sessions.streamId}
           busy={deleting || sessions.loading} error={error} onSelect={sessions.select}
           onRetry={mode === 'list' && failed ? () => void retry() : undefined}
@@ -184,11 +189,13 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
             {chat && !messages.length && !sending && !exhausted && <div className="studio-chat-welcome space-y-4 pt-3">
               <div aria-hidden className="studio-spark"><Sparkle size={38} weight="fill" /></div>
               <h3 className="text-xl font-semibold tracking-tight">Чем помочь?</h3>
-              <p className="text-studio-label">{channel
-                ? 'Подскажу, как подключить трансляцию, включить запись и настроить доступ к каналу.'
-                : target ? 'Помогу заполнить афишу и добавить ковры. Пришлите пары и цвета углов, чтобы составить расписание.'
-                  : 'Могу создать турнир, заполнить афишу и добавить ковры. Подскажу, как настроить эфир и запись.'}</p>
-              {!chat.sessionId && <button type="button" onClick={() => show('new')}
+              <p className="text-studio-label">{helpOnly
+                ? 'Подскажу, как провести турнир и настроить табло. Сейчас доступна только справка.'
+                : channel
+                  ? 'Подскажу, как подключить трансляцию, включить запись и настроить доступ к каналу.'
+                  : target ? 'Помогу заполнить афишу и добавить ковры. Пришлите пары и цвета углов, чтобы составить расписание.'
+                    : 'Могу создать турнир, заполнить афишу и добавить ковры. Подскажу, как настроить эфир и запись.'}</p>
+              {!assignment && !chat.sessionId && <button type="button" onClick={() => show('new')}
                 className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-studio-soft px-3 text-left font-medium text-studio-accent hover:bg-studio-hover">
                 <LinkSimple size={18} aria-hidden />{contextHref ? 'Изменить привязку' : chooseLabel}
               </button>}
@@ -228,22 +235,23 @@ export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
             {editor?.editable && !link && !sending && chat?.eventId === editor.id &&
               <button type="button" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-studio-control px-3 font-medium xl:hidden"
                 onClick={close}>К черновику <ArrowRight size={16} aria-hidden /></button>}
-            {target && !sessions.canEdit && !sending && <p className="mt-3 text-xs text-studio-muted">
+            {!assignment && target && !sessions.canEdit && !sending && <p className="mt-3 text-xs text-studio-muted">
               Чтобы изменить этот черновик, откройте его по ссылке вверху чата.
             </p>}
             {sending && <div className="mt-4">
               <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-studio-soft px-4 py-2.5 [overflow-wrap:anywhere]">{sending}</p>
               <p role="status" className="studio-chat-wait mt-4 text-studio-muted">Готовлю ответ…</p>
             </div>}
-            {!!error && <div className="mt-3 text-studio-red">
-              <ErrorMessage error={error} />
+            {!!error && !(exhausted && limitError) && <div className="mt-3 text-studio-red">
+              {limitError ? 'Ответы закончились. Попросите организатора пополнить пакет.' : <ErrorMessage error={error} />}
               {failed && <button className="min-h-11 underline" onClick={() => void retry()}>Загрузить диалог ещё раз</button>}
             </div>}
           </div>
 
           {exhausted ? <div className="studio-renew">
             <p>Ответы закончились. Историю можно читать до конца срока доступа.</p>
-            {status.testPaymentsEnabled && <button type="button" className="studio-buy"
+            {assignment && <p>Попросите организатора пополнить пакет.</p>}
+            {!assignment && status.testPaymentsEnabled && <button type="button" className="studio-buy"
               onClick={() => setRenewingUntil(renewKey)}>Выбрать пакет</button>}
           </div> : <form aria-label="Сообщение помощнику" className="shrink-0 p-4 pt-2"
             onSubmit={event => { event.preventDefault(); void send(); }}>

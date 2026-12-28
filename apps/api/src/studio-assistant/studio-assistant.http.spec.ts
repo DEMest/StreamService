@@ -46,6 +46,7 @@ describe('Отдельное HTTP-приложение помощника', () =
     expect(await response.json()).toEqual({ status: 'ok' });
     expect(prisma.$queryRaw).toHaveBeenCalledWith(['SELECT 1 FROM "StudioAssistantChat" LIMIT 0']);
     expect(prisma.$queryRaw).toHaveBeenCalledWith(['SELECT 1 FROM "StudioAssistantSession" LIMIT 0']);
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(['SELECT "canUseAssistant" FROM "ExecutorEvent", "StudioExecutorChat" LIMIT 0']);
     prisma.$queryRaw.mockRejectedValueOnce(new Error('private database details'));
     const unavailable = await fetch(base + '/health');
     expect(unavailable.status).toBe(503);
@@ -71,6 +72,12 @@ describe('Отдельное HTTP-приложение помощника', () =
     ]) {
       expect((await fetch(base + chat, { headers: { Authorization: `Bearer ${invalid}` } })).status).toBe(401);
     }
+  });
+
+  it('отделяет личный маршрут исполнителя от входа организации', async () => {
+    const status = base + chat + '/sessions/tournament/cup/status';
+    expect((await fetch(status)).status).toBe(401);
+    expect((await fetch(status, { headers: { Cookie: 'access_token=' + token } })).status).toBe(403);
   });
 
   it('проверяет сессию аккаунта в БД даже для JWT с ролью организатора', async () => {

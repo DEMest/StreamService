@@ -316,6 +316,7 @@ model StudioExecutor {
   expiresAt  DateTime?
   invitation ExecutorInvitation?
   events     ExecutorEvent[]
+  assistantChats StudioExecutorChat[]
   streams    ExecutorStream[]
 
   @@unique([orgId, accountId])
@@ -361,6 +362,7 @@ model ExecutorEvent {
   eventId              String
   event                Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
   canAssignSecretaries Boolean        @default(false)
+  canUseAssistant      Boolean        @default(false)
 
   @@id([executorId, eventId])
   @@index([eventId])
@@ -608,6 +610,7 @@ model AdEvent {
 model Event {
   multiviewLayout Json?
   executors ExecutorEvent[]
+  executorChats StudioExecutorChat[]
   /// Старые поля остаются до завершения перехода с одного исполнителя. Права читаются из ExecutorEvent.
   executorAccountId String?
   executorAccount   Account? @relation(fields: [executorAccountId], references: [id], onDelete: SetNull)
@@ -709,6 +712,24 @@ model StudioAssistantSession {
   updatedAt DateTime     @updatedAt
 
   @@index([orgId, updatedAt, id])
+}
+
+/// Личная история исполнителя. Строки ExecutorEvent пересоздаются при настройке прав,
+/// поэтому чат принадлежит исполнителю и турниру, а доступ проверяется по текущему назначению.
+model StudioExecutorChat {
+  id         String         @id @default(cuid())
+  executorId String
+  executor   StudioExecutor @relation(fields: [executorId], references: [id], onDelete: Cascade)
+  eventId    String
+  event      Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name       String?
+  messages   Json           @default("[]")
+  version    Int            @default(0)
+  topic      String?
+  updatedAt  DateTime       @updatedAt
+
+  @@index([executorId, eventId, updatedAt, id])
+  @@index([eventId])
 }
 
 /// Переписка старых клиентов по конкретному черновику. Не загружается в публичных запросах.

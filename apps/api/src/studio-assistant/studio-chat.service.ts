@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Event, Prisma, StudioAssistantChat } from '@prisma/client';
+import { assertCurrentConsent } from '../auth/account-identity';
 import { SessionAccessService } from '../auth/session-access.service';
 import type { JwtPayload } from '../auth/auth.service';
 import { consumeAnswer, requireAnswer, requireAssistant } from '../org/studio-assistant.config';
@@ -11,13 +12,14 @@ import {
   CreateStudioChatSessionDto, DeleteStudioChatSessionQueryDto, STUDIO_GUIDE_TOPICS,
   StudioChatDto, StudioChatInputDto, StudioChatSessionDto,
 } from './studio-chat.dto';
+import { executorChatWhere, recheckExecutorChat, type ExecutorChatAccess } from './executor-chat-access';
 import { confirmBouts, pendingBouts, previewBouts, type PendingBouts } from './studio-bouts';
 
 const LEGACY = 'legacy';
 type Binding = { eventId?: string; streamId?: string };
 type DraftTitle = Pick<Event, 'id' | 'title'>;
 
-function checkOrg(orgId: string, expectedOrgId: string) {
+export function checkOrg(orgId: string, expectedOrgId: string) {
   if (expectedOrgId !== orgId) throw new ConflictException('Организация изменилась. Откройте чат заново.');
 }
 
@@ -127,11 +129,16 @@ export class StudioChatService {
     });
   }
 
-  private async readChat(db: Prisma.TransactionClient, orgId: string, id?: string, expectedVersion?: number) {
+  private async readChat(
+    db: Prisma.TransactionClient, orgId: string, id?: string, expectedVersion?: number, executor?: ExecutorChatAccess,
+  ) {
     const grant = await requireAssistant(db, orgId);
-    const chat: StudioAssistantChat & Binding = id && id !== LEGACY
-      ? await db.studioAssistantSession.findUnique({ where: { id, orgId } })
-      : await db.studioAssistantChat.findUnique({ where: { orgId } });
+    if (executor && (!id || id === LEGACY)) throw new NotFoundException('Диалог не найден');
+    const chat: Pick<StudioAssistantChat, 'messages' | 'version' | 'topic'> & Binding = executor
+      ? await db.studioExecutorChat.findUnique({ where: { id, ...executorChatWhere(executor) } })
+      : id && id !== LEGACY
+        ? await db.studioAssistantSession.findUnique({ where: { id, orgId } })
+        : await db.studioAssistantChat.findUnique({ where: { orgId } });
     const messages = assistantMessages(chat?.messages);
     if (id && (!chat || (id === LEGACY && !messages.length))) throw new NotFoundException('Диалог не найден');
     const version = chat?.version ?? 0;
@@ -142,40 +149,49 @@ export class StudioChatService {
     return { grant, version, eventId: chat?.eventId, streamId: chat?.streamId, messages, topic, pending: pendingBouts(chat?.messages) };
   }
 
-  async chat(orgId: string, sessionId?: string): Promise<StudioChatDto> {
-    const chat = await this.readChat(this.prisma, orgId, sessionId);
+  async chat(orgId: string, sessionId?: string, executor?: ExecutorChatAccess): Promise<StudioChatDto> {
+    const chat = await this.readChat(this.prisma, orgId, sessionId, undefined, executor);
     const { version, messages, topic } = chat;
-    const bound = await visibleBinding(this.prisma, orgId, chat);
-    const canConfirmBouts = chat.pending && !!bound.eventId;
+    const bound = executor ? { eventId: executor.eventId, title: executor.title } : await visibleBinding(this.prisma, orgId, chat);
+    const canConfirmBouts = chat.pending && !!bound.eventId && (!executor || executor.editable);
     return { orgId, sessionId, version, messages, topic, ...bound, ...(canConfirmBouts && { canConfirmBouts }) };
   }
 
-  async sendChat(orgId: string, input: StudioChatInputDto, user: JwtPayload, sessionId?: string): Promise<StudioChatDto> {
+  async sendChat(
+    orgId: string, input: StudioChatInputDto, user: JwtPayload, sessionId?: string, executor?: ExecutorChatAccess,
+  ): Promise<StudioChatDto> {
     const { expectedOrgId, version, eventId, section, prompt, timeZone } = input;
     checkOrg(orgId, expectedOrgId);
-    const chat = await this.readChat(this.prisma, orgId, sessionId, version);
+    const chat = await this.readChat(this.prisma, orgId, sessionId, version, executor);
     if (sessionId && eventId && (chat.streamId || (chat.eventId && chat.eventId !== eventId))) {
       throw new ConflictException('Для другого турнира откройте отдельный диалог.');
     }
     // Только явный выбор клиента разрешает править турнир. Сохранённая привязка
     // остаётся в диалоге и при запросах справки без eventId.
-    const draft = await assistantContext(this.prisma, orgId, eventId);
+    const draft = await assistantContext(this.prisma, orgId, eventId, undefined, executor?.executorId);
     const request = assistantInput(prompt, timeZone, chat.messages, draft);
-    const canCreate = !sessionId || !(chat.streamId || chat.eventId || eventId);
+    const canCreate = !executor && (!sessionId || !(chat.streamId || chat.eventId || eventId));
     const stream = chat.streamId && await this.prisma.stream.findUnique({
       where: { id: chat.streamId, orgId }, select: { name: true, slug: true },
     });
 
     // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
     const persist = async (action: StudioChatAction | { kind: 'confirm' }, countAnswer: boolean) => {
-      await this.sessions.check(user);
+      const session = await this.sessions.check(user);
+      if (executor) {
+        if (!session || session.accountId !== executor.accountId || action.kind === 'create') {
+          throw new ConflictException('Откройте чат нужного турнира.');
+        }
+        assertCurrentConsent(session.account);
+      }
       return inStudioOrg(this.prisma, orgId, async (tx) => {
-        const latest = await this.readChat(tx, orgId, sessionId, version);
+        const access = executor && await recheckExecutorChat(tx, executor);
+        const latest = await this.readChat(tx, orgId, sessionId, version, access);
         if (countAnswer) await consumeAnswer(tx, orgId, chat.grant, latest.grant);
         if (latest.eventId !== chat.eventId || latest.streamId !== chat.streamId) {
           throw new ConflictException('Контекст диалога изменился. Откройте диалог заново.');
         }
-        const current = await assistantContext(tx, orgId, eventId, draft?.revision);
+        const current = await assistantContext(tx, orgId, eventId, draft?.revision, access?.executorId);
         let selected: DraftTitle | undefined = current?.event;
         let content: string;
         let result: StudioChatDto['action'] = 'reply';
@@ -211,20 +227,27 @@ export class StudioChatService {
         const messages = appendTurn(chat.messages, request.prompt, content);
         const stored = pending ? [...messages.slice(0, -1), { ...messages.at(-1), pendingBouts: pending }] : messages;
         const data = { messages: stored, eventId: selected?.id ?? (sessionId ? chat.eventId : null), topic: topic ?? null };
-        const bound = await visibleBinding(tx, orgId, { eventId: data.eventId, streamId: chat.streamId }, selected);
+        const bound: Binding & { title?: string; streamName?: string } = access
+          ? { eventId: access.eventId, title: selected?.title ?? access.title }
+          : await visibleBinding(tx, orgId, { eventId: data.eventId, streamId: chat.streamId }, selected);
         if (bound.streamName !== (stream ? channelLabel(stream) : undefined)) {
           throw new ConflictException('Канал изменился. Откройте диалог заново.');
         }
-        const saved = sessionId && sessionId !== LEGACY
-          ? await tx.studioAssistantSession.update({
-            where: { id: sessionId, orgId, version },
-            data: { ...data, version: { increment: 1 }, ...(version === 0 && { name: chatName(request.prompt) }) },
-            select: { version: true },
+        const changes = {
+          messages: stored, topic: data.topic, version: { increment: 1 }, ...(version === 0 && { name: chatName(request.prompt) }),
+        };
+        const select = { version: true } as const;
+        const saved = access
+          ? await tx.studioExecutorChat.update({
+            where: { id: sessionId, version, ...executorChatWhere(access) }, data: changes, select,
           })
-          : await tx.studioAssistantChat.upsert({
-            where: { orgId }, create: { orgId, ...data }, update: { ...data, version: { increment: 1 } },
-            select: { version: true },
-          });
+          : sessionId && sessionId !== LEGACY
+            ? await tx.studioAssistantSession.update({
+              where: { id: sessionId, orgId, version }, data: { ...changes, eventId: data.eventId }, select,
+            })
+            : await tx.studioAssistantChat.upsert({
+              where: { orgId }, create: { orgId, ...data }, update: { ...data, version: { increment: 1 } }, select,
+            });
         return {
           orgId, sessionId, version: saved.version, messages, action: result, topic, ...bound,
           ...(pending && { canConfirmBouts: true }),
@@ -240,6 +263,8 @@ export class StudioChatService {
     }
     const venueNumbers = draft?.event.venues.map(venue => venue.number);
     requireAnswer(chat.grant);
-    return runStudioChat({ ...request, section, canCreate, venueNumbers, streamName: stream?.name }, action => persist(action, true));
+    return runStudioChat({
+      ...request, section: executor ? 'event' : section, canCreate, delegated: !!executor, venueNumbers, streamName: stream?.name,
+    }, action => persist(action, true));
   }
 }

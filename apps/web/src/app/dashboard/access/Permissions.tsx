@@ -5,7 +5,7 @@ import { inputClass } from '@/components/dashboard/tournament/StudioFields';
 import { eventNames, streamName, type Access, type Executor } from './access';
 
 export type Permissions = Pick<Executor, 'events' | 'streamIds'> & {
-  createDraft?: boolean; draftCanAssignSecretaries?: boolean;
+  createDraft?: boolean; draftCanAssignSecretaries?: boolean; draftCanUseAssistant?: boolean;
 };
 
 export function initialPermissions(person?: Executor, eventId?: string, draft?: boolean): Permissions {
@@ -18,20 +18,27 @@ export function initialPermissions(person?: Executor, eventId?: string, draft?: 
   };
 }
 
-function EventChoice({ title, checked, canAssign, toggle, setSecretaries }: {
-  title: string; checked: boolean; canAssign: boolean;
-  toggle: (value: boolean) => void; setSecretaries: (value: boolean) => void;
+function EventChoice({ title, checked, canAssign, canUseAssistant, toggle, setSecretaries, setAssistant }: {
+  title: string; checked: boolean; canAssign: boolean; canUseAssistant: boolean;
+  toggle: (value: boolean) => void; setSecretaries: (value: boolean) => void; setAssistant: (value: boolean) => void;
 }) {
   return <div className="flex flex-wrap items-center justify-between gap-x-3 px-3">
     <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-2">
       <input type="checkbox" className="size-4 shrink-0" checked={checked} onChange={e => toggle(e.target.checked)} />
       {title}
     </label>
-    {checked && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs max-sm:w-full max-sm:pl-6">
-      <input type="checkbox" className="size-4 shrink-0" checked={canAssign} aria-label={`Назначать секретарей · ${title}`}
-        onChange={e => setSecretaries(e.target.checked)} />
-      Назначать секретарей
-    </label>}
+    {checked && <div className="flex w-full flex-wrap gap-x-4 pb-1 pl-6 text-xs">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2">
+        <input type="checkbox" className="size-4 shrink-0" checked={canAssign} aria-label={`Назначать секретарей · ${title}`}
+          onChange={e => setSecretaries(e.target.checked)} />
+        Назначать секретарей
+      </label>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2">
+        <input type="checkbox" className="size-4 shrink-0" checked={canUseAssistant} aria-label={`ИИ-помощник · ${title}`}
+          onChange={e => setAssistant(e.target.checked)} />
+        ИИ-помощник
+      </label>
+    </div>}
   </div>;
 }
 
@@ -48,9 +55,13 @@ export function PermissionsFields({ data, value, onChange, previous }: {
   const selected = new Set(value.streamIds);
   const removedStreams = previous?.accountId && previous.streamIds.some(id => !selected.has(id));
 
-  function setEvent(eventId: string, checked: boolean, canAssignSecretaries = false) {
+  function setEvent(eventId: string, checked: boolean, patch?: { canAssignSecretaries?: boolean; canUseAssistant?: boolean }) {
     const next = new Map(choices);
-    if (checked) next.set(eventId, { eventId, canAssignSecretaries });
+    if (checked) next.set(eventId, {
+      eventId, canAssignSecretaries: false,
+      ...(previous?.events.some(e => e.eventId === eventId && e.canUseAssistant) && { canUseAssistant: false }),
+      ...choices.get(eventId), ...patch,
+    });
     else next.delete(eventId);
     onChange({ ...value, events: Array.from(next.values()) });
   }
@@ -64,13 +75,22 @@ export function PermissionsFields({ data, value, onChange, previous }: {
       <p className="text-studio-muted">Исполнитель сможет редактировать, публиковать и проводить выбранные турниры.</p>
       <div className="max-h-60 divide-y divide-studio-line overflow-y-auto rounded-xl border border-studio-line">
         <EventChoice title="Создать пустой черновик" checked={!!value.createDraft} canAssign={!!value.draftCanAssignSecretaries}
-          toggle={checked => onChange({ ...value, createDraft: checked, draftCanAssignSecretaries: false })}
+          canUseAssistant={!!value.draftCanUseAssistant}
+          toggle={checked => onChange({
+            ...value, createDraft: checked, draftCanAssignSecretaries: false, draftCanUseAssistant: false,
+          })}
+          setAssistant={checked => onChange({ ...value, draftCanUseAssistant: checked })}
           setSecretaries={checked => onChange({ ...value, draftCanAssignSecretaries: checked })} />
         {events.map(([id, title]) => <EventChoice key={id} title={title} checked={choices.has(id)}
           canAssign={!!choices.get(id)?.canAssignSecretaries} toggle={checked => setEvent(id, checked)}
-          setSecretaries={checked => setEvent(id, true, checked)} />)}
+          canUseAssistant={!!choices.get(id)?.canUseAssistant}
+          setAssistant={canUseAssistant => setEvent(id, true, { canUseAssistant })}
+          setSecretaries={canAssignSecretaries => setEvent(id, true, { canAssignSecretaries })} />)}
         {term && !events.length && <p className="p-3 text-studio-muted">Турниры не найдены.</p>}
       </div>
+      {(choices.size > 0 || value.createDraft) && <p className="text-xs leading-relaxed text-studio-muted">
+        Ответы ИИ расходуются из пакета организации. У каждого исполнителя свои чаты для каждого турнира.
+      </p>}
     </fieldset>
     <fieldset className="min-w-0 space-y-2">
       <legend className="font-semibold text-studio-title">Трансляции · {selected.size}</legend>

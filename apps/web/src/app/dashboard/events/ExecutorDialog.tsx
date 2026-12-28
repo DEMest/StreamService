@@ -18,12 +18,14 @@ export type StudioEventItem = ApiSchemas['StudioEventListItemDto'];
 export function ExecutionStatus({ event, delegated }: { event: StudioEventItem; delegated?: boolean }) {
   if (delegated) return <p className="mt-1 break-words text-sm font-medium text-studio-accent">
     {`Передан в исполнение · ${event.orgName}`}
+    {event.executions?.some(grant => grant.canUseAssistant) && ' · разрешён ИИ-помощник'}
   </p>;
   return <>{event.executions?.map(grant => <p key={grant.id} className="mt-1 break-words text-sm text-studio-muted">
     <span className={grant.pending ? 'text-studio-warning' : 'font-medium text-studio-accent'}>
       {grant.pending ? `Ожидает принятия · ${grant.nickname}` : `Исполнитель · ${grant.nickname}`}
     </span>
     {grant.canAssignSecretaries && ' · может назначать секретарей'}
+    {grant.canUseAssistant && ' · разрешён ИИ-помощник'}
   </p>)}</>;
 }
 
@@ -100,8 +102,10 @@ function AccessForm({ data, executor, event, draft, choose, onClose, saving }: D
   const cancelled = pending.filter(({ eventId }) => !rights.events.some(e => e.eventId === eventId && e.canAssignSecretaries));
   const invitations = (rows: typeof pending) => rows.map(row => titles.get(row.eventId) + ' · ' + row.count).join(', ');
   const summary = [
-    ...(rights.createDraft ? ['Черновик' + (rights.draftCanAssignSecretaries ? ' + секретари' : '')] : []),
-    ...rights.events.map(e => titles.get(e.eventId) + (e.canAssignSecretaries ? ' + секретари' : '')),
+    ...(rights.createDraft ? ['Черновик' + (rights.draftCanAssignSecretaries ? ' + секретари' : '')
+      + (rights.draftCanUseAssistant ? ' + ИИ' : '')] : []),
+    ...rights.events.map(e => titles.get(e.eventId) + (e.canAssignSecretaries ? ' + секретари' : '')
+      + (e.canUseAssistant ? ' + ИИ' : '')),
     ...data.streams.filter(s => rights.streamIds.includes(s.id)).map(s => streamName(s) + ' + ключи'),
   ];
   const change = useMutation({

@@ -11,6 +11,7 @@ type Stream = { id: string; name: string; slug: string; isLive: boolean };
 type Props = {
   mode: 'list' | 'new';
   orgId: string;
+  personal?: boolean;
   items: Session[];
   selected?: string;
   draft?: { id: string; title: string };
@@ -32,11 +33,11 @@ export function StudioSessionPicker(props: Props) {
         Обновить список
       </button>}
     </div>}
-    {props.mode === 'new' ? <NewSession {...props} /> : <SessionList {...props} />}
+    {props.mode === 'new' && !props.personal ? <NewSession {...props} /> : <SessionList {...props} />}
   </div>;
 }
 
-function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }: Props) {
+function SessionList({ items, personal, selected, busy, error, onNew, onSelect, onDelete }: Props) {
   // Сохраняем версию на момент запроса подтверждения, даже если список обновится в фоне.
   const [deleting, setDeleting] = useState<Session>();
   const today = new Date().toDateString();
@@ -47,14 +48,14 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
       <Plus size={18} weight="bold" aria-hidden />Новый чат
     </button>
     {!items.length && !error && <p role="status" className="py-4 text-center text-studio-muted">
-      {busy ? 'Загружаем чаты…' : 'Здесь появятся чаты вашей организации.'}
+      {busy ? 'Загружаем чаты…' : personal ? 'Здесь появятся ваши чаты этого турнира.' : 'Здесь появятся чаты вашей организации.'}
     </p>}
     <ul className="space-y-1">
       {items.map(item => {
         const active = selected === item.id;
         const updated = new Date(item.updatedAt);
         const Icon = item.streamId ? Broadcast : item.eventId ? Trophy : ChatCircle;
-        const type = item.streamId ? 'Канал' : item.eventId ? 'Черновик турнира' : 'Без привязки';
+        const type = personal ? 'Личный чат' : item.streamId ? 'Канал' : item.eventId ? 'Черновик турнира' : 'Без привязки';
         const subject = item.streamName || item.title;
         const context = subject && subject !== item.name ? `${type} · ${subject}` : type;
         return <li key={item.id} className={`rounded-xl border ${active
@@ -82,7 +83,10 @@ function SessionList({ items, selected, busy, error, onNew, onSelect, onDelete }
           </div>
           {deleting?.id === item.id && <div className="space-y-2 rounded-xl bg-studio-inset p-3">
             <p className="font-medium [overflow-wrap:anywhere]">Удалить чат «{deleting.name}»?</p>
-            <p className="text-xs leading-relaxed text-studio-label">Переписка исчезнет у всей организации. Трансляции и турниры останутся без изменений.</p>
+            <p className="text-xs leading-relaxed text-studio-label">
+              {personal ? 'Личная переписка удалится. Данные турнира сохранятся.'
+                : 'Переписка исчезнет у всей организации. Трансляции и турниры останутся без изменений.'}
+            </p>
             <div className="flex justify-end gap-2">
               <button type="button" autoFocus disabled={busy} onClick={() => setDeleting(undefined)}
                 className="min-h-11 rounded-xl px-3 hover:bg-studio-soft">Отмена</button>

@@ -264,6 +264,8 @@ export class StudioExecutorVersionDto {
 export class StudioExecutorEventDto {
   @ApiProperty({ pattern: EVENT_ID_PATTERN.source }) @Matches(EVENT_ID_PATTERN) eventId: string;
   @ApiProperty() @IsBoolean() canAssignSecretaries: boolean;
+  @ApiPropertyOptional({ description: 'Разрешить личные чаты этого турнира за счёт пакета организации.' })
+  @ValidateIf((_, value) => value !== undefined) @IsBoolean() canUseAssistant?: boolean;
 }
 
 export class StudioExecutorInputDto {
@@ -297,6 +299,9 @@ export class StudioExecutorInputDto {
 
   @ApiPropertyOptional() @ValidateIf((_body, value) => value !== undefined) @IsBoolean()
   draftCanAssignSecretaries?: boolean;
+
+  @ApiPropertyOptional() @ValidateIf((_body, value) => value !== undefined) @IsBoolean()
+  draftCanUseAssistant?: boolean;
 
   @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source, deprecated: true,
     description: 'Совместимость с приглашениями на один турнир.' })
@@ -345,6 +350,7 @@ export class StudioExecutorApplicantDto {
 export class StudioExecutorInboxEventDto extends StudioSavedDto {
   @ApiProperty() title: string;
   @ApiProperty() canAssignSecretaries: boolean;
+  @ApiPropertyOptional() canUseAssistant?: boolean;
 }
 
 export class StudioExecutorInboxStreamDto extends StudioSavedDto {
@@ -411,6 +417,7 @@ export class StudioAccessDto {
 
 export class StudioExecutionDto extends StudioSavedDto {
   @ApiProperty() canAssignSecretaries: boolean;
+  @ApiPropertyOptional() canUseAssistant?: boolean;
   @ApiProperty() nickname: string;
   @ApiProperty() pending: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) expiresAt: string | null;
