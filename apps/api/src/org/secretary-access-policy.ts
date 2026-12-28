@@ -1,4 +1,5 @@
-import { testAccess, testAccessSelect, type TestAccessOrg } from './studio-test-shop';
+import type { Prisma } from '@prisma/client';
+import { testAccess, testAccessSelect, testShopIdentity, type TestAccessOrg } from './studio-test-shop';
 
 export type SecretaryActor = { orgId?: string; accountId?: string; actorId: string };
 
@@ -28,6 +29,23 @@ type SecretaryOrg = { secretaryUntil: Date | null } & TestAccessOrg;
 export function secretaryUntil(org: SecretaryOrg) {
   const trial = testAccess(org, 'secretary')?.validUntil;
   return trial && (!org.secretaryUntil || trial > org.secretaryUntil) ? trial : org.secretaryUntil;
+}
+
+// Bridge использует подписку организации независимо от выбора профиля на конкретном ковре.
+// При обмене кода право проверяется в том же UPDATE, который погашает одноразовый код.
+export function subscribedBoardOrg(): Prisma.OrganizationWhereInput {
+  const orgId = process.env.YOOKASSA_TEST_ORG_ID;
+  const shop = testShopIdentity(orgId);
+  const now = new Date();
+  return {
+    isActive: true,
+    OR: [
+      { secretaryUntil: { gt: now } },
+      ...(shop ? [{ id: orgId, testPayments: { some: {
+        orgId, product: 'secretary', shopId: shop.shopId, status: 'succeeded', validUntil: { gt: now },
+      } } }] : []),
+    ],
+  };
 }
 
 export function secretaryEnabled(event: {

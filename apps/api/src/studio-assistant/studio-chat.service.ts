@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Event, Prisma, StudioAssistantChat } from '@prisma/client';
 import { SessionAccessService } from '../auth/session-access.service';
 import type { JwtPayload } from '../auth/auth.service';
-import { requireAssistant } from '../org/studio-assistant.config';
+import { consumeAnswer, requireAnswer, requireAssistant } from '../org/studio-assistant.config';
 import { runStudioChat, type StudioChatAction } from '../org/studio-assistant.mcp';
 import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, saveDraft } from '../org/studio-draft';
 import { inStudioOrg } from '../org/studio-transaction';
@@ -128,7 +128,7 @@ export class StudioChatService {
   }
 
   private async readChat(db: Prisma.TransactionClient, orgId: string, id?: string, expectedVersion?: number) {
-    await requireAssistant(db, orgId);
+    const grant = await requireAssistant(db, orgId);
     const chat: StudioAssistantChat & Binding = id && id !== LEGACY
       ? await db.studioAssistantSession.findUnique({ where: { id, orgId } })
       : await db.studioAssistantChat.findUnique({ where: { orgId } });
@@ -139,7 +139,7 @@ export class StudioChatService {
       throw new ConflictException('Чат изменился. Обновите диалог и повторите запрос.');
     }
     const topic = STUDIO_GUIDE_TOPICS.find(value => value === chat?.topic);
-    return { version, eventId: chat?.eventId, streamId: chat?.streamId, messages, topic, pending: pendingBouts(chat?.messages) };
+    return { grant, version, eventId: chat?.eventId, streamId: chat?.streamId, messages, topic, pending: pendingBouts(chat?.messages) };
   }
 
   async chat(orgId: string, sessionId?: string): Promise<StudioChatDto> {
@@ -167,10 +167,11 @@ export class StudioChatService {
     });
 
     // Запрос к модели не удерживает транзакцию. Пока ждём, сессия или данные могут измениться.
-    const persist = async (action: StudioChatAction | { kind: 'confirm' }) => {
+    const persist = async (action: StudioChatAction | { kind: 'confirm' }, countAnswer: boolean) => {
       await this.sessions.check(user);
       return inStudioOrg(this.prisma, orgId, async (tx) => {
         const latest = await this.readChat(tx, orgId, sessionId, version);
+        if (countAnswer) await consumeAnswer(tx, orgId, chat.grant, latest.grant);
         if (latest.eventId !== chat.eventId || latest.streamId !== chat.streamId) {
           throw new ConflictException('Контекст диалога изменился. Откройте диалог заново.');
         }
@@ -232,12 +233,13 @@ export class StudioChatService {
     };
 
     if (chat.pending && /^(?:да|подтверждаю|добавить схватки|да,? добавь)[.!]?$/iu.test(request.prompt)) {
-      return persist({ kind: 'confirm' });
+      return persist({ kind: 'confirm' }, false);
     }
     if (chat.pending && /^(?:нет|отмена|отмени|не добавляй)[.!]?$/iu.test(request.prompt)) {
-      return persist({ kind: 'reply', content: 'Отменил добавление схваток. Расписание осталось прежним.' });
+      return persist({ kind: 'reply', content: 'Отменил добавление схваток. Расписание осталось прежним.' }, false);
     }
     const venueNumbers = draft?.event.venues.map(venue => venue.number);
-    return runStudioChat({ ...request, section, canCreate, venueNumbers, streamName: stream?.name }, persist);
+    requireAnswer(chat.grant);
+    return runStudioChat({ ...request, section, canCreate, venueNumbers, streamName: stream?.name }, action => persist(action, true));
   }
 }

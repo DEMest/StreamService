@@ -3323,6 +3323,14 @@ export interface components {
         TestPaymentInputDto: {
             /** @enum {string} */
             product: "assistant" | "secretary";
+            /**
+             * @description По умолчанию первый тариф выбранного продукта.
+             * @enum {string}
+             */
+            planId?: "assistant-week" | "assistant-month" | "secretary-month";
+            eventId?: string;
+            /** @enum {string} */
+            entry?: "secretary" | "integration";
             expectedOrgId: string;
         };
         TestCheckoutDto: {
@@ -3332,18 +3340,35 @@ export interface components {
              */
             confirmationUrl?: string;
         };
+        TestPlanDto: {
+            /** @enum {string} */
+            id: "assistant-week" | "assistant-month" | "secretary-month";
+            /** @enum {string} */
+            product: "assistant" | "secretary";
+            amountRub: number;
+            days: number;
+            answers?: number;
+        };
         TestProductDto: {
             /** @enum {string} */
             product: "assistant" | "secretary";
+            /** @enum {string} */
+            planId?: "assistant-week" | "assistant-month" | "secretary-month";
             /** @enum {string} */
             status: "available" | "pending" | "succeeded" | "canceled";
             /** Format: date-time */
             validUntil?: string;
         };
         TestPaymentsDto: {
+            /**
+             * @deprecated
+             * @description Цена от. Точная стоимость указана в plans.
+             */
             amountRub: number;
-            assistantConfigured: boolean;
+            /** @deprecated */
             secretaryDays: number;
+            assistantConfigured: boolean;
+            plans: components["schemas"]["TestPlanDto"][];
             products: components["schemas"]["TestProductDto"][];
         };
         StudioChannelDto: {
@@ -4267,6 +4292,13 @@ export interface components {
         };
         StudioAssistantStatusDto: {
             enabled: boolean;
+            testPaymentsEnabled?: boolean;
+            /** @description Проверить незавершённое продление при открытии истории. */
+            paymentPending?: boolean;
+            /** Format: date-time */
+            validUntil?: string;
+            answerLimit?: number;
+            answersRemaining?: number;
         };
         StudioAssistantInputDto: {
             prompt: string;
@@ -4650,6 +4682,10 @@ export interface components {
             error?: string;
         };
         BridgeStatusDto: {
+            /** @description Подключение и данные Bridge недоступны до оплаты табло. */
+            subscriptionRequired?: boolean;
+            /** @description Можно отозвать прежний доступ и вернуться к ручному вводу. */
+            canRevoke?: boolean;
             paired: boolean;
             lastSeen: number | null;
             arenaOnline: boolean;
@@ -8544,6 +8580,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

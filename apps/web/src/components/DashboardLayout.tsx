@@ -12,6 +12,7 @@ import { Brand } from './afisha/Brand';
 import { Dock, type DockTab } from './afisha/Dock';
 import { Icon } from './afisha/Icon';
 import { OrganizationWarning } from './dashboard/OrganizationWarning';
+import { StudioPluginTools } from './dashboard/assistant/StudioPluginTools';
 import { StudioPopup } from './dashboard/StudioPopup';
 import { FeedbackModal } from './FeedbackModal';
 import { Footer } from './Footer';
@@ -110,6 +111,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           <Dock tabs={tabs} pathname={pathname} active={active} label="Разделы Студии" />}
         <div className="studio-tools">
           <Link className="studio-site" data-studio-switch prefetch={false} href="/">На сайт <Icon name="arrow" size={16} /></Link>
+          <StudioPluginTools />
           <AccountMenu key={pathname} me={me} />
         </div>
       </div>

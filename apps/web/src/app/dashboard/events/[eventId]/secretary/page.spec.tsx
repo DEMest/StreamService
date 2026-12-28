@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
 import type { Access, Board, Bout, Venue } from '@/components/dashboard/secretary/secretary';
+import { PluginContext } from '@/components/dashboard/assistant/StudioPluginTools';
 import SecretaryPage from './page';
 
 jest.mock('next/link', () => 'a');
@@ -724,4 +725,32 @@ it('исправляет только предыдущую пару, требу�
     }), expect.anything());
     expect(named('Синий +4')).toBeDefined();
   } finally { formData.mockRestore(); }
+});
+
+it('оставляет ручной доступ, показывает тариф прямо у профиля и проверяет оплату без боковой панели', async () => {
+  board = { ...board, enabled: false, organizer: true, canAssignSecretaries: true, venues: [] };
+  access = { ...access, enabled: false, canActivate: true, secretaryProfile: null, locked: false,
+    secretaryUntil: '2086-01-01T00:00:00Z' };
+  const shop = { orgId: 'club', organization: 'Орг' };
+  await act(async () => {
+    tree = create(<QueryClientProvider client={client}><PluginContext.Provider value={{ shop, open: false, show: jest.fn() }}>
+      <SecretaryPage params={{ eventId: 'cup' }} />
+    </PluginContext.Provider></QueryClientProvider>);
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  await advance();
+  expect(button('Включить профиль')).toBeDefined();
+  expect(post).not.toHaveBeenCalled();
+  post.mockResolvedValueOnce({
+    plans: [{ id: 'secretary-month', product: 'secretary', amountRub: 499, days: 30 }],
+    products: [{ product: 'secretary', status: 'available' }],
+  });
+  act(() => button('Посмотреть тестовый тариф').props.onClick());
+  await advance();
+  const content = () => JSON.stringify(tree.toJSON());
+  expect(content()).toContain('31.12.2085');
+  expect(content()).toContain('Купить за 499 ₽');
+  expect(content()).toContain('UWW Arena');
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  expect(put).not.toHaveBeenCalled();
 });

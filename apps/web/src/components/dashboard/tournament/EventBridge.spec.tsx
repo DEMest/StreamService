@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ApiSchemas } from '@/lib/api';
+import { PluginContext } from '../assistant/StudioPluginTools';
 import { EventBridge } from './EventBridge';
 
 jest.mock('next/link', () => 'a');
@@ -57,6 +58,8 @@ beforeEach(async () => {
   act(() => {
     tree = create(<QueryClientProvider client={client}><EventBridge event={event} editVenues={jest.fn()} refresh={jest.fn()} /></QueryClientProvider>);
   });
+  // Список каналов нужен только после проверки подписки на табло.
+  await advance();
   await advance();
 });
 
@@ -167,7 +170,7 @@ it('после закрытия вкладки позволяет отозват
   status = { ...connected, paired: false, venues: [] };
   await update();
   global.window = { confirm: () => true } as unknown as Window & typeof globalThis;
-  act(() => button('Отозвать прежний код и доступ').props.onClick());
+  await act(async () => { await button('Отозвать прежний код и доступ').props.onClick(); });
   await advance();
   expect(request).toHaveBeenCalledWith(path + '/revoke', expect.objectContaining({ method: 'POST' }));
   expect(request.mock.calls.some(([url]) => url === path + '/code')).toBe(false);
@@ -183,4 +186,54 @@ it('не публикует данные до импорта и оставляе
   expect(source().findByProps({ value: 'uww' }).props.disabled).toBe(false);
   expect(request).toHaveBeenCalledWith(path + '/import', expect.objectContaining({ method: 'POST' }));
   expect(request.mock.calls.some(([url]) => url === path + '/venue')).toBe(false);
+});
+
+it('без подписки убирает даже закешированное превью, оставляет ручной ввод и отзыв Bridge', async () => {
+  expect(content()).toContain('Кленов');
+  status = { ...connected, subscriptionRequired: true, canRevoke: true } as typeof connected;
+  await update();
+  expect(content()).not.toContain('Кленов');
+  expect(content()).not.toContain('Создать одноразовый код');
+  expect(content()).not.toContain('Импортировать расписание');
+  expect(content()).toContain('Борцовское табло');
+  expect(content()).toContain('UWW Arena');
+  expect(content()).toContain('Базовое табло');
+  expect(content()).toContain('Отозвать доступ');
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+});
+
+it('даёт купить общий доступ прямо на шаге интеграции, с возвратом в этот турнир', async () => {
+  const assign = jest.fn();
+  global.window = { location: { assign, hash: '' } } as unknown as Window & typeof globalThis;
+  const checkout = '/api/v1/org/test-payments';
+  request.mockImplementation(async url => {
+    if (url === path) return Response.json({ ...connected, subscriptionRequired: true, canRevoke: false });
+    if (url === checkout + '/check') return Response.json({
+      plans: [{ id: 'secretary-month', product: 'secretary', days: 30, amountRub: 499 }],
+      products: [{ product: 'secretary', status: 'available' }],
+    });
+    if (url === checkout) return Response.json({ confirmationUrl: 'https://yoomoney.ru/checkout/payments/test' });
+    return Response.json([]);
+  });
+  act(() => tree.update(<QueryClientProvider client={client}>
+    <PluginContext.Provider value={{ shop: { orgId: 'club', organization: 'Орг' }, open: false, show: jest.fn() }}>
+      <EventBridge event={event} editVenues={jest.fn()} refresh={jest.fn()} />
+    </PluginContext.Provider>
+  </QueryClientProvider>));
+  await update();
+  await advance();
+  expect(content()).toContain('Греко-римская борьба');
+  expect(content()).toContain('UWWTiming');
+  act(() => button('Купить за 499 ₽').props.onClick());
+  expect(content()).toContain('30 дней');
+  expect(content()).toContain('Все турниры');
+  expect(content()).toContain('Деньги не спишутся');
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  act(() => button('Перейти в ЮKassa').props.onClick());
+  await advance();
+  const body = request.mock.calls.find(([url]) => url === checkout)?.[1]?.body;
+  expect(JSON.parse(String(body))).toEqual({
+    product: 'secretary', expectedOrgId: 'club', planId: 'secretary-month', eventId: 'cup', entry: 'integration',
+  });
+  expect(assign).toHaveBeenCalledWith('https://yoomoney.ru/checkout/payments/test');
 });

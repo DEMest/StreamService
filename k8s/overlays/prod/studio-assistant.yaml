@@ -74,6 +74,24 @@ spec:
                   name: streamservice-secrets
                   key: DEEPSEEK_API_KEY
                   optional: true
+            # Чат проверяет остаток пакета в БД. Ключ для платежей остаётся в основном API.
+            - name: SITE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: streamservice-config
+                  key: SITE_URL
+            - name: YOOKASSA_TEST_SHOP_ID
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-secrets
+                  key: YOOKASSA_TEST_SHOP_ID
+                  optional: true
+            - name: YOOKASSA_TEST_ORG_ID
+              valueFrom:
+                secretKeyRef:
+                  name: streamservice-secrets
+                  key: YOOKASSA_TEST_ORG_ID
+                  optional: true
           readinessProbe:
             httpGet:
               path: /health

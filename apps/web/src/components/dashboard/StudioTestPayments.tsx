@@ -1,92 +1,162 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
-import { api, sessionVersion, type ApiSchemas } from '@/lib/api';
+import { ArrowRight, CheckCircle, LockSimple } from '@phosphor-icons/react';
+import { api, ApiRequestError, sessionVersion, type ApiSchemas } from '@/lib/api';
+import type { StudioShop } from './assistant/StudioPluginTools';
 import { statusKey } from './assistant/useStudioSessions';
-import { subscriptionEnd } from './secretary/secretary';
+import { useStudioConfirm } from './StudioConfirm';
 
 const path = '/v1/org/test-payments';
-type Product = ApiSchemas['TestProductDto']['product'];
+type Plan = ApiSchemas['TestPlanDto'];
+type Props = StudioShop & {
+  open: boolean; busy?: boolean; dirty?: boolean; onBack?: () => void; subscribed?: boolean;
+} & (
+  | { product: 'assistant'; eventId?: never; entry?: never }
+  | { product: 'secretary'; eventId: string; entry: 'integration' | 'secretary' }
+);
 
-export function StudioTestPayments({ orgId }: { orgId: string }) {
-  const block = useRef<HTMLElement>(null);
+function TestNote() {
+  return <p className="studio-pay-note">Тестовая оплата через ЮKassa · Без автопродления<br />
+    Деньги не спишутся. Используйте <a target="_blank" rel="noreferrer"
+      href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card">тестовую карту</a>.
+  </p>;
+}
+
+function Receipt({ organization, plan }: { organization?: string; plan: Plan }) {
+  return <div className="studio-receipt">
+    <p><LockSimple size={16} aria-hidden />Тестовая оплата · ЮKassa</p>
+    <h3>{plan.product === 'assistant' ? 'ИИ-помощник' : 'Борцовское табло'}</h3>
+    <dl>
+      {organization && <div><dt>Организация</dt><dd>{organization}</dd></div>}
+      <div><dt>Доступ</dt><dd>{plan.days + ' дней'}</dd></div>
+      <div><dt>В пакете</dt><dd>{plan.answers ? plan.answers + ' ответов' : 'Все турниры'}</dd></div>
+      <div><dt>К оплате</dt><dd>{plan.amountRub + ' ₽'}</dd></div>
+    </dl>
+    <TestNote />
+  </div>;
+}
+
+function ChoosePlan({ plans, chosen, onSelect }: {
+  plans: Plan[]; chosen: Plan; onSelect: (id: Plan['id']) => void;
+}) {
+  if (chosen.product === 'secretary') return <div className="studio-board-price">
+    <span>{chosen.days + ' дней'}</span><b>{chosen.amountRub + ' ₽'}</b>
+  </div>;
+  return <div role="group" aria-label="Срок доступа к ИИ-помощнику" className="studio-plans">
+    {plans.map(plan => <button type="button" key={plan.id} aria-pressed={chosen.id === plan.id}
+      aria-label={plan.days + ' дней · ' + plan.amountRub + ' ₽ · ' + plan.answers + ' ответов'}
+      onClick={() => onSelect(plan.id)}>
+      <CheckCircle size={20} weight="fill" aria-hidden />
+      <strong>{plan.days + ' дней'}</strong>
+      <b>{plan.amountRub + ' ₽'}</b>
+      <span>{plan.answers + ' ответов'}</span>
+    </button>)}
+  </div>;
+}
+
+function useCheckout({ orgId, product, open, dirty, eventId, entry }: Props) {
+  const confirm = useStudioConfirm();
   const client = useQueryClient();
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = open;
+    return () => { active.current = false; };
+  }, [open]);
   const payments = useQuery({
     queryKey: ['studio-test-payments', orgId],
     queryFn: ({ signal }) => api.post<ApiSchemas['TestPaymentsDto']>(path + '/check', undefined, { signal }),
-    retry: false, gcTime: 0,
+    enabled: open, retry: false, gcTime: 0,
     refetchInterval: ({ state }) => state.status === 'success' && state.dataUpdateCount < 6 &&
       state.data?.products.some(p => p.status === 'pending') ? 10_000 : false,
   });
-  const { data } = payments;
-  const assistant = data?.products.some(p => p.product === 'assistant' && p.status === 'succeeded');
+  const order = payments.data?.products.find(item => item.product === product);
+  const paid = order?.status === 'succeeded';
   useEffect(() => {
-    if (assistant) void client.invalidateQueries({ queryKey: statusKey(orgId) });
-  }, [assistant, client, orgId]);
-  useEffect(() => {
-    if (!payments.isPending && window.location.hash === '#test-payments') block.current?.scrollIntoView();
-  }, [payments.isPending]);
+    if (!paid) return;
+    void client.invalidateQueries({ queryKey: statusKey(orgId) });
+    if (product === 'secretary') {
+      for (const key of ['secretary-access', 'secretary-board', 'studio-scoreboard', 'studio-event', 'studio-bridge']) {
+        void client.invalidateQueries({ queryKey: [key, eventId] });
+      }
+    }
+  }, [client, orgId, paid, product, eventId]);
 
   const checkout = useMutation({
-    mutationFn: async (product: Product) => {
+    retry: false,
+    mutationFn: async (planId: Plan['id']) => {
       const session = sessionVersion();
-      const result = await api.post<ApiSchemas['TestCheckoutDto']>(path, { product, expectedOrgId: orgId });
-      if (session !== sessionVersion() || !block.current) return;
+      if (dirty && !await confirm('Перед оплатой вы покинете Студию. Несохранённые правки будут потеряны.', 'Продолжить')) return;
+      if (!active.current || session !== sessionVersion()) return;
+      const body: ApiSchemas['TestPaymentInputDto'] = {
+        product, planId, expectedOrgId: orgId, ...(eventId && { eventId, entry }),
+      };
+      const result = await api.post<ApiSchemas['TestCheckoutDto']>(path, body);
+      if (!active.current || session !== sessionVersion()) return;
       if (result.confirmationUrl) window.location.assign(result.confirmationUrl);
       else await payments.refetch();
     },
+    onError: error => {
+      if (error instanceof ApiRequestError && error.status === 409) void payments.refetch();
+    },
   });
-  const pending = data?.products.some(p => p.status === 'pending');
-  return <section ref={block} id="test-payments" aria-labelledby="test-payments-title"
-    className="mt-8 scroll-mt-6 space-y-4 border-t border-studio-line pt-6">
-    <div>
-      <h3 id="test-payments-title" className="text-xl font-semibold">Тестовая оплата через ЮKassa</h3>
-      <p className="mt-1 text-sm text-studio-muted">
-        Деньги не спишутся. Используйте только <a className="underline" target="_blank" rel="noreferrer"
-          href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing">тестовую карту ЮKassa</a>.
-      </p>
-    </div>
-    {payments.isPending && <p role="status">Проверяем подключения…</p>}
-    {payments.isError && <p role="alert">Не удалось проверить оплату. Попробуйте ещё раз.</p>}
-    {data && <div className="studio-org-settings" aria-live="polite">
-      {data.products.map(({ product, status, validUntil }) => {
-        const isChat = product === 'assistant';
-        const title = isChat ? 'ИИ-помощник Студии' : 'Борцовское табло «Секретарь»';
-        const label = status === 'pending' ? 'Продолжить оплату' : `Проверить за ${data.amountRub} ₽`;
-        const busy = checkout.isPending && checkout.variables === product;
-        return <div key={product} className="flex flex-col items-start gap-2">
-          <h4 className="font-semibold">{title}</h4>
-          <p className="text-sm text-studio-muted">{isChat
-            ? 'Чат для подготовки турниров и поиска по Справке.'
-            : `Греко-римская борьба на ${data.secretaryDays} дней без автопродления.`}</p>
-          {isChat && !data.assistantConfigured && <p className="text-sm text-studio-warning">
-            Модель не настроена. Чат пока недоступен.
-          </p>}
-          {status === 'succeeded' ? <>
-            <p className="font-medium text-studio-success">
-              {validUntil ? `Подключено по ${subscriptionEnd(validUntil)}` : 'Тестовый платёж прошёл'}
-            </p>
-            {!isChat && <p className="text-sm">В разделе <Link href="/dashboard/events" className="underline">«Турниры»</Link>
-              {' '}откройте «Секретарь» и нажмите «Включить профиль».</p>}
-            {isChat && data.assistantConfigured && <p className="text-sm">Откройте помощника кнопкой со звёздочкой в Студии.</p>}
-          </> : <>
-            {status === 'canceled' && <p className="text-sm">Платёж отменён. Можно попробовать снова.</p>}
-            {status === 'pending' && <p className="text-sm">Ждём подтверждения ЮKassa.</p>}
-            <button type="button" className="studio-action mt-auto disabled:opacity-50" aria-label={label + ' · ' + title}
-              disabled={checkout.isPending || payments.isError} onClick={() => checkout.mutate(product)}>
-              {busy ? 'Открываем ЮKassa…' : label}
-            </button>
-          </>}
-          {checkout.isError && checkout.variables === product &&
-            <p role="alert">Не удалось открыть ЮKassa. Повторите попытку.</p>}
-        </div>;
-      })}
-    </div>}
-    {(pending || payments.isError) && <button type="button" className="studio-button"
-      disabled={payments.isFetching || checkout.isPending} onClick={() => void payments.refetch()}>
-      {payments.isFetching ? 'Проверяем…' : 'Проверить оплату'}
-    </button>}
-  </section>;
+  return { payments, order, paid, checkout };
+}
+
+export function StudioTestPayments(props: Props) {
+  const { product, organization, busy, onBack, subscribed } = props;
+  const [picked, pick] = useState<Plan['id']>('assistant-month');
+  const [review, setReview] = useState(false);
+  const { payments, order, paid, checkout } = useCheckout(props);
+  const plans = payments.data?.plans?.filter(plan => plan.product === product) ?? [];
+  const pending = order?.status === 'pending';
+  const selected = pending ? plans.find(plan => plan.id === order.planId)
+    : plans.find(plan => plan.id === picked) ?? plans[0];
+  const checking = payments.isFetching || checkout.isPending;
+  const history = onBack && <button className="studio-pay-back" type="button" onClick={onBack}>Вернуться к истории</button>;
+  const recheck = <button type="button" className="studio-pay-back" disabled={checking} onClick={() => void payments.refetch()}>
+    {payments.isFetching ? 'Проверяем…' : 'Проверить оплату'}
+  </button>;
+
+  if (payments.isPending) return <p role="status">{payments.isPaused ? 'Ждём подключения к сети…' : 'Проверяем подключение…'}</p>;
+  if (payments.isError) return <div className="studio-pay-actions">
+    <p role="alert">Не удалось проверить оплату. Попробуйте ещё раз.</p>{recheck}{history}
+  </div>;
+  if (paid) return <p role="status" className="studio-connected">
+    <CheckCircle size={21} weight="fill" aria-hidden />
+    {product === 'secretary' ? 'Оплата подтверждена. Теперь доступны «Секретарь» и интеграция с UWW.'
+      : payments.data.assistantConfigured ? 'Оплата подтверждена. Открываем чат…'
+        : 'Оплата подтверждена. Модель пока не настроена.'}
+  </p>;
+  if (!selected) return <p role="alert">Тарифы временно недоступны. Обновите страницу.</p>;
+
+  return <div className="studio-pay-actions">
+    {subscribed && <p className="studio-existing">Доступ уже есть. Тестовая оплата не сократит его срок.</p>}
+    {order?.status === 'canceled' && <p role="status">Платёж отменён. Можно попробовать снова.</p>}
+    {product === 'assistant' && !payments.data.assistantConfigured &&
+      <p className="studio-existing">Модель не настроена. Пока можно проверить только оплату.</p>}
+    {review || pending ? <>
+      <Receipt plan={selected} organization={organization} />
+      {pending && <p role="status">Ждём подтверждения ЮKassa.</p>}
+      {checkout.isError && <p role="alert">Не удалось открыть ЮKassa. Повторите попытку.</p>}
+      <button type="button" className="studio-buy" disabled={checking || busy}
+        onClick={() => checkout.mutate(selected.id)}>
+        {checkout.isPending ? 'Открываем ЮKassa…' : pending ? 'Продолжить оплату' : 'Перейти в ЮKassa'}
+        <ArrowRight size={19} aria-hidden />
+      </button>
+      {pending ? recheck : <button type="button" className="studio-pay-back" disabled={checking}
+        onClick={() => { checkout.reset(); setReview(false); }}>Вернуться без оплаты</button>}
+    </> : <>
+      {product === 'assistant' && <h3 className="studio-plan-title"><LockSimple size={18} weight="bold" aria-hidden />
+        {onBack ? 'Новый пакет ответов' : 'Доступ для всей организации'}
+      </h3>}
+      <ChoosePlan plans={plans} chosen={selected} onSelect={pick} />
+      <button type="button" className="studio-buy" onClick={() => setReview(true)}>
+        {'Купить за ' + selected.amountRub + ' ₽'}<ArrowRight size={19} weight="bold" aria-hidden />
+      </button>
+      <TestNote />
+    </>}
+    {(!review || pending) && history}
+  </div>;
 }

@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { StudioTestPayment } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { studioAssistantConfigured } from './studio-assistant.config';
-import { products, TestCheckoutDto, TestPaymentInputDto, TestPaymentsDto, TestProductDto } from './studio-test-payments.dto';
+import {
+  planFor, plans, products, TestCheckoutDto, TestPaymentInputDto, TestPaymentsDto, TestProductDto,
+} from './studio-test-payments.dto';
 import { testShop } from './studio-test-shop';
 import { inStudioOrg } from './studio-transaction';
-import { amountRub, testPayment } from './yookassa-test';
+import { testPayment } from './yookassa-test';
 
-const secretaryDays = 30;
 const idempotencyWindowMs = 24 * 60 * 60 * 1000;
 
-function endOfSubscription() {
-  // Как в админке, граница исключающая. День подключения — первый оплаченный день UTC.
-  const end = new Date();
-  end.setUTCHours(0, 0, 0, 0);
-  end.setUTCDate(end.getUTCDate() + secretaryDays);
+function endOfSubscription(order: StudioTestPayment, captured: Date) {
+  const plan = planFor(order);
+  if (!plan) unavailable();
+  const end = new Date(captured);
+  // У «Секретаря» граница дня UTC как в админке. У ИИ срок отсчитывается с момента оплаты.
+  if (plan.product === 'secretary') end.setUTCHours(0, 0, 0, 0);
+  end.setUTCDate(end.getUTCDate() + plan.days);
   return end;
 }
 
@@ -24,7 +27,12 @@ function unavailable(): never {
 }
 
 function status(order?: StudioTestPayment): TestProductDto['status'] {
-  if (!order?.paymentId || (order.validUntil && order.validUntil.getTime() <= Date.now())) return 'available';
+  if (!order) return 'available';
+  const plan = planFor(order);
+  if (!plan && !(order.product === 'secretary' && order.status === 'succeeded')) return 'available';
+  if (order.status === 'succeeded' && (!order.validUntil || order.validUntil.getTime() <= Date.now() ||
+      (plan?.product === 'assistant' && order.answersUsed >= plan.answers))) return 'available';
+  if (!order.paymentId && Date.now() - order.createdAt.getTime() >= idempotencyWindowMs) return 'available';
   if (order.status === 'succeeded' || order.status === 'canceled') return order.status;
   return 'pending';
 }
@@ -33,27 +41,42 @@ function status(order?: StudioTestPayment): TestProductDto['status'] {
 export class StudioTestPaymentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async checkout(orgId: string, { product, expectedOrgId }: TestPaymentInputDto): Promise<TestCheckoutDto> {
+  async checkout(orgId: string, input: TestPaymentInputDto): Promise<TestCheckoutDto> {
+    const { product, expectedOrgId, planId = plans.find(plan => plan.product === product)?.id } = input;
     const shop = testShop(orgId);
     if (!shop || expectedOrgId !== orgId) unavailable();
+    if (!planFor({ product, planId })) throw new BadRequestException('Выберите тариф для этого подключения');
+    const { entry, eventId } = input;
+    if (product === 'assistant' && (eventId || entry)) throw new BadRequestException('Для ИИ турнир не требуется');
+    if (product === 'secretary' && !eventId && (entry || input.planId || process.env.NODE_ENV === 'production')) {
+      throw new BadRequestException('Откройте подключение табло в турнире');
+    }
 
     // Сохраняем ключ идемпотентности до запроса. Сетевой вызов не держит блокировку организации.
     const order = await inStudioOrg(this.prisma, orgId, async tx => {
+      if (eventId && !await tx.event.findUnique({ where: { id: eventId, orgId, endedAt: null }, select: { id: true } })) {
+        throw new NotFoundException('Турнир не найден');
+      }
       const key = { orgId, shopId: shop.shopId, product };
       const previous = await tx.studioTestPayment.findUnique({ where: { orgId_shopId_product: key } });
-      if (!previous) return tx.studioTestPayment.create({ data: key });
+      if (!previous) return tx.studioTestPayment.create({ data: { ...key, planId } });
       if (status(previous) === 'succeeded') return previous;
-      if (previous.status === 'pending' &&
-          (previous.paymentId || Date.now() - previous.createdAt.getTime() < idempotencyWindowMs)) {
+      if (status(previous) === 'pending' && planFor(previous)) {
+        if (previous.planId !== planId) throw new ConflictException('Уже начата оплата другого тарифа');
         return previous;
       }
       return tx.studioTestPayment.update({
         where: { id: previous.id, orgId },
-        data: { id: randomUUID(), status: 'pending', createdAt: new Date(), paymentId: null, validUntil: null },
+        // Срок и счётчик исчерпанного пакета остаются до подтверждения нового платежа.
+        data: {
+          id: randomUUID(), planId, status: 'pending', createdAt: new Date(), paymentId: null,
+        },
       });
     });
     if (order.status === 'succeeded') return {};
-    return this.sync(shop, order);
+    const back = eventId && '/dashboard/events/' + encodeURIComponent(eventId)
+      + (entry === 'integration' ? '?step=4' : '/secretary') + '#board-payment';
+    return this.sync(shop, order, back);
   }
 
   async check(orgId: string): Promise<TestPaymentsDto> {
@@ -65,19 +88,23 @@ export class StudioTestPaymentsService {
       select: { testPayments: { where: { ...where, status: 'pending', paymentId: { not: null } } } },
     });
     if (!org) unavailable();
-    await Promise.all(org.testPayments.map(order => this.sync(shop, order)));
+    await Promise.all(org.testPayments.filter(planFor).map(order => this.sync(shop, order)));
     const orders = await this.prisma.studioTestPayment.findMany({ where });
     return {
-      amountRub, secretaryDays, assistantConfigured: studioAssistantConfigured(),
+      amountRub: plans[0].amountRub, secretaryDays: plans.find(plan => plan.product === 'secretary').days,
+      plans, assistantConfigured: studioAssistantConfigured(),
       products: products.map(product => {
         const order = orders.find(item => item.product === product);
-        return { product, status: status(order), validUntil: order?.validUntil?.toISOString() };
+        const state = status(order);
+        if (state === 'available') return { product, status: state };
+        return { product, status: state, planId: planFor(order)?.id,
+          validUntil: state === 'succeeded' ? order.validUntil?.toISOString() : undefined };
       }),
     };
   }
 
-  private async sync(shop: ReturnType<typeof testShop>, order: StudioTestPayment): Promise<TestCheckoutDto> {
-    const payment = await testPayment(shop, order);
+  private async sync(shop: ReturnType<typeof testShop>, order: StudioTestPayment, back?: string): Promise<TestCheckoutDto> {
+    const payment = await testPayment(shop, order, back);
     // Просроченный ответ не меняет новую попытку и не продлевает уже выданный доступ.
     const updated = await this.prisma.studioTestPayment.updateMany({
       where: {
@@ -86,8 +113,7 @@ export class StudioTestPaymentsService {
       },
       data: {
         paymentId: payment.id, status: payment.status,
-        validUntil: payment.status === 'succeeded' && order.product === 'secretary'
-          ? endOfSubscription() : null,
+        ...(payment.status === 'succeeded' && { validUntil: endOfSubscription(order, payment.captured), answersUsed: 0 }),
       },
     });
     return updated.count && payment.status === 'pending' ? { confirmationUrl: payment.url } : {};

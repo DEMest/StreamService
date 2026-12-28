@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './studio.css';
 import { DashboardLayout } from '@/components/DashboardLayout';
 import './assistant.css';
+import './plugins.css';
 import { StudioPlugins } from '@/components/dashboard/assistant/StudioPlugins';
 
 /**

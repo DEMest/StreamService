@@ -1,11 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { StudioTestPayment } from '@prisma/client';
 import axios from 'axios';
+import { planFor } from './studio-test-payments.dto';
 import type { testShop } from './studio-test-shop';
 
 const api = 'https://api.yookassa.ru/v3';
-export const amountRub = 10;
-const amount = { value: amountRub.toFixed(2), currency: 'RUB' };
 type Shop = NonNullable<ReturnType<typeof testShop>>;
 
 function unavailable(): never {
@@ -19,7 +18,10 @@ function confirmationUrl(value: unknown) {
   return url.href;
 }
 
-export async function testPayment(shop: Shop, order: StudioTestPayment) {
+export async function testPayment(shop: Shop, order: StudioTestPayment, back?: string) {
+  const plan = planFor(order);
+  if (!plan) unavailable();
+  const amount = { value: plan.amountRub.toFixed(2), currency: 'RUB' };
   const options = { auth: { username: shop.shopId, password: shop.key }, timeout: 8000, maxRedirects: 0 };
   try {
     let payment;
@@ -30,8 +32,11 @@ export async function testPayment(shop: Shop, order: StudioTestPayment) {
       if (data.test !== true || data.account_id !== shop.shopId || data.status !== 'enabled') unavailable();
       payment = (await axios.post(api + '/payments', {
         amount, capture: true,
-        description: order.product === 'assistant' ? 'Лига Лайв · Тест ИИ-помощника' : 'Лига Лайв · Тест борцовского табло',
-        confirmation: { type: 'redirect', return_url: shop.site + '/dashboard#test-payments' },
+        description: plan.product === 'assistant'
+          ? `Лига Лайв · Тест ИИ-помощника · ${plan.days} дней · ${plan.answers} ответов`
+          : `Лига Лайв · Тест борцовского табло · ${plan.days} дней`,
+        confirmation: { type: 'redirect', return_url: shop.site +
+          (plan.product === 'assistant' ? '/dashboard#studio-assistant' : back ?? '/dashboard/events') },
         metadata: { order_id: order.id },
       }, { ...options, headers: { 'Idempotence-Key': order.id } })).data;
     }
@@ -45,7 +50,9 @@ export async function testPayment(shop: Shop, order: StudioTestPayment) {
     if (payment.status === 'canceled') return { id, status: 'canceled' } as const;
     if (payment.status === 'succeeded' && payment.paid === true &&
         (!payment.refunded_amount || payment.refunded_amount.value === '0.00')) {
-      return { id, status: 'succeeded' } as const;
+      const captured = new Date(payment.captured_at ?? order.createdAt);
+      if (!Number.isFinite(captured.getTime())) unavailable();
+      return { id, status: 'succeeded', captured } as const;
     }
     if (payment.status !== 'pending' || payment.confirmation?.type !== 'redirect') unavailable();
     return { id, status: 'pending', url: confirmationUrl(payment.confirmation.confirmation_url) } as const;
