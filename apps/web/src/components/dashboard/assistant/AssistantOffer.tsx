@@ -37,7 +37,8 @@ export function AssistantOffer({ open, busy, dirty, status, retryStatus, onClose
         <p role="alert">Не удалось проверить доступ.</p>
         <button type="button" className="studio-buy" onClick={retryStatus}>Повторить проверку</button>
       </div> : !status ? <p role="status">Проверяем подключение…</p>
-        : shop ? <StudioTestPayments {...shop} product="assistant" open={open} dirty={dirty} busy={busy} onBack={onBack} />
+        : shop ? <StudioTestPayments {...shop} product="assistant" open={open} dirty={dirty} busy={busy}
+            subscribed={!!onBack} currentUntil={status.validUntil} onBack={onBack} />
         : <div className="studio-pay-actions">
             <p className="studio-plan-title"><LockSimple size={19} aria-hidden />Доступ для всей организации</p>
             <Link href="/#contact" className="studio-buy">Обсудить подключение <ArrowRight size={18} aria-hidden /></Link>

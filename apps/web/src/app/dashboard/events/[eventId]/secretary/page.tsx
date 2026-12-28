@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FormLoading } from '@/components/FormLoading';
+import { BoardOffer } from '@/components/dashboard/secretary/BoardOffer';
 import { SecretaryAccess, SecretaryProfile, useSecretaryAccess } from '@/components/dashboard/secretary/SecretaryAccess';
 import { SecretaryDesk } from '@/components/dashboard/secretary/SecretaryDesk';
 import { basicDeskUrl, organizerUrl, subscriptionEnd } from '@/components/dashboard/secretary/secretary';
@@ -84,6 +85,7 @@ function Secretary({ eventId }: { eventId: string }) {
     </div>}
     {access && (accessTab || !data.enabled) && <fieldset className="studio-desk-access min-w-0 space-y-4" disabled={admin.busy || blocked}>
       {(!data.enabled || !access.locked) && <SecretaryProfile data={access} change={admin.change} />}
+      {data.enabled && access.locked && !access.ended && <BoardOffer eventId={eventId} entry="secretary" subscribed />}
       {accessTab && <SecretaryAccess data={access} change={admin.change} />}
     </fieldset>}
     {data.enabled && !accessTab && <SecretaryDesk board={data} access={access} blocked={blocked || admin.busy}

@@ -1,8 +1,7 @@
 import { ConflictException, ForbiddenException, HttpStatus, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
-import { planFor } from './studio-test-payments.dto';
-import { testAccess, testAccessSelect, testShop } from './studio-test-shop';
+import { assistantBalance, confirmedPayment, testAccess, testAccessSelect, testShop } from './studio-test-shop';
 
 export function studioAssistantConfigured(): boolean {
   return Boolean(process.env.DEEPSEEK_API_KEY?.trim());
@@ -15,12 +14,11 @@ async function assistantAccess(db: Prisma.TransactionClient, orgId: string) {
   });
   if (!org) throw new NotFoundException('Организация не найдена');
   const order = testAccess(org, 'assistant');
-  const plan = order && planFor(order);
-  const grant = !org.studioAssistantEnabled && plan?.product === 'assistant' && order.validUntil?.getTime() > Date.now()
-    ? { id: order.id, shopId: order.shopId, planId: plan.id, validUntil: order.validUntil.toISOString(),
+  const balance = assistantBalance(order);
+  const grant = !org.studioAssistantEnabled && balance && order.validUntil.getTime() > Date.now()
+    ? { id: order.accessId ?? order.id, orderId: order.id, shopId: order.shopId, validUntil: order.validUntil.toISOString(),
       paymentPending: order.status === 'pending',
-      answerLimit: order.status === 'succeeded' ? plan.answers : order.answersUsed,
-      answersRemaining: order.status === 'succeeded' ? Math.max(0, plan.answers - order.answersUsed) : 0 }
+      answerLimit: balance.limit, answersRemaining: balance.remaining }
     : undefined;
   const enabled = studioAssistantConfigured() && (org.studioAssistantEnabled || !!grant);
   return { enabled, grant };
@@ -58,8 +56,8 @@ export async function consumeAnswer(tx: Prisma.TransactionClient, orgId: string,
   requireAnswer(current);
   const result = await tx.studioTestPayment.updateMany({
     where: {
-      id: current.id, orgId, shopId: current.shopId, planId: current.planId, product: 'assistant',
-      status: 'succeeded', validUntil: { gt: new Date() }, answersUsed: { lt: current.answerLimit },
+      id: current.orderId, orgId, shopId: current.shopId, product: 'assistant', ...confirmedPayment,
+      validUntil: { gt: new Date() }, answersUsed: { lt: current.answerLimit },
     },
     data: { answersUsed: { increment: 1 } },
   });

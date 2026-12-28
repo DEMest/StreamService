@@ -17408,6 +17408,11 @@
             ],
             "description": "По умолчанию первый тариф выбранного продукта."
           },
+          "renewFrom": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Подтверждённая граница доступа из формы продления."
+          },
           "eventId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,128}$"
@@ -17502,7 +17507,11 @@
           },
           "validUntil": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Уже оплаченный срок, в том числе при ожидании продления."
+          },
+          "answersRemaining": {
+            "type": "number"
           }
         },
         "required": [

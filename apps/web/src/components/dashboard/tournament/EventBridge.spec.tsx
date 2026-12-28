@@ -237,3 +237,35 @@ it('даёт купить общий доступ прямо на шаге ин�
   });
   expect(assign).toHaveBeenCalledWith('https://yoomoney.ru/checkout/payments/test');
 });
+
+it('после возврата показывает оплаченный срок табло и позволяет открыть следующее продление без нового заказа', async () => {
+  const replaceState = jest.fn();
+  global.window = { location: { hash: '#board-payment', pathname: '/dashboard/events/cup', search: '?step=4' },
+    history: { replaceState } } as unknown as Window & typeof globalThis;
+  const checkout = '/api/v1/org/test-payments';
+  request.mockImplementation(async url => {
+    if (url === path) return Response.json(connected);
+    if (url === checkout + '/check') return Response.json({
+      plans: [{ id: 'secretary-month', product: 'secretary', days: 30, amountRub: 499 }],
+      products: [{ product: 'secretary', status: 'succeeded', validUntil: '2027-02-26T00:00:00.000Z' }],
+    });
+    return Response.json([]);
+  });
+  act(() => tree.update(<QueryClientProvider client={client}>
+    <PluginContext.Provider value={{ shop: { orgId: 'club' }, open: false, show: jest.fn() }}>
+      <EventBridge event={event} editVenues={jest.fn()} refresh={jest.fn()} />
+    </PluginContext.Provider>
+  </QueryClientProvider>));
+  await advance();
+  expect(replaceState).toHaveBeenCalledWith(undefined, '', '/dashboard/events/cup?step=4');
+  expect(content()).toContain('Оплата подтверждена');
+  expect(content()).toContain('25.02.2027');
+  expect(content()).toContain('Предпросмотр');
+  act(() => button('Скрыть тариф').props.onClick());
+  act(() => button('Продлить табло').props.onClick());
+  await advance();
+  expect(content()).toContain('27.03.2027');
+  expect(content()).toContain('Продлить за 499 ₽');
+  expect(request.mock.calls.some(([url]) => url === checkout)).toBe(false);
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+});

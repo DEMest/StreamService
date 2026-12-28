@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsString, Length, Matches, ValidateIf } from 'class-validator';
+import { IsISO8601, IsIn, IsString, Length, Matches, ValidateIf } from 'class-validator';
 import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 
 export const products = ['assistant', 'secretary'] as const;
@@ -37,6 +37,11 @@ export class TestPaymentInputDto {
   @IsIn(planIds)
   planId?: PlanId;
 
+  @ApiPropertyOptional({ format: 'date-time', description: 'Подтверждённая граница доступа из формы продления.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsISO8601({ strict: true })
+  renewFrom?: string;
+
   @ApiPropertyOptional({ pattern: EVENT_ID_PATTERN.source })
   @ValidateIf((_, value) => value !== undefined)
   @Matches(EVENT_ID_PATTERN)
@@ -67,8 +72,10 @@ export class TestProductDto {
   @ApiProperty({ enum: ['available', 'pending', 'succeeded', 'canceled'] })
   status: 'available' | 'pending' | 'succeeded' | 'canceled';
 
-  @ApiPropertyOptional({ format: 'date-time' })
+  @ApiPropertyOptional({ format: 'date-time', description: 'Уже оплаченный срок, в том числе при ожидании продления.' })
   validUntil?: string;
+
+  @ApiPropertyOptional() answersRemaining?: number;
 }
 
 export class TestPaymentsDto {

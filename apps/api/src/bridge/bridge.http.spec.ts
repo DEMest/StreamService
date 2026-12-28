@@ -176,6 +176,11 @@ postgres('Bridge, Студия и публичное табло', () => {
       } });
       await connect();
       expect((await sync({ states: [state(4)] })).status).toBe(200);
+      for (const status of ['pending', 'canceled']) {
+        await db.studioTestPayment.update({ where: { id, orgId }, data: { status, accessId: randomUUID() } });
+        expect((await get(studio())).paired).toBe(true);
+        expect((await sync({ states: [state(4)] })).status).toBe(200);
+      }
       await db.studioTestPayment.update({ where: { id, orgId }, data: { validUntil: new Date(0) } });
       expect((await sync({ states: [state(8)] })).status).toBe(401);
       expect((await post('/bridge/session', {}, device)).status).toBe(401);

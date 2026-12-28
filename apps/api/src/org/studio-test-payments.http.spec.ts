@@ -140,7 +140,7 @@ describePostgres('Тестовый магазин Студии через HTTP �
     get.mockResolvedValueOnce(payment({ status: 'succeeded', paid: true, captured_at: new Date(captured).toISOString() }));
     const until = new Date(captured + 7 * 86_400_000).toISOString();
     expect((await (await check()).json()).products).toContainEqual({
-      product: 'assistant', planId, status: 'succeeded', validUntil: until,
+      product: 'assistant', planId, status: 'succeeded', validUntil: until, answersRemaining: 100,
     });
     expect(await assistant()).toMatchObject({ testPaymentsEnabled: true, validUntil: until });
     expect(await assistant()).toMatchObject({ enabled: true, answerLimit: 100, answersRemaining: 100 });
@@ -272,6 +272,132 @@ describePostgres('Тестовый магазин Студии через HTTP �
     post.mockReset().mockResolvedValue(reply);
   }
 
+  function newAttempt() {
+    paymentId = randomUUID();
+    post.mockImplementationOnce(async (_url, data: any) => {
+      orderId = data.metadata.order_id;
+      return payment();
+    });
+  }
+
+  const settle = (captured = new Date()) => payment({ status: 'succeeded', paid: true, captured_at: captured.toISOString() });
+  const plusDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString();
+
+  it('прибавляет 100 ответов к оставшимся 80 и 7 дней к прежнему сроку ровно один раз', async () => {
+    await activate(20);
+    const { validUntil } = await assistant();
+    const first = orderId;
+    expect((await start('assistant-week', { renewFrom: 'wrong' })).status).toBe(400);
+    expect((await start('assistant-week', { renewFrom: plusDays(validUntil, 30) })).status).toBe(409);
+    expect(post).not.toHaveBeenCalled();
+    newAttempt();
+    expect(await (await start('assistant-week', { renewFrom: validUntil })).json()).toEqual({ confirmationUrl });
+    expect(orderId).not.toBe(first);
+    expect(await assistant()).toMatchObject({ validUntil, answersRemaining: 80, paymentPending: true });
+    expect(await (await start('assistant-week', { renewFrom: validUntil })).json()).toEqual({ confirmationUrl });
+    expect(post).toHaveBeenCalledTimes(1);
+    const paid = settle();
+    get.mockResolvedValueOnce(paid).mockResolvedValueOnce(paid);
+    await Promise.all([check(), check()]);
+    expect(await assistant()).toMatchObject({
+      validUntil: plusDays(validUntil, 7), answersRemaining: 180, answerLimit: 200,
+    });
+    expect((await start('assistant-week', { renewFrom: validUntil })).status).toBe(409);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('продолжает считать ответы во время смены тарифа и сохраняет старый пакет при отмене', async () => {
+    await activate(20);
+    const { validUntil } = await assistant();
+    newAttempt();
+    await start('assistant-month', { renewFrom: validUntil });
+    expect((await ask(0)).status).toBe(200);
+    expect(await assistant()).toMatchObject({ answerLimit: 100, answersRemaining: 79, validUntil });
+    get.mockResolvedValueOnce(payment({ status: 'canceled' }));
+    await check();
+    expect((await ask(1)).status).toBe(200);
+    expect(await assistant()).toEqual({
+      enabled: true, testPaymentsEnabled: true, validUntil, answerLimit: 100, answersRemaining: 78,
+    });
+    newAttempt();
+    await start('assistant-month', { renewFrom: validUntil });
+    get.mockImplementationOnce(async () => {
+      expect((await ask(2)).status).toBe(200);
+      return settle();
+    });
+    await check();
+    expect(await assistant()).toMatchObject({ answerLimit: 600, answersRemaining: 577, validUntil: plusDays(validUntil, 30) });
+  });
+
+  it('не переносит остаток, если ЮKassa приняла оплату уже по окончании доступа', async () => {
+    await activate(20);
+    const { validUntil } = await assistant();
+    newAttempt();
+    await start('assistant-month', { renewFrom: validUntil });
+    const later = new Date(plusDays(validUntil, 1));
+    get.mockResolvedValueOnce(settle(later));
+    await check();
+    expect(await assistant()).toMatchObject({ answersRemaining: 500, answerLimit: 500, validUntil: plusDays(validUntil, 31) });
+  });
+
+  it('сохраняет ответ, начатый до оплаты, и учитывает его ровно один раз после продления прежнего пакета', async () => {
+    await activate(20);
+    const { validUntil } = await assistant();
+    // Такой пакет куплен до появления отдельного общего лимита.
+    await prisma.studioTestPayment.update({ where: { id: orderId, orgId }, data: { answerLimit: null } });
+    post.mockImplementationOnce(async () => {
+      newAttempt();
+      expect((await start('assistant-month', { renewFrom: validUntil })).status).toBe(200);
+      get.mockResolvedValueOnce(settle());
+      await check();
+      return reply;
+    });
+    expect((await ask(0)).status).toBe(200);
+    expect(await assistant()).toMatchObject({ answerLimit: 600, answersRemaining: 579, validUntil: plusDays(validUntil, 30) });
+  });
+
+  it('подтверждает уже созданное продление и без возврата на сайт, не выставляет новый счёт', async () => {
+    await activate(20);
+    const { validUntil } = await assistant();
+    newAttempt();
+    expect((await start('assistant-week', { renewFrom: validUntil })).status).toBe(200);
+    const service = app.get(StudioTestPaymentsService);
+    get.mockResolvedValueOnce(settle());
+    await service.checkPending();
+    expect(await assistant()).toMatchObject({ answersRemaining: 180, validUntil: plusDays(validUntil, 7) });
+    get.mockClear();
+    await service.checkPending();
+    expect(get).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('продлевает табло и UWW от более поздней границы, не меняет ручную подписку и не отключает пульт', async () => {
+    const event = await prisma.event.create({ data: { orgId, sport: 'Борьба', level: 'local', title: 'Кубок' } });
+    const access = () => request('/v1/org/events/' + event.id + '/secretaries').then(r => r.json());
+    const manual = new Date('2086-01-01T00:00:00.000Z');
+    await prisma.organization.update({ where: { id: orgId }, data: { secretaryUntil: manual } });
+    const product = async () => (await (await check()).json()).products.find(p => p.product === 'secretary');
+    const buy = (renewFrom: string) => start('secretary-month', { eventId: event.id, entry: 'integration', renewFrom });
+    expect(await product()).toMatchObject({ validUntil: manual.toISOString() });
+    expect((await buy(manual.toISOString())).status).toBe(200);
+    get.mockResolvedValueOnce(settle());
+    const first = plusDays(manual.toISOString(), 30);
+    expect(await product()).toMatchObject({ validUntil: first, status: 'succeeded' });
+    expect((await prisma.organization.findUnique({ where: { id: orgId } })).secretaryUntil).toEqual(manual);
+    newAttempt();
+    expect((await buy(first)).status).toBe(200);
+    expect(await access()).toMatchObject({ secretaryUntil: first, canActivate: true });
+    get.mockResolvedValueOnce(payment({ status: 'canceled' }));
+    await check();
+    expect(await access()).toMatchObject({ secretaryUntil: first, canActivate: true });
+    newAttempt();
+    await buy(first);
+    get.mockResolvedValueOnce(settle());
+    expect(await product()).toMatchObject({ validUntil: plusDays(first, 30) });
+    expect((await buy(first)).status).toBe(409);
+    expect(await assistant()).toMatchObject({ enabled: false });
+  });
+
   it('считает только сохранённые ответы, даёт перечитать последний и купить следующий пакет', async () => {
     await activate(98);
     post.mockRejectedValueOnce(new Error('timeout'));
@@ -288,11 +414,7 @@ describePostgres('Тестовый магазин Студии через HTTP �
     expect((await direct()).status).toBe(403);
     expect(post).toHaveBeenCalledTimes(3);
     const old = orderId;
-    post.mockImplementationOnce(async (_url, data: any) => {
-      orderId = data.metadata.order_id;
-      return payment();
-    });
-    paymentId = randomUUID();
+    newAttempt();
     expect((await start('assistant-month')).status).toBe(200);
     expect(orderId).not.toBe(old);
     expect(await assistant()).toMatchObject({ enabled: true, paymentPending: true, answerLimit: 100, answersRemaining: 0 });
@@ -307,15 +429,11 @@ describePostgres('Тестовый магазин Студии через HTTP �
   it('после отмены продления оставляет только историю до конца уже оплаченного срока', async () => {
     await activate(100);
     const { validUntil } = await assistant();
-    post.mockImplementationOnce(async (_url, data: any) => {
-      orderId = data.metadata.order_id;
-      return payment();
-    });
-    paymentId = randomUUID();
+    newAttempt();
     expect((await start('assistant-month')).status).toBe(200);
     get.mockResolvedValueOnce(payment({ status: 'canceled' }));
     expect((await (await check()).json()).products).toContainEqual({
-      product: 'assistant', status: 'canceled', planId: 'assistant-month',
+      product: 'assistant', status: 'canceled', planId: 'assistant-month', validUntil, answersRemaining: 0,
     });
     expect(await assistant()).toEqual({ enabled: true, testPaymentsEnabled: true, validUntil, answerLimit: 100, answersRemaining: 0 });
     expect((await request(chat)).status).toBe(200);

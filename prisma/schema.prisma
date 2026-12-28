@@ -254,7 +254,7 @@ model Organization {
   @@index([ownerAccountId])
 }
 
-/// Последняя попытка на каждый плагин в тестовом магазине. Боевые доступы выдаются отдельно.
+/// Последняя попытка оплаты и подтверждённый доступ на каждый плагин тестового магазина.
 model StudioTestPayment {
   id         String       @id @default(uuid())
   orgId      String
@@ -262,6 +262,9 @@ model StudioTestPayment {
   shopId     String
   product    String
   planId     String?
+  /// Идентификатор непрерывного доступа, пока id меняется при каждой попытке продления.
+  accessId   String?
+  answerLimit Int?
   answersUsed Int         @default(0)
   paymentId  String?      @unique
   status     String       @default("pending")

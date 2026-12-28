@@ -3328,6 +3328,11 @@ export interface components {
              * @enum {string}
              */
             planId?: "assistant-week" | "assistant-month" | "secretary-month";
+            /**
+             * Format: date-time
+             * @description Подтверждённая граница доступа из формы продления.
+             */
+            renewFrom?: string;
             eventId?: string;
             /** @enum {string} */
             entry?: "secretary" | "integration";
@@ -3356,8 +3361,12 @@ export interface components {
             planId?: "assistant-week" | "assistant-month" | "secretary-month";
             /** @enum {string} */
             status: "available" | "pending" | "succeeded" | "canceled";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Уже оплаченный срок, в том числе при ожидании продления.
+             */
             validUntil?: string;
+            answersRemaining?: number;
         };
         TestPaymentsDto: {
             /**
