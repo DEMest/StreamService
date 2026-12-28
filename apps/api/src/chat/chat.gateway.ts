@@ -8,6 +8,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { SessionAccessService } from '../auth/session-access.service';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
@@ -54,6 +55,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   constructor(
     private chat: ChatService,
     private jwt: JwtService,
+    private readonly sessions: SessionAccessService,
   ) {}
 
   afterInit(server: Server) {
@@ -77,6 +79,17 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   handleConnection(client: Socket) {
     this.logger.log(`Socket connected: ${client.id}`);
     this.emitAuthState(client);
+    if (client.data.user) {
+      // Каждая реплика проверяет сессию перед обработкой события. После отзыва
+      // подключение остаётся гостевым, права из handshake больше не действуют.
+      client.use(async (_packet, next) => {
+        if (client.data.user) {
+          await this.authenticateSocket(client);
+          if (!client.data.user) this.emitAuthState(client);
+        }
+        next();
+      });
+    }
   }
 
   /** Access JWT до событий; битый/expired → аноним + `authFailure` для сигнала `auth`. */
@@ -109,6 +122,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         client.data.authFailure = 'invalid';
         return;
       }
+      await this.sessions.check(payload);
       client.data.user = payload;
       delete client.data.authFailure;
     } catch (err) {

@@ -8,9 +8,13 @@ import * as bcrypt from 'bcrypt';
 const hash = (p: string) => bcrypt.hashSync(p, 10);
 
 const mockPrisma = {
+  $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma),
+  $executeRaw: jest.fn(),
   user: { findUnique: jest.fn() },
   staffSession: { deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }) },
   organization: { findUnique: jest.fn() },
+  orgSession: { create: jest.fn().mockResolvedValue({ id: 'org-session' }) },
+  authRollout: { findFirst: jest.fn().mockResolvedValue(null) },
 };
 
 const mockJwt = {

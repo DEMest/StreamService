@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -175,7 +176,9 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
       expect(await me(bearer(session.accessToken))).not.toHaveProperty('staffId');
     }
     await prisma.user.update({ where: { id: admin.id }, data: { role: 'ad_manager' } });
-    expect(await me({ cookie })).not.toHaveProperty('staffId');
+    expect((await fetch(base + '/v1/auth/me', { headers: { cookie } })).status).toBe(401);
+    const changed = await (await login('renamed-admin')).json();
+    expect(await me(bearer(changed.accessToken))).not.toHaveProperty('staffId');
   }, 60000);
 
   describe('Переход из профиля в служебный кабинет', () => {
@@ -244,9 +247,11 @@ describePostgres('аккаунт через HTTP и PostgreSQL', () => {
 
     it('обновляет старые cookie без идентификатора сессии перед переходом', async () => {
       const name = 'legacy-manager';
-      await prisma.user.create({ data: { login: name, role: 'ad_manager', passwordHash: await bcrypt.hash(password, 4) } });
-      // Токены приложения сохраняют прежний формат служебных JWT.
-      const { accessToken, refreshToken } = await (await login(name)).json();
+      const user = await prisma.user.create({ data: { login: name, role: 'ad_manager', passwordHash: await bcrypt.hash(password, 4) } });
+      // Прежний формат без staffSessionId может остаться только от предыдущей версии.
+      const jwt = app.get(JwtService);
+      const accessToken = jwt.sign({ sub: user.id, role: user.role, type: 'access' });
+      const refreshToken = jwt.sign({ sub: user.id, role: user.role, type: 'refresh' });
       const cookie = `access_token=${accessToken}; refresh_token=${refreshToken}`;
       expect((await fetch(base + '/v1/auth/me', { headers: { cookie } })).status).toBe(200);
       expect((await post('panel-ticket', {}, { cookie })).status).toBe(401);

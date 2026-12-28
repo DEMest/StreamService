@@ -156,3 +156,34 @@ it('при ошибке продления оставляет выбранную
   act(() => tree.root.findByProps({ children: 'Отмена' }).props.onClick());
   expect(toggle('school').children.join('')).toContain('31.12.2026 (UTC)');
 });
+
+it('при включённых приглашениях создаёт клуб по почте без пароля и объясняет сбой доставки', async () => {
+  const post = jest.spyOn(api, 'post').mockResolvedValue({ orgId: 'new', delivered: false });
+  try {
+    client.setQueryData(['owner-invitations-admin'], { enabled: true, pending: [] });
+    await flush();
+    act(() => tree.root.findAllByType('button').find(node => node.children.includes('Новая организация'))!.props.onClick());
+    expect(tree.root.findAllByProps({ type: 'password' })).toHaveLength(0);
+    const data = new FormData();
+    data.set('slug', 'new-club');
+    data.set('email', 'owner@example.test');
+    const formData = jest.spyOn(globalThis, 'FormData').mockImplementation(() => data);
+    try {
+      act(() => tree.root.findByType('form').props.onSubmit({ preventDefault: jest.fn() }));
+      await flush();
+    } finally { formData.mockRestore(); }
+    expect(post).toHaveBeenCalledWith('/v1/admin/owner-invitations', { slug: 'new-club', email: 'owner@example.test' });
+    expect(JSON.stringify(tree.toJSON())).toContain('письмо не отправлено');
+  } finally { post.mockRestore(); }
+});
+
+it('адрес главного администратора в списке служебных аккаунтов не редактируется', async () => {
+  jest.mocked(api.get).mockResolvedValueOnce([
+    { id: '1', login: 'root', main: true, role: 'superadmin', email: 'info@example.test' },
+    { id: '2', login: 'editor', role: 'ad_manager', email: null },
+  ]);
+  act(() => tree.root.findAllByType('button').find(node => node.children.includes('Служебные аккаунты'))!.props.onClick());
+  await flush();
+  expect(tree.root.findAllByProps({ type: 'email' })).toHaveLength(1);
+  expect(JSON.stringify(tree.toJSON())).toContain('info@example.test');
+});

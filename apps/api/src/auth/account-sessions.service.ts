@@ -6,6 +6,7 @@ import { version } from '../common/legal-version.json';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertCurrentConsent, LEGACY_ACCOUNT_DOMAIN, needsConsent } from './account-identity';
 import type { AccountStateDto } from './account.dto';
+import { assertVerification, SessionInfo } from './session-info';
 import type { JwtPayload } from './auth.service';
 
 const ACCESS_TTL = '1h';
@@ -18,6 +19,7 @@ const accountSelect = {
   publicId: true,
   email: true,
   emailVerifiedAt: true,
+  emailLoginRequired: true,
   credentialVersion: true,
   consentAt: true,
   consentVersion: true,
@@ -29,7 +31,7 @@ const accountSelect = {
   },
   organizations: {
     where: { isActive: true },
-    select: { id: true, slug: true, name: true },
+    select: { id: true, slug: true, name: true, legacyLoginEnabled: true },
     orderBy: { slug: 'asc' },
   },
 } satisfies Prisma.AccountSelect;
@@ -51,7 +53,7 @@ export function accountState(account: SessionAccount): AccountStateDto {
     consentVersion: version,
     needsContextSelection: account.organizations.length > 0 &&
       (!account.contextSelected || (!!preferred && !account.organizations.some((org) => org.id === preferred))),
-    organizations: account.organizations,
+    organizations: account.organizations.map(({ id, slug, name }) => ({ id, slug, name })),
   };
 }
 
@@ -66,17 +68,21 @@ export class AccountSessionsService {
     private readonly jwt: JwtService,
   ) {}
 
-  async open(accountId: string, credentialVersion: number) {
-    const account = await this.prisma.account.findUniqueOrThrow({
+  async open(
+    accountId: string, credentialVersion: number, info: SessionInfo = {}, db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const account = await db.account.findUniqueOrThrow({
       where: { id: accountId },
       select: accountSelect,
     });
     if (credentialVersion !== account.credentialVersion || !this.canAuthenticate(account)) {
       throw new UnauthorizedException('Войдите заново');
     }
-    await this.prisma.accountSession.deleteMany({ where: { accountId, expiresAt: { lte: new Date() } } });
-    const data = await this.prisma.accountSession.create({
+    assertVerification(account.emailLoginRequired, info.verifiedUntil);
+    await db.accountSession.deleteMany({ where: { accountId, expiresAt: { lte: new Date() } } });
+    const data = await db.accountSession.create({
       data: {
+        ...info,
         id: randomUUID(),
         accountId,
         credentialVersion,
@@ -89,8 +95,9 @@ export class AccountSessionsService {
   }
 
   private canAuthenticate(account: SessionAccount): boolean {
-    return !!account.emailVerifiedAt ||
-      (account.email.endsWith(LEGACY_ACCOUNT_DOMAIN) && account.organizations.length > 0);
+    return account.email.endsWith(LEGACY_ACCOUNT_DOMAIN)
+      ? account.organizations.some(org => org.legacyLoginEnabled)
+      : !!account.emailVerifiedAt;
   }
 
   private async load(payload: JwtPayload): Promise<AccountSessionRecord> {
@@ -105,6 +112,7 @@ export class AccountSessionsService {
         session.credentialVersion !== session.account.credentialVersion || !this.canAuthenticate(session.account)) {
       throw new UnauthorizedException('Сессия аккаунта завершена');
     }
+    assertVerification(session.account.emailLoginRequired, session.verifiedUntil);
     return session;
   }
 

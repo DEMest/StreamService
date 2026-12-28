@@ -1,6 +1,7 @@
 import { Controller, Get, Global, Module, ServiceUnavailableException } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { StudioChatModule } from './studio-chat.module';
@@ -35,8 +36,8 @@ class AssistantHealthController {
     }),
     StudioChatModule,
   ],
-  providers: [AccountSessionsService],
-  exports: [JwtModule, AccountSessionsService],
+  providers: [AccountSessionsService, SessionAccessService],
+  exports: [JwtModule, SessionAccessService],
   controllers: [AssistantHealthController],
 })
 export class StudioAssistantModule {}

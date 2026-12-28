@@ -55,13 +55,13 @@ export class MailService {
     return this.deliver(this.recipient(), subject, text, true);
   }
 
-  async sendTo(recipient: string, subject: string, text: string): Promise<boolean> {
+  async sendTo(recipient: string, subject: string, text: string, html?: string): Promise<boolean> {
     if (!this.canSendToRecipient()) return false;
-    return this.deliver({ name: '', address: recipient }, subject, text, false);
+    return this.deliver({ name: '', address: recipient }, subject, text, false, html);
   }
 
   private async deliver(
-    to: string | { name: string; address: string }, subject: string, text: string, logDetails: boolean,
+    to: string | { name: string; address: string }, subject: string, text: string, logDetails: boolean, html?: string,
   ): Promise<boolean> {
     try {
       await this.transport().sendMail({
@@ -69,6 +69,7 @@ export class MailService {
         to,
         subject,
         text,
+        ...(html && { html }),
       });
       return true;
     } catch (error) {

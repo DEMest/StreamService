@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -22,7 +23,7 @@ describe('геокодирование в Студии через HTTP', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-geocode-test' })],
       controllers: [StudioGeocodeController],
-      providers: [StudioEventAccess, StudioGeocodeService, { provide: PrismaService, useValue: { organization } }],
+      providers: [{ provide: SessionAccessService, useValue: { check: jest.fn() } }, StudioEventAccess, StudioGeocodeService, { provide: PrismaService, useValue: { organization } }],
     }).compile();
     const jwt = moduleRef.get(JwtService);
     organizerToken = jwt.sign({ sub: 'studio', orgId: 'studio', role: 'org_admin' });

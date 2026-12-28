@@ -10,6 +10,10 @@ datasource db {
 model User {
   id           String   @id @default(cuid())
   login        String   @unique
+  email        String?
+  emailVerifiedAt DateTime?
+  emailLoginRequired Boolean @default(false)
+  activationPending Boolean @default(false)
   passwordHash String
   /// 'superadmin' | 'ad_manager'. Рекламный менеджер — не администратор
   /// платформы: ему доступна только вкладка рекламы (см. Ad.ownerId).
@@ -29,6 +33,10 @@ model MainAdminIdentity {
 }
 
 model StaffSession {
+  clientLabel   String    @default("Устройство")
+  lastSeenAt    DateTime  @default(now())
+  verifiedUntil DateTime?
+  deviceId      String?
   id        String   @id @default(uuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -48,11 +56,43 @@ model PanelTicket {
   @@index([expiresAt])
 }
 
+/// Короткоживущая попытка. В HTTP возвращается только случайный прообраз id.
+model EmailChallenge {
+  id         String   @id
+  purpose    String
+  subject    String
+  email      String
+  credential String
+  client     String
+  details    Json
+  codeHash   String
+  attempts   Int      @default(0)
+  sentAt     DateTime
+  expiresAt  DateTime
+
+  @@index([subject])
+  @@index([expiresAt])
+}
+
+/// Общие для реплик лимиты. Сохраняются только отпечатки адресата и аккаунта.
+model EmailCodeEvent {
+  id         String   @id @default(uuid())
+  target     String
+  subject    String
+  failed     Boolean
+  createdAt  DateTime @default(now())
+
+  @@index([target, createdAt])
+  @@index([subject, createdAt])
+  @@index([createdAt])
+}
+
 model Account {
   id                String           @id @default(cuid())
   publicId          String?          @unique
   publicProfile     Boolean          @default(false)
   email             String           @unique
+  emailLoginRequired Boolean @default(false)
   passwordHash      String
   displayName       String
   avatarPath        String?
@@ -69,6 +109,8 @@ model Account {
   createdAt         DateTime         @default(now())
   organizations     Organization[]
   sessions          AccountSession[]
+  recoveryCodes     RecoveryCode[]
+  codesIssuedAt     DateTime?
   boutLikes         BoutLike[]
   boutComments      BoutComment[]
   tournamentSubscriptions TournamentSubscription[]
@@ -90,7 +132,33 @@ model AccountPublicIdReservation {
   publicId String @id
 }
 
+model RecoveryCode {
+  codeHash  String  @id
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+/// Разовое разрешение завершить конкретное действие, без полномочий сессии.
+model AuthGrant {
+  id         String   @id
+  subject    String
+  purpose    String
+  client     String
+  credential String
+  details    Json
+  expiresAt  DateTime
+
+  @@index([subject])
+  @@index([expiresAt])
+}
+
 model AccountSession {
+  clientLabel   String    @default("Устройство")
+  lastSeenAt    DateTime  @default(now())
+  verifiedUntil DateTime?
+  deviceId      String?
   id                String   @id
   accountId         String
   account           Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -102,7 +170,60 @@ model AccountSession {
   @@index([accountId, expiresAt])
 }
 
+model OrgSession {
+  id          String       @id @default(uuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  clientLabel String
+  lastSeenAt  DateTime     @default(now())
+  expiresAt   DateTime
+
+  @@index([orgId, expiresAt])
+}
+
+model TrustedDevice {
+  id          String   @id @default(uuid())
+  subject     String
+  credential  String
+  secretHash  String   @unique
+  clientLabel String
+  confirmedAt DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([subject, expiresAt])
+}
+
+/// Этапы, включённые после проверки на стенде. Пустая таблица сохраняет прежний вход.
+model AuthRollout {
+  name      String   @id
+  startedAt DateTime @default(now())
+}
+
+model OwnerInvitation {
+  orgId        String       @id
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email        String
+  createdAt    DateTime     @default(now())
+  expiresAt    DateTime
+
+  @@index([email, expiresAt])
+}
+
+model OwnershipAudit {
+  id        BigInt   @id @default(autoincrement())
+  orgId     String
+  accountId String
+  action    String
+  result    String
+  createdAt DateTime @default(now())
+
+  @@index([orgId, createdAt])
+}
+
 model Organization {
+  legacyLoginEnabled Boolean @default(true)
+  directSessions     OrgSession[]
+  ownerInvitation    OwnerInvitation?
   overviewLayout Json?
   id             String        @id @default(cuid())
   slug           String        @unique

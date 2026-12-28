@@ -18,6 +18,7 @@ import { AccountService } from './account.service';
 import { AccountSessionsService } from './account-sessions.service';
 import { sessionBody, wantsBodyTokens } from './auth-response';
 import { LogoutDto, SessionDto } from './auth.dto';
+import { SignInSessionDto } from './email-login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 @ApiTags('auth')
@@ -48,16 +49,18 @@ export class AccountAuthController {
 
   @Post('verify-email')
   @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
   @ApiHeader({ name: APP_CLIENT_HEADER, required: false, schema: { type: 'string', enum: [APP_CLIENT_VALUE] } })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiServiceUnavailableResponse({ type: ApiErrorDto })
-  @ApiOkResponse({ type: SessionDto, description: 'Подтверждает ссылку с паролем регистрации и открывает сессию.' })
+  @ApiOkResponse({ type: SignInSessionDto, description: 'Подтверждает ссылку с паролем регистрации и открывает сессию.' })
   async verifyEmail(
     @Req() req: AccountRequest,
     @Body() body: AccountVerificationDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<SessionDto> {
-    return sessionBody(res, await this.accounts.verifyEmail(body), wantsBodyTokens(req));
+  ): Promise<SignInSessionDto> {
+    const session = await this.accounts.verifyEmail(body);
+    return { ...sessionBody(res, session, wantsBodyTokens(req)), recoveryCodes: session.recoveryCodes };
   }
 
   @Post('forgot-password')

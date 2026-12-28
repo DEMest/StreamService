@@ -1,5 +1,5 @@
 import {
-  Body, Controller, ForbiddenException, Get, Header, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards,
+  Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiHeader,
@@ -8,6 +8,8 @@ import {
 import { Response } from 'express';
 import { APP_CLIENT_HEADER, APP_CLIENT_VALUE } from './access-token';
 import { AD_MANAGER_ROLE, AuthService } from './auth.service';
+import { OwnershipService } from './ownership.service';
+import { clientLabel } from './session-info';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Roles } from './roles.decorator';
 import { RolesGuard } from './roles.guard';
@@ -22,10 +24,11 @@ import {
 @ApiTags('auth')
 @Controller('v1/auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(private auth: AuthService, @Optional() private readonly ownership?: OwnershipService) {}
 
   @Post('login')
   @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
   @ApiHeader({ name: APP_CLIENT_HEADER, required: false, schema: { type: 'string', enum: [APP_CLIENT_VALUE] } })
   @ApiOkResponse({
     type: SessionDto,
@@ -33,14 +36,14 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiUnauthorizedResponse({ type: ApiErrorDto })
-  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'EMAIL_CODE_REQUIRED для защищённого входа, EMAIL_VERIFICATION_REQUIRED до подтверждения регистрации.' })
   async login(
     @Req() req: AccountRequest,
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionDto> {
     const app = wantsBodyTokens(req);
-    const result = await this.auth.login(body.login, body.password, { staffOnly: body.staffOnly, app });
+    const result = await this.auth.login(body.login, body.password, { staffOnly: body.staffOnly, app, label: clientLabel(req) });
     return sessionBody(res, result, app);
   }
 
@@ -83,6 +86,7 @@ export class AuthController {
    */
   @Post('refresh')
   @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ security: [{ refreshCookie: [] }, {}] })
   @ApiBody({ type: RefreshSessionDto, required: false })
   @ApiOkResponse({
@@ -91,6 +95,7 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'SESSION_CONFIRM_REQUIRED после истечения срока проверки.' })
   async refresh(
     @Req() req: AccountRequest,
     @Body() body: RefreshSessionDto,
@@ -138,6 +143,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiCookieAuth('accessCookie')
   @ApiOkResponse({ type: CurrentUserDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'SESSION_CONFIRM_REQUIRED после истечения срока проверки.' })
   @ApiUnauthorizedResponse({
     type: ApiErrorDto,
     headers: {
@@ -148,9 +154,12 @@ export class AuthController {
     },
   })
   async me(@Req() req: AccountRequest): Promise<CurrentUserDto> {
-    const { sessionId, staffSessionId, jti, ...user } = req.user!;
+    const { sessionId, staffSessionId, orgSessionId, jti, ...user } = req.user!;
     return {
       ...user,
+      organizationSecurity: await this.ownership?.state(req),
+      hasOwnerInvitations: await this.ownership?.invited(req),
+      emailLoginRequired: req.accountSession?.account.emailLoginRequired || undefined,
       staffId: user.role === 'superadmin' ? await this.auth.staffId(user.sub) : undefined,
       ...(req.accountSession && { account: accountState(req.accountSession.account) }),
       type: user.type === 'access' ? 'access' : undefined,

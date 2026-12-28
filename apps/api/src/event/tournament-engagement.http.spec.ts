@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import * as cookieParser from 'cookie-parser';
 import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import { configureApi } from '../common/api/configure-api';
 import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
@@ -57,7 +58,7 @@ describePostgres('лайки, комментарии, подписки и уве
       imports: [JwtModule.register({ secret: 'tournament-engagement-test' })],
       controllers: [EventFeedController, TournamentEngagementController, PublicStreamsController, BoutCommentsController],
       providers: [
-        AccountSessionsService, EventFeedService, EventLifecycleService, PublicService,
+        AccountSessionsService, SessionAccessService, EventFeedService, EventLifecycleService, PublicService,
         TournamentEngagementService, TournamentStartEmailService, BoutCommentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mail },

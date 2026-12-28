@@ -541,6 +541,7 @@ pnpm --filter api test --runInBand --testPathPatterns=stream
 - `S3_*` — S3-совместимое хранилище архива (endpoint внутренний и публичный,
   ключи, бакет).
 - `SMTP_*`/`MAIL_*` — почта через хостинг регистратора домена.
+- `AUTH_EMAIL_SECRET` — отдельный секрет API для [входа с кодом и восстановления](docs/email-login-rollout.md). При запуске через Compose добавьте `docker-compose.auth.yml` к используемым файлам конфигурации перед подключением первой группы.
 - `SITE_URL`, `GOOGLE_SITE_VERIFICATION`, `YANDEX_VERIFICATION`,
   `INDEXNOW_KEY`, `GOOGLE_INDEXING_CREDENTIALS` — SEO/индексация.
 - `UPLINK_MBPS`, `CAPACITY_HEADROOM`, `NGINX_LOG_PATH`, `TELEGRAM_*` —

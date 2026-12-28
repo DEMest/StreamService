@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -40,6 +41,7 @@ describe('HLS из карточки турнира', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [EventFeedController, RecordingController],
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         EventFeedService, LiveAccessCache,
         { provide: PrismaService, useValue: prisma },
         { provide: ImageService, useValue: {} },

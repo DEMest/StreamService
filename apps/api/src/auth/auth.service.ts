@@ -1,12 +1,23 @@
 import { Injectable, Optional, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { Prisma, User } from '@prisma/client';
+import type { Account, Organization, Prisma, User } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
+import { ApiException } from '../common/api/api-error';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
+import { assertLegacySessionAllowed, assertVerification, ended, lockSessionOwner, SessionInfo } from './session-info';
 import { AccountService } from './account.service';
 import { AccountSessionsService } from './account-sessions.service';
 import type { PanelSessionDto, PanelTicketDto } from './auth.dto';
+
+export type Principal =
+  | { kind: 'account'; record: Account }
+  | { kind: 'staff'; record: User }
+  | { kind: 'org'; record: Organization };
+
+export function requiresCode(principal: Principal) {
+  return principal.kind !== 'org' && principal.record.emailLoginRequired;
+}
 
 export interface JwtPayload {
   sub: string;
@@ -14,6 +25,7 @@ export interface JwtPayload {
   accountId?: string;
   sessionId?: string;
   staffSessionId?: string;
+  orgSessionId?: string;
   jti?: string;
   orgId?: string;
   orgSlug?: string;
@@ -49,7 +61,7 @@ function ticketHash(ticket: string) {
   return createHash('sha256').update(ticket).digest('hex');
 }
 
-function staffSessionError(error: { code?: string }): never {
+function sessionError(error: { code?: string }): never {
   if (error.code === 'P2025') throw new UnauthorizedException('Войдите заново');
   throw error;
 }
@@ -74,8 +86,8 @@ export class AuthService {
     @Optional() private accountSessions?: AccountSessionsService,
   ) {}
 
-  async staffId(userId: string): Promise<string | undefined> {
-    const identity = await this.prisma.mainAdminIdentity.findUnique({
+  async staffId(userId: string, db: Prisma.TransactionClient = this.prisma): Promise<string | undefined> {
+    const identity = await db.mainAdminIdentity.findUnique({
       where: { userId, user: { role: 'superadmin' } }, select: { staffId: true },
     });
     return identity?.staffId;
@@ -100,12 +112,18 @@ export class AuthService {
     };
   }
 
-  private async startStaffSession(user: Pick<User, 'id' | 'role' | 'login'>, app: boolean) {
-    if (app) return this.staffTokens(user);
-    await this.prisma.staffSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    const { id } = await this.prisma.staffSession.create({
-      data: { userId: user.id, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
-    });
+  private async startStaffSession(user: User, info: SessionInfo, db: Prisma.TransactionClient) {
+    assertVerification(user.emailLoginRequired, info.verifiedUntil);
+    await db.staffSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
+    const { id } = await db.staffSession.create({
+      data: {
+        ...info, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000),
+        user: { connect: {
+          id: user.id, role: user.role, passwordHash: user.passwordHash,
+          activationPending: false, emailLoginRequired: user.emailLoginRequired,
+        } },
+      },
+    }).catch(sessionError);
     return this.staffTokens(user, id);
   }
 
@@ -115,22 +133,34 @@ export class AuthService {
     const session = await this.prisma.staffSession.update({
       where: { ...where, expiresAt: { gt: new Date() } },
       data: { expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
-      select: { id: true, user: { select: { id: true, role: true, login: true } } },
-    }).catch(staffSessionError);
+      select: {
+        id: true, verifiedUntil: true,
+        user: { select: { id: true, role: true, login: true, emailLoginRequired: true } },
+      },
+    }).catch(sessionError);
+    assertVerification(session.user.emailLoginRequired, session.verifiedUntil);
     return this.staffTokens(session.user, session.id);
   }
 
   async login(
     login: string,
     password: string,
-    { staffOnly = false, app = false }: { staffOnly?: boolean; app?: boolean } = {},
+    { staffOnly = false, app = false, label }: { staffOnly?: boolean; app?: boolean; label?: string } = {},
   ) {
+    const principal = await this.checkCredentials(login, password, staffOnly);
+    if (requiresCode(principal)) {
+      throw new ApiException(403, 'EMAIL_CODE_REQUIRED', 'Обновите приложение или войдите на сайте с кодом из письма');
+    }
+    return this.open(principal, { clientLabel: label ?? (app ? 'Приложение' : 'Браузер') });
+  }
+
+  async checkCredentials(login: string, password: string, staffOnly = false): Promise<Principal> {
     // Сначала проверяем обе служебные роли.
     const user = await this.prisma.user.findUnique({ where: { login } });
     if (user) {
       const valid = await bcrypt.compare(password, user.passwordHash);
-      if (!valid) throw new UnauthorizedException('Invalid credentials');
-      return this.startStaffSession(user, app);
+      if (!valid || user.activationPending) throw new UnauthorizedException('Invalid credentials');
+      return { kind: 'staff', record: user };
     }
 
     // У служебного кабинета своя сессия. Не заменяем её сессией организации
@@ -140,17 +170,39 @@ export class AuthService {
     // Try org_admin
     const org = await this.prisma.organization.findUnique({ where: { slug: login } });
     if (!org) {
-      if (this.accounts && login.includes('@')) return this.accounts.login(login, password);
+      if (this.accounts && login.includes('@')) {
+        return { kind: 'account', record: await this.accounts.checkPassword(login, password) };
+      }
       throw new UnauthorizedException('Invalid credentials');
     }
-    if (!org.isActive) throw new UnauthorizedException('Organization is disabled');
+    if (!org.isActive || org.legacyLoginEnabled === false) throw new UnauthorizedException('Invalid credentials');
     const valid = await bcrypt.compare(password, org.passwordHash);
     if (!valid) throw new UnauthorizedException('Invalid credentials');
+    return { kind: 'org', record: org };
+  }
+
+  async open(principal: Principal, info: SessionInfo, db: Prisma.TransactionClient = this.prisma) {
+    if (principal.kind === 'account') {
+      return this.accountSessions!.open(principal.record.id, principal.record.credentialVersion, info, db);
+    }
+    if (principal.kind === 'staff') return this.startStaffSession(principal.record, info, db);
+    const org = principal.record;
+    const session = await db.orgSession.create({
+      data: {
+        org: { connect: { id: org.id, passwordHash: org.passwordHash, legacyLoginEnabled: true, isActive: true } },
+        clientLabel: info.clientLabel ?? 'Браузер', expiresAt: new Date(Date.now() + REFRESH_TTL * 1000),
+      },
+    }).catch(sessionError);
+    return this.orgTokens(org, session.id);
+  }
+
+  private async orgTokens(org: Organization, orgSessionId: string) {
     const base: Omit<JwtPayload, 'type'> = {
       sub: org.id,
       role: 'org_admin',
       orgId: org.id,
       orgSlug: org.slug,
+      orgSessionId,
     };
     const accessToken = await this.signAccess(base);
     const refreshToken = await this.signRefresh(base);
@@ -181,7 +233,7 @@ export class AuthService {
         tokenHash: ticketHash(ticket), role, expiresAt: new Date(now.getTime() + PANEL_TICKET_TTL_MS),
         session: { connect: { id: staffSessionId, userId: sub, user: { role } } },
       },
-    }).catch(staffSessionError);
+    }).catch(sessionError);
     return { ticket, origin };
   }
 
@@ -197,7 +249,7 @@ export class AuthService {
     return this.renewStaffSession({ id: sessionId, user: { role } });
   }
 
-  private async verifyRefresh(rawRefresh: string) {
+  async verifyRefresh(rawRefresh: string) {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(rawRefresh);
@@ -222,32 +274,36 @@ export class AuthService {
     // перечитывается из БД, поэтому разделять их незачем.
     if (payload.role === 'superadmin' || payload.role === AD_MANAGER_ROLE) {
       if (payload.staffSessionId) {
-        return this.renewStaffSession({ id: payload.staffSessionId, userId: payload.sub });
+        return this.renewStaffSession({ id: payload.staffSessionId, userId: payload.sub, user: { role: payload.role } });
       }
-      const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-      if (!user) throw new UnauthorizedException('User not found');
-      return this.startStaffSession(user, app);
+      return this.prisma.$transaction(async tx => {
+        const subject = 'staff:' + payload.sub;
+        await lockSessionOwner(tx, subject);
+        await assertLegacySessionAllowed(tx, subject);
+        const user = await tx.user.findUnique({ where: { id: payload.sub } });
+        if (!user || user.emailLoginRequired || user.role !== payload.role) ended();
+        return this.startStaffSession(user, { clientLabel: app ? 'Приложение' : 'Браузер' }, tx);
+      });
     }
     if (payload.role === 'org_admin') {
       const org = await this.prisma.organization.findUnique({
         where: { id: payload.orgId ?? '' },
       });
-      if (!org) throw new UnauthorizedException('Org not found');
-      if (!org.isActive) throw new UnauthorizedException('Organization is disabled');
-      const base: Omit<JwtPayload, 'type'> = {
-        sub: org.id,
-        role: 'org_admin',
-        orgId: org.id,
-        orgSlug: org.slug,
-      };
-      return {
-        accessToken: await this.signAccess(base),
-        refreshToken: await this.signRefresh(base),
-        role: 'org_admin' as const,
-        orgId: org.id,
-        orgSlug: org.slug,
-        login: org.slug,
-      };
+      if (!org || !org.isActive || !org.legacyLoginEnabled || payload.sub !== org.id) ended();
+      if (!payload.orgSessionId) {
+        return this.prisma.$transaction(async tx => {
+          const subject = 'org:' + payload.sub;
+          await lockSessionOwner(tx, subject);
+          await assertLegacySessionAllowed(tx, subject);
+          return this.open({ kind: 'org', record: org }, { clientLabel: app ? 'Приложение' : 'Браузер' }, tx);
+        });
+      }
+      const updated = await this.prisma.orgSession.updateMany({
+        where: { id: payload.orgSessionId, orgId: org.id, expiresAt: { gt: new Date() } },
+        data: { expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
+      });
+      if (!updated.count) ended();
+      return this.orgTokens(org, payload.orgSessionId);
     }
     throw new UnauthorizedException('Unknown role');
   }
@@ -261,6 +317,8 @@ export class AuthService {
     }
     if (payload.staffSessionId) {
       await this.prisma.staffSession.deleteMany({ where: { id: payload.staffSessionId, userId: payload.sub } });
+    } else if (payload.orgSessionId) {
+      await this.prisma.orgSession.deleteMany({ where: { id: payload.orgSessionId, orgId: payload.sub } });
     } else {
       await this.accountSessions?.revoke(payload);
     }

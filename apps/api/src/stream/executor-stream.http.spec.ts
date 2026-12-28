@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import * as cookieParser from 'cookie-parser';
 import { AccountSessionsService } from '../auth/account-sessions.service';
+import { SessionAccessService } from '../auth/session-access.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ChatService } from '../chat/chat.service';
 import { configureApi } from '../common/api/configure-api';
@@ -83,7 +84,7 @@ describePostgres('выборочный доступ к каналам через
       imports: [JwtModule.register({ secret: randomUUID() })],
       controllers: [ExecutorStreamController, StreamController, OrgController, RecordingController],
       providers: [
-        AccountSessionsService, StreamService, OrgService,
+        AccountSessionsService, SessionAccessService, StreamService, OrgService,
         { provide: PrismaService, useValue: database },
         { provide: MediamtxService, useValue: media },
         { provide: ChatService, useValue: {} },
@@ -169,6 +170,17 @@ describePostgres('выборочный доступ к каналам через
     expect((await (await send(assigned + '?reveal=true')).json()).ingestKey).toBe(key);
     expect((await send(assigned, 'GET', undefined, owner)).status).toBe(200);
     expect((await send(foreign, 'GET', undefined, owner)).status).toBe(404);
+  });
+
+  it('после закрытия общего входа сохраняет исполнителю его канал и прежнюю личную сессию', async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { legacyLoginEnabled: false } });
+    try {
+      expect((await send(assigned, 'GET', undefined, owner)).status).toBe(401);
+      expect((await send(assigned)).status).toBe(200);
+      expect((await send(hidden)).status).toBe(404);
+    } finally {
+      await prisma.organization.update({ where: { id: orgId }, data: { legacyLoginEnabled: true } });
+    }
   });
 
   it('разрешает настройку и смену ключей, закрывает чужие каналы, чат, удаление и организацию', async () => {

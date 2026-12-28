@@ -1,0 +1,5 @@
+# Подключается до включения защиты, без изменения конфигурации MediaMTX.
+services:
+  api:
+    environment:
+      AUTH_EMAIL_SECRET: ${AUTH_EMAIL_SECRET:?Set a dedicated secret for email verification}

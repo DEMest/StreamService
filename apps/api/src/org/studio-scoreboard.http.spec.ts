@@ -1,3 +1,5 @@
+import { SessionAccessService } from '../auth/session-access.service';
+import { AccountSessionsService } from '../auth/account-sessions.service';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -57,7 +59,7 @@ describePostgres('ручной ввод счёта через HTTP и доста
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'studio-scoreboard-test' }), ScoreboardModule],
       providers: [
-        SecretaryService, StudioEventAccess, StudioScoreboardService, EventLifecycleService, EventFeedService,
+        SessionAccessService, AccountSessionsService, SecretaryService, StudioEventAccess, StudioScoreboardService, EventLifecycleService, EventFeedService,
         StreamService, ImageService,
       ],
       controllers: [SecretaryController, StudioScoreboardController, EventFeedController],

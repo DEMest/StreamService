@@ -221,6 +221,8 @@ describePostgres('Назначения секретарей через HTTP и P
     await prisma.event.update({ where: { id: eventId }, data: { publishedAt: date } });
     expect((await assignments(accessToken)).items[0].venues).toEqual([{ id: first, name: null, number: 1 }]);
     expect((await roster()).venues[0]).toMatchObject({ secretaryAccountId: account.id, assignmentVersion: 1 });
+    await prisma.organization.update({ where: { id: orgId }, data: { legacyLoginEnabled: false } });
+    expect((await assignments(accessToken)).items[0].venues).toEqual([{ id: first, name: null, number: 1 }]);
     await prisma.account.update({ where: { id: account.id }, data: { consentVersion: 'old' } });
     expect((await request('/me/secretary-events', accessToken)).status).toBe(403);
     await prisma.account.update({ where: { id: account.id }, data: { consentVersion } });
@@ -326,7 +328,8 @@ describePostgres('Назначения секретарей через HTTP и P
     expect((await request(url + '/secretaries', other)).status).toBe(404);
     await prisma.organization.update({ where: { id: orgId }, data: { isActive: false } });
     expect((await assignments(other)).items).toEqual([]);
-    expect((await request(url + '/secretaries', organizer)).status).toBe(404);
+    // После отключения организации больше не действует сама сессия.
+    expect((await request(url + '/secretaries', organizer)).status).toBe(401);
   });
 
   it('аннулирует заменённую, отозванную и просроченную ссылки, ограничивает частоту запросов', async () => {

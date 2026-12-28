@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
@@ -70,6 +71,7 @@ describePostgres('выдача архива через HTTP, PostgreSQL и ис�
     const moduleRef = await Test.createTestingModule({
       controllers: [ArchiveCdnController, RecordingController],
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         ArchiveCdnService, LiveAccessCache,
         { provide: ArchiveCdnMetrics, useValue: new ArchiveCdnMetrics(registry) },
         { provide: PrismaService, useValue: db },

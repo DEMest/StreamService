@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { CreateWithOwner, ResendInvitation, StaffEmails, useOwnerInvitations } from './AccountProtection';
 import { RemoveButton } from './RemoveButton';
 import { FormLoading } from '@/components/FormLoading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ interface Org {
   slug: string;
   name: string;
   isActive: boolean;
+  legacyLoginEnabled: boolean;
   createdAt: string;
   secretaryUntil: string | null;
   studioAssistantEnabled: boolean;
@@ -120,6 +122,9 @@ export default function AdminPage() {
     queryFn: () => api.get<Org[]>('/v1/admin/orgs'),
   });
 
+  const invitations = useOwnerInvitations();
+  const [notice, setNotice] = useState('');
+
   const createMutation = useMutation({
     mutationFn: (data: typeof form) => api.post('/v1/admin/orgs', data),
     onSuccess: () => { setForm({ slug: '', password: '' }); setShowCreate(false); qc.invalidateQueries({ queryKey: ['admin-orgs'] }); },
@@ -147,7 +152,21 @@ export default function AdminPage() {
           </button>
         </div>
 
-        {showCreate && (
+        <StaffEmails />
+        {notice && <p role="status" className="admin-info mb-4">{notice}</p>}
+        {showCreate && (invitations.isPending ? <FormLoading>Проверяем способ входа…</FormLoading> :
+          invitations.isError ? <p role="alert">Не удалось проверить настройки.{' '}
+            <button type="button" className="underline" onClick={() => invitations.refetch()}>Повторить</button>
+          </p> : invitations.data.enabled ? (
+            <CreateWithOwner cancel={() => setShowCreate(false)} done={delivered => {
+              setShowCreate(false);
+              setNotice(delivered === false
+                ? 'Организация создана, но письмо не отправлено. Повторите отправку в списке организаций.'
+                : delivered ? 'Приглашение отправлено. Оно действует сутки.' : 'Организация создана, владелец назначен.');
+              void invitations.refetch();
+              void qc.invalidateQueries({ queryKey: ['admin-orgs'] });
+            }} />
+          ) : (
           <form
             onSubmit={(e) => { e.preventDefault(); createMutation.mutate(form); }}
             className="studio-panel admin-form"
@@ -187,7 +206,7 @@ export default function AdminPage() {
               </div>
             )}
           </form>
-        )}
+        ))}
 
         {isPending && <FormLoading>Загружаем организации…</FormLoading>}
         {error && <p role="alert" className="admin-status">
@@ -212,8 +231,13 @@ export default function AdminPage() {
                 <h2 className="admin-name">{org.name}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className="text-studio-muted text-sm font-mono">@{org.slug}</span>
+                  <span className="text-sm text-studio-muted">
+                    {org.legacyLoginEnabled ? 'Общий вход включён' : 'Общий вход отключён'}
+                  </span>
                   {!org.isActive && <span className="admin-tag warning"><Prohibit size={15} />Отключена</span>}
                 </div>
+                {invitations.data?.pending?.filter(row => row.orgId === org.id).map(row =>
+                  <ResendInvitation key={row.orgId} {...row} />)}
               </div>
               <div>
                 <SecretarySubscription org={org} />

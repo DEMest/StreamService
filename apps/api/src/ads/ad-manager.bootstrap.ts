@@ -7,11 +7,7 @@ import { AD_MANAGER_ROLE } from '../auth/auth.service';
 
 const DEFAULT_LOGIN = 'admanager';
 
-/**
- * Алфавит без визуально спорных знаков (O/0, l/1/I): пароль читают из письма и
- * вводят руками, и «нолик или буква?» — ровно та ошибка, которую не хочется
- * потом разбирать по телефону.
- */
+// Случайная заглушка для хеша до активации. Пользователь сам задаст пароль.
 export const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const PASSWORD_LENGTH = 20;
 
@@ -57,8 +53,7 @@ function adsLoginUrl(): string | null {
  * её целиком. AdminService.onModuleInit к тому же уже делает две несвязанные
  * вещи — суперадмина и восстановление путей MediaMTX.
  *
- * Пароль генерируется и показывается ровно один раз: в логе и письмом. Забыли —
- * удалите строку из User и перезапустите API, он создаст аккаунт заново.
+ * При первом входе сотрудник подтверждает назначенную почту и задаёт пароль.
  */
 @Injectable()
 export class AdManagerBootstrap implements OnModuleInit {
@@ -90,41 +85,19 @@ export class AdManagerBootstrap implements OnModuleInit {
     const login = await this.freeLogin();
     const password = generatePassword();
     await this.prisma.user.create({
-      data: { login, passwordHash: await bcrypt.hash(password, 10), role: AD_MANAGER_ROLE },
+      data: { login, passwordHash: await bcrypt.hash(password, 10), role: AD_MANAGER_ROLE, activationPending: true },
     });
 
     const url = adsLoginUrl();
     const where = url ? `Вход: ${url}` : 'Вход: /login на поддомене ads.<ваш домен>';
 
-    this.logger.log(
-      [
-        '',
-        '════════════════════════════════════════════════',
-        ' Создан аккаунт рекламного менеджера',
-        `   логин:  ${login}`,
-        `   пароль: ${password}`,
-        `   ${where}`,
-        ' Пароль показан один раз и больше нигде не хранится',
-        ' в открытом виде.',
-        '════════════════════════════════════════════════',
-      ].join('\n'),
-    );
-
-    // Письмо — основной канал: SSH к серверу у владельца может не быть, а лог
-    // живёт до ротации. По контракту MailService.send не бросает и не
-    // отклоняется, поэтому лежащий SMTP не может помешать создать аккаунт.
+    this.logger.log('Создан аккаунт рекламного менеджера. Ожидается активация.');
     void this.mail.send(
-      'Liga Live: создан аккаунт рекламного менеджера',
+      'Лига Лайв · Активация рекламного менеджера',
       [
-        'Аккаунт для управления рекламой создан автоматически при запуске API.',
-        '',
-        `Логин:  ${login}`,
-        `Пароль: ${password}`,
-        where,
-        '',
-        'Пароль сгенерирован автоматически и больше нигде не хранится в открытом',
-        'виде. Потеряли — удалите этого пользователя из таблицы User и',
-        'перезапустите API: он создаст аккаунт заново и пришлёт новый пароль.',
+        'В кабинете администратора назначьте служебную почту рекламного менеджера.',
+        'Для активации сотруднику понадобятся логин и доступ к этой почте.',
+        login, where,
       ].join('\n'),
     );
   }

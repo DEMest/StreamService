@@ -10,7 +10,7 @@ import * as bcrypt from 'bcrypt';
 
 const orgSelect = {
   id: true, slug: true, name: true, isActive: true, createdAt: true, secretaryUntil: true,
-  studioAssistantEnabled: true,
+  studioAssistantEnabled: true, legacyLoginEnabled: true,
 } satisfies Prisma.OrganizationSelect;
 
 function adminOrg(org: Prisma.OrganizationGetPayload<{ select: typeof orgSelect }>) {
@@ -116,6 +116,9 @@ export class AdminService implements OnModuleInit {
    * с проверкой на уникальность.
    */
   async createOrg(data: { slug: string; password: string }) {
+    if (await this.prisma.authRollout.findUnique({ where: { name: 'organizations' } })) {
+      throw new ConflictException('Обновите страницу и выберите владельца организации');
+    }
     const passwordHash = await bcrypt.hash(data.password, 10);
     try {
       const org = await this.prisma.organization.create({

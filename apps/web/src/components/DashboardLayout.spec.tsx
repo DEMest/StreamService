@@ -61,3 +61,36 @@ it('показывает в меню профиля страницу орган�
   expect(links).toEqual(['/profile', '/watch/club', '/more?tab=covers', '/more']);
   act(() => button.props.onClick());
 });
+
+it('откладывает подсказку на день только у выбранной организации, доступ из меню остаётся', () => {
+  const values = new Map<string, string>();
+  Object.assign(globalThis, { localStorage: { getItem: values.get.bind(values), setItem: values.set.bind(values) } });
+  const org = (id: string, action = 'bind') => ({
+    role: 'org_admin', orgId: id, organizationSecurity: { orgId: id, name: 'Школа', action },
+  });
+  const label = 'Аккаунт организации уязвим';
+  const page = (me: object) => {
+    mockMe = me;
+    mockPath = '/dashboard';
+    let view!: ReturnType<typeof create>;
+    act(() => { view = create(<DockMotionProvider><DashboardLayout>Студия</DashboardLayout></DockMotionProvider>); });
+    return view.root;
+  };
+  const notices = (root: ReturnType<typeof page>) => root.findAllByProps({ 'aria-label': label });
+  jest.useFakeTimers();
+  try {
+    const first = page(org('one'));
+    expect(notices(first)).toHaveLength(1);
+    act(() => first.findAllByType('button').find(node => node.children.includes('Напомнить завтра'))!.props.onClick());
+    expect(notices(first)).toHaveLength(0);
+    act(() => first.findByProps({ 'aria-label': 'Меню профиля' }).props.onClick());
+    expect(first.findAllByProps({ href: '/profile#organization-security' })).not.toHaveLength(0);
+    expect(notices(page(org('one')))).toHaveLength(0);
+    expect(notices(page(org('two')))).toHaveLength(1);
+    expect(notices(page(org('two', 'protected')))).toHaveLength(0);
+    expect(notices(page({ ...org('two'), role: 'account' }))).toHaveLength(0);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+    jest.useRealTimers();
+  }
+});

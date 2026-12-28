@@ -9,9 +9,13 @@ import { version } from '../common/legal-version.json';
 import { MailService } from '../notify/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isUniqueConflict } from '../prisma/unique-conflict';
+import { revokeAccountAccess } from './auth-grants';
+import { TRUST_DURATION } from './session-info';
 import { isAccountCountry } from './account-public-id';
 import { AccountPublicIdIssuer } from './account-public-id-issuer';
 import { backfillCountry, LEGACY_ACCOUNT_DOMAIN } from './legacy-account';
+import { emailKeyConfigured } from './email-codes.service';
+import { firstCodes } from './recovery-codes';
 import { accountState, AccountSessionsService } from './account-sessions.service';
 import type { AccountSessionRecord } from './account-sessions.service';
 import type { AccountPasswordLinkDto, AccountRegistrationDto, AccountVerificationDto } from './account.dto';
@@ -24,17 +28,17 @@ function digest(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-function checkPasswordSize(password: string): void {
+export function checkPasswordSize(password: string): void {
   if (Buffer.byteLength(password, 'utf8') > 72) {
     throw new BadRequestException('Пароль должен занимать не более 72 байт');
   }
 }
 
-function validateCountry(code: string): void {
+export function validateCountry(code: string): void {
   if (!isAccountCountry(code)) throw new BadRequestException('Выберите страну из списка или «Не указывать»');
 }
 
-function currentConsent(input: ConsentInput) {
+export function currentConsent(input: ConsentInput) {
   const consent = requireConsent(input);
   if (consent.consentVersion !== version) {
     throw new ApiException(HttpStatus.CONFLICT, 'CONSENT_VERSION_CHANGED', 'Обновите страницу с документами');
@@ -58,11 +62,13 @@ export class AccountService {
     if (email.endsWith(LEGACY_ACCOUNT_DOMAIN)) {
       throw new BadRequestException('Введите адрес электронной почты');
     }
+    const rollout = await this.prisma.authRollout.findUnique({ where: { name: 'accounts' } });
     const token = randomBytes(32).toString('base64url');
     const link = this.mailLink('verifyEmail', token);
     const now = Date.now();
     const data = {
       ...consent,
+      ...(rollout && { emailLoginRequired: true }),
       displayName: input.displayName,
       passwordHash: await bcrypt.hash(input.password, 10),
       verifyTokenHash: digest(token),
@@ -94,7 +100,7 @@ export class AccountService {
     const account = await this.prisma.account.findUnique({
       where: { verifyTokenHash },
       select: {
-        id: true, email: true, verifyExpiresAt: true, passwordHash: true, credentialVersion: true,
+        id: true, email: true, emailLoginRequired: true, codesIssuedAt: true, verifyExpiresAt: true, passwordHash: true, credentialVersion: true,
         createdAt: true, publicId: true, idBackfill: { select: { serial: true } },
       },
     });
@@ -102,20 +108,30 @@ export class AccountService {
         !(await bcrypt.compare(input.password, account.passwordHash))) {
       throw this.invalidLink();
     }
+    // Ссылка могла быть отправлена до запуска проверки для новых профилей.
+    const emailLoginRequired = account.emailLoginRequired ||
+      !!await this.prisma.authRollout.findUnique({ where: { name: 'accounts' } });
+    if (emailLoginRequired && !emailKeyConfigured()) {
+      throw new ServiceUnavailableException('Подтверждение почты временно недоступно');
+    }
     // Номер и подтверждение сохраняются одним UPDATE. При коллизии ссылка остаётся действительной.
     const verify = (publicId?: string) => this.prisma.account.updateMany({
       where: {
         id: account.id, verifyTokenHash, verifyExpiresAt: { gt: new Date() }, emailVerifiedAt: null,
         publicId: publicId ? null : { not: null },
       },
-      data: { emailVerifiedAt: now, verifyTokenHash: null, verifyExpiresAt: null, publicId },
+      data: { emailVerifiedAt: now, emailLoginRequired, verifyTokenHash: null, verifyExpiresAt: null, publicId },
     });
     const prefix = account.idBackfill ? backfillCountry(account.email) : country;
     const issued = account.publicId ? undefined
       : await this.ids.issue(prefix, account.createdAt, verify, account.idBackfill?.serial);
     // Старому аккаунту номер мог выдать параллельный перенос. Подтверждаем только почту.
     if (!issued?.count && !(await verify()).count) throw this.invalidLink();
-    return this.sessions.open(account.id, account.credentialVersion);
+    return this.prisma.$transaction(async tx => {
+      const session = await this.sessions.open(account.id, account.credentialVersion,
+        emailLoginRequired ? { verifiedUntil: new Date(Date.now() + TRUST_DURATION) } : {}, tx);
+      return { ...session, recoveryCodes: await firstCodes(tx, { ...account, emailLoginRequired }) };
+    });
   }
 
   async forgotPassword(rawEmail: string): Promise<void> {
@@ -143,16 +159,17 @@ export class AccountService {
     checkPasswordSize(input.password);
     const resetTokenHash = digest(input.token);
     const passwordHash = await bcrypt.hash(input.password, 10);
-    const updated = await this.prisma.account.updateMany({
-      where: { resetTokenHash, resetExpiresAt: { gt: new Date() }, emailVerifiedAt: { not: null } },
-      data: {
-        passwordHash,
-        credentialVersion: { increment: 1 },
-        resetTokenHash: null,
-        resetExpiresAt: null,
-      },
+    await this.prisma.$transaction(async tx => {
+      const updated = await tx.account.updateManyAndReturn({
+        where: { resetTokenHash, resetExpiresAt: { gt: new Date() }, emailVerifiedAt: { not: null } },
+        data: {
+          passwordHash, credentialVersion: { increment: 1 }, resetTokenHash: null, resetExpiresAt: null,
+        },
+        select: { id: true },
+      });
+      if (updated.length !== 1) throw this.invalidLink();
+      await revokeAccountAccess(tx, updated[0].id);
     });
-    if (updated.count !== 1) throw this.invalidLink();
   }
 
   private invalidLink(): ApiException {
@@ -169,12 +186,22 @@ export class AccountService {
     return url.toString();
   }
 
-  async login(rawEmail: string, password: string) {
+  // При подтверждении действия неверный пароль не означает, что истекла сессия Студии.
+  async confirmPassword(email: string, password: string) {
+    try {
+      return await this.checkPassword(email, password);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) throw new BadRequestException('Проверьте почту и пароль личного профиля');
+      throw error;
+    }
+  }
+
+  async checkPassword(rawEmail: string, password: string) {
     const email = rawEmail.trim().toLowerCase();
     const account = await this.prisma.account.findUnique({
       where: { email },
       include: {
-        organizations: { where: { isActive: true }, select: { passwordHash: true } },
+        organizations: { where: { isActive: true, legacyLoginEnabled: true }, select: { passwordHash: true } },
       },
     });
     const legacy = email.endsWith(LEGACY_ACCOUNT_DOMAIN);
@@ -185,7 +212,7 @@ export class AccountService {
     if (!legacy && !account!.emailVerifiedAt) {
       throw new ApiException(HttpStatus.FORBIDDEN, 'EMAIL_VERIFICATION_REQUIRED', 'Подтвердите адрес электронной почты');
     }
-    return this.sessions.open(account!.id, account!.credentialVersion);
+    return account!;
   }
 
   async acceptConsent(session: AccountSessionRecord, input: ConsentInput) {

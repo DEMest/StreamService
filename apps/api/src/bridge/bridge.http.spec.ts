@@ -1,3 +1,5 @@
+import { SessionAccessService } from '../auth/session-access.service';
+import { AccountSessionsService } from '../auth/account-sessions.service';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
@@ -60,7 +62,7 @@ postgres('Bridge, Студия и публичное табло', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'bridge-test' }), ScoreboardModule],
       controllers: [StudioBridgeController, PublicOverlayController, BridgeController, StudioScoreboardController, SecretaryController],
-      providers: [StudioEventAccess, StudioExecutorService, StudioScoreboardService, SecretaryService, EventLifecycleService,
+      providers: [SessionAccessService, AccountSessionsService, StudioEventAccess, StudioExecutorService, StudioScoreboardService, SecretaryService, EventLifecycleService,
         BridgeService, ImageService, { provide: S3Service, useValue: s3 }],
     }).useMocker(token => token === PrismaService ? db : {}).compile();
     jwt = moduleRef.get(JwtService);
@@ -81,6 +83,7 @@ postgres('Bridge, Студия и публичное табло', () => {
     orgId = (await db.organization.create({ data: {
       slug: 'bridge', name: 'Клуб', passwordHash: 'fixture', secretaryUntil: new Date(Date.now() + 86400000),
     } })).id;
+    await db.organization.create({ data: { id: 'other', slug: 'other', name: 'Чужой клуб', passwordHash: 'fixture' } });
     owner = jwt.sign({ sub: orgId, orgId, role: 'org_admin' });
   });
 

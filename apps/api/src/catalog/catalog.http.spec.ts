@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
+import { SessionAccessService } from '../auth/session-access.service';
 import { configureApi } from '../common/api/configure-api';
 import { EventFeedController } from '../event/event-feed.controller';
 import { EventFeedService } from '../event/event-feed.service';
@@ -82,7 +83,7 @@ describePostgres('Мировой каталог через HTTP и PostgreSQL', 
         EventFeedService, EventMapService, CatalogCache, CatalogGeoService, CatalogService, AthleteCatalogService, SearchService,
         { provide: PrismaService, useValue: prisma },
         { provide: UwwSource, useValue: uww }, { provide: HistoricalSource, useValue: history },
-        ...[ImageService, S3Service, ThumbnailService, JwtService].map(provide => ({ provide, useValue: {} })),
+        ...[ImageService, S3Service, ThumbnailService, JwtService, SessionAccessService].map(provide => ({ provide, useValue: {} })),
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

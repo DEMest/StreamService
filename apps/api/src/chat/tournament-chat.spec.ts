@@ -1,3 +1,5 @@
+import { SessionAccessService } from '../auth/session-access.service';
+import { AccountSessionsService } from '../auth/account-sessions.service';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
@@ -29,7 +31,7 @@ describePostgres('Чат турнира через Socket.IO', () => {
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'test-chat' })],
-      providers: [ChatService, ChatGateway, { provide: PrismaService, useValue: prisma }],
+      providers: [SessionAccessService, AccountSessionsService, ChatService, ChatGateway, { provide: PrismaService, useValue: prisma }],
     }).compile();
     app = moduleRef.createNestApplication();
     await app.listen(0, '127.0.0.1');
