@@ -261,6 +261,8 @@ model StudioTestPayment {
   org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   shopId     String
   product    String
+  planId     String?
+  answersUsed Int         @default(0)
   paymentId  String?      @unique
   status     String       @default("pending")
   createdAt  DateTime     @default(now())

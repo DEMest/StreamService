@@ -229,6 +229,10 @@ export class SyncResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } }) errors: Record<string, string>;
 }
 export class BridgeStatusDto {
+  @ApiPropertyOptional({ description: 'Подключение и данные Bridge недоступны до оплаты табло.' })
+  subscriptionRequired?: boolean;
+  @ApiPropertyOptional({ description: 'Можно отозвать прежний доступ и вернуться к ручному вводу.' })
+  canRevoke?: boolean;
   @ApiProperty() paired: boolean;
   @ApiProperty({ type: Number, nullable: true }) lastSeen: number | null;
   @ApiProperty() arenaOnline: boolean;

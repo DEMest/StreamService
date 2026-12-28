@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import { clockText, periodText, STALE_MS } from '@/lib/timing';
 import { basicDeskUrl } from '../secretary/secretary';
+import { BoardOffer } from '../secretary/BoardOffer';
 import { channelName } from '../channel';
 import { OverlayEditor, withGraphics, type OverlayDraft } from './OverlayEditor';
 import { templateAllowed } from '../../ExternalScoreboard';
@@ -168,6 +169,7 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
   });
   const streams = useQuery({
     queryKey: event.delegated ? ['studio-event-streams', event.id] : ['org-streams-list'],
+    enabled: !!query.data && !query.data.subscriptionRequired,
     queryFn: () => api.get<Stream[]>(event.delegated ? `${studioEventsUrl}/${event.id}/streams` : '/v1/org/streams'),
   });
   const data = query.data;
@@ -177,8 +179,8 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (pair && (data?.paired || now >= pair.expiresAt)) setPair(undefined);
-  }, [pair, data?.paired, now]);
+    if (pair && (data?.subscriptionRequired || data?.paired || now >= pair.expiresAt)) setPair(undefined);
+  }, [pair, data?.subscriptionRequired, data?.paired, now]);
   // Расписание приходит отдельным запросом с площадки после подтверждения импорта.
   const imported = data?.imported;
   useEffect(() => {
@@ -204,11 +206,27 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
     }
   }
 
+  async function revoke() {
+    if (await confirm('Отозвать код и доступ Bridge? На всех коврах UWWTiming останется последний подтверждённый счёт и включится ручной ввод.')) {
+      void command('revoke', {}, 'Прежний код и доступ отозваны.');
+    }
+  }
+
   return <section className="studio-bridge space-y-4">
     <h2 className="text-xl font-semibold text-studio-title">Интеграция с судейским оборудованием</h2>
     {query.isPending && <p role="status">{query.isPaused ? 'Ждём подключения к сети…' : 'Загружаем настройки…'}</p>}
     {query.isError && <p role="alert" className="text-sm text-studio-red">Не удалось обновить настройки. <button className="underline" onClick={() => void query.refetch()}>Повторить</button></p>}
-    {data && <fieldset className="min-w-0 space-y-4" disabled={busy || disabled}>
+    {data?.subscriptionRequired ? <>
+      {!event.endedAt && <BoardOffer eventId={event.id} entry="integration" subscribed={false}
+        delegated={event.delegated} busy={busy || disabled} />}
+      <div className="flex flex-wrap gap-2">
+        <Link prefetch={false} href={basicDeskUrl(event.id)} className={buttonClass}>Базовое табло</Link>
+        {data.canRevoke && <button type="button" className={buttonClass + ' studio-remove'}
+          onClick={revoke} disabled={busy || disabled}>Отозвать доступ Bridge и вернуть ручной ввод</button>}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      <ErrorMessage error={error} />
+    </> : data && <fieldset className="min-w-0 space-y-4" disabled={busy || disabled}>
       <div className={`${panelClass} space-y-3 text-sm text-studio-label`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold text-studio-title">Liga Live Bridge</h3>
@@ -239,11 +257,9 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
           {!data.paired && <button type="button" className={primaryClass} onClick={() => void command('code')}>
             {pair ? 'Заменить код' : 'Создать одноразовый код'}
           </button>}
-          <button type="button" className={buttonClass + ' studio-remove'} onClick={async () => {
-            if (await confirm('Отозвать код и доступ Bridge? На всех коврах UWWTiming останется последний подтверждённый счёт и включится ручной ввод.')) {
-              void command('revoke', {}, 'Прежний код и доступ отозваны.');
-            }
-          }}>{data.paired ? 'Отозвать доступ' : 'Отозвать прежний код и доступ'}</button>
+          <button type="button" className={buttonClass + ' studio-remove'} onClick={revoke}>
+            {data.paired ? 'Отозвать доступ' : 'Отозвать прежний код и доступ'}
+          </button>
           {data.paired && <>
             <Field label="Соревнование Arena"><select value={data.arenaEventId ?? ''} disabled={!online || !data.events.length}
               className={inputClass} onChange={async e => {
@@ -267,6 +283,7 @@ export function EventBridge({ event, refresh, editVenues, disabled }: {
         </details>
         {notice && <p role="status" className="text-studio-success">{notice}</p>}
         <ErrorMessage error={error} />
+        {!event.endedAt && <BoardOffer eventId={event.id} entry="integration" subscribed delegated={event.delegated} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-studio-title">Ковры и источники счёта</h3>

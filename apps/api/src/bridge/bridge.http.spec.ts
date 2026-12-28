@@ -97,7 +97,10 @@ postgres('Bridge, Студия и публичное табло', () => {
     venueId = event.venues[0].id;
   });
 
-  afterEach(() => socket?.disconnect());
+  afterEach(() => {
+    socket?.disconnect();
+    jest.restoreAllMocks();
+  });
   afterAll(async () => {
     await app?.close();
     if (db) {
@@ -135,6 +138,56 @@ postgres('Bridge, Студия и публичное табло', () => {
     expect((await sync({ fights: [fight], states: [state(1, 1)] })).status).toBe(200);
     if (live) expect((await configure('uww', 1)).status).toBe(200);
   }
+
+  const subscription = (secretaryUntil: Date | null) =>
+    db.organization.update({ where: { id: orgId }, data: { secretaryUntil } });
+
+  it('блокирует UWW без подписки, включая неиспользованный код и импорт', async () => {
+    const { code } = await (await post(studio() + '/code')).json();
+    try {
+      await subscription(null);
+      expect(await get(studio())).toMatchObject({
+        subscriptionRequired: true, canRevoke: true, paired: false, venues: [], events: [], mats: [],
+      });
+      expect((await post('/bridge/pair', { code })).status).toBe(401);
+      for (const [command, body] of [
+        ['code', {}], ['import', {}], ['select', { arenaEventId: 'cup' }],
+      ] as const) {
+        expect((await post(studio() + '/' + command, body)).status).toBe(403);
+      }
+      expect((await configure('uww', 0)).status).toBe(403);
+      expect((await post(studio() + '/revoke')).status).toBe(200);
+      expect((await get(studio())).canRevoke).toBe(false);
+      expect((await post(studio() + '/code', {}, jwt.sign({ sub: 'other', orgId: 'other', role: 'org_admin' }))).status).toBe(404);
+    } finally { await subscription(new Date(Date.now() + 86400000)); }
+  });
+
+  it('с общей оплатой табло принимает UWW без профиля, а после истечения закрывает действующую сессию', async () => {
+    const shopId = '12345';
+    jest.replaceProperty(process, 'env', {
+      ...process.env, NODE_ENV: 'test', SITE_URL: 'http://localhost:3000',
+      YOOKASSA_TEST_ORG_ID: orgId, YOOKASSA_TEST_SHOP_ID: shopId, YOOKASSA_TEST_SECRET_KEY: 'test_' + randomUUID(),
+    });
+    try {
+      await subscription(null);
+      const { id } = await db.studioTestPayment.create({ data: {
+        orgId, shopId, product: 'secretary', planId: 'secretary-month', paymentId: randomUUID(),
+        status: 'succeeded', validUntil: new Date(Date.now() + 86400000),
+      } });
+      await connect();
+      expect((await sync({ states: [state(4)] })).status).toBe(200);
+      await db.studioTestPayment.update({ where: { id, orgId }, data: { validUntil: new Date(0) } });
+      expect((await sync({ states: [state(8)] })).status).toBe(401);
+      expect((await post('/bridge/session', {}, device)).status).toBe(401);
+      expect((await read()).redScore).toBe(4);
+      expect(await get(studio())).toMatchObject({
+        subscriptionRequired: true, canRevoke: true, venues: [], mats: [], events: [], arenaEventId: null,
+      });
+      expect((await post(studio() + '/revoke')).status).toBe(200);
+      expect(await db.venue.findUnique({ where: { id: venueId, eventId } })).toMatchObject({ scoreSource: 'manual' });
+      expect((await current()).timingVenueIds).toEqual([]);
+    } finally { await subscription(new Date(Date.now() + 86400000)); }
+  });
 
   it('изолирует организацию, просмотр, сессию и версию ковра. Отзывает ключ', async () => {
     const foreign = jwt.sign({ sub: 'other', orgId: 'other', role: 'org_admin' });

@@ -60,8 +60,9 @@ export function useStudioSessions(orgId: string, open: boolean) {
     try { sessionStorage.setItem(storageKey, selected ?? ''); } catch { /* Чаты сохраняются на сервере. */ }
   }, [storageKey, selected]);
   useEffect(() => {
-    if ([detail.error, list.error, error].some(e => e instanceof ApiRequestError && e.status === 403)) {
-      client.setQueryData(statusKey(orgId), { enabled: false });
+    if ([detail.error, list.error, error].some(e => e instanceof ApiRequestError && e.status === 403
+        && e.code !== 'ASSISTANT_LIMIT_REACHED')) {
+      client.setQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(orgId), data => ({ ...data, enabled: false }));
     }
   }, [client, orgId, detail.error, list.error, error]);
 
@@ -152,7 +153,12 @@ export function useStudioSessions(orgId: string, open: boolean) {
       }
     } finally {
       pending.current = false;
-      if (active.current) void client.invalidateQueries({ queryKey: listKey });
+      if (active.current) {
+        void client.invalidateQueries({ queryKey: listKey });
+        if (client.getQueryData<ApiSchemas['StudioAssistantStatusDto']>(statusKey(orgId))?.answerLimit) {
+          void client.invalidateQueries({ queryKey: statusKey(orgId) });
+        }
+      }
     }
   }
 

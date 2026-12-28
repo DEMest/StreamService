@@ -1,6 +1,6 @@
 import { Body, Controller, Header, HttpCode, Post, UseGuards } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiForbiddenResponse, ApiNotFoundResponse,
+  ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCookieAuth, ApiForbiddenResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiServiceUnavailableResponse, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { JwtPayload } from '../auth/auth.service';
@@ -31,6 +31,7 @@ export class StudioTestPaymentsController {
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: TestCheckoutDto, description: 'Создать или продолжить тестовый платёж ЮKassa.' })
+  @ApiConflictResponse({ type: ApiErrorDto })
   checkout(@CurrentUser() user: JwtPayload, @Body() input: TestPaymentInputDto): Promise<TestCheckoutDto> {
     return this.shop.checkout(user.orgId, input);
   }

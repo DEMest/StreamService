@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { StudioPlugins } from './StudioPlugins';
+import { StudioPluginTools } from './StudioPluginTools';
 import { useStudioDraft } from './StudioAssistantContext';
 
 const mockPush = jest.fn();
@@ -29,7 +30,7 @@ function Editor({ dirty, editable }: { dirty: boolean; editable: boolean }) {
 }
 
 const layout = (dirty = false, editable = true) => <QueryClientProvider client={client}>
-  <StudioPlugins>{mockPath === '/dashboard/events/cup'
+  <StudioPlugins><StudioPluginTools />{mockPath === '/dashboard/events/cup'
     ? <Editor dirty={dirty} editable={editable} /> : <h1>Студия</h1>}</StudioPlugins>
 </QueryClientProvider>;
 
@@ -38,7 +39,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   Object.assign(globalThis, { window: { confirm } });
   client = new QueryClient();
-  mockUser = { role: 'org_admin', orgId: 'club' };
+  mockUser = { role: 'org_admin', orgId: 'club', orgSlug: 'arena' };
   mockPath = '/dashboard';
   history = empty;
   items = [{ id: 'one', version: 0, name: 'Открытый чат', updatedAt: '2026-12-16T04:30:00Z' }];
@@ -122,11 +123,17 @@ it('не закрывает повторно открытый чат при за
   expect(tree.root.findAllByType('dialog')).toHaveLength(0);
 });
 
-it('прячет плагин и не читает историю при выключенном доступе', async () => {
+it('оставляет звёздочку и закрытый пример без запросов истории и оплаты для обычной организации', async () => {
   get.mockResolvedValueOnce({ enabled: false });
-  await render(false);
-  expect(text()).not.toContain(toggle);
+  await render();
+  expect(text()).toContain(toggle);
+  expect(text()).toContain('Пример диалога');
+  expect(field().props.disabled).toBe(true);
+  expect(text()).toContain('Обсудить подключение');
+  expect(text()).not.toContain('ЮKassa');
+  expect(text()).not.toContain('Открыть борцовское табло');
   expect(get).toHaveBeenCalledTimes(1);
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('не запрашивает доступ у личного аккаунта на пульте', async () => {
@@ -239,7 +246,8 @@ it('убирает чат при отзыве доступа, включая у�
   act(submit);
   await advance();
   expect(text()).not.toContain('Текст для клуба');
-  expect(text()).not.toContain(toggle);
+  expect(text()).toContain(toggle);
+  expect(field().props.disabled).toBe(true);
 });
 
 it('не открывает другой турнир поверх страницы, на которую организатор уже перешёл', async () => {
@@ -397,4 +405,121 @@ it('можно повторить загрузку списка, не обращ
   expect(text()).not.toContain('Ошибка чтения');
   expect(text()).toContain('Открытый чат');
   expect(post).not.toHaveBeenCalled();
+});
+
+const payments = '/v1/org/test-payments';
+const shop = {
+  assistantConfigured: true,
+  plans: [
+    { id: 'assistant-week', product: 'assistant', amountRub: 299, days: 7, answers: 100 },
+    { id: 'assistant-month', product: 'assistant', amountRub: 999, days: 30, answers: 500 },
+    { id: 'secretary-month', product: 'secretary', amountRub: 499, days: 30 },
+  ],
+  products: [{ product: 'assistant', status: 'available' }, { product: 'secretary', status: 'available' }],
+};
+const sandbox = { enabled: false, testPaymentsEnabled: true };
+
+it.each([
+  ['7 дней', 299, 100, 'assistant-week'],
+  ['30 дней', 999, 500, 'assistant-month'],
+] as const)('показывает условия и оформляет выбранный пакет на %s только после подтверждения', async (days, rub, count, planId) => {
+  const assign = jest.fn();
+  Object.assign(window, { location: { assign, hash: '' } });
+  get.mockResolvedValueOnce(sandbox);
+  post.mockResolvedValueOnce(shop);
+  await render();
+  expect(post.mock.calls[0][0]).toBe(payments + '/check');
+  expect(text()).toContain('Деньги не спишутся');
+  expect(field().props.disabled).toBe(true);
+  click(days + ' · ' + rub + ' ₽ · ' + count + ' ответов');
+  click('Купить за ' + rub + ' ₽');
+  expect(text()).toContain('arena');
+  expect(text()).toContain(count + ' ответов');
+  expect(text()).toContain('Без автопродления');
+  expect(post).toHaveBeenCalledTimes(1);
+  const confirmationUrl = 'https://yoomoney.ru/checkout/payments/test';
+  post.mockResolvedValueOnce({ confirmationUrl });
+  click('Перейти в ЮKassa');
+  await advance();
+  expect(post).toHaveBeenLastCalledWith(payments, { product: 'assistant', expectedOrgId: 'club', planId });
+  expect(assign).toHaveBeenCalledWith(confirmationUrl);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('по возврату из ЮKassa сверяет оплату, открывает чат и обновляет остаток после ответа', async () => {
+  Object.assign(window, { location: { hash: '#studio-assistant' } });
+  const active = { ...sandbox, enabled: true, answersRemaining: 100, answerLimit: 100, validUntil: '2027-01-21T14:00:00Z' };
+  get.mockResolvedValueOnce(sandbox).mockResolvedValueOnce(active);
+  post.mockResolvedValueOnce({ ...shop, products: [
+    { product: 'assistant', status: 'succeeded', planId: 'assistant-week', validUntil: active.validUntil },
+  ] });
+  await render(false);
+  for (let i = 0; i < 6; i++) await advance();
+  expect(text()).toContain('100 из 100');
+  expect(field().props.disabled).toBe(false);
+  expect(post).toHaveBeenCalledTimes(1);
+  get.mockResolvedValueOnce({ ...active, answersRemaining: 99 });
+  post.mockResolvedValueOnce({ ...empty, version: 1, action: 'reply', messages: [{ role: 'assistant', content: 'Турнир' }] });
+  type('Как добавить ковёр?');
+  act(submit);
+  await advance();
+  await advance();
+  expect(text()).toContain('99 из 100');
+});
+
+it('оставляет историю при исчерпании лимита и открывает продление по кнопке', async () => {
+  get.mockResolvedValueOnce({ ...sandbox, enabled: true, answersRemaining: 0, answerLimit: 500 });
+  history = { ...empty, messages: [{ role: 'assistant', content: 'Последний ответ' }] };
+  await render();
+  expect(text()).toContain('Последний ответ');
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+  expect(post).not.toHaveBeenCalled();
+  post.mockResolvedValueOnce(shop);
+  click('Выбрать пакет');
+  await advance();
+  expect(text()).toContain('Купить за 999 ₽');
+  click('Вернуться к истории');
+  expect(text()).toContain('Последний ответ');
+});
+
+it('проверяет незавершённое продление при возврате и позволяет вернуться к истории', async () => {
+  Object.assign(window, { location: { hash: '#studio-assistant' } });
+  get.mockResolvedValueOnce({ ...sandbox, enabled: true, paymentPending: true, answersRemaining: 0, answerLimit: 100 });
+  history = { ...empty, messages: [{ role: 'assistant', content: 'Последний ответ' }] };
+  post.mockResolvedValueOnce({ ...shop, products: [
+    { product: 'assistant', status: 'pending', planId: 'assistant-month' },
+  ] });
+  await render(false);
+  for (let i = 0; i < 4; i++) await advance();
+  expect(text()).toContain('Продолжить оплату');
+  click('Вернуться к истории');
+  await advance();
+  expect(text()).toContain('Последний ответ');
+  expect(tree.root.findAllByType('form')).toHaveLength(0);
+});
+
+it('не открывает боковую панель для оплаты табло, даже по старой ссылке', async () => {
+  Object.assign(window, { location: { hash: '#studio-secretary' } });
+  get.mockResolvedValueOnce(sandbox);
+  await render(false);
+  expect(text()).toContain(toggle);
+  expect(text()).not.toContain('борцовское табло');
+  expect(tree.root.findAllByType('dialog')).toHaveLength(0);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('предлагает продолжить только начатый тариф, даёт повторить проверку после ошибки', async () => {
+  get.mockResolvedValueOnce(sandbox);
+  post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...shop, products: [
+    { product: 'assistant', status: 'pending', planId: 'assistant-week' },
+  ] });
+  await render();
+  expect(text()).toContain('Не удалось проверить оплату');
+  click('Проверить оплату');
+  await advance();
+  expect(text()).toContain('Продолжить оплату');
+  expect(text()).toContain('299 ₽');
+  expect(text()).not.toContain('999 ₽');
+  expect(field().props.disabled).toBe(true);
+  expect(get).toHaveBeenCalledTimes(1);
 });

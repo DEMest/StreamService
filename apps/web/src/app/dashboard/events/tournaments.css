@@ -161,7 +161,7 @@
   letter-spacing: -.028em;
   padding: .7em;
 }
-.studio-tournament > div:has(+ fieldset) { margin-bottom: 1.3rem; }
+.studio-tournament > div:has(+ fieldset, + .studio-bridge) { margin-bottom: 1.3rem; }
 .studio-tournament > fieldset + div { margin-top: 2rem; }
 .studio-page main .studio-event-details {
   padding: 0;

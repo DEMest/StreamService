@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Prisma, type BridgeConnection, type Event, type Venue } from '@prisma/client';
@@ -8,6 +8,7 @@ import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { EventLifecycleService } from '../event/event-lifecycle.service';
 import { ScoreboardGateway } from '../event/scoreboard.gateway';
+import { secretarySelect, secretaryUntil, subscribedBoardOrg } from '../org/secretary-access-policy';
 import { executorFilter, type EventAccess } from '../org/studio-event-access';
 import { inStudioOrg } from '../org/studio-transaction';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,7 +32,7 @@ type Session = {
 };
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const include = { venues: { orderBy: { number: 'asc' } }, bridge: true } as const;
+const include = { venues: { orderBy: { number: 'asc' } }, bridge: true, org: secretarySelect.org } as const;
 
 function mapping({ id, number, name, arenaMatId, scoreSource, assignmentVersion }: Venue) {
   return { id, number, name, matId: arenaMatId, source: scoreSource, assignmentVersion };
@@ -55,15 +56,22 @@ export class BridgeService {
     private readonly s3: S3Service,
   ) {}
 
-  private async tournament(tx: Prisma.TransactionClient, { orgId, executorAccountId }: EventAccess, id: string) {
+  private async tournament(
+    tx: Prisma.TransactionClient, { orgId, executorAccountId }: EventAccess, id: string, operation: 'status' | 'revoke' | 'use' = 'use',
+  ) {
     const event = await tx.event.findFirst({
       where: { id, orgId, ...executorFilter(executorAccountId), org: { isActive: true } }, include,
     });
     if (!event) throw new NotFoundException('Турнир не найден');
-    return event;
+    const subscribed = (secretaryUntil(event.org)?.getTime() ?? 0) > Date.now();
+    if (!subscribed && operation === 'use') throw new ForbiddenException('Для UWW подключите борцовское табло');
+    return { ...event, subscribed };
   }
 
-  private change<T>(access: EventAccess, id: string, run: (tx: Prisma.TransactionClient, event: Tournament) => Promise<T>) {
+  private change<T>(
+    access: EventAccess, id: string, run: (tx: Prisma.TransactionClient, event: Tournament) => Promise<T>,
+    operation: 'use' | 'revoke' = 'use',
+  ) {
     return inStudioOrg(this.prisma, access.orgId, async tx => {
       // Совпадает с порядком ручного пульта. Проверяем исполнителя после ожидания.
       await tx.$queryRaw`
@@ -72,7 +80,7 @@ export class BridgeService {
         ORDER BY v.id FOR NO KEY UPDATE OF v
       `;
       await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${id} AND "orgId" = ${access.orgId} FOR NO KEY UPDATE`;
-      return run(tx, await this.tournament(tx, access, id));
+      return run(tx, await this.tournament(tx, access, id, operation));
     });
   }
 
@@ -84,7 +92,12 @@ export class BridgeService {
   }
 
   async status(access: EventAccess, id: string): Promise<BridgeStatusDto> {
-    const { bridge, venues } = await this.tournament(this.prisma, access, id);
+    const { bridge, venues, subscribed } = await this.tournament(this.prisma, access, id, 'status');
+    if (!subscribed) return {
+      subscriptionRequired: true, canRevoke: !!(bridge?.tokenHash || bridge?.codeHash) || venues.some(v => v.scoreSource === 'uww'),
+      paired: false, lastSeen: null, arenaOnline: false, events: [], mats: [], arenaEventId: null,
+      imported: 0, importVersion: 0, venues: [],
+    };
     const paired = !!bridge?.tokenHash && await this.issuerHasAccess(access.orgId, bridge);
     const active = this.sessions.get(id);
     const session = paired && active?.tokenHash === bridge.tokenHash ? active : undefined;
@@ -127,7 +140,7 @@ export class BridgeService {
       });
       for (const point of resets) await persistTiming(tx, point);
       return resets;
-    });
+    }, 'revoke');
     this.sessions.delete(id);
     for (const point of resets) this.gateway.publishTiming(id, point);
     return { ok: true };
@@ -171,7 +184,7 @@ export class BridgeService {
     const venue = await this.prisma.venue.findFirst({
       where: {
         id: venueId, eventId, ...(access
-          ? { event: { orgId: access.orgId, ...executorFilter(access.executorAccountId), org: { isActive: true } } }
+          ? { event: { orgId: access.orgId, ...executorFilter(access.executorAccountId), org: subscribedBoardOrg() } }
           : { event: publicEventWhere, scoreSource: 'uww', overlayEnabled: true, overlayStyle: { not: Prisma.DbNull } }),
       },
       select: { overlayLogoPath: true, overlayBackgroundPath: true },
@@ -268,7 +281,7 @@ export class BridgeService {
     const result = await this.prisma.bridgeConnection.updateMany({
       where: {
         codeHash: hash(code), codeExpiresAt: { gt: new Date() }, tokenHash: null,
-        event: { endedAt: null, org: { isActive: true } },
+        event: { endedAt: null, org: subscribedBoardOrg() },
       },
       data: { tokenHash: hash(token), codeHash: null, codeExpiresAt: null },
     });
@@ -280,7 +293,7 @@ export class BridgeService {
     const token = /^Bearer ([a-f0-9]{64})$/i.exec(header ?? '')?.[1];
     if (!token) denied();
     const bridge = await this.prisma.bridgeConnection.findUnique({
-      where: { tokenHash: hash(token), event: { org: { isActive: true } } },
+      where: { tokenHash: hash(token), event: { org: subscribedBoardOrg() } },
       include: { event: { select: { orgId: true } } },
     });
     if (!bridge || !await this.issuerHasAccess(bridge.event.orgId, bridge)) denied();

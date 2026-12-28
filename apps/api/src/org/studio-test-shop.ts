@@ -1,29 +1,42 @@
 import type { StudioTestPayment } from '@prisma/client';
 import type { Product } from './studio-test-payments.dto';
 
-export function testShop(orgId: string) {
-  if (process.env.NODE_ENV === 'production' || !orgId || orgId !== process.env.YOOKASSA_TEST_ORG_ID) return null;
+// Чату достаточно идентификаторов. Ключ магазина есть только у API, создающего платежи.
+export function testShopIdentity(orgId: string) {
+  if (!orgId || orgId !== process.env.YOOKASSA_TEST_ORG_ID) return null;
   const shopId = process.env.YOOKASSA_TEST_SHOP_ID?.trim();
-  const key = process.env.YOOKASSA_TEST_SECRET_KEY?.trim();
   const site = process.env.SITE_URL?.trim().replace(/\/$/, '');
-  if (!shopId || !/^\d+$/.test(shopId) || !key?.startsWith('test_') ||
-      !site || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(site)) return null;
-  return { shopId, key, site };
+  if (!shopId || !/^\d+$/.test(shopId) || !site) return null;
+  const allowed = process.env.NODE_ENV === 'production'
+    ? site === 'https://liga-live.ru'
+    : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(site);
+  return allowed ? { shopId, site } : null;
 }
 
-// В production не читаем даже тестовые подключения. Проверяем магазин ещё раз
-// при выдаче доступа, чтобы смена настроек сразу отключала прежний стенд.
-export const testAccessSelect = {
-  testPayments: process.env.NODE_ENV === 'production' ? false : {
-    where: { status: 'succeeded' },
-    select: { orgId: true, shopId: true, product: true, validUntil: true },
-  },
+export function testShop(orgId: string) {
+  const identity = testShopIdentity(orgId);
+  const key = process.env.YOOKASSA_TEST_SECRET_KEY?.trim();
+  return identity && key?.startsWith('test_') ? { ...identity, key } : null;
+}
+
+const accessFields = {
+  id: true, orgId: true, shopId: true, product: true, planId: true, status: true, validUntil: true, answersUsed: true,
 } as const;
+export const testAccessSelect = {
+  testPayments: {
+    where: { OR: [
+      { status: 'succeeded' },
+      // Пока оформляется продление, прежний срок даёт право читать историю, но не отправлять запросы.
+      { product: 'assistant', answersUsed: { gt: 0 }, validUntil: { not: null } },
+    ] },
+    select: accessFields,
+  },
+};
 
 export type TestAccessOrg = {
-  testPayments?: Pick<StudioTestPayment, 'orgId' | 'shopId' | 'product' | 'validUntil'>[];
+  testPayments?: Pick<StudioTestPayment, keyof typeof accessFields>[];
 };
 
 export function testAccess(org: TestAccessOrg, product: Product) {
-  return org.testPayments?.find(row => row.product === product && testShop(row.orgId)?.shopId === row.shopId);
+  return org.testPayments?.find(row => row.product === product && testShopIdentity(row.orgId)?.shopId === row.shopId);
 }

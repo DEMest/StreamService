@@ -6205,6 +6205,16 @@
               }
             }
           },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
           "503": {
             "description": "",
             "content": {
@@ -17389,6 +17399,26 @@
               "secretary"
             ]
           },
+          "planId": {
+            "type": "string",
+            "enum": [
+              "assistant-week",
+              "assistant-month",
+              "secretary-month"
+            ],
+            "description": "По умолчанию первый тариф выбранного продукта."
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+          },
+          "entry": {
+            "type": "string",
+            "enum": [
+              "secretary",
+              "integration"
+            ]
+          },
           "expectedOrgId": {
             "type": "string"
           }
@@ -17408,6 +17438,41 @@
           }
         }
       },
+      "TestPlanDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "assistant-week",
+              "assistant-month",
+              "secretary-month"
+            ]
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "assistant",
+              "secretary"
+            ]
+          },
+          "amountRub": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          },
+          "answers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "amountRub",
+          "days"
+        ]
+      },
       "TestProductDto": {
         "type": "object",
         "properties": {
@@ -17416,6 +17481,14 @@
             "enum": [
               "assistant",
               "secretary"
+            ]
+          },
+          "planId": {
+            "type": "string",
+            "enum": [
+              "assistant-week",
+              "assistant-month",
+              "secretary-month"
             ]
           },
           "status": {
@@ -17441,13 +17514,22 @@
         "type": "object",
         "properties": {
           "amountRub": {
-            "type": "number"
+            "type": "number",
+            "deprecated": true,
+            "description": "Цена от. Точная стоимость указана в plans."
+          },
+          "secretaryDays": {
+            "type": "number",
+            "deprecated": true
           },
           "assistantConfigured": {
             "type": "boolean"
           },
-          "secretaryDays": {
-            "type": "number"
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestPlanDto"
+            }
           },
           "products": {
             "type": "array",
@@ -17458,8 +17540,9 @@
         },
         "required": [
           "amountRub",
-          "assistantConfigured",
           "secretaryDays",
+          "assistantConfigured",
+          "plans",
           "products"
         ]
       },
@@ -20889,6 +20972,23 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "testPaymentsEnabled": {
+            "type": "boolean"
+          },
+          "paymentPending": {
+            "type": "boolean",
+            "description": "Проверить незавершённое продление при открытии истории."
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answerLimit": {
+            "type": "number"
+          },
+          "answersRemaining": {
+            "type": "number"
           }
         },
         "required": [
@@ -22354,6 +22454,14 @@
       "BridgeStatusDto": {
         "type": "object",
         "properties": {
+          "subscriptionRequired": {
+            "type": "boolean",
+            "description": "Подключение и данные Bridge недоступны до оплаты табло."
+          },
+          "canRevoke": {
+            "type": "boolean",
+            "description": "Можно отозвать прежний доступ и вернуться к ручному вводу."
+          },
           "paired": {
             "type": "boolean"
           },

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type ApiSchemas } from '@/lib/api';
 import { InvitationRecipient, InvitationQR, formatPublicId, type Recipient } from '@/components/InvitationRecipient';
 import { CopyButton } from '../CopyButton';
+import { BoardOffer } from './BoardOffer';
 import { useStudioConfirm } from '../StudioConfirm';
 import { buttonClass, Field, inputClass, panelClass, primaryClass, studioEventsUrl } from '../tournament/StudioFields';
 import { basicDeskUrl, organizerUrl, subscriptionEnd, venueLabel, type Access } from './secretary';
@@ -58,10 +59,7 @@ export function SecretaryProfile({ data, change }: Props) {
     api.put(path, { profile } satisfies ApiSchemas['SecretaryProfileInputDto']));
   return <section className={`${panelClass} space-y-3 text-sm text-studio-label`}>
     <h2 className="text-lg font-semibold text-studio-title">Спортивная борьба · Греко-римская</h2>
-    {!ended && !enabled && !canActivate && !locked && <>
-      <p>Подписка на «Секретарь» действует для всех турниров организации. Подключите её, чтобы назначать секретарей и вести счёт по правилам борьбы.</p>
-      <Link href="/#contact" className={buttonClass}>Обсудить подключение</Link>
-    </>}
+    {!ended && !locked && <BoardOffer eventId={eventId} entry="secretary" subscribed={enabled || canActivate} />}
     {locked && <p>После первой схватки менять профиль нельзя.</p>}
     {secretaryUntil && <p>Подписка по {subscriptionEnd(secretaryUntil)}</p>}
     {!secretaryProfile && canActivate && !ended && <>

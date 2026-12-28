@@ -91,6 +91,11 @@ export class StudioAssistantInputDto {
 
 export class StudioAssistantStatusDto {
   @ApiProperty() enabled: boolean;
+  @ApiPropertyOptional() testPaymentsEnabled?: boolean;
+  @ApiPropertyOptional({ description: 'Проверить незавершённое продление при открытии истории.' }) paymentPending?: boolean;
+  @ApiPropertyOptional({ format: 'date-time' }) validUntil?: string;
+  @ApiPropertyOptional() answerLimit?: number;
+  @ApiPropertyOptional() answersRemaining?: number;
 }
 
 export class StudioAssistantMessageDto {

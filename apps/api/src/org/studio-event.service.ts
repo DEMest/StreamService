@@ -24,7 +24,7 @@ import {
   StudioEventPageDto, StudioEventsQueryDto, StudioEventSummaryDto, StudioImportDto, StudioPartnerInputDto, StudioVenueInputDto,
 } from './studio-event.dto';
 import { eventTimeFormatter, fromLocalTime, toLocalTime } from './studio-event-time';
-import { assistantStatus, requireAssistant } from './studio-assistant.config';
+import { assistantStatus, consumeAnswer, requireAnswer, requireAssistant } from './studio-assistant.config';
 import { runStudioAssistant } from './studio-assistant.mcp';
 import { appendTurn, assistantContext, assistantInput, assistantMessages, draftChanges, eventData, saveDraft } from './studio-draft';
 import { athleteData, boutSequence, saveStudioAthlete } from './studio-schedule';
@@ -244,11 +244,12 @@ export class StudioEventService {
   }
 
   async assist(orgId: string, { eventId, prompt, timeZone }: StudioAssistantInputDto) {
-    await requireAssistant(this.prisma, orgId);
+    const grant = await requireAssistant(this.prisma, orgId);
+    requireAnswer(grant);
     const draft = await assistantContext(this.prisma, orgId, eventId);
     const input = assistantInput(prompt, timeZone, draft?.history ?? [], draft);
     return runStudioAssistant(input, (changes, question) => this.inOrg(orgId, async (tx) => {
-      await requireAssistant(tx, orgId);
+      await consumeAnswer(tx, orgId, grant, await requireAssistant(tx, orgId));
       const current = await assistantContext(tx, orgId, eventId, draft?.revision);
       const plan = draftChanges(changes, question, timeZone, current?.event);
       const { id } = await saveDraft(tx, orgId, eventId, plan);

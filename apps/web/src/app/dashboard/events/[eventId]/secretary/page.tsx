@@ -14,7 +14,7 @@ import './secretary.css';
 function Secretary({ eventId }: { eventId: string }) {
   const [tab, setTab] = useState<'venues' | 'access'>('venues');
   useEffect(() => {
-    if (window.location?.hash === '#access') setTab('access');
+    if (window.location?.hash === '#access' || window.location?.hash === '#board-payment') setTab('access');
   }, []);
   const { board, noConnection, blocked, send, status, warning, notice } = useSecretaryBoard(eventId);
   const data = board.data;

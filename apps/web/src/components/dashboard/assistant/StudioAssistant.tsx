@@ -4,8 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUp, Broadcast, Chats, LinkSimple, Plus, Sparkle, Trophy, X } from '@phosphor-icons/react';
+import type { ApiSchemas } from '@/lib/api';
 import { ErrorMessage } from '../tournament/StudioFields';
 import { organizerUrl } from '../secretary/secretary';
+import { AssistantOffer } from './AssistantOffer';
 import { useStudioChat } from './useStudioChat';
 import { StudioSessionPicker } from './StudioSessionPicker';
 
@@ -22,17 +24,20 @@ const starters = {
   ],
 };
 
-export function StudioAssistant({ orgId, open, onOpenChange }: {
-  orgId: string; open: boolean; onOpenChange: (open: boolean) => void;
+export function StudioAssistant({ orgId, open, onClose, status, retryStatus }: {
+  orgId: string; open: boolean; onClose: () => void;
+  status?: ApiSchemas['StudioAssistantStatusDto']; retryStatus?: () => void;
 }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [closing, setClosing] = useState(false);
+  const [renew, setRenew] = useState(false);
   const present = open || closing;
-  const sessions = useStudioChat(orgId, open);
+  const exhausted = status?.answersRemaining === 0;
+  const showChat = status?.enabled && !(exhausted && renew);
+  const sessions = useStudioChat(orgId, open && !!showChat);
   const { chat, prompt, setPrompt, send, sending, blocked, target, link, dirty, confirmChanges, editor,
     error, failed, retry, mode, show, channel, deleting } = sessions;
   const conversation = mode === 'chat';
@@ -49,19 +54,26 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
       if (!href || !await confirmChanges()) return;
       router.push(href);
     }
-    if (!window.matchMedia('(min-width: 1280px)').matches) changeOpen(false);
+    if (!window.matchMedia('(min-width: 1280px)').matches) close();
   }
 
-  function changeOpen(next: boolean) {
-    setClosing(!next && !!dialog.current);
-    onOpenChange(next);
+  function close() {
+    setClosing(!!dialog.current);
+    onClose();
   }
+
+  useLayoutEffect(() => { if (open) setClosing(false); }, [open]);
+  useEffect(() => {
+    if (!present || !exhausted) setRenew(false);
+    else if (status?.paymentPending) setRenew(true);
+  }, [present, exhausted, status?.paymentPending]);
 
   useLayoutEffect(() => {
     const panel = dialog.current;
     if (!present || !panel) return;
     // На узком экране браузер сам ограничит фокус диалогом. На десктопе доступны обе колонки.
     const wide = window.matchMedia('(min-width: 1280px)');
+    const trigger = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     const display = () => {
       const focused = document.activeElement;
@@ -77,7 +89,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
       wide.removeEventListener('change', display);
       panel.close();
       document.body.style.overflow = previousOverflow;
-      toggle.current?.focus({ preventScroll: true });
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [present]);
 
@@ -105,28 +117,26 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
     // Возвращаем клавиатуру в панель, если фокус не ушёл в рабочую область.
     if (!panel || deleting || document.activeElement !== document.body) return;
     panel.querySelector<HTMLButtonElement>('header button:enabled')?.focus({ preventScroll: true });
-  }, [mode, deleting]);
+  }, [mode, deleting, showChat]);
 
   const messages = chat?.messages ?? [];
   useEffect(() => {
     if (!open || !scroll.current) return;
     scroll.current.scrollTop = messages.length || sending || error ? scroll.current.scrollHeight : 0;
-  }, [open, mode, chat?.sessionId, chat?.version, messages.length, sending, error]);
+  }, [open, showChat, mode, chat?.sessionId, chat?.version, messages.length, sending, error]);
 
   const examples = channel ? starters.channel : target ? starters.draft : starters.studio;
   const chooseLabel = editor?.editable ? 'Выбрать канал или турнир' : 'Выбрать канал';
-  return <>
-    <button type="button" ref={toggle} aria-label="Открыть ИИ-помощника" aria-haspopup="dialog"
-      aria-expanded={open} aria-controls={open ? 'studio-chat' : undefined} hidden={open} onClick={() => changeOpen(true)}
-      className="studio-chat-toggle" title={title}>
-      <Sparkle size={23} weight="fill" aria-hidden />
-    </button>
-    {present && <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
-      onCancel={event => { event.preventDefault(); changeOpen(false); }}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); changeOpen(false); } }}
-      onClick={event => { if (event.target === event.currentTarget) changeOpen(false); }}
+  if (!present) return null;
+  return <dialog id="studio-chat" data-studio-chat ref={dialog} aria-labelledby="studio-chat-title"
+      onCancel={event => { event.preventDefault(); close(); }}
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); close(); } }}
+      onClick={event => { if (event.target === event.currentTarget) close(); }}
       className="fixed inset-y-0 left-auto right-0 z-[42] m-0 h-dvh max-h-none w-full border-studio-line bg-studio-panel p-0 text-studio-title shadow-2xl backdrop:bg-black/60 sm:border-l xl:shadow-none">
       <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        {!showChat ? <AssistantOffer status={status} retryStatus={retryStatus} onClose={close} open={open}
+          onBack={exhausted && status?.enabled ? () => setRenew(false) : undefined}
+          dirty={dirty} busy={!!sending || !!editor?.busy} /> : <>
         <header className="flex shrink-0 items-center gap-1 border-b border-studio-line px-2 py-3">
           {conversation
             ? <button type="button" className={headerButton} aria-label="Чаты" title="Чаты"
@@ -147,10 +157,16 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
           </div>
           {conversation && <button type="button" className={headerButton} aria-label="Новый чат" title="Новый чат"
             disabled={!!sending} onClick={sessions.start}><Plus size={21} weight="bold" aria-hidden /></button>}
-          <button type="button" aria-label="Свернуть ИИ-помощника" onClick={() => changeOpen(false)} className={headerButton}>
+          <button type="button" aria-label="Свернуть ИИ-помощника" onClick={close} className={headerButton}>
             <X size={20} aria-hidden />
           </button>
         </header>
+        {status.answerLimit && <p className="studio-answer-balance" role="status">
+          <strong>{`${status.answersRemaining} из ${status.answerLimit}`} ответов</strong>
+          {status.validUntil && <span>до {new Date(status.validUntil).toLocaleString('ru-RU', {
+            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+          })}</span>}
+        </p>}
 
         {mode !== 'chat' ? <StudioSessionPicker mode={mode} orgId={orgId} items={sessions.items}
           selected={sessions.selected} draft={editor?.editable ? editor : undefined} streamId={sessions.streamId}
@@ -160,7 +176,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
 
           <div ref={scroll} className="studio-chat-body scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 text-sm leading-relaxed">
             {!chat && !error && <p role="status" className="text-studio-muted">Загружаем диалог…</p>}
-            {chat && !messages.length && !sending && <div className="studio-chat-welcome space-y-4 pt-3">
+            {chat && !messages.length && !sending && !exhausted && <div className="studio-chat-welcome space-y-4 pt-3">
               <div aria-hidden className="studio-spark"><Sparkle size={38} weight="fill" /></div>
               <h3 className="text-xl font-semibold tracking-tight">Чем помочь?</h3>
               <p className="text-studio-label">{channel
@@ -187,11 +203,11 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
               </li>)}
             </ol>
             {chat?.canConfirmBouts && sessions.canEdit && !sending && <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Добавить схватки')}
+              <button type="button" disabled={blocked || (!exhausted && !!prompt.trim())} onClick={() => void send('Добавить схватки')}
                 className="min-h-11 rounded-xl bg-studio-primary px-4 font-semibold text-white hover:bg-studio-primary-hover disabled:opacity-40">
                 Добавить схватки
               </button>
-              <button type="button" disabled={blocked || !!prompt.trim()} onClick={() => void send('Отмена')}
+              <button type="button" disabled={blocked || (!exhausted && !!prompt.trim())} onClick={() => void send('Отмена')}
                 className="min-h-11 rounded-xl border border-studio-control px-4 font-medium hover:bg-studio-soft disabled:opacity-40">
                 Отмена
               </button>
@@ -206,7 +222,7 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             </Link>}
             {editor?.editable && !link && !sending && chat?.eventId === editor.id &&
               <button type="button" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-studio-control px-3 font-medium xl:hidden"
-                onClick={() => changeOpen(false)}>К черновику <ArrowRight size={16} aria-hidden /></button>}
+                onClick={close}>К черновику <ArrowRight size={16} aria-hidden /></button>}
             {target && !sessions.canEdit && !sending && <p className="mt-3 text-xs text-studio-muted">
               Чтобы изменить этот черновик, откройте его по ссылке вверху чата.
             </p>}
@@ -220,7 +236,10 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
             </div>}
           </div>
 
-          <form aria-label="Сообщение помощнику" className="shrink-0 p-4 pt-2"
+          {exhausted ? <div className="studio-renew">
+            <p>Ответы закончились. Историю можно читать до конца срока доступа.</p>
+            <button type="button" className="studio-buy" onClick={() => setRenew(true)}>Выбрать пакет</button>
+          </div> : <form aria-label="Сообщение помощнику" className="shrink-0 p-4 pt-2"
             onSubmit={event => { event.preventDefault(); void send(); }}>
             <div className="flex items-end gap-1 rounded-2xl border border-studio-control bg-studio-inset p-2 focus-within:border-studio-primary">
               <textarea name="prompt" ref={input} rows={2} maxLength={2000} required disabled={blocked}
@@ -240,9 +259,8 @@ export function StudioAssistant({ orgId, open, onOpenChange }: {
               </button>
             </div>
             <p id="studio-chat-privacy" className="mt-2 px-1 text-xs leading-4 text-studio-muted">Храним 12 последних пар реплик. Внешний ИИ может видеть переписку{channel ? ' и название канала' : target ? ', афишу и номера ковров' : ''}. Не отправляйте пароли, ключи и закрытые данные.</p>
-          </form>
-        </>}
+          </form>}
+        </>}</>}
       </div>
-    </dialog>}
-  </>;
+    </dialog>;
 }

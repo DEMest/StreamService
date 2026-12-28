@@ -1,0 +1,8 @@
+# Дополнительная конфигурация только для API с тестовой организацией.
+services:
+  api:
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      YOOKASSA_TEST_ORG_ID: ${YOOKASSA_TEST_ORG_ID:-}
+      YOOKASSA_TEST_SHOP_ID: ${YOOKASSA_TEST_SHOP_ID:-}
+      YOOKASSA_TEST_SECRET_KEY: ${YOOKASSA_TEST_SECRET_KEY:-}
