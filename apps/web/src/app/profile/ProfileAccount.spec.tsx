@@ -479,6 +479,24 @@ it('возвращает секретаря к исходному приглаш
   expect(post).toHaveBeenCalledTimes(2);
 });
 
+it('скрывает время миграции старого сеанса и даёт завершить его отдельно', async () => {
+  const here = { id: 'here', current: true, clientLabel: 'Safari · iOS', active: true,
+    lastSeenAt: new Date().toISOString() };
+  const older = { id: 'older', current: false, clientLabel: 'Устройство', active: true,
+    detailsPending: true, lastSeenAt: '2026-12-28T05:19:45Z' };
+  get.mockResolvedValueOnce(personal).mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({ devices: [here, older] }).mockResolvedValueOnce({ devices: [here] });
+  await render();
+  await act(async () => { byText('Безопасность').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  const text = JSON.stringify(tree.toJSON());
+  expect(text.match(/Активность/g)).toHaveLength(1);
+  expect(text).toContain('Устройство пока неизвестно');
+  await act(async () => { byText('Завершить сеанс').props.onClick(); await jest.advanceTimersByTimeAsync(10); });
+  expect(post).toHaveBeenCalledWith('/v1/auth/devices/revoke', { id: 'older' });
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Устройство пока неизвестно');
+  expect(JSON.stringify(tree.toJSON())).toContain('Safari · iOS');
+});
+
 it('в профиле оставляет текущий вход, перед выходом на остальных устройствах запрашивает подтверждение', async () => {
   const here = { id: 'here', current: true, clientLabel: 'Safari · iOS', active: true,
     lastSeenAt: new Date().toISOString(), trustedUntil: new Date(Date.now() + 8e6).toISOString() };

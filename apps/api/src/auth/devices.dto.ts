@@ -14,6 +14,8 @@ export class DeviceIdDto {
 export class DeviceDto {
   @ApiProperty() id: string;
   @ApiProperty() clientLabel: string;
+  @ApiPropertyOptional({ description: 'До первого запроса старого сеанса подпись и время активности неизвестны.' })
+  detailsPending?: boolean;
   @ApiProperty({ format: 'date-time' }) lastSeenAt: string;
   @ApiPropertyOptional({ format: 'date-time' }) trustedUntil?: string;
   @ApiPropertyOptional({ format: 'date-time' }) verifiedUntil?: string;

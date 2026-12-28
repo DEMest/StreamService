@@ -91,7 +91,7 @@ export class AccountService {
     void this.mail.sendTo(email, 'Подтверждение почты Лига Лайв', `Подтвердите адрес в течение 24 часов:\n${link}`);
   }
 
-  async verifyEmail(input: AccountVerificationDto) {
+  async verifyEmail(input: AccountVerificationDto, clientLabel: string) {
     checkPasswordSize(input.password);
     const country = input.countryCode ?? '000';
     validateCountry(country);
@@ -128,8 +128,10 @@ export class AccountService {
     // Старому аккаунту номер мог выдать параллельный перенос. Подтверждаем только почту.
     if (!issued?.count && !(await verify()).count) throw this.invalidLink();
     return this.prisma.$transaction(async tx => {
-      const session = await this.sessions.open(account.id, account.credentialVersion,
-        emailLoginRequired ? { verifiedUntil: new Date(Date.now() + TRUST_DURATION) } : {}, tx);
+      const session = await this.sessions.open(account.id, account.credentialVersion, {
+        clientLabel,
+        verifiedUntil: emailLoginRequired ? new Date(Date.now() + TRUST_DURATION) : undefined,
+      }, tx);
       return { ...session, recoveryCodes: await firstCodes(tx, { ...account, emailLoginRequired }) };
     });
   }

@@ -15788,6 +15788,10 @@
           "clientLabel": {
             "type": "string"
           },
+          "detailsPending": {
+            "type": "boolean",
+            "description": "До первого запроса старого сеанса подпись и время активности неизвестны."
+          },
           "lastSeenAt": {
             "type": "string",
             "format": "date-time"

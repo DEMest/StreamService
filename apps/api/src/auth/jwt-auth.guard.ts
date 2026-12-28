@@ -36,7 +36,7 @@ export class JwtAuthGuard implements CanActivate {
       if (e instanceof UnauthorizedException) throw e;
       throw new UnauthorizedException('Invalid or expired token');
     }
-    req.accountSession = await this.sessions.check(payload);
+    req.accountSession = await this.sessions.check(payload, req);
     req.user = payload;
     return true;
   }
