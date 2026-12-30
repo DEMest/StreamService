@@ -1,16 +1,19 @@
 import { act, create } from 'react-test-renderer';
 import { Art } from './Art';
 
-it('заменяет недоступное фото иллюстрацией дисциплины, затем графикой без сетевых запросов', () => {
-  const view = create(<Art art="throw" photo="/poster.jpg" />);
+it.each([
+  ['throw', '/static/afisha-art-v1/throw.webp'],
+  ['clinch', '/afisha-art/clinch-v2.webp'],
+] as const)('заменяет недоступное фото иллюстрацией %s, затем графикой без сетевых запросов', (art, src) => {
+  const view = create(<Art art={art} photo="/poster.jpg" />);
   const photo = () => view.root.findByType('img');
   expect(photo().props.src).toBe('/poster.jpg');
   act(() => photo().props.onError());
-  expect(photo().props.src).toBe('/static/afisha-art-v1/throw.webp');
+  expect(photo().props.src).toBe(src);
   act(() => photo().props.onError());
   expect(view.root.findAllByType('img')).toHaveLength(0);
   expect(view.root.findByProps({ className: 'arena-art' })).toBeDefined();
-  act(() => view.update(<Art art="throw" photo="/new.jpg" />));
+  act(() => view.update(<Art art={art} photo="/new.jpg" />));
   expect(photo().props.src).toBe('/new.jpg');
   view.unmount();
 });
