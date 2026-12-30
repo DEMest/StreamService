@@ -43,7 +43,8 @@ const designs = [
 ] as const;
 export type Discipline = (typeof designs)[number][0];
 export type Artwork = (typeof designs)[number][2];
-export const artPath = (art: Artwork) => '/static/afisha-art-v1/' + art + '.webp';
+export const artPath = (art: Artwork) =>
+  art === 'clinch' ? '/afisha-art/clinch-v2.webp' : '/static/afisha-art-v1/' + art + '.webp';
 export const styles = designs.map(([key, sport, art, color, title, city, date]) => ({
   key,
   sport,
