@@ -62,17 +62,20 @@ class TournamentDemoTest {
         }
       }
     }
-    // После смены фильтра ViewModel может ещё содержать предыдущий ответ.
-    // Дожидаемся появления новой карточки в дереве Compose.
-    fun awaitCard(matcher: SemanticsMatcher) {
-      compose.waitUntil(15000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
-    }
     fun click(label: String) {
       val matcher = hasText(label) and hasClickAction()
-      awaitCard(matcher)
       compose.onNode(matcher).performScrollTo().performClick()
     }
+    // Не опрашиваем дерево Compose во время перестроения LazyColumn.
+    // Первый ответ уже может содержать наш турнир до применения фильтра.
+    compose.waitUntil(15000) { !catalog.ui.value.loading }
+    val initial = compose.runOnIdle { catalog.ui.value }
     click("В эфире")
+    compose.waitUntil(15000) {
+      val filtered = catalog.ui.value
+      filtered !== initial && !filtered.loading && filtered.events.any { it.id == "android-player-demo" }
+    }
+    compose.waitForIdle()
     click("Тестирование Android — Liga Live")
     compose.runOnIdle { assertEquals("android-player-demo", id) }
     compose.waitUntil(15000) { tournament.ui.value.detail != null }
@@ -87,7 +90,6 @@ class TournamentDemoTest {
       val row = tournament.ui.value.rows.singleOrNull()?.bout
       row?.venueNumber == 2 && row.recording != null
     }
-    awaitCard(archive)
     compose.onNode(archive).assertTextContains("Ковёр 2", substring = true)
     compose.onNode(archive).performScrollTo().performClick()
     compose.runOnIdle {
