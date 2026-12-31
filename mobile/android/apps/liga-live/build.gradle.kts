@@ -65,6 +65,11 @@ android {
     }
     if (releaseTests) create("releaseCheck") {
       initWith(getByName("release"))
+      // R8 должен видеть вызовы из тестов при оптимизации кода приложения.
+      sourceSets["androidTest"].java.setSrcDirs(emptyList<String>())
+      sourceSets.maybeCreate("releaseCheck").java.srcDir("src/androidTest/java")
+      proguardFiles("src/releaseCheck/tests.pro")
+      testProguardFiles("src/releaseCheck/tests.pro")
       signingConfig = signingConfigs.getByName("debug")
       applicationIdSuffix = ".release.demo.ci"
       matchingFallbacks += "release"
@@ -118,7 +123,12 @@ dependencies {
   }
   androidTestImplementation("androidx.compose.ui:ui-test-junit4")
   androidTestImplementation("androidx.test:runner:1.7.0")
-  if (android.testBuildType == "releaseCheck") add("releaseCheckImplementation", "androidx.compose.ui:ui-test-manifest")
+  if (android.testBuildType == "releaseCheck") {
+    add("releaseCheckImplementation", "androidx.compose.ui:ui-test-manifest")
+    add("releaseCheckImplementation", "androidx.compose.ui:ui-test-junit4")
+    add("releaseCheckImplementation", "androidx.test:runner:1.7.0")
+    add("releaseCheckImplementation", "com.google.errorprone:error_prone_annotations:2.28.0")
+  }
   debugImplementation("androidx.compose.ui:ui-test-manifest")
   testImplementation("junit:junit:4.13.2")
   testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
