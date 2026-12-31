@@ -17,6 +17,7 @@ internal object Dimens {
   val header = 54.dp
   val dockMax = 520.dp
   val contentMax = 680.dp
+  val compactPoster = 360.dp
   val posterMax = 216.dp
   val compact = 6.dp
   val scheduleVertical = 7.dp
@@ -40,11 +41,13 @@ internal object Dimens {
   val profileAvatar = 72.dp
   val archiveControls = 80.dp
   val highlightMinHeight = 88.dp
-  val tileMinHeight = 132.dp
+  val tileMinHeight = 72.dp
+  val sidePanelWidth = 340.dp
+  val wideLayout = 840.dp
+  val catalogWide = 1080.dp
   val videoPlaceholder = 148.dp
-  val expandedMinHeight = 190.dp
-  val matDetailsHeight = 230.dp
-  val matDetailsWithQueueHeight = 320.dp
+  val expandedMinHeight = 162.dp
+  val scorePanelHeight = 230.dp
   val verticalPlaceholder = 324.dp
   val archiveMinHeight = 340.dp
   val inputHeight = 52.dp

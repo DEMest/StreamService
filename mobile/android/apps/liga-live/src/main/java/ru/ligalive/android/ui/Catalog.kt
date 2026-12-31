@@ -11,6 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
@@ -41,12 +45,12 @@ private fun periods() = linkedMapOf("" to stringResource(R.string.catalog_all),
 
 @Composable
 internal fun Chips(options: Map<String, String>, selected: String, choose: (String) -> Unit) {
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(Dimens.compact)) {
     options.forEach { (value, label) ->
       val active = value == selected
       Text(label, Modifier.clip(CircleShape).background(if (active) Ink else Field)
-        .clickable { choose(value) }.padding(horizontal = Dimens.section, vertical = Dimens.medium),
+        .selectable(active, role = Role.Tab) { choose(value) }.padding(horizontal = Dimens.section, vertical = Dimens.medium),
         color = if (active) Panel else Ink, fontSize = LigaType.bodySmall, fontWeight = Bold)
     }
   }
@@ -108,7 +112,8 @@ private fun Filters(initial: Map<String, String>, close: () -> Unit, apply: (Map
 private fun CatalogCard(event: Tournament, saved: Boolean, busy: Boolean, save: () -> Unit, open: () -> Unit) {
   Column(Modifier.fillMaxWidth().clip(LigaShapes.card).border(Dimens.stroke, Outline, LigaShapes.card)
     .clickable(onClick = open)) {
-    Ticket(event.title, event.sport, event.dates()) {
+    var clipped by remember(event.title) { mutableStateOf(false) }
+    Ticket(event.title, event.sport, event.dates(), onOverflow = { clipped = it }) {
       val status = when (event.marker) {
         "broadcasting" -> "● LIVE"
         "live" -> stringResource(R.string.catalog_live)
@@ -120,7 +125,7 @@ private fun CatalogCard(event: Tournament, saved: Boolean, busy: Boolean, save: 
     }
     Row(Modifier.padding(start = Dimens.medium), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f).padding(vertical = Dimens.small), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
-        if (event.title.length > 36) Text(event.title, fontWeight = Extra, fontSize = LigaType.bodyLarge)
+        if (clipped) Text(event.title, fontWeight = Extra, fontSize = LigaType.bodyLarge)
         Text(listOfNotNull(event.location.ifBlank { null }, stringResource(R.string.catalog_broadcasts, event.live).takeIf { event.live > 0 },
           stringResource(R.string.catalog_recordings, event.recordings).takeIf { event.recordings > 0 }).joinToString("   /   ")
           .ifBlank { stringResource(R.string.catalog_location) }, color = Gray, fontSize = LigaType.bodySmall)
@@ -170,8 +175,10 @@ internal fun TournamentScreen(
     if ("from" in it || "to" in it) period = ""
     sheet = false
   }
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(Modifier.widthIn(max = Dimens.contentMax).fillMaxSize(), state = list,
+  BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val columns = if (id == null && tab.isEmpty() && maxWidth >= Dimens.wideLayout &&
+      state.events.size > 1) 2 else 1
+    LazyColumn(Modifier.widthIn(max = if (columns == 2) Dimens.catalogWide else Dimens.contentMax).fillMaxSize(), state = list,
       contentPadding = PaddingValues(Dimens.gutter, Dimens.small),
       verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
       if (error != null) item { Hint(stringResource(R.string.library_failed), following::retry) }
@@ -195,7 +202,8 @@ internal fun TournamentScreen(
         item {
           OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(),
             shape = CircleShape, singleLine = true, leadingIcon = { Glyph("search", null) },
-            placeholder = { Text(stringResource(R.string.catalog_search)) },
+            placeholder = { Text(stringResource(R.string.catalog_search), fontSize = LigaType.bodySmall,
+              maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { if (query.isNotEmpty()) TextButton({ query = "" }) { Text(stringResource(R.string.catalog_clear)) } })
         }
         item { Chips(periods(), period) { period = it; filters = filters - "from" - "to" } }
@@ -207,9 +215,18 @@ internal fun TournamentScreen(
           ), media) { media = it }
         }
         if (state.partial) item { Hint(stringResource(R.string.catalog_partial)) }
-        items(state.events, key = { it.id }) { event ->
-          CatalogCard(event, library.favorites.any { it.id == event.id }, busy,
-            { following.favorite(event.saved()) }) { open(event.id) }
+        items(state.events.chunked(columns), key = { it.first().id }) { events ->
+          Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gutter)) {
+            events.forEach { event ->
+              key(event.id) {
+                Box(Modifier.weight(1f)) {
+                  CatalogCard(event, library.favorites.any { it.id == event.id }, busy,
+                    { following.favorite(event.saved()) }) { open(event.id) }
+                }
+              }
+            }
+            if (events.size < columns) Spacer(Modifier.weight(1f))
+          }
         }
       } else {
         item { TextButton(back) { Glyph("back", null); Text(stringResource(R.string.afisha)) } }

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
@@ -38,20 +39,47 @@ internal fun BroadcastScreen(
   LaunchedEffect(mat?.video, state.expanded) {
     if (!state.expanded || mat?.video == null) fullscreen(false)
   }
+  val compact = LocalConfiguration.current.screenHeightDp < 640
   Column(Modifier.fillMaxSize().padding(horizontal = if (hidden) Dimens.none else Dimens.gutter),
-    verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
+    verticalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.medium)) {
     if (!hidden) {
       Text(if (state.expanded) stringResource(R.string.mat_title, state.number.toString()) else stringResource(R.string.broadcast),
-        Modifier.padding(vertical = Dimens.medium), fontWeight = Bold, fontSize = LigaType.heading, letterSpacing = LigaType.headingTracking)
+        Modifier.padding(vertical = if (compact) Dimens.tiny else Dimens.medium), fontWeight = Bold,
+        fontSize = if (compact) LigaType.title else LigaType.heading, letterSpacing = LigaType.headingTracking)
       if (state.failed) Hint(stringResource(R.string.broadcast_failed), vm::retry)
     }
     when {
       state.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
       mat == null -> if (!state.failed) Text(stringResource(R.string.no_broadcasts), color = Gray)
       state.expanded -> ExpandedMat(state, mat, players[mat.number], hidden, fullscreen, vm::sound, vm::grid, vm::open, card)
-      else -> {
-        MatGrid(state, grid, players, vm::open, vm::sound, Modifier.weight(1f))
-        ScorePanel(mat, !state.muted && mat.video != null)
+      else -> BroadcastGrid(state, mat, grid, players, vm::open, vm::sound)
+    }
+  }
+}
+
+@Composable
+internal fun BroadcastGrid(
+  state: BroadcastState, mat: BroadcastMat, grid: LazyGridState, players: Map<Int, Playback>,
+  open: (Int) -> Unit, sound: (Int) -> Unit
+) {
+  val audible = !state.muted && mat.video != null
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (maxWidth >= Dimens.wideLayout && maxWidth > maxHeight) {
+      Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gutter)) {
+        MatGrid(state, grid, players, open, sound, Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.width(Dimens.sidePanelWidth).verticalScroll(rememberScrollState())) {
+          ScorePanel(mat, audible)
+        }
+      }
+    } else {
+      // Сохраняем место для двух рядов даже при увеличенном системном шрифте.
+      val panelLimit = minOf(maxHeight * .4f,
+        (maxHeight - Dimens.tileMinHeight * 2 - Dimens.gutter).coerceAtLeast(Dimens.buttonHeight))
+      Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        MatGrid(state, grid, players, open, sound, Modifier.weight(1f).fillMaxWidth())
+        Column(Modifier.heightIn(max = panelLimit).verticalScroll(rememberScrollState())) {
+          ScorePanel(mat, audible, compact = panelLimit < Dimens.scorePanelHeight)
+        }
       }
     }
   }
@@ -92,16 +120,19 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
               else -> PlayerBox(mat.video, playback, false, {}, controls = false)
             }
           } else if (mat.video == null) NoVideo(mat)
-          Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(Dimens.compact).background(if (active) Blue else Ink.copy(alpha = .8f), LigaShapes.field)
+          Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(end = Dimens.buttonHeight).padding(Dimens.compact).background(if (active) Blue else Ink.copy(alpha = .8f), LigaShapes.field)
               .padding(horizontal = Dimens.small, vertical = Dimens.tiny),
-            color = Color.White, fontWeight = Bold, fontSize = LigaType.label)
+            color = Color.White, fontWeight = Bold, fontSize = LigaType.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
           IconButton({ sound(mat.number) }, Modifier.align(Alignment.TopEnd), enabled = mat.video != null) {
             Glyph(if (audible) "volume" else "mute", stringResource(if (audible) R.string.mute else R.string.unmute),
               tint = Panel, size = Dimens.smallIcon)
           }
           mat.current?.let {
-            Text(stringResource(R.string.grid_score, it.redAthlete?.lastName.orEmpty(),
-                it.score.red, it.score.blue, it.blueAthlete?.lastName.orEmpty()),
+            val score = if (height < Dimens.tileMinHeight * 2) {
+              stringResource(R.string.score, it.score.red, it.score.blue)
+            } else stringResource(R.string.grid_score, it.redAthlete?.lastName.orEmpty(),
+              it.score.red, it.score.blue, it.blueAthlete?.lastName.orEmpty())
+            Text(score,
               Modifier.align(Alignment.BottomStart).padding(Dimens.compact)
                 .background(Ink.copy(alpha = .8f), LigaShapes.field).padding(Dimens.tiny),
               color = Panel, fontSize = LigaType.caption,

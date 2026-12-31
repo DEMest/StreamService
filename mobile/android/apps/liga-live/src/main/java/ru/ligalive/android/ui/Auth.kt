@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.*
 import ru.ligalive.android.BuildConfig
@@ -46,7 +47,8 @@ private fun Input(
     TextField(value, change, Modifier.fillMaxWidth().heightIn(min = Dimens.inputHeight), singleLine = true,
       placeholder = { Text(placeholder) },
       visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
-      keyboardOptions = KeyboardOptions(keyboardType = type),
+      keyboardOptions = KeyboardOptions(keyboardType = type,
+        imeAction = if (type == KeyboardType.Text || type == KeyboardType.Email) ImeAction.Next else ImeAction.Done),
       shape = LigaShapes.field, colors = TextFieldDefaults.colors(
         focusedContainerColor = Field, unfocusedContainerColor = Field,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
@@ -70,10 +72,12 @@ internal fun Auth(
   LaunchedEffect(s.challenge) { if (s.challenge != null) form = AuthForm() }
   BackHandler(register) { if (!s.busy) switch() }
   LaunchedEffect(s.sent) { if (s.sent) form = form.switchTo(false) }
-  Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(Dimens.screen),
-    verticalArrangement = Arrangement.spacedBy(Dimens.formGap, Alignment.CenterVertically)) {
+  val compact = LocalConfiguration.current.screenHeightDp < 640
+  Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+    .padding(if (compact) Dimens.gutter else Dimens.screen),
+    verticalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.formGap, Alignment.CenterVertically)) {
     Brand()
-    if (!register && !s.consent && s.challenge == null && s.recovery == null) WelcomeArt()
+    if (!compact && !register && !s.consent && s.challenge == null && s.recovery == null) WelcomeArt()
     val consent = s.consent
     Text(stringResource(if (consent) R.string.documents else if (register) R.string.registration else R.string.login_title), fontSize = LigaType.authTitle, fontWeight = Extra, letterSpacing = LigaType.headingTracking)
     if (s.recovery != null) {

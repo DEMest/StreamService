@@ -123,6 +123,8 @@
   <string name="sound_off">КОВЁР %1$d · ЗВУК ВЫКЛЮЧЕН</string>
   <string name="versus">%1$s — %2$s</string>
   <string name="bout_result">"%1$s  %2$d : %3$d  %4$s"</string>
+  <string name="scoreboard">Табло</string>
+  <string name="open_scoreboard">Открыть табло и очередь схваток</string>
   <string name="grid_score">%1$s %2$d:%3$d %4$s</string>
   <string name="mat_with_score">Ковёр %1$d · %2$d:%3$d</string>
   <string name="email_code">Код из письма на %1$s</string>

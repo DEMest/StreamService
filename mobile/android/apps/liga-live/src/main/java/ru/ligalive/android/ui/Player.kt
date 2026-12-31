@@ -301,6 +301,7 @@ internal fun PlayerBox(
             }
           } else if (playback.live || hidden) VolumeButton(playback)
           QualityMenu(playback, menu, { menu = it })
+          Spacer(Modifier.weight(1f))
           if (activity?.supportsPip == true) {
             IconButton({ activity.enterPip() }) { Glyph("pip", stringResource(R.string.pip), Panel) }
           }

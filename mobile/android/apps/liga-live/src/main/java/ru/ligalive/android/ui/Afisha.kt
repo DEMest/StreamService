@@ -77,12 +77,16 @@ internal fun Ticket(bout: Bout) {
 }
 
 @Composable
-internal fun Ticket(title: String, sport: String, caption: String, badge: @Composable () -> Unit) {
+internal fun Ticket(
+  title: String, sport: String, caption: String, onOverflow: (Boolean) -> Unit = {},
+  badge: @Composable () -> Unit
+) {
   val style = remember(sport) { posterStyle(sport) }
   val art = style.art
   var missing by remember(art) { mutableStateOf(false) }
   Column(Modifier.fillMaxWidth().clip(LigaShapes.card).background(style.tint)) {
-    Box(Modifier.fillMaxWidth().aspectRatio(2.35f)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2.35f)) {
+      val compact = maxWidth < Dimens.compactPoster
       val image = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.48f)
       if (missing && (art == "throw" || art == "duel")) {
         AsyncImage(Clinch, null, image, alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit)
@@ -90,15 +94,16 @@ internal fun Ticket(title: String, sport: String, caption: String, badge: @Compo
       else AsyncImage(if (art == "clinch") Clinch else media("/static/afisha-art-v1/$art.webp"),
         null, image, alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit,
         onError = { missing = true })
-      Column(Modifier.fillMaxWidth(.56f).fillMaxHeight().padding(start = Dimens.gutter, top = Dimens.medium)) {
+      Column(Modifier.fillMaxWidth(.51f).fillMaxHeight().padding(start = Dimens.gutter, top = Dimens.medium)) {
         Text(sport.uppercase(), color = style.text, fontSize = LigaType.caption,
           fontFamily = FontFamily.Monospace, fontWeight = Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
           Text(title.uppercase(), Modifier.clearAndSetSemantics { text = AnnotatedString(title) },
             color = style.text, fontFamily = FontFamily.SansSerif,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Black, fontSize = LigaType.title,
-            lineHeight = LigaType.title, letterSpacing = LigaType.headingTracking, maxLines = 3,
-            overflow = TextOverflow.Ellipsis)
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+            fontSize = if (compact) LigaType.bodyLarge else LigaType.title,
+            lineHeight = if (compact) LigaType.boutTitle else LigaType.title, letterSpacing = LigaType.headingTracking, maxLines = 3,
+            overflow = TextOverflow.Ellipsis, onTextLayout = { onOverflow(it.hasVisualOverflow) })
         }
       }
     }

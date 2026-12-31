@@ -22,6 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
@@ -248,7 +251,7 @@ private fun ProfileScreen(s: ProfileUiState, retry: () -> Unit, logout: () -> Un
 private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
   Box(modifier.fillMaxWidth().padding(horizontal = Dimens.gutter, vertical = Dimens.small),
     contentAlignment = Alignment.Center) {
-    Row(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().height(Dimens.tabsHeight)
+    Row(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().height(Dimens.tabsHeight).selectableGroup()
       .shadow(Dimens.small, CircleShape).background(Ink, CircleShape).padding(Dimens.small)) {
       val labels = listOf(R.string.afisha, R.string.feed, R.string.broadcast, R.string.profile)
       listOf("calendar", "feed", "live", "person").forEachIndexed { i, icon ->
@@ -257,7 +260,7 @@ private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier 
         val label = stringResource(labels[i])
         Row(Modifier.weight(weight).fillMaxHeight().clip(CircleShape)
           .background(if (active) Panel else Color.Transparent)
-          .clickable { onSelect(i) }, horizontalArrangement = Arrangement.Center,
+          .selectable(active, role = Role.Tab) { onSelect(i) }, horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically) {
           Glyph(icon, if (active) null else label, if (active) Ink else Panel)
           if (active) Text(label, Modifier.padding(start = Dimens.small), color = Ink, fontWeight = Bold,
