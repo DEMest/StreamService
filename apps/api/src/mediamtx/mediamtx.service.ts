@@ -132,7 +132,7 @@ export class MediamtxService {
       await axios.patch(
         `${this.base}/v3/config/paths/patch/live/${path}`,
         body,
-        { auth: this.auth },
+        { auth: this.auth, timeout: 5000 },
       );
     } catch (err: any) {
       this.logger.warn(`MediaMTX patchPath failed for ${path}: ${err.message}`);

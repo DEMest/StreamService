@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isPhoneRequest } from '@/lib/phone-request';
 import { WatchView } from '@/components/WatchView';
 import { JsonLd } from '@/components/JsonLd';
 import { streamPageJsonLd } from '@/lib/json-ld';
@@ -71,7 +72,7 @@ export default async function WatchStreamPage({
   return (
     <>
       {jsonLd && <JsonLd data={jsonLd} />}
-      <WatchView orgSlug={params.orgSlug} streamSlug={params.streamSlug} />
+      <WatchView phone={isPhoneRequest()} orgSlug={params.orgSlug} streamSlug={params.streamSlug} />
     </>
   );
 }

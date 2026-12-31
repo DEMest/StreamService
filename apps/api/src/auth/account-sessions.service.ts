@@ -4,8 +4,9 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { version } from '../common/legal-version.json';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertCurrentConsent, needsConsent } from './account-identity';
+import { assertCurrentConsent, LEGACY_ACCOUNT_DOMAIN, needsConsent } from './account-identity';
 import type { AccountStateDto } from './account.dto';
+import { assertVerification, SessionInfo } from './session-info';
 import type { JwtPayload } from './auth.service';
 
 const ACCESS_TTL = '1h';
@@ -15,16 +16,22 @@ const REFRESH_MAX_AGE_MS = REFRESH_DAYS * 24 * 60 * 60 * 1000;
 
 const accountSelect = {
   id: true,
+  publicId: true,
   email: true,
   emailVerifiedAt: true,
+  emailLoginRequired: true,
   credentialVersion: true,
   consentAt: true,
   consentVersion: true,
   preferredOrgId: true,
   contextSelected: true,
+  studioAccess: {
+    where: { org: { isActive: true } },
+    select: { org: { select: { id: true, name: true, slug: true } }, _count: { select: { events: true, streams: true } } },
+  },
   organizations: {
     where: { isActive: true },
-    select: { id: true, slug: true, name: true },
+    select: { id: true, slug: true, name: true, legacyLoginEnabled: true },
     orderBy: { slug: 'asc' },
   },
 } satisfies Prisma.AccountSelect;
@@ -33,17 +40,20 @@ type SessionAccount = Prisma.AccountGetPayload<{ select: typeof accountSelect }>
 const sessionInclude = { account: { select: accountSelect } } satisfies Prisma.AccountSessionInclude;
 export type AccountSessionRecord = Prisma.AccountSessionGetPayload<{ include: typeof sessionInclude }>;
 
-export const LEGACY_ACCOUNT_DOMAIN = '@legacy.local';
-
 export function accountState(account: SessionAccount): AccountStateDto {
   const preferred = account.preferredOrgId;
+  const technical = account.email.toLowerCase().endsWith(LEGACY_ACCOUNT_DOMAIN);
   return {
     id: account.id,
+    ...(technical && { technical: true }),
+    ...(account.emailVerifiedAt && !account.publicId && !technical && { needsPublicId: true }),
+    ...(account.studioAccess.some(row => row._count.events) && { hasDelegatedEvents: true }),
+    ...(account.studioAccess.some(row => row._count.streams) && { hasDelegatedStreams: true }),
     needsConsent: needsConsent(account),
     consentVersion: version,
     needsContextSelection: account.organizations.length > 0 &&
       (!account.contextSelected || (!!preferred && !account.organizations.some((org) => org.id === preferred))),
-    organizations: account.organizations,
+    organizations: account.organizations.map(({ id, slug, name }) => ({ id, slug, name })),
   };
 }
 
@@ -58,17 +68,21 @@ export class AccountSessionsService {
     private readonly jwt: JwtService,
   ) {}
 
-  async open(accountId: string, credentialVersion: number) {
-    const account = await this.prisma.account.findUniqueOrThrow({
+  async open(
+    accountId: string, credentialVersion: number, info: SessionInfo = {}, db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const account = await db.account.findUniqueOrThrow({
       where: { id: accountId },
       select: accountSelect,
     });
     if (credentialVersion !== account.credentialVersion || !this.canAuthenticate(account)) {
       throw new UnauthorizedException('Войдите заново');
     }
-    await this.prisma.accountSession.deleteMany({ where: { accountId, expiresAt: { lte: new Date() } } });
-    const data = await this.prisma.accountSession.create({
+    assertVerification(account.emailLoginRequired, info.verifiedUntil);
+    await db.accountSession.deleteMany({ where: { accountId, expiresAt: { lte: new Date() } } });
+    const data = await db.accountSession.create({
       data: {
+        ...info,
         id: randomUUID(),
         accountId,
         credentialVersion,
@@ -81,8 +95,9 @@ export class AccountSessionsService {
   }
 
   private canAuthenticate(account: SessionAccount): boolean {
-    return !!account.emailVerifiedAt ||
-      (account.email.endsWith(LEGACY_ACCOUNT_DOMAIN) && account.organizations.length > 0);
+    return account.email.endsWith(LEGACY_ACCOUNT_DOMAIN)
+      ? account.organizations.some(org => org.legacyLoginEnabled)
+      : !!account.emailVerifiedAt;
   }
 
   private async load(payload: JwtPayload): Promise<AccountSessionRecord> {
@@ -97,6 +112,7 @@ export class AccountSessionsService {
         session.credentialVersion !== session.account.credentialVersion || !this.canAuthenticate(session.account)) {
       throw new UnauthorizedException('Сессия аккаунта завершена');
     }
+    assertVerification(session.account.emailLoginRequired, session.verifiedUntil);
     return session;
   }
 

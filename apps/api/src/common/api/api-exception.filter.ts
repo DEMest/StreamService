@@ -28,7 +28,11 @@ export class ApiExceptionFilter extends BaseExceptionFilter {
     if (host.getType() !== 'http') return super.catch(exception, host);
 
     if (exception instanceof HttpException) {
-      return super.catch(new HttpException(toApiErrorBody(exception), exception.getStatus()), host);
+      const body = toApiErrorBody(exception);
+      if (body.statusCode === 429 && typeof body.retryAfter === 'number' && Number.isSafeInteger(body.retryAfter)) {
+        this.applicationRef!.setHeader(host.switchToHttp().getResponse(), 'Retry-After', String(body.retryAfter));
+      }
+      return super.catch(new HttpException(body, exception.getStatus()), host);
     }
 
     const status = isHttpErrorLike(exception) ? exception.statusCode : HttpStatus.INTERNAL_SERVER_ERROR;

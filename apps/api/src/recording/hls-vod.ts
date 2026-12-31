@@ -51,7 +51,9 @@ export function groupFragments(fragments: Fmp4Fragment[], targetSeconds = VOD_CH
  * S3 не нужна — `download.mp4` одновременно и поток для браузера, и файл для
  * скачивания.
  */
-export function buildByteRangeVodPlaylist(mediaUri: string, initLength: number, chunks: VodChunk[]): string {
+export function buildByteRangeVodPlaylist(
+  mediaUri: string, initLength: number, chunks: VodChunk[], videoStartMs?: number,
+): string {
   const targetDuration = chunks.length === 0 ? 0 : Math.ceil(Math.max(...chunks.map((c) => c.duration)));
 
   const lines = [
@@ -63,6 +65,7 @@ export function buildByteRangeVodPlaylist(mediaUri: string, initLength: number, 
     `#EXT-X-MAP:URI="${mediaUri}",BYTERANGE="${initLength}@0"`,
   ];
 
+  if (videoStartMs != null) lines.push(`#EXT-X-PROGRAM-DATE-TIME:${new Date(videoStartMs).toISOString()}`);
   for (const c of chunks) {
     lines.push(`#EXTINF:${c.duration.toFixed(3)},`);
     lines.push(`#EXT-X-BYTERANGE:${c.length}@${c.offset}`);

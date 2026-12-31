@@ -1,83 +1,57 @@
-'use client';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Header } from '@/components/Header';
+import { FeedbackButton } from '@/components/FeedbackButton';
+import { LEGAL_LINKS } from '@/lib/legal';
+import { ProfileAccount } from './ProfileAccount';
 
-import { useEffect, useState } from 'react';
-import { api, ApiRequestError } from '@/lib/api';
-
-type Action = 'verify-email' | 'reset-password' | 'forgot-password';
-
-const labels: Record<Action, [string, string, string]> = {
-  'verify-email': ['Подтвердите почту', 'Пароль, указанный при регистрации', 'Подтвердить'],
-  'reset-password': ['Смена пароля', 'Новый пароль', 'Сохранить пароль'],
-  'forgot-password': ['Восстановление пароля', 'Электронная почта', 'Отправить ссылку'],
+export const metadata: Metadata = {
+  title: 'Профиль',
+  robots: { index: false, follow: false },
 };
 
-export default function ProfileLink() {
-  const [action, setAction] = useState<Action>();
-  const [token, setToken] = useState('');
-  const [error, setError] = useState('');
-  const [result, setResult] = useState('');
-  const [busy, setBusy] = useState(false);
+const catalogue = [
+  { href: '/search', label: 'Поиск' },
+  { href: '/streams', label: 'Трансляции' },
+  { href: '/archive', label: 'Архив' },
+  { href: '/organizations', label: 'Организации' },
+];
 
-  useEffect(() => {
-    const params = new URLSearchParams(location.hash.slice(1));
-    const key = params.has('verifyEmail') ? 'verifyEmail' : 'resetPassword';
-    const value = params.get(key);
-    if (value !== null) {
-      // Не оставляем одноразовую ссылку в адресной строке и истории.
-      history.replaceState(history.state, '', location.pathname);
-      if (!/^[\w-]{43}$/.test(value)) {
-        setResult('Ссылка повреждена. Запросите новое письмо.');
-        return;
-      }
-      setToken(value);
-      setAction(key === 'verifyEmail' ? 'verify-email' : 'reset-password');
-    } else {
-      setAction(current => current ?? 'forgot-password');
-    }
-  }, []);
-
-  const forgot = action === 'forgot-password';
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!action || busy) return;
-    const value = String(new FormData(event.currentTarget).get('value'));
-    setBusy(true);
-    setError('');
-    try {
-      await api.post('/v1/auth/' + action, forgot ? { email: value.trim() } : { token, password: value });
-      setToken('');
-      setResult(forgot ? 'Если аккаунт существует, мы отправили ссылку на вашу почту.'
-        : action === 'verify-email' ? 'Почта подтверждена. Вернитесь в приложение и войдите.'
-          : 'Пароль изменён. Войдите в приложение с новым паролем.');
-    } catch (e) {
-      setError(e instanceof ApiRequestError && e.status < 500
-        ? e.message : 'Не удалось связаться с сервером. Попробуйте ещё раз.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
+export default function ProfilePage() {
   return (
-    <main className="grid min-h-screen place-items-center bg-[#0d0e10] px-6 text-white">
-      <section className="w-full max-w-sm space-y-6">
-        <p className="font-bold text-[#f7d154]">Liga Live</p>
-        {result ? <p role="status">{result}</p> : action ? (
-          <form onSubmit={submit} className="space-y-5">
-            <h1 className="text-3xl font-bold">{labels[action][0]}</h1>
-            <label className="block text-sm text-gray-300">
-              {labels[action][1]}
-              <input name="value" required type={forgot ? 'email' : 'password'}
-                autoComplete={forgot ? 'email' : action === 'verify-email' ? 'current-password' : 'new-password'}
-                minLength={forgot ? undefined : 8} maxLength={forgot ? 254 : 72}
-                className="mt-2 block w-full rounded-xl bg-[#1f2229] p-4 text-base text-white" />
-            </label>
-            {error && <p role="alert" className="text-red-300">{error}</p>}
-            <button disabled={busy} className="w-full rounded-full bg-[#f7d154] p-3 font-semibold text-black disabled:opacity-50">
-              {busy ? 'Отправляем…' : labels[action][2]}
-            </button>
-          </form>
-        ) : <p>Открываем форму…</p>}
-      </section>
-    </main>
+    <div className="viewer-page min-h-dvh">
+      <Header />
+      <main className="viewer-profile mx-auto max-w-[540px] px-5 py-6">
+        <div className="profile-heading">
+          <h1>Профиль</h1>
+        </div>
+        <ProfileAccount />
+        <section className="profile-watch">
+          <h2 className="mb-3 font-semibold">Смотреть</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <Link prefetch={false} href="/events" className="block px-3 py-3.5 text-center font-medium">Турниры</Link>
+            <Link prefetch={false} href="/athletes" className="block px-3 py-3.5 text-center font-medium">Спортсмены</Link>
+            {catalogue.map(({ href, label }) => (
+              <Link key={href} href={href} prefetch={false}
+                className="block px-3 py-3.5 text-center font-medium">
+                {label}
+              </Link>
+            ))}
+          </div>
+        </section>
+        <section className="profile-help">
+          <h2 className="mb-3 font-semibold">Помощь</h2>
+          <div className="divide-y">
+            <FeedbackButton variant="menu" />
+            <a href="/#contact" className="block px-4 py-3 text-sm">Подключить организацию</a>
+            {LEGAL_LINKS.map(({ href, label }) => (
+              <Link key={href} href={href} prefetch={false} className="block px-4 py-3 text-sm">
+                {label}
+              </Link>
+            ))}
+          </div>
+        </section>
+      </main>
+    </div>
   );
 }

@@ -98,6 +98,23 @@ describe('S3Service', () => {
   });
 
   describe('getObjectSize / getObjectRange', () => {
+    it('передаёт ETag, диапазон и отмену в SDK, оставляет тело потоком', async () => {
+      const key = 'archive/club/b1/download.mp4';
+      const etag = '"opaque-9"';
+      const { signal } = new AbortController();
+      const body = Readable.from([Buffer.from('abc')]);
+      s3Mock.on(HeadObjectCommand).resolves({ ContentLength: 3_900_000_000, ETag: etag });
+      s3Mock.on(GetObjectCommand).resolves({ Body: body as any });
+      await expect(service.getObjectMetadata(key, signal)).resolves.toEqual({ size: 3_900_000_000, etag });
+      const result = await service.openObjectRange(key, 3_000_000_000, 3_000_000_002, etag, signal);
+      expect(result.Body).toBe(body);
+      expect(s3Mock.commandCalls(GetObjectCommand)[0].args[0].input).toEqual({
+        Bucket: 'test-bucket', Key: key, Range: 'bytes=3000000000-3000000002', IfMatch: etag,
+      });
+      expect(s3Mock.call(0).args).toEqual([expect.any(HeadObjectCommand), { abortSignal: signal }]);
+      expect(s3Mock.call(1).args).toEqual([expect.any(GetObjectCommand), { abortSignal: signal }]);
+    });
+
     it('getObjectSize returns ContentLength from HeadObject', async () => {
       s3Mock.on(HeadObjectCommand).resolves({ ContentLength: 14_856_700_292 });
       await expect(service.getObjectSize('archive/b1/download.mp4')).resolves.toBe(14_856_700_292);

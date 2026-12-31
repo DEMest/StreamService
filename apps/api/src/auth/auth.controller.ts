@@ -1,25 +1,34 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiHeader,
-  ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse,
+  ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Response } from 'express';
 import { APP_CLIENT_HEADER, APP_CLIENT_VALUE } from './access-token';
-import { AuthService } from './auth.service';
+import { AD_MANAGER_ROLE, AuthService } from './auth.service';
+import { OwnershipService } from './ownership.service';
+import { clientLabel } from './session-info';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
 import type { AccountRequest } from './account-identity';
 import { accountState } from './account-sessions.service';
 import { clearAuthCookies, REFRESH_COOKIE, refreshTokenFromBody, sessionBody, wantsBodyTokens } from './auth-response';
 import { ApiErrorDto } from '../common/api/api-error';
-import { CurrentUserDto, LoginDto, LogoutDto, RefreshSessionDto, SessionDto } from './auth.dto';
+import {
+  CurrentUserDto, LoginDto, LogoutDto, PanelSessionDto, PanelTicketDto, RefreshSessionDto, SessionDto,
+} from './auth.dto';
 
 @ApiTags('auth')
 @Controller('v1/auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(private auth: AuthService, @Optional() private readonly ownership?: OwnershipService) {}
 
   @Post('login')
   @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
   @ApiHeader({ name: APP_CLIENT_HEADER, required: false, schema: { type: 'string', enum: [APP_CLIENT_VALUE] } })
   @ApiOkResponse({
     type: SessionDto,
@@ -27,14 +36,48 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiUnauthorizedResponse({ type: ApiErrorDto })
-  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'EMAIL_CODE_REQUIRED для защищённого входа, EMAIL_VERIFICATION_REQUIRED до подтверждения регистрации.' })
   async login(
     @Req() req: AccountRequest,
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionDto> {
-    const result = await this.auth.login(body.login, body.password);
-    return sessionBody(res, result, wantsBodyTokens(req));
+    const app = wantsBodyTokens(req);
+    const result = await this.auth.login(body.login, body.password, { staffOnly: body.staffOnly, app, label: clientLabel(req) });
+    return sessionBody(res, result, app);
+  }
+
+  @Post('panel-ticket')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('superadmin', AD_MANAGER_ROLE)
+  @ApiOperation({ security: [{ accessCookie: [], refreshCookie: [] }] })
+  @ApiOkResponse({ type: PanelTicketDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  @ApiServiceUnavailableResponse({ type: ApiErrorDto })
+  panelTicket(@Req() req: AccountRequest): Promise<PanelTicketDto> {
+    return this.auth.issuePanelTicket(req.user!, req.cookies?.[REFRESH_COOKIE]);
+  }
+
+  @Post('panel-session')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SessionDto, description: 'Сервер кабинета получает JWT только в HttpOnly-cookie.' })
+  @ApiBadRequestResponse({ type: ApiErrorDto })
+  @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto })
+  async panelSession(
+    @Req() req: AccountRequest,
+    @Body() body: PanelSessionDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionDto> {
+    // Только сервер кабинета проверяет домен и источник перехода. Браузер не должен обходить эту проверку.
+    if (req.headers.origin !== undefined || !req.is('application/json')) {
+      throw new ForbiddenException('Откройте кабинет из профиля');
+    }
+    return sessionBody(res, await this.auth.openPanelSession(body), false);
   }
 
   /**
@@ -43,6 +86,7 @@ export class AuthController {
    */
   @Post('refresh')
   @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ security: [{ refreshCookie: [] }, {}] })
   @ApiBody({ type: RefreshSessionDto, required: false })
   @ApiOkResponse({
@@ -51,6 +95,7 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ type: ApiErrorDto })
   @ApiUnauthorizedResponse({ type: ApiErrorDto })
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'SESSION_CONFIRM_REQUIRED после истечения срока проверки.' })
   async refresh(
     @Req() req: AccountRequest,
     @Body() body: RefreshSessionDto,
@@ -62,10 +107,11 @@ export class AuthController {
     if (fromBody.kind === 'invalid') {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    const raw = fromBody.kind === 'ok' ? fromBody.token : fromCookie;
+    const app = fromBody.kind === 'ok';
+    const raw = app ? fromBody.token : fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
-    const result = await this.auth.refresh(raw);
-    return sessionBody(res, result, fromBody.kind === 'ok');
+    const result = await this.auth.refresh(raw, app);
+    return sessionBody(res, result, app);
   }
 
   @Post('logout')
@@ -97,11 +143,24 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiCookieAuth('accessCookie')
   @ApiOkResponse({ type: CurrentUserDto })
-  @ApiUnauthorizedResponse({ type: ApiErrorDto })
-  me(@Req() req: AccountRequest): CurrentUserDto {
-    const { sessionId, jti, ...user } = req.user!;
+  @ApiForbiddenResponse({ type: ApiErrorDto, description: 'SESSION_CONFIRM_REQUIRED после истечения срока проверки.' })
+  @ApiUnauthorizedResponse({
+    type: ApiErrorDto,
+    headers: {
+      'X-Session-Refresh': {
+        description: 'При отсутствии cookie сессии сайт может пропустить продление для этого ответа.',
+        schema: { type: 'string', enum: ['skip'] },
+      },
+    },
+  })
+  async me(@Req() req: AccountRequest): Promise<CurrentUserDto> {
+    const { sessionId, staffSessionId, orgSessionId, jti, ...user } = req.user!;
     return {
       ...user,
+      organizationSecurity: await this.ownership?.state(req),
+      hasOwnerInvitations: await this.ownership?.invited(req),
+      emailLoginRequired: req.accountSession?.account.emailLoginRequired || undefined,
+      staffId: user.role === 'superadmin' ? await this.auth.staffId(user.sub) : undefined,
       ...(req.accountSession && { account: accountState(req.accountSession.account) }),
       type: user.type === 'access' ? 'access' : undefined,
     };

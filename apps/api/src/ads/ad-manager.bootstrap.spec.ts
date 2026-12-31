@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import * as bcrypt from 'bcrypt';
+import { Logger } from '@nestjs/common';
 import { AdManagerBootstrap, generatePassword, ALPHABET } from './ad-manager.bootstrap';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../notify/mail.service';
@@ -63,17 +63,19 @@ describe('AdManagerBootstrap', () => {
     expect(mockMail.send).not.toHaveBeenCalled();
   });
 
-  it('создаёт аккаунт с ролью ad_manager и рабочим bcrypt-хешем', async () => {
+  it('до активации менеджера не передаёт пароль в письме и журналах', async () => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await bootstrap.onModuleInit();
     expect(mockPrisma.user.create).toHaveBeenCalledTimes(1);
     const { data } = mockPrisma.user.create.mock.calls[0][0];
     expect(data.role).toBe('ad_manager');
     expect(data.login).toBe('admanager');
-    // Пароль в письме обязан подходить к сохранённому хешу — иначе аккаунт
-    // создан, а войти по выданным кредам нельзя.
-    const sent: string = mockMail.send.mock.calls[0][1];
-    const password = /Пароль:\s*(\S+)/.exec(sent)?.[1] ?? '';
-    expect(await bcrypt.compare(password, data.passwordHash)).toBe(true);
+    const messages = [mockMail.send.mock.calls, log.mock.calls].flat(2).join(' ');
+    log.mockRestore();
+    expect(data.activationPending).toBe(true);
+    expect(messages).not.toMatch(/пароль:\s*\S+/i);
+    expect(messages).not.toContain(data.passwordHash);
+    expect(messages).toContain('активац');
   });
 
   it('занятый логин не роняет старт — берётся имя с суффиксом', async () => {

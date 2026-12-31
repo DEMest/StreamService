@@ -121,4 +121,8 @@
   <string name="bout_result">"%1$s  %2$d : %3$d  %4$s"</string>
   <string name="grid_score">%1$s %2$d:%3$d %4$s</string>
   <string name="mat_with_score">Ковёр %1$d · %2$d:%3$d</string>
+  <string name="email_code">Код из письма на %1$s</string>
+  <string name="invalid_code">Проверьте код или начните вход заново</string>
+  <string name="restart_login">Начать вход заново</string>
+  <string name="save_codes">Сохраните резервные коды в безопасном месте. Они показываются один раз.</string>
 </resources>

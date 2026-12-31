@@ -10,7 +10,9 @@ data class AccountDto(
 @Serializable
 data class SessionDto(
   val account: AccountDto? = null, val orgId: String? = null,
-  val accessToken: String? = null, val refreshToken: String? = null
+  val accessToken: String? = null, val refreshToken: String? = null,
+  val challengeId: String? = null, val clientKey: String? = null, val maskedEmail: String? = null,
+  val recoveryCodes: List<String> = emptyList()
 )
 
 @Serializable

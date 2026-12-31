@@ -75,6 +75,37 @@ class ContractTest {
     assertSame(bout.score, liked.score)
   }
 
+  @Test fun emailChallengeKeepsClientBindingUntilVerification() {
+    MockWebServer().use { server ->
+      server.enqueue(MockResponse().setResponseCode(202).setBody(
+        """{"challengeId":"attempt","clientKey":"binding","maskedEmail":"a***@example.org","canTrust":true}"""))
+      server.enqueue(MockResponse().setBody(
+        """{"account":{"needsConsent":false,"needsContextSelection":false,"consentVersion":"v1"},"recoveryCodes":["sample"]}"""))
+      val api = Network.create(server.url("/").toString(), Access())
+      runBlocking {
+        val pending = api.login(mapOf("login" to "a@example.org", "password" to "example-only"))
+        assertNull(pending.accessToken)
+        assertEquals("/v1/auth/sign-in/start", server.takeRequest().path)
+        val session = api.verify(mapOf("challengeId" to requireNotNull(pending.challengeId),
+          "clientKey" to requireNotNull(pending.clientKey), "code" to "001234"))
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/sign-in/verify", request.path)
+        assertEquals("app", request.getHeader("X-Client"))
+        assertTrue(request.body.readUtf8().contains("binding"))
+        assertEquals(listOf("sample"), session.recoveryCodes)
+      }
+    }
+  }
+
+  @Test fun secretaryLabelsAndArenaStageSurviveMapping() {
+    val row = json.decodeFromString<BoutDto>(card).copy(redLabel = "Орлов", blueLabel = "Белов",
+      blueAthlete = AthleteDto("Иван", "Петров"), stage = "Финал")
+    val bout = row.toDomain()
+    assertEquals("Орлов", bout.redAthlete?.lastName)
+    assertEquals("Петров", bout.blueAthlete?.lastName)
+    assertEquals("Финал", bout.stage)
+  }
+
   @Test fun registrationIncludesConsent() {
     MockWebServer().use { server ->
       server.enqueue(MockResponse().setResponseCode(202).setBody("""{"ok":true}"""))
@@ -91,7 +122,11 @@ class ContractTest {
     runBlocking {
       val filters = api.options()
       val first = api.page(null, filters.sports, emptyList(), emptyList(), null).toDomain()
-      first.items.firstOrNull()?.let { api.scoreboard(it.eventId, null) }
+      first.items.firstOrNull()?.let {
+        api.scoreboard(it.eventId, null)
+        val snapshot = api.currentScores(it.eventId, null)
+        api.currentScores(it.eventId, snapshot.serverTime)
+      }
       first.items.firstOrNull { it.status == BoutStatus.Finished }?.let { archive ->
         api.highlights(archive.eventId, archive.id).toDomain(archive.archive)
         val number = requireNotNull(archive.venueNumber)

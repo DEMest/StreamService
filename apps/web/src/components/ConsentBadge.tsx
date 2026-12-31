@@ -16,10 +16,10 @@ export function ConsentBadge({ consentAt, consentVersion }: Props) {
   if (!consentAt) {
     return (
       <span
-        className="inline-flex items-center gap-1 text-[11px] text-zinc-600"
+        className="inline-flex flex-wrap items-center gap-1.5 text-xs text-studio-muted"
         title="Обращение принято до того, как в форме появилась отметка о согласии"
       >
-        <ShieldWarning size={12} />
+        <ShieldWarning size={16} className="text-studio-warning" />
         согласие не зафиксировано
       </span>
     );
@@ -32,10 +32,10 @@ export function ConsentBadge({ consentAt, consentVersion }: Props) {
   });
 
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-zinc-600">
-      <ShieldCheck size={12} className="text-emerald-600/70" />
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-studio-muted">
+      <ShieldCheck size={16} className="text-studio-success" />
       согласие от {date}
-      {consentVersion && <span className="font-mono text-zinc-700">ред. {consentVersion}</span>}
+      {consentVersion && <span className="font-mono">ред. {consentVersion}</span>}
     </span>
   );
 }

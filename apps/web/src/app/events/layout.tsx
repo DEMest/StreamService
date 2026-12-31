@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { TournamentLoading } from '@/components/catalog/ViewerLoading';
 import { Header } from '@/components/Header';
 
 export default function EventsLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-dvh flex-col bg-surface-primary text-zinc-200">
+    <div className="events-screen flex h-dvh flex-col bg-white">
       <Header />
-      {children}
+      <Suspense fallback={<TournamentLoading />}>{children}</Suspense>
     </div>
   );
 }

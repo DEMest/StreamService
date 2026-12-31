@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { AdminService } from './admin.service';
+import { AdminService, type AdminOrgPatch } from './admin.service';
 import { ContactService } from '../contact/contact.service';
 import { FeedbackService } from '../feedback/feedback.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -27,7 +27,7 @@ export class AdminController {
   }
 
   @Patch('orgs/:slug')
-  updateOrg(@Param('slug') slug: string, @Body() body: { name?: string; isActive?: boolean }) {
+  updateOrg(@Param('slug') slug: string, @Body() body: AdminOrgPatch) {
     return this.admin.updateOrg(slug, body);
   }
 

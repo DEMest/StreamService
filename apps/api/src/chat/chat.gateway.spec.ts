@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { Test } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ChatGateway } from './chat.gateway';
@@ -17,10 +18,12 @@ function makeSocket(
   return {
     id,
     data: {} as Record<string, unknown>,
+    use: jest.fn(),
     handshake: {
       auth: opts.auth ?? {},
       headers: opts.authorization ? { authorization: opts.authorization } : {},
     },
+    disconnected: false,
     disconnect: jest.fn(),
     join: jest.fn((room: string) => {
       joinedRooms.push(room);
@@ -65,6 +68,7 @@ describe('ChatGateway — per-Stream rooms', () => {
     jwt = { verifyAsync: jest.fn() };
     const module = await Test.createTestingModule({
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         ChatGateway,
         { provide: ChatService, useValue: chat },
         { provide: JwtService, useValue: jwt },
@@ -200,7 +204,7 @@ describe('ChatGateway — per-Stream rooms', () => {
       chat.resolveStreamId.mockResolvedValue('sDefault');
       const sock = makeSocket('s3');
       await gateway.handleJoin(sock as any, { orgSlug: 'club' });
-      expect(chat.resolveStreamId).toHaveBeenCalledWith('club', undefined, undefined);
+      expect(chat.resolveStreamId).toHaveBeenCalledWith('club', undefined, undefined, undefined);
       expect(sock._joinedRooms).toEqual(['stream:sDefault']);
     });
 
@@ -208,7 +212,7 @@ describe('ChatGateway — per-Stream rooms', () => {
       chat.resolveStreamId.mockResolvedValue('sPriv');
       const sock = makeSocket('s3k');
       await gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'mat-a', key: 'k1' });
-      expect(chat.resolveStreamId).toHaveBeenCalledWith('club', 'mat-a', 'k1');
+      expect(chat.resolveStreamId).toHaveBeenCalledWith('club', 'mat-a', 'k1', undefined);
       expect(sock._joinedRooms).toEqual(['stream:sPriv']);
     });
 
@@ -218,6 +222,34 @@ describe('ChatGateway — per-Stream rooms', () => {
       await gateway.handleJoin(sock as any, { orgSlug: 'nope', streamSlug: 'x' });
       expect(sock._joinedRooms).toEqual([]);
       expect(sock._emitted.find((e) => e.event === 'error')).toBeTruthy();
+    });
+
+    it('не учитывает отключившегося зрителя после медленной проверки доступа', async () => {
+      const sock = makeSocket('closed');
+      chat.resolveStreamId.mockResolvedValue('sA');
+      const joining = gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'a' });
+      sock.disconnected = true;
+      gateway.handleDisconnect(sock as any);
+      await joining;
+
+      expect(gateway.getViewers('sA')).toBe(0);
+      expect(sock.join).not.toHaveBeenCalled();
+      expect(chat.listMessages).not.toHaveBeenCalled();
+    });
+
+    it('поздний ответ проверки предыдущего ковра не меняет комнату', async () => {
+      const sock = makeSocket('switch');
+      let finishFirst!: (id: string) => void;
+      chat.resolveStreamId
+        .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
+        .mockResolvedValueOnce('sB');
+      const first = gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'a' });
+      await gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'b' });
+      finishFirst('sA');
+      await first;
+
+      expect(sock._joinedRooms).toEqual(['stream:sB']);
+      expect(gateway.getViewers('sA')).toBe(0);
     });
 
     it('two clients on same Stream SHARE its room', async () => {
@@ -258,6 +290,26 @@ describe('ChatGateway — per-Stream rooms', () => {
   });
 
   describe('handleMessage — посылает в room текущего стрима', () => {
+    it('собирает два потока турнира в одном чате, разделяет турниры и считает зрителей по потокам', async () => {
+      const a = makeSocket('alice');
+      const b = makeSocket('bob');
+      const other = makeSocket('other');
+      chat.resolveStreamId.mockResolvedValueOnce('sA').mockResolvedValueOnce('sB').mockResolvedValueOnce('sA');
+      const join = { orgSlug: 'club', streamSlug: 'a', eventId: 'cup' };
+      await gateway.handleJoin(a as any, join);
+      await gateway.handleJoin(b as any, { ...join, streamSlug: 'b' });
+      await gateway.handleJoin(other as any, { ...join, eventId: 'another' });
+      chat.writeMessage.mockResolvedValueOnce({ id: 'm', nickname: 'Илья', content: 'Привет' });
+      await gateway.handleMessage(a as any, { nickname: 'Илья', content: 'Привет' });
+      const room = a._toEmits.find(e => e.event === 'message')?.room;
+      expect(b._joinedRooms).toContain(room);
+      expect(other._joinedRooms).not.toContain(room);
+      expect(gateway.getViewers('sA')).toBe(2);
+      expect(gateway.getViewers('sB')).toBe(1);
+      gateway.handleDisconnect(a as any);
+      expect(gateway.getViewers('sA')).toBe(1);
+    });
+
     it('two clients on same Stream see each others messages', async () => {
       chat.resolveStreamId.mockResolvedValue('sA');
       const a = makeSocket('alice');
@@ -276,7 +328,7 @@ describe('ChatGateway — per-Stream rooms', () => {
       // Broadcast пошёл в room стрима → b его получит (через socket.io to(room).emit).
       const broadcast = a._toEmits.find((e) => e.event === 'message');
       expect(broadcast?.room).toBe('stream:sA');
-      expect(chat.writeMessage).toHaveBeenCalledWith('sA', 'Alice', 'hi stream');
+      expect(chat.writeMessage).toHaveBeenCalledWith('sA', 'Alice', 'hi stream', undefined);
     });
 
     it('different Streams are isolated', async () => {
@@ -312,7 +364,7 @@ describe('ChatGateway — per-Stream rooms', () => {
 
       // handleMessage использует кэшированный streamId из join, без повторного resolve.
       expect(chat.resolveStreamId).not.toHaveBeenCalled();
-      expect(chat.writeMessage).toHaveBeenCalledWith('sA', 'A', 'hello');
+      expect(chat.writeMessage).toHaveBeenCalledWith('sA', 'A', 'hello', undefined);
       expect(sock._joinedRooms).toEqual(['stream:sA']);
     });
 
@@ -390,6 +442,23 @@ describe('ChatGateway — per-Stream rooms', () => {
       } as any;
     });
 
+    it('при закрытии одного потока удаляет из общего чата только его зрителей', async () => {
+      chat.resolveStreamId.mockResolvedValueOnce('sA').mockResolvedValueOnce('sB');
+      const a = makeSocket('a');
+      const b = makeSocket('b');
+      const join = { orgSlug: 'club', eventId: 'cup' };
+      await gateway.handleJoin(a as any, { ...join, streamSlug: 'a' });
+      await gateway.handleJoin(b as any, { ...join, streamSlug: 'b' });
+      gateway.accessChanged('sA', true);
+      expect(a._joinedRooms).toEqual([]);
+      expect(a._emitted.some(e => e.event === 'access_changed')).toBe(true);
+      expect(b._joinedRooms).toHaveLength(1);
+      expect(gateway.getViewers('sA')).toBe(0);
+      expect(gateway.getViewers('sB')).toBe(1);
+      await gateway.handleMessage(a as any, { nickname: 'А', content: 'Запоздалое сообщение' });
+      expect(chat.writeMessage).not.toHaveBeenCalled();
+    });
+
     it('revoke: шлёт access_changed, опустошает комнату и обнуляет счётчик зрителей', async () => {
       chat.resolveStreamId.mockResolvedValue('sA');
       await gateway.handleJoin(makeSocket('v1') as any, { orgSlug: 'club', streamSlug: 'mat-a' });
@@ -424,6 +493,31 @@ describe('ChatGateway — per-Stream rooms', () => {
       expect(chat.resolveStreamId).toHaveBeenCalledTimes(2);
       expect(sock._joinedRooms).toEqual([]);
       expect(gateway.getViewers('sA')).toBe(0);
+    });
+
+    it('не передаёт историю приватной комнаты, если доступ отозван во время запроса', async () => {
+      const sock = makeSocket('revoked');
+      chat.resolveStreamId.mockResolvedValue('sA');
+      chat.listMessages.mockImplementationOnce(async () => {
+        gateway.accessChanged('sA', true);
+        return { messages: [{ content: 'Закрыто' }], ttlMinutes: 180, chatEnabled: true };
+      });
+      await gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'a', key: 'old' });
+      expect(sock._emitted.map((e) => e.event)).toEqual(['viewers']);
+    });
+
+    it('не шлёт эхо отозванному сокету, сохранив рассылку для остальных зрителей', async () => {
+      const sock = makeSocket('revoked');
+      chat.resolveStreamId.mockResolvedValue('sA');
+      await gateway.handleJoin(sock as any, { orgSlug: 'club', streamSlug: 'a' });
+      const msg = { nickname: 'n', content: 'hi' };
+      chat.writeMessage.mockImplementationOnce(async () => {
+        gateway.accessChanged('sA', true);
+        return msg;
+      });
+      await gateway.handleMessage(sock as any, msg);
+      expect(sock._emitted.some((e) => e.event === 'message')).toBe(false);
+      expect(sock._toEmits).toContainEqual({ room: 'stream:sA', event: 'message', payload: msg });
     });
 
     it('без revoke (стрим открыли): только уведомление, зрители остаются', async () => {

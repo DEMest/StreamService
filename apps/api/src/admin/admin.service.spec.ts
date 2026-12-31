@@ -10,7 +10,9 @@ const mockPrisma = {
   $transaction: jest.fn(),
   $queryRaw: jest.fn(),
   event: { findMany: jest.fn() },
+  venue: { findMany: jest.fn() },
   athlete: { findMany: jest.fn() },
+  authRollout: { findUnique: jest.fn() },
   organization: {
     create: jest.fn(),
     findMany: jest.fn(),
@@ -40,6 +42,7 @@ describe('AdminService', () => {
     mockPrisma.$transaction.mockImplementation((run) => run(mockPrisma));
     mockPrisma.$queryRaw.mockResolvedValue([{ id: 'org' }]);
     mockPrisma.event.findMany.mockResolvedValue([]);
+    mockPrisma.venue.findMany.mockResolvedValue([]);
     mockPrisma.athlete.findMany.mockResolvedValue([]);
     const module = await Test.createTestingModule({
       providers: [
@@ -64,6 +67,12 @@ describe('AdminService', () => {
     }));
     // Stream'ы больше не создаются автоматически при создании орги (Task 2).
     expect(mockPrisma.stream.create).not.toHaveBeenCalled();
+  });
+
+  it('не создаёт новый общий вход после запуска приглашений', async () => {
+    mockPrisma.authRollout.findUnique.mockResolvedValue({ name: 'organizations' });
+    await expect(service.createOrg({ slug: 'club', password: 'pass' })).rejects.toBeInstanceOf(ConflictException);
+    expect(mockPrisma.organization.create).not.toHaveBeenCalled();
   });
 
   it('throws ConflictException when slug already taken', async () => {
@@ -107,6 +116,7 @@ describe('AdminService', () => {
       { posterPath: null, partnerLogoPath: 'images/event-partner/logo.jpg' },
     ]);
     mockPrisma.athlete.findMany.mockResolvedValue([{ photoPath: 'images/athlete/one.jpg' }]);
+    mockPrisma.venue.findMany.mockResolvedValue([{ overlayLogoPath: 'images/overlay/m/logo.webp', overlayBackgroundPath: null }]);
     const order: string[] = [];
     mockRecording.deleteRecordingsForStreams.mockImplementation(async () => { order.push('archive'); });
     mockS3.deleteObjects.mockImplementation(async (keys: string[]) => { order.push(...keys); });
@@ -115,7 +125,8 @@ describe('AdminService', () => {
     await service.deleteOrg('club');
 
     expect(mockRecording.deleteRecordingsForStreams).toHaveBeenCalledWith(['s0', 's1']);
-    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/event-partner/logo.jpg', 'images/athlete/one.jpg', 'db']);
+    expect(order).toEqual(['archive', 'images/event/draft.jpg', 'images/event-partner/logo.jpg', 'images/athlete/one.jpg',
+      'images/overlay/m/logo.webp', 'db']);
   });
 
   it('сохраняет строки организации, если удаление изображения из S3 не удалось', async () => {

@@ -1,0 +1,4 @@
+ALTER TABLE "Bout"
+  ADD COLUMN "quickStart" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "redLabel" TEXT,
+  ADD COLUMN "blueLabel" TEXT;

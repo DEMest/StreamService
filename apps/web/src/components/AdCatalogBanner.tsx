@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { AdFrame } from './AdFrame';
 import { API_BASE, type PublicAd } from '@/lib/types';
 import { adGradient, adInitials } from '@/lib/ad-fallback';
 import { sendAdEvent } from '@/lib/ad-events';
@@ -8,8 +8,6 @@ import { useAdsGate } from '@/hooks/useAdsGate';
 
 /** Leaderboard — стандартный формат полосы над списком. */
 const AD_ASPECT = '728 / 90';
-
-const REASONS = ['Неинтересно', 'Слишком часто', 'Не по теме'];
 
 /**
  * Полоса над сеткой карточек в каталоге (/streams, /organizations, /archive).
@@ -63,52 +61,25 @@ export function AdCatalogBanner() {
   }
 
   return (
-    <div className="mb-5 rounded-xl border border-white/15 bg-surface-elevated overflow-hidden shadow-lg shadow-black/20 transition-all hover:border-white/30 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/30">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-black/40">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Реклама</span>
-        <button
-          onClick={handleCloseClick}
-          className="w-5 h-5 -mr-1 rounded-md hover:bg-white/10 flex items-center justify-center text-zinc-500 hover:text-white border-none bg-transparent cursor-pointer"
-        >
-          <X size={11} weight="bold" />
-        </button>
-      </div>
-
-      {!feedbackOpen ? (
-        <div
-          className="w-full cursor-pointer flex items-center justify-center bg-surface-primary p-3"
-          onClick={() => window.open(ad.targetUrl, '_blank', 'noopener,noreferrer')}
-        >
-          {ad.catalogImageUrl ? (
-            // Натуральный размер картинки — только сжимается на узких экранах
-            // (max-w-full), никогда не растягивается: апскейл готового баннера
-            // портит резкость сильнее, чем поля по бокам на широком десктопе.
-            <img src={`${API_BASE}${ad.catalogImageUrl}`} alt={ad.title} className="max-w-full h-auto block" />
-          ) : (
-            <div
-              className="w-full flex items-center justify-center text-white font-bold text-lg"
-              style={{ background: adGradient(ad.id), aspectRatio: AD_ASPECT }}
-            >
-              {adInitials(ad.title)}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="p-4 flex flex-col gap-2">
-          <div className="text-[13px] font-semibold text-zinc-100">Почему скрыли рекламу?</div>
-          <div className="flex flex-wrap gap-1.5">
-            {REASONS.map((r) => (
-              <button
-                key={r}
-                onClick={(e) => pickReason(r, e)}
-                className="text-[11px] text-zinc-200 bg-white/10 hover:bg-white/20 border border-white/15 hover:border-white/30 rounded-full px-2.5 py-1.5 cursor-pointer"
-              >
-                {r}
-              </button>
-            ))}
+    <AdFrame feedbackOpen={feedbackOpen} onClose={handleCloseClick} onReason={pickReason}>
+      <a
+        className="w-full cursor-pointer flex items-center justify-center px-4 pb-4"
+        href={ad.targetUrl} target="_blank" rel="noopener noreferrer" aria-label={ad.title}
+      >
+        {ad.catalogImageUrl ? (
+          // Натуральный размер картинки — только сжимается на узких экранах
+          // (max-w-full), никогда не растягивается: апскейл готового баннера
+          // портит резкость сильнее, чем поля по бокам на широком десктопе.
+          <img src={`${API_BASE}${ad.catalogImageUrl}`} alt={ad.title} className="max-w-full h-auto block" />
+        ) : (
+          <div
+            className="w-full flex items-center justify-center text-white font-bold text-lg"
+            style={{ background: adGradient(ad.id), aspectRatio: AD_ASPECT }}
+          >
+            {adInitials(ad.title)}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </a>
+    </AdFrame>
   );
 }

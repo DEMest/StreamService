@@ -1,237 +1,48 @@
 'use client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter, usePathname } from 'next/navigation';
+
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useState } from 'react';
-import { api } from '@/lib/api';
-import { homeForRole } from '@/lib/sections';
-import { Broadcast, SignIn, SignOut, Monitor, List, X, Buildings, MagnifyingGlass, Megaphone } from '@phosphor-icons/react';
-import type { Icon } from '@phosphor-icons/react';
-import { FeedbackTrigger } from '@/components/FeedbackButton';
-import { FeedbackModal } from '@/components/FeedbackModal';
+import { homeForRole, isAdminPath, sectionFor } from '@/lib/sections';
+import { useMe } from '@/hooks/useMe';
+import { TournamentNavigation } from '@/app/events/TournamentNavigation';
+import { Brand } from './afisha/Brand';
+import { Dock, type DockTab } from './afisha/Dock';
+import { Icon } from './afisha/Icon';
+import { PublicHeader } from './afisha/PublicHeader';
 
-interface Me { sub: string; role: string; orgSlug?: string }
-
-// Разделы шапки загружаются по клику: одновременная предзагрузка ссылок упирается в лимит nginx.
-const NAV_LINKS = [
-  { href: '/', label: 'Главная' },
-  { href: '/events', label: 'Турниры' },
-  { href: '/streams', label: 'Трансляции' },
-  { href: '/archive', label: 'Архив' },
-  { href: '/organizations', label: 'Организации' },
+const tabs: DockTab[] = [
+  ['/admin', 'Организации', 'people'],
+  ['/admin/requests', 'Заявки', 'edit'],
+  ['/admin/feedback', 'Обратная связь', 'info'],
+  ['/admin/capacity', 'Ёмкость', 'grid'],
+  ['/admin/ads', 'Реклама', 'art'],
 ];
 
-/**
- * Как подписать главную кнопку шапки. Только подпись и иконка — адрес живёт в
- * общей таблице разделов (`homeForRole`), потому что его же знают middleware и
- * страница входа. Здесь остаётся презентация, и только она.
- *
- * Таблицей, а не тернаркой: с появлением рекламного менеджера ролей стало три,
- * и ветка «все, кто не суперадмин» отправляла бы его в «Студию», откуда
- * middleware тут же развернёт.
- */
-const HOME_LABEL: Record<string, { label: string; icon: Icon }> = {
-  superadmin: { label: 'Организации', icon: Buildings },
-  ad_manager: { label: 'Реклама', icon: Megaphone },
-  org_admin: { label: 'Студия', icon: Broadcast },
-};
-
 export function Header() {
-  const qc = useQueryClient();
-  const router = useRouter();
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Состояние формы держит именно Header: кнопка в мобильном меню исчезает
-  // вместе с меню, и хранить открытость внутри неё нельзя.
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  return isAdminPath(pathname)
+    ? <AdminHeader pathname={pathname} />
+    : <PublicHeader pathname={pathname} />;
+}
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => api.get<Me>('/v1/auth/me'),
-    retry: false,
-  });
-
-  // Роль без своего раздела кнопку не получает вовсе: показать её со ссылкой
-  // «/» и чужой подписью хуже, чем не показать.
-  const home = me ? HOME_LABEL[me.role] : undefined;
-  const homeHref = me ? homeForRole(me.role) : '/';
-  const HomeIcon = home?.icon;
-
-  async function handleLogout() {
-    await api.post('/v1/auth/logout', {});
-    qc.clear();
-    router.push('/login');
-  }
-
-  function isActive(href: string) {
-    if (href === '/') return pathname === '/';
-    return pathname.startsWith(href);
-  }
+function AdminHeader({ pathname }: { pathname: string }) {
+  const me = useMe();
+  const sections = me ? tabs.filter(([path]) => sectionFor(path)?.roles.includes(me.role)) : [];
+  const profile = me && sections.length ? homeForRole(me.role) + '/profile' : undefined;
 
   return (
-    <header className="bg-surface-elevated border-b border-zinc-800/60 shrink-0 relative z-40" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center">
-        {/* Logo — left */}
-        <Link prefetch={false} href="/" className="text-zinc-50 no-underline font-bold text-lg tracking-tight hover:text-white transition-colors shrink-0">
-          Liga Live
-        </Link>
-
-        {/* Desktop nav — centered */}
-        <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
-          {NAV_LINKS.map((link) => (
-            <Link
-              prefetch={false}
-              key={link.href}
-              href={link.href}
-              className={`px-3 py-1.5 rounded-lg text-sm no-underline transition-colors ${
-                isActive(link.href)
-                  ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40'
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-          <FeedbackTrigger variant="nav" onClick={() => setFeedbackOpen(true)} />
-          <Link
-            prefetch={false}
-            href="/search"
-            aria-label="Поиск"
-            title="Поиск"
-            className={`px-3 py-1.5 rounded-lg no-underline transition-colors flex items-center ${
-              isActive('/search')
-                ? 'text-zinc-50 bg-zinc-800/70'
-                : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40'
-            }`}
-          >
-            <MagnifyingGlass size={18} weight="bold" />
-          </Link>
-        </nav>
-
-        {/* Desktop auth — right */}
-        <div className="hidden lg:flex gap-2 items-center shrink-0">
-          {me ? (
-            <>
-              {me.orgSlug && (
-                <Link
-                  prefetch={false}
-                  href={`/watch/${me.orgSlug}`}
-                  className="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 no-underline text-sm transition-colors px-2 py-1.5 rounded-lg hover:bg-zinc-800/50"
-                >
-                  <Monitor size={16} />
-                  Моя страница
-                </Link>
-              )}
-              {home && HomeIcon && (
-                <Link
-                  prefetch={false}
-                  href={homeHref}
-                  className="flex items-center gap-1.5 bg-brand hover:bg-brand-hover text-white no-underline text-sm font-medium px-3 py-1.5 rounded-lg transition-all duration-200 active:scale-[0.98]"
-                >
-                  <HomeIcon size={16} weight="fill" />
-                  {home.label}
-                </Link>
-              )}
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 bg-transparent border border-zinc-800 px-3 py-1.5 rounded-lg text-sm transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800/50 active:scale-[0.98] cursor-pointer"
-              >
-                <SignOut size={16} />
-                Выйти
-              </button>
-            </>
-          ) : (
-            <Link
-              prefetch={false}
-              href="/login"
-              className="flex items-center gap-1.5 text-zinc-300 hover:text-white no-underline bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 active:scale-[0.98]"
-            >
-              <SignIn size={16} />
-              Войти
-            </Link>
-          )}
+    <header className="af af-header studio-header admin-header">
+      <div className="topbar">
+        <a href="/events" aria-label="ЛИГА LIVE · На сайт" className="wordmark"><Brand /></a>
+        {sections.length > 1 && sections.some(([href]) => href === pathname) &&
+          <Dock tabs={sections} pathname={pathname} active={pathname} label="Разделы кабинета" />}
+        <div className="studio-tools">
+          {profile && <Link prefetch={false} href={profile} className="admin-profile" aria-label="Профиль">
+            <Icon name="user" size={24} />
+          </Link>}
+          <TournamentNavigation key={pathname} profile={profile} />
         </div>
-
-        {/* Mobile burger — right */}
-        <button
-          aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-          className="lg:hidden ml-auto flex items-center justify-center w-9 h-9 text-zinc-400 hover:text-zinc-200 bg-transparent border-none cursor-pointer rounded-lg hover:bg-zinc-800/50 transition-colors"
-        >
-          {menuOpen ? <X size={20} /> : <List size={20} />}
-        </button>
       </div>
-
-      {/* Mobile menu */}
-      {menuOpen && (
-        <div className="lg:hidden border-t border-zinc-800/60 bg-surface-elevated absolute inset-x-0 z-50 shadow-xl shadow-black/30" style={{ top: 'calc(3.5rem + env(safe-area-inset-top))' }}>
-          <nav className="flex flex-col p-3 gap-0.5">
-            {NAV_LINKS.map((link) => (
-              <Link
-                prefetch={false}
-                key={link.href}
-                href={link.href}
-                onClick={() => setMenuOpen(false)}
-                className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
-                  isActive(link.href)
-                    ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
-            <Link
-              prefetch={false}
-              href="/search"
-              onClick={() => setMenuOpen(false)}
-              className={`px-4 py-3 rounded-lg text-sm no-underline transition-colors ${
-                isActive('/search')
-                  ? 'text-zinc-50 bg-zinc-800/70 font-medium'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-              }`}
-            >
-              Поиск
-            </Link>
-
-            <FeedbackTrigger
-              variant="menu"
-              onClick={() => { setMenuOpen(false); setFeedbackOpen(true); }}
-            />
-
-            <div className="border-t border-zinc-800/40 mt-2 pt-2 flex flex-col gap-0.5">
-              {me ? (
-                <>
-                  {me.orgSlug && (
-                    <Link prefetch={false} href={`/watch/${me.orgSlug}`} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-4 py-3 text-zinc-400 hover:text-zinc-200 no-underline text-sm rounded-lg hover:bg-zinc-800/40 transition-colors">
-                      <Monitor size={16} /> Моя страница
-                    </Link>
-                  )}
-                  {home && HomeIcon && (
-                    <Link prefetch={false} href={homeHref} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-4 py-3 text-brand no-underline text-sm font-medium rounded-lg hover:bg-brand/10 transition-colors">
-                      <HomeIcon size={16} weight="fill" /> {home.label}
-                    </Link>
-                  )}
-                  <button onClick={() => { handleLogout(); setMenuOpen(false); }}
-                    className="flex items-center gap-2 px-4 py-3 text-zinc-500 hover:text-zinc-300 bg-transparent border-none text-sm rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer text-left w-full">
-                    <SignOut size={16} /> Выйти
-                  </button>
-                </>
-              ) : (
-                <Link prefetch={false} href="/login" onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2 px-4 py-3 text-zinc-300 no-underline text-sm font-medium rounded-lg hover:bg-zinc-800/40 transition-colors">
-                  <SignIn size={16} /> Войти
-                </Link>
-              )}
-            </div>
-          </nav>
-        </div>
-      )}
-
-      {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
     </header>
   );
 }

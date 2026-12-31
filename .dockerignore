@@ -5,8 +5,15 @@ node_modules
 apps/*/node_modules
 apps/*/.next
 apps/*/dist
-docs
+docs/*
+!docs/knowledge-base
+docs/knowledge-base/*
+!docs/knowledge-base/*.md
 *.log
+**/*.mmdb
+**/*.mmdb.gz
+**/geoip-proxy.env
+**/geoip-proxy.map
 pnpm-debug.log*
 .claude
 AGENTS.md

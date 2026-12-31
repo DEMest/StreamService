@@ -1,3 +1,15 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+x-large-logging: &large-logging
+  driver: json-file
+  options:
+    max-size: "200m"
+    max-file: "5"
+
 services:
   # ─── PostgreSQL ───
   postgres:
@@ -17,6 +29,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: *large-logging
 
   # ─── MinIO (локальный S3-совместимый стенд для архива) ───
   minio:
@@ -48,6 +61,7 @@ services:
       - default
       - edge
     restart: unless-stopped
+    logging: *default-logging
 
   # ─── MediaMTX ───
   mediamtx:
@@ -68,6 +82,7 @@ services:
       - recordings_data:/recordings
       - hls_data:/hls
     restart: unless-stopped
+    logging: *default-logging
 
   # ─── API ───
   api:
@@ -90,9 +105,15 @@ services:
       API_PORT: 3001
       DATABASE_URL: postgresql://stream:${POSTGRES_PASSWORD:-streampass}@postgres:5432/streamservice
       JWT_SECRET: ${JWT_SECRET:-changeme-in-production}
+      ACCOUNT_INVITATIONS_PAUSED: ${ACCOUNT_INVITATIONS_PAUSED:-}
+      GEOIP_COUNTRY_DB: ${GEOIP_COUNTRY_DB:-}
+      GEOIP_TRUSTED_PROXIES: ${GEOIP_TRUSTED_PROXIES:-}
+      GEOIP_PROXY_TOKEN: ${GEOIP_PROXY_TOKEN:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       LIVE_HLS_CDN_ORIGIN: ${LIVE_HLS_CDN_ORIGIN:-}
       LIVE_HLS_CDN_STREAM: ${LIVE_HLS_CDN_STREAM:-}
+      ARCHIVE_CDN_BROADCASTS: ${ARCHIVE_CDN_BROADCASTS:-}
+      ARCHIVE_CDN_SIGNING_KEY: ${ARCHIVE_CDN_SIGNING_KEY:-}
       MEDIAMTX_API_URL: http://mediamtx:9997
       MEDIAMTX_API_USER: ${MEDIAMTX_API_USER:-api}
       MEDIAMTX_API_PASS: ${MEDIAMTX_API_PASS:-mediamtxpass}
@@ -166,6 +187,7 @@ services:
       - edge
       - monitoring
     restart: unless-stopped
+    logging: *large-logging
 
   # ─── Web ───
   web:
@@ -213,6 +235,7 @@ services:
       - default
       - edge
     restart: unless-stopped
+    logging: *default-logging
 
 networks:
   default:

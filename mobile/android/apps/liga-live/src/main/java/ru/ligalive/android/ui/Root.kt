@@ -40,7 +40,7 @@ fun LigaRoot(vm: AuthViewModel, pip: Boolean) = LigaTheme {
         Hint(s.failure.message(), vm::restore)
         TextButton(vm::logout) { Text(stringResource(R.string.logout)) }
       }
-      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter) }
+      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter, vm::verify, vm::continueLogin) }
       Stage.Home -> Home(s, vm::logout, vm::expire, pip)
     }
   }

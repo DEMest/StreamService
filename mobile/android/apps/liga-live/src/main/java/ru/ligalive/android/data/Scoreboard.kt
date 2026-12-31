@@ -34,12 +34,17 @@ internal fun Api.observeScores(eventId: String) = callbackFlow<BoutUpdate> {
   socket.on(Socket.EVENT_CONNECT) { wake.trySend(Unit) }
   socket.connect()
   val polling = launch {
+    var since: Long? = null
     while (isActive) {
       if (socket.connected() && !joined.get()) {
         joined.set(socket.joinEvent(eventId))
       }
       try {
-        readScores(eventId) { send(it) }
+        // Первый снимок включает весь архив. Затем запрашиваем только текущие и изменённые схватки.
+        val snapshot = currentScores(eventId, since)
+        snapshot.items.forEach { send(it.toDomain()) }
+        if (since == null) readScores(eventId) { send(it) }
+        since = snapshot.serverTime
       } catch (_: IOException) {
         joined.set(false)
       } catch (_: SerializationException) {

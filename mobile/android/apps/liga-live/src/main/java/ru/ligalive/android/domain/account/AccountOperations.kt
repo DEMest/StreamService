@@ -1,5 +1,6 @@
 package ru.ligalive.android.domain.account
 
+import ru.ligalive.android.domain.model.EmailChallenge
 import ru.ligalive.android.domain.repository.AccountRepository
 
 class RestoreAccount(private val repository: AccountRepository) {
@@ -7,6 +8,7 @@ class RestoreAccount(private val repository: AccountRepository) {
 }
 
 class Login(private val repository: AccountRepository) {
+  suspend fun verify(challenge: EmailChallenge, code: String) = repository.verify(challenge, code)
   suspend operator fun invoke(email: String, password: String) = repository.login(email.trim(), password)
 }
 

@@ -9,6 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
 import { PublicLayout } from '@/components/PublicLayout';
+import { AdminStatus } from '../AdminStatus';
 import { CapacityChart } from './CapacityChart';
 
 interface RenditionShare {
@@ -83,9 +84,9 @@ const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)}%`;
 
 /** Цвет заполнения канала. Порог тревоги совпадает с границей резерва. */
 function loadTone(utilization: number, headroom: number) {
-  if (utilization >= 1 - headroom) return { bar: 'bg-brand', text: 'text-brand' };
-  if (utilization >= (1 - headroom) * 0.75) return { bar: 'bg-amber-500', text: 'text-amber-400' };
-  return { bar: 'bg-emerald-500', text: 'text-emerald-400' };
+  if (utilization >= 1 - headroom) return { bar: 'bg-studio-danger', text: 'text-studio-danger' };
+  if (utilization >= (1 - headroom) * 0.75) return { bar: 'bg-amber-600', text: 'text-studio-warning' };
+  return { bar: 'bg-studio-success', text: 'text-studio-success' };
 }
 
 function since(ts: number) {
@@ -103,7 +104,7 @@ export default function CapacityPage() {
   const [period, setPeriod] = useState<Period>('hour');
   const [streamKey, setStreamKey] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     // Период и стрим — часть ключа: иначе React Query отдал бы данные
     // предыдущего среза и график молча соврал бы про выбранный.
     queryKey: ['admin-capacity', period, streamKey],
@@ -117,69 +118,54 @@ export default function CapacityPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-[1100px] mx-auto px-6 py-8">
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/admin"
-              className="flex items-center justify-center w-9 h-9 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg transition-colors no-underline"
-              aria-label="Назад в админку"
-            >
-              <ArrowLeft size={16} weight="bold" />
-            </Link>
-            <div>
-              <h1 className="text-xl font-semibold text-zinc-50 tracking-tight">Ёмкость сервера</h1>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                Сколько зрителей выдержит канал при том качестве, которое они выбирают сами
-              </p>
-            </div>
+      <div>
+        <Link prefetch={false} href="/admin" className="studio-back" aria-label="Назад в админку">
+          <ArrowLeft size={17} /> К организациям
+        </Link>
+        <div className="studio-heading">
+          <div>
+            <h1>Ёмкость сервера</h1>
+            <p className="admin-info mt-2">
+              Сколько зрителей выдержит канал при том качестве, которое они выбирают сами
+            </p>
           </div>
           {data?.demo && (
-            <span className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-medium rounded-lg">
-              <Flask size={14} weight="bold" />
-              Данные стенда, не реальные
+            <span className="admin-tag warning">
+              <Flask size={17} /> Данные стенда, не реальные
             </span>
           )}
         </div>
 
-        {isLoading || !data ? (
-          <div className="h-64 bg-surface-elevated border border-zinc-800 rounded-xl animate-pulse" />
-        ) : (
-          <div className="flex flex-col gap-4">
+        <AdminStatus pending={isPending} error={error} retry={refetch} />
+        {data && (
+          <div className="admin-list">
             <HeadlineCard data={data} />
 
-            <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
-              <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-                <h2 className="text-sm font-medium text-zinc-300">
-                  {PERIODS.find((p) => p.key === period)!.label}
+            <section className="studio-panel">
+              <div className="admin-row mb-5">
+                <h2>
+                  {PERIODS.find(p => p.key === period)!.label}
                   {streamKey !== null && (
-                    <span className="text-zinc-500 font-normal"> · {streamLabel(streamKey)}</span>
+                    <span className="text-studio-muted font-normal"> · {streamLabel(streamKey)}</span>
                   )}
                 </h2>
-                <div className="flex items-center gap-1 bg-surface-card border border-zinc-800 rounded-lg p-0.5">
-                  {PERIODS.map((p) => (
-                    <button
-                      key={p.key}
-                      onClick={() => setPeriod(p.key)}
-                      className={`px-3 py-1 text-xs rounded-md transition-colors cursor-pointer ${
-                        period === p.key
-                          ? 'bg-zinc-700 text-zinc-100'
-                          : 'text-zinc-500 hover:text-zinc-300'
-                      }`}
-                    >
+                <div className="studio-segment admin-period">
+                  {PERIODS.map(p => (
+                    <button key={p.key} onClick={() => setPeriod(p.key)} aria-pressed={period === p.key}>
                       {p.label}
                     </button>
                   ))}
                 </div>
               </div>
               <CapacityChart
+                period={period}
                 points={data.history}
                 uplinkMbps={data.uplinkMbps}
                 headroomRatio={data.headroomRatio}
               />
             </section>
 
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid lg:grid-cols-2 gap-4">
               <RenditionCard renditions={data.renditions} total={data.viewers} />
               <HealthCard health={data.health} />
             </div>
@@ -210,21 +196,21 @@ function HeadlineCard({ data }: { data: Snapshot }) {
   const reserveAt = 1 - data.headroomRatio;
 
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-6">
-      <div className="grid md:grid-cols-[minmax(0,340px)_1fr] gap-8 items-center">
+    <section className="studio-panel bg-studio-inset">
+      <div className="grid md:grid-cols-2 gap-6 md:gap-12 items-center">
         <div>
-          <div className="text-xs text-zinc-500 mb-1.5">Потолок при текущем миксе качеств</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-5xl font-semibold text-zinc-50 tabular-nums tracking-tight">
+          <div className="text-xs text-studio-muted mb-1.5">Потолок при текущем миксе качеств</div>
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="admin-ceiling">
               {data.ceilingViewers != null ? nf.format(data.ceilingViewers) : '—'}
             </span>
-            <span className="text-lg text-zinc-500">зрителей</span>
+            <span className="text-lg text-studio-muted">зрителей</span>
           </div>
-          <p className="text-xs text-zinc-500 mt-2 leading-relaxed">
+          <p className="text-xs text-studio-muted mt-2 leading-relaxed">
             {data.avgPerViewerMbps != null ? (
               <>
                 Средний зритель весит{' '}
-                <span className="text-zinc-300 tabular-nums">{data.avgPerViewerMbps} Мбит/с</span>
+                <span className="text-studio-body tabular-nums">{data.avgPerViewerMbps} Мбит/с</span>
                 {data.ceilingBasis === 'measured'
                   ? ' — посчитано по фактической отдаче.'
                   : ' — оценка по лесенке качеств: зрителей пока мало для замера.'}
@@ -237,31 +223,31 @@ function HeadlineCard({ data }: { data: Snapshot }) {
 
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <span className="text-xs text-zinc-500">Занято канала</span>
+            <span className="text-xs text-studio-muted">Занято канала</span>
             <span className={`text-2xl font-semibold tabular-nums ${tone.text}`}>
               {pct(data.utilization)}
             </span>
           </div>
 
-          <div className="relative h-3 bg-zinc-800 rounded-full overflow-hidden">
+          <div className="relative h-3 bg-studio-line rounded-full overflow-hidden">
             <div
               className={`absolute inset-y-0 left-0 ${tone.bar} rounded-full transition-[width] duration-500`}
               style={{ width: `${Math.min(100, data.utilization * 100)}%` }}
             />
             {/* Отметка резерва: за ней канал ещё есть, но запаса на всплеск уже нет. */}
             <div
-              className="absolute -inset-y-1 w-0.5 bg-zinc-200 rounded-full"
+              className="absolute -inset-y-1 w-0.5 bg-studio-primary rounded-full"
               style={{ left: `${reserveAt * 100}%` }}
             />
           </div>
 
-          <div className="flex justify-between text-[11px] text-zinc-600 mt-1.5 tabular-nums">
+          <div className="flex justify-between text-xs text-studio-muted mt-1.5 tabular-nums">
             <span>0</span>
             <span>резерв с {pct(reserveAt)}</span>
             <span>{data.uplinkMbps} Мбит/с</span>
           </div>
 
-          <div className="flex gap-6 mt-5">
+          <div className="flex flex-wrap gap-6 mt-5">
             <Metric icon={<Users size={14} weight="bold" />} label="Зрителей сейчас" value={nf.format(data.viewers)} />
             <Metric icon={<Gauge size={14} weight="bold" />} label="Отдача" value={`${nf.format(data.egressMbps)} Мбит/с`} />
           </div>
@@ -274,11 +260,11 @@ function HeadlineCard({ data }: { data: Snapshot }) {
 function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div>
-      <div className="flex items-center gap-1.5 text-zinc-500 text-[11px] mb-1">
+      <div className="flex items-center gap-1.5 text-studio-muted text-xs mb-1">
         {icon}
         {label}
       </div>
-      <div className="text-lg font-medium text-zinc-200 tabular-nums">{value}</div>
+      <div className="admin-metric">{value}</div>
     </div>
   );
 }
@@ -289,31 +275,31 @@ function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; 
  */
 function RenditionCard({ renditions, total }: { renditions: RenditionShare[]; total: number }) {
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
-      <h2 className="text-sm font-medium text-zinc-300">Кто на каком качестве</h2>
-      <p className="text-xs text-zinc-500 mt-1 mb-4">Определяет потолок сильнее, чем что-либо ещё</p>
+    <section className="studio-panel">
+      <h2>Кто на каком качестве</h2>
+      <p className="text-xs text-studio-muted mt-1 mb-4">Определяет потолок сильнее, чем что-либо ещё</p>
 
       <div className="flex flex-col gap-3">
         {renditions.map((r, i) => (
           <div key={r.key}>
             <div className="flex items-baseline justify-between text-xs mb-1.5">
-              <span className="text-zinc-300">
+              <span className="text-studio-body">
                 {r.label}
-                <span className="text-zinc-600 ml-2 tabular-nums">{r.bitrateMbps} Мбит/с</span>
+                <span className="text-studio-muted ml-2 tabular-nums">{r.bitrateMbps} Мбит/с</span>
               </span>
-              <span className="text-zinc-400 tabular-nums">
+              <span className="text-studio-muted tabular-nums">
                 {nf.format(r.viewers)}
-                <span className="text-zinc-600 ml-2">{pct(r.share)}</span>
+                <span className="text-studio-muted ml-2">{pct(r.share)}</span>
               </span>
             </div>
-            <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+            <div className="h-1.5 bg-studio-line rounded-full overflow-hidden">
               {/*
                 Яркость полосы падает вместе с весом ступени: тяжёлые качества
                 должны бросаться в глаза, потому что именно они съедают канал.
               */}
               <div
                 className={`h-full rounded-full transition-[width] duration-500 ${
-                  ['bg-zinc-100', 'bg-zinc-400', 'bg-zinc-600', 'bg-zinc-700'][i] ?? 'bg-zinc-600'
+                  ['bg-studio-primary', 'bg-slate-600', 'bg-slate-500', 'bg-slate-400'][i] ?? 'bg-slate-400'
                 }`}
                 style={{ width: `${r.share * 100}%` }}
               />
@@ -323,7 +309,7 @@ function RenditionCard({ renditions, total }: { renditions: RenditionShare[]; to
       </div>
 
       {total > 0 && (
-        <p className="text-[11px] text-zinc-600 mt-4 leading-relaxed">
+        <p className="text-xs text-studio-muted mt-4 leading-relaxed">
           Если сдвинуть всех на 480p, тот же канал вместит примерно в{' '}
           {(renditions.reduce((a, r) => a + r.bitrateMbps * r.share, 0) / 1.4).toFixed(1)} раза больше зрителей.
         </p>
@@ -361,23 +347,23 @@ function HealthCard({ health }: { health: Snapshot['health'] }) {
   ];
 
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
-      <h2 className="text-sm font-medium text-zinc-300">Самочувствие</h2>
-      <p className="text-xs text-zinc-500 mt-1 mb-4">Что упрётся первым, если давить дальше</p>
+    <section className="studio-panel">
+      <h2>Самочувствие</h2>
+      <p className="text-xs text-studio-muted mt-1 mb-4">Что упрётся первым, если давить дальше</p>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-2 gap-3">
         {items.map((it) => (
-          <div key={it.label} className="bg-surface-card border border-zinc-800 rounded-lg p-3">
+          <div key={it.label} className="bg-studio-inset rounded-2xl p-4">
             <div className="flex items-center gap-1.5 mb-1">
               {it.ok ? (
-                <CheckCircle size={13} weight="fill" className="text-emerald-500 shrink-0" />
+                <CheckCircle size={13} weight="fill" className="text-studio-success shrink-0" />
               ) : (
-                <WarningCircle size={13} weight="fill" className="text-amber-500 shrink-0" />
+                <WarningCircle size={13} weight="fill" className="text-studio-warning shrink-0" />
               )}
-              <span className="text-[11px] text-zinc-500 leading-tight">{it.label}</span>
+              <span className="text-xs text-studio-muted leading-tight">{it.label}</span>
             </div>
-            <div className="text-lg font-medium text-zinc-200 tabular-nums">{it.value}</div>
-            <div className="text-[10px] text-zinc-600 mt-0.5 leading-tight">{it.hint}</div>
+            <div className="admin-metric">{it.value}</div>
+            <div className="text-xs text-studio-muted mt-0.5 leading-tight">{it.hint}</div>
           </div>
         ))}
       </div>
@@ -389,14 +375,14 @@ const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(bytes > 100 * 1024 
 
 /** Тон полосы заполнения: одинаковые пороги для процессора, памяти и диска. */
 function useTone(usage: number) {
-  if (usage >= 0.9) return 'bg-brand';
-  if (usage >= 0.75) return 'bg-amber-500';
-  return 'bg-emerald-500';
+  if (usage >= 0.9) return 'bg-studio-danger';
+  if (usage >= 0.75) return 'bg-amber-600';
+  return 'bg-studio-success';
 }
 
 function Bar({ usage }: { usage: number }) {
   return (
-    <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden mt-2">
+    <div className="h-1.5 bg-studio-line rounded-full overflow-hidden mt-2">
       <div
         className={`h-full rounded-full transition-[width] duration-500 ${useTone(usage)}`}
         style={{ width: `${Math.min(100, usage * 100)}%` }}
@@ -417,72 +403,72 @@ function HostCard({ host, demo }: { host: HostMetrics; demo: boolean }) {
   const hours = Math.floor((host.uptimeSeconds % 86_400) / 3600);
 
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
+    <section className="studio-panel">
       <div className="flex items-baseline justify-between flex-wrap gap-2 mb-1">
-        <h2 className="text-sm font-medium text-zinc-300">Железо сервера</h2>
-        <span className="text-[11px] text-zinc-600 tabular-nums">
+        <h2>Железо сервера</h2>
+        <span className="text-xs text-studio-muted tabular-nums">
           без перезагрузки {days > 0 ? `${days} д ` : ''}
           {hours} ч
         </span>
       </div>
-      <p className="text-xs text-zinc-500 mb-4">
+      <p className="text-xs text-studio-muted mb-4">
         {demo ? 'Единственные настоящие цифры на этом экране — их отдаёт сама машина' : 'Счётчики хоста, снятые напрямую'}
       </p>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-surface-card border border-zinc-800 rounded-lg p-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 mb-1">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-studio-inset rounded-2xl p-4">
+          <div className="flex items-center gap-1.5 text-xs text-studio-muted mb-1">
             <Cpu size={13} weight="bold" />
             Процессор
           </div>
-          <div className="text-lg font-medium text-zinc-200 tabular-nums">
+          <div className="admin-metric">
             {host.cpu.usage != null ? pct(host.cpu.usage) : '—'}
           </div>
-          <div className="text-[10px] text-zinc-600 mt-0.5">
+          <div className="text-xs text-studio-muted mt-0.5">
             {host.cpu.cores} ядер
             {host.cpu.loadAvg1 != null && ` · нагрузка ${host.cpu.loadAvg1}`}
           </div>
           <Bar usage={host.cpu.usage ?? 0} />
         </div>
 
-        <div className="bg-surface-card border border-zinc-800 rounded-lg p-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 mb-1">
+        <div className="bg-studio-inset rounded-2xl p-4">
+          <div className="flex items-center gap-1.5 text-xs text-studio-muted mb-1">
             <Memory size={13} weight="bold" />
             Память
           </div>
-          <div className="text-lg font-medium text-zinc-200 tabular-nums">{pct(host.memory.usage)}</div>
-          <div className="text-[10px] text-zinc-600 mt-0.5 tabular-nums">
+          <div className="admin-metric">{pct(host.memory.usage)}</div>
+          <div className="text-xs text-studio-muted mt-0.5 tabular-nums">
             {gb(host.memory.usedBytes)} из {gb(host.memory.totalBytes)}
           </div>
           <Bar usage={host.memory.usage} />
         </div>
 
         {host.disks.map((d) => (
-          <div key={d.path} className="bg-surface-card border border-zinc-800 rounded-lg p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 mb-1">
+          <div key={d.path} className="bg-studio-inset rounded-2xl p-4">
+            <div className="flex items-center gap-1.5 text-xs text-studio-muted mb-1">
               <HardDrives size={13} weight="bold" />
               {d.label}
             </div>
-            <div className="text-lg font-medium text-zinc-200 tabular-nums">{pct(d.usage)}</div>
-            <div className="text-[10px] text-zinc-600 mt-0.5 tabular-nums">
+            <div className="admin-metric">{pct(d.usage)}</div>
+            <div className="text-xs text-studio-muted mt-0.5 tabular-nums">
               свободно {gb(d.freeBytes)}
             </div>
             <Bar usage={d.usage} />
           </div>
         ))}
 
-        <div className="bg-surface-card border border-zinc-800 rounded-lg p-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 mb-1">
+        <div className="bg-studio-inset rounded-2xl p-4">
+          <div className="flex items-center gap-1.5 text-xs text-studio-muted mb-1">
             <ArrowsDownUp size={13} weight="bold" />
             Сетевая карта
           </div>
           {host.net ? (
             <>
-              <div className="text-lg font-medium text-zinc-200 tabular-nums">
+              <div className="admin-metric">
                 {nf.format(host.net.txMbps)}
-                <span className="text-xs text-zinc-500 ml-1">Мбит/с</span>
+                <span className="text-xs text-studio-muted ml-1">Мбит/с</span>
               </div>
-              <div className="text-[10px] text-zinc-600 mt-0.5 tabular-nums">
+              <div className="text-xs text-studio-muted mt-0.5 tabular-nums">
                 входящий {nf.format(host.net.rxMbps)} Мбит/с
               </div>
               {/*
@@ -491,22 +477,22 @@ function HostCard({ host, demo }: { host: HostMetrics; demo: boolean }) {
                 значения должно бросаться в глаза.
               */}
               {(host.net.dropped > 0 || host.net.errors > 0) && (
-                <div className="text-[10px] text-amber-400 mt-1 tabular-nums leading-tight">
+                <div className="text-xs text-studio-warning mt-1 tabular-nums leading-tight">
                   потери {nf.format(host.net.dropped)} · ошибки {nf.format(host.net.errors)}
                 </div>
               )}
             </>
           ) : (
             <>
-              <div className="text-lg font-medium text-zinc-600">—</div>
-              <div className="text-[10px] text-zinc-600 mt-0.5">счётчики только на Linux</div>
+              <div className="text-lg font-medium text-studio-muted">—</div>
+              <div className="text-xs text-studio-muted mt-0.5">счётчики только на Linux</div>
             </>
           )}
         </div>
       </div>
 
       {host.disks.length === 0 && (
-        <p className="text-[11px] text-zinc-600 mt-3">
+        <p className="text-xs text-studio-muted mt-3">
           Разделы для записей и живого HLS не смонтированы — на сервере они появятся.
         </p>
       )}
@@ -540,37 +526,38 @@ function StreamsCard({
   onSelect: (key: string) => void;
 }) {
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
+    <section className="studio-panel">
       <div className="flex items-baseline justify-between flex-wrap gap-2">
-        <h2 className="text-sm font-medium text-zinc-300">По стримам</h2>
+        <h2>По стримам</h2>
         {selected !== null && (
           <button
             onClick={() => onSelect(selected)}
-            className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+            className="studio-button"
           >
             Показать все
           </button>
         )}
       </div>
-      <p className="text-xs text-zinc-500 mt-1 mb-4">Какой эфир занимает канал прямо сейчас</p>
+      <p className="text-xs text-studio-muted mt-1 mb-4">Какой эфир занимает канал прямо сейчас</p>
 
       {streams.length === 0 ? (
-        <div className="text-sm text-zinc-500 py-5 text-center">Отдачи нет — сейчас никто не смотрит</div>
+        <div className="text-sm text-studio-muted py-5 text-center">Отдачи нет — сейчас никто не смотрит</div>
       ) : (
-        <div className="flex flex-col divide-y divide-zinc-800/70">
+        <div className="flex flex-col divide-y divide-studio-line">
           {streams.map((s) => {
             const active = selected === s.streamKey;
             return (
               <button
                 key={s.streamKey}
                 onClick={() => onSelect(s.streamKey)}
-                className={`flex items-center gap-3 py-2.5 first:pt-0 last:pb-0 text-left transition-colors cursor-pointer ${
-                  active ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                aria-pressed={active}
+                className={`admin-stream ${
+                  active ? 'text-studio-body' : 'text-studio-muted hover:text-studio-body'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-brand' : 'bg-zinc-700'}`} />
-                <span className="text-sm truncate flex-1">{streamLabel(s.streamKey)}</span>
-                <span className="text-xs tabular-nums text-zinc-500 shrink-0">
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-studio-danger' : 'bg-studio-control'}`} />
+                <span className="text-sm flex-1">{streamLabel(s.streamKey)}</span>
+                <span className="text-xs tabular-nums text-studio-muted shrink-0">
                   {nf.format(s.viewers)} зр.
                 </span>
                 <span className="text-xs tabular-nums shrink-0 w-24 text-right">
@@ -587,42 +574,42 @@ function StreamsCard({
 
 function IncidentsCard({ incidents }: { incidents: Incident[] }) {
   return (
-    <section className="bg-surface-elevated border border-zinc-800 rounded-xl p-5">
-      <h2 className="text-sm font-medium text-zinc-300">Моменты падения</h2>
-      <p className="text-xs text-zinc-500 mt-1 mb-4">
+    <section className="studio-panel">
+      <h2>Моменты падения</h2>
+      <p className="text-xs text-studio-muted mt-1 mb-4">
         Открываются и закрываются автоматически, дублируются письмом
       </p>
 
       {incidents.length === 0 ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-500 py-6 justify-center">
-          <CheckCircle size={16} weight="fill" className="text-emerald-600" />
+        <div className="flex items-center gap-2 text-sm text-studio-muted py-6 justify-center">
+          <CheckCircle size={16} weight="fill" className="text-studio-success" />
           Инцидентов не было
         </div>
       ) : (
-        <div className="flex flex-col divide-y divide-zinc-800/70">
+        <div className="flex flex-col divide-y divide-studio-line">
           {incidents.map((it) => (
             <div key={it.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
               <div
                 className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                  it.severity === 'crit' ? 'bg-brand/15 text-brand' : 'bg-amber-500/10 text-amber-400'
+                  it.severity === 'crit' ? 'bg-red-50 text-studio-danger' : 'bg-amber-50 text-studio-warning'
                 }`}
               >
                 <Lightning size={15} weight="fill" />
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="text-sm text-zinc-200 truncate">{it.title}</div>
-                <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
+                <div className="text-sm text-studio-body">{it.title}</div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-studio-muted mt-0.5">
                   <Clock size={11} />
                   {since(it.startedAt)}
-                  <span className="text-zinc-700">·</span>
+                  <span className="text-studio-muted">·</span>
                   {it.endedAt
                     ? `длился ${Math.max(1, Math.round((it.endedAt - it.startedAt) / 60_000))} мин`
                     : 'идёт сейчас'}
                 </div>
               </div>
 
-              <div className="text-xs text-zinc-400 tabular-nums shrink-0">{it.peak}</div>
+              <div className="text-xs text-studio-muted tabular-nums shrink-0">{it.peak}</div>
             </div>
           ))}
         </div>

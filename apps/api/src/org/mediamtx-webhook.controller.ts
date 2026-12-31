@@ -1,4 +1,5 @@
-import { Body, Controller, Headers, Logger, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Headers, Logger, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { statSync } from 'node:fs';
 import { StreamService } from '../stream/stream.service';
 
 @Controller('v1/internal/mediamtx')
@@ -6,6 +7,17 @@ export class MediamtxWebhookController {
   private readonly logger = new Logger(MediamtxWebhookController.name);
 
   constructor(private stream: StreamService) {}
+
+  private assertPublishOpen() {
+    const marker = process.env.MEDIAMTX_PUBLISH_BLOCK_FILE;
+    if (!marker) return;
+    try {
+      statSync(marker);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    }
+    throw new ServiceUnavailableException('Publishing is temporarily unavailable');
+  }
 
   @Post('auth')
   async handleAuth(
@@ -37,6 +49,7 @@ export class MediamtxWebhookController {
 
     if (body.action !== 'publish') return { ok: true };
 
+    this.assertPublishOpen();
     if (body.protocol === 'srt') return { ok: true };
 
     const segments = body.path?.match(/^live\/(.+)$/)?.[1]?.split('/').filter((s) => s.length > 0);
@@ -63,7 +76,18 @@ export class MediamtxWebhookController {
       throw new UnauthorizedException('Invalid key');
     }
 
+    this.assertPublishOpen();
     this.logger.log(`RTMP auth accepted for ${pathLabel} (${body.ip})`);
+    return { ok: true };
+  }
+
+  @Post('restore-paths')
+  async restorePaths(@Headers('authorization') auth?: string) {
+    const secret = process.env.MEDIAMTX_WEBHOOK_SECRET;
+    if (!process.env.MEDIAMTX_PUBLISH_BLOCK_FILE || !secret || auth !== `Bearer ${secret}`) {
+      throw new UnauthorizedException();
+    }
+    await this.stream.restoreMediaPaths();
     return { ok: true };
   }
 

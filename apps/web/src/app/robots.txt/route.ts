@@ -30,6 +30,7 @@ export function GET(req: Request) {
     // скачать превью: в отчёте о видео это выглядит как «не указан URL значка
     // видео», и ролик не индексируется. Allow длиннее Disallow, поэтому
     // выигрывает и у Google, и у Яндекса.
+    'Allow: /api/v1/public/events/*/poster$',
     'Allow: /api/v1/public/orgs/*/image',
     'Allow: /api/v1/public/orgs/*/streams/*/thumbnail',
     'Allow: /api/v1/public/orgs/*/streams/*/broadcasts/*/preview',

@@ -1,4 +1,5 @@
-import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { applyDecorators, ExecutionContext, Injectable, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiCookieAuth, ApiSecurity } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Injectable()
@@ -12,3 +13,7 @@ export class OptionalEventSessionGuard extends JwtAuthGuard {
     }
   }
 }
+
+export const OptionalEventSession = () => applyDecorators(
+  UseGuards(OptionalEventSessionGuard), ApiSecurity({}), ApiBearerAuth(), ApiCookieAuth('accessCookie'),
+);

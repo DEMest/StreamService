@@ -45,6 +45,25 @@ if ! flock -n 9; then
   exit 1
 fi
 
+# Переключение среды фиксируется на сервере до переноса трафика.
+# Повторный запуск старого CI после cutover не должен вернуть Compose в эфир.
+runtime_file="${DEPLOY_RUNTIME_FILE:-$HOME/ops/streamservice-runtime}"
+runtime=compose
+if [ -e "$runtime_file" ]; then
+  runtime=$(<"$runtime_file")
+fi
+case "$runtime" in
+  compose) ;;
+  kubernetes)
+    log "Compose-выкатка пропущена: активная среда — Kubernetes."
+    exit 0
+    ;;
+  *)
+    log "Неизвестная среда выкатки в $runtime_file."
+    exit 1
+    ;;
+esac
+
 # Уведомление на почту. Путь серверный, в репозитории его быть не может;
 # если скрипта нет — молча пропускаем. notify.py и сам всегда возвращает 0:
 # упавшая отправка письма не повод ронять выкатку.
@@ -200,6 +219,9 @@ TARGET_SHA=$(git rev-parse HEAD)
 if [ -n "$DEPLOY_SHA" ] && [ "$TARGET_SHA" != "$DEPLOY_SHA" ]; then
   fail "Проверенный коммит $DEPLOY_SHA уже позади текущего checkout. Выкатка отменена."
 fi
+
+docker network inspect monitoring >/dev/null \
+  || fail "Проверьте доступ к Docker. Если нет сети monitoring, выполните docker network create monitoring."
 
 if [ "$DEPLOYED_SHA" = "$TARGET_SHA" ]; then
   log "$(git rev-parse --short HEAD) уже выкачен — проверяем мониторинг"

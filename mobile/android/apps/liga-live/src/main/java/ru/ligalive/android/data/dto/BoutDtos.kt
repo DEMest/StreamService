@@ -26,7 +26,8 @@ data class BoutDto(
   val redScore: Int, val blueScore: Int, val revision: Long,
   val liked: Boolean, val likeCount: Int,
   val hlsUrl: String? = null, val quad: Int? = null, val recording: VideoDto? = null,
-  val scheduledAt: String? = null
+  val scheduledAt: String? = null, val stage: String? = null,
+  val redLabel: String? = null, val blueLabel: String? = null
 )
 
 @Serializable

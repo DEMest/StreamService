@@ -1,0 +1,662 @@
+/* Страницы просмотра. Стили плеера и полноэкранный режим остаются независимыми. */
+.org-toolbar { margin-bottom: 1.65em; }
+.viewer-org h1, .viewer-scoreboard h1 {
+  font: 750 clamp(32px, 4.35vw, 66px)/1.06 var(--font);
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.viewer-org > p, .viewer-org > [role=status] { color: var(--low); font-size: 1em; }
+.viewer-org > .catalog-grid { margin-top: 1.65em; }
+.org-heading, .org-tournament-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85em;
+}
+.org-heading { margin-bottom: 1.4em; }
+.org-heading > button, .org-tournament .catalog-action { font-size: .9em; }
+.org-tournaments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2em 1.5em;
+  margin-bottom: 2em;
+  animation: var(--liga-enter) 135ms;
+}
+.org-tournament { min-width: 0; }
+.org-tournament > a { display: block; border-radius: var(--cover-radius); }
+.org-tournament-title { margin-block: .9em .7em; }
+.org-tournament-title h2 { flex: 1 1 11em; text-wrap: balance; }
+.org-tournament > a:hover .catalog-action { background: #333338; }
+.org-tournament nav { gap: .5em; font-size: .85em; }
+.org-tournament nav a { min-width: 0; max-width: 100%; padding-inline: 1em; }
+.org-tournament nav svg { flex: none; }
+.org-mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  background: var(--ink);
+}
+.org-tile { position: relative; display: grid; place-items: center; overflow: hidden; background: #192838; }
+.org-tile > svg { width: 15%; height: auto; opacity: .6; }
+.org-mosaic[data-size="1"] .org-tile { grid-column: span 2; }
+.org-mosaic[data-size="3"] .org-tile:first-child { grid-row: span 2; }
+@media (min-width: 900px) {
+  .org-tournament:only-child { grid-column: 1 / -1; }
+  .org-tournament:only-child > a {
+    display: grid;
+    grid-template-columns: 52% minmax(0, 1fr);
+    gap: 2em;
+    align-items: center;
+  }
+  .org-tournament:only-child .org-tournament-title { flex-direction: column; align-items: start; }
+  .org-tournament:only-child h2 { font-size: 2em; flex: auto; }
+  .org-tournament:only-child nav { margin-top: 1em; }
+}
+@media (max-width: 899px) {
+  .org-tournaments { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 559px) {
+  .org-tournament-title { gap: .6em; }
+  .org-tournament-title h2 { flex-basis: 100%; font-size: 1.4em; }
+  .org-tournament .catalog-action { width: 100%; font-size: 1em; }
+  .org-tournament nav { font-size: .91em; }
+  .org-tournament nav a { flex: 1 1 40%; }
+}
+.viewer-media-empty {
+  display: grid;
+  gap: .8em;
+  justify-items: center;
+  border-radius: 24px;
+  padding: clamp(32px, 6vw, 80px) 20px;
+  background: var(--wash);
+  text-align: center;
+}
+.viewer-media-empty svg { color: var(--blue); }
+.viewer-media-empty p {
+  color: var(--ink);
+  font-size: clamp(22px, 2.4vw, 38px);
+  font-weight: 720;
+  letter-spacing: -.045em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.recording-links, .recording-stage {
+  margin-inline: auto;
+  max-width: 1780px;
+  padding-inline: var(--pad);
+}
+.recording-links { padding-block: .8em; }
+.recording-links :is(a, button) { min-height: 44px; color: var(--ink); font-size: .93em; font-weight: 600; letter-spacing: -.018em; }
+.recording-links :is(a, button):hover { color: var(--blue); text-decoration: underline; }
+.recording-links svg { width: 1.1em; height: 1.1em; }
+.recording-links + .viewer-recordings { padding-top: .5em; }
+.recording-stage > div { border-radius: 22px; overflow: hidden; color-scheme: dark; }
+.recording-stage .font-mono { color: white; }
+.viewer-recordings .catalog-poster button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-radius: var(--cover-radius);
+}
+.viewer-recordings .catalog-poster button[aria-pressed=true] .catalog-media {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+.viewer-recordings .catalog-poster button:is([aria-pressed=true], :hover) strong { color: var(--blue); }
+.viewer-recordings .catalog-poster button:hover .catalog-play { background: var(--blue); color: white; }
+.viewer-recordings .catalog-poster small { color: var(--low); margin-top: .25em; }
+
+/* Внешняя панель плеера и чат. */
+.viewer-watch {
+  --gutter: clamp(16px, 2.4vw, 48px);
+  height: 100dvh;
+}
+.viewer-watch .watch-stage {
+  margin: 0 var(--gutter) var(--gutter);
+  min-height: 0;
+}
+.viewer-watch[data-replays] { overflow-y: auto; }
+.viewer-watch[data-replays] .watch-stage { flex: 0 0 min(68dvh, 52vw); margin-bottom: 0; }
+.watch-replays { padding: 0 var(--gutter) calc(var(--gutter) + var(--mobile-bottom, 0px)); flex: none; }
+.watch-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.15em;
+  padding: 1.05em var(--gutter);
+  flex: none;
+}
+.watch-owner { display: flex; align-items: center; gap: .55em; min-width: 0; max-width: 36%; font-weight: 650; letter-spacing: -.025em; }
+.watch-owner:hover { color: var(--blue); }
+.watch-owner > svg { flex: none; }
+.watch-bar h1, .watch-owner > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch-bar h1 {
+  border-left: 1px solid var(--line);
+  padding-left: 1em;
+  min-width: 0;
+  font-weight: 720;
+  font-size: 1.32em;
+  letter-spacing: -.04em;
+}
+.watch-live { display: flex; align-items: center; gap: .5em; flex: none; font-size: .88em; font-weight: 600; }
+.watch-bar .catalog-buttons { margin-left: auto; flex: none; font-size: .9em; }
+.watch-bar .catalog-buttons > span button { color: var(--low); font-size: 1em; margin-right: .55em; }
+.watch-bar .catalog-buttons > span button:hover { color: var(--blue); }
+.watch-tournament:has(select:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px; }
+.watch-tournament { white-space: nowrap; }
+.watch-bar .catalog-outline[aria-expanded=true] { color: white; background: var(--ink); }
+.viewer-watch :is(.watch-bar,.watch-chat,.watch-idle) :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+:is(.recording-player, .watch-video) :is(button, input[type=range]):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px #191a1c;
+}
+.viewer-watch .watch-video { border-radius: 22px; color-scheme: dark; }
+.viewer-watch [data-player-full] .watch-video { border-radius: 0; }
+.viewer-watch .watch-video:has(.watch-idle) { background: var(--wash); }
+.recording-stage .camera-toggle, .viewer-watch .watch-video .camera-toggle {
+  transition-property: background-color, border-color;
+}
+.viewer-watch .watch-video .font-mono { color: white; }
+.viewer-watch .watch-video [aria-pressed=true], .recording-stage [aria-pressed=true] {
+  background: var(--blue);
+  box-shadow: none;
+}
+.watch-idle {
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--wash);
+  height: 100%;
+  overflow-y: auto;
+  cursor: default;
+  padding: 1em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  gap: .8em;
+}
+.watch-idle > svg { color: var(--red); flex: none; }
+.watch-idle h2 { font: 750 clamp(28px, 3.2vw, 56px)/1.06 var(--font); letter-spacing: -.05em; text-wrap: balance; }
+.watch-idle p { color: var(--low); max-width: 27em; }
+.watch-idle .catalog-action { margin-top: .6em; }
+.viewer-watch .watch-chat[aria-hidden=true] { visibility: hidden; }
+.viewer-watch .watch-chat .chat-pane {
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  margin-left: 1.1em;
+  min-height: 0;
+}
+.chat-pane { min-width: 0; background: var(--paper); color: var(--ink); color-scheme: light; overflow: hidden; }
+.chat-messages { scrollbar-color: #c6c7c7 transparent; font-size: .94rem; overflow-wrap: anywhere; }
+.chat-messages strong { color: var(--blue); font-weight: 650; }
+.chat-empty, .chat-pane > .border-t { color: var(--low); border-color: var(--line); }
+.chat-empty svg { color: var(--ink); }
+.chat-pane > form input { color: var(--ink); background: var(--wash); }
+.chat-pane > form input::placeholder { color: var(--low); }
+.chat-pane > form button { background: var(--ink); }
+.chat-pane > form button:enabled:hover { background: #333338; }
+.chat-pane > form :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.nickname-form h2 { text-wrap: balance; }
+.nickname-form > div > svg { color: var(--blue); }
+@media (min-width: 1024px) and (max-height: 580px) {
+  .watch-bar { padding-block: .4em; }
+  .viewer-watch .watch-stage { margin-bottom: .5em; }
+  .watch-idle > svg { display: none; }
+}
+
+/* Внутри ленты у самого видео и экранного табло остаётся свой контраст. */
+.viewer-fights > header {
+  background: var(--paper);
+  border-color: var(--line);
+  padding: .38em 3%;
+}
+.viewer-fights > header h1 {
+  font: 730 clamp(22px, 2vw, 36px)/1.08 var(--font);
+  letter-spacing: -.045em;
+}
+.viewer-fights > header :is(a[aria-label], .bout-mode button, .bout-search) {
+  color: var(--ink);
+  background: var(--wash);
+}
+.viewer-fights > header .bout-mode button[aria-pressed=true] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.viewer-fights > header :is(a[aria-label], .bout-mode button[aria-pressed=false], .bout-search button):hover {
+  color: var(--blue);
+}
+.bout-suggestions { background: var(--paper); border-color: var(--line); }
+.bout-suggestions button:is(:hover, :focus-visible) { background: var(--wash); }
+.bout-search input::placeholder { color: var(--low); }
+.viewer-fights > header :is(.text-zinc-300, .text-zinc-400), .viewer-fights > [role=status] { color: var(--low); }
+.viewer-fights > header :is(.text-sky-300, .text-orange-200) { color: var(--blue); }
+.viewer-fights > header .divide-y > li { border-color: var(--line); }
+
+.viewer-fights :is(.bout-results, .bout-summary) {
+  background: var(--paper);
+  border-color: var(--line);
+  border-radius: 22px;
+}
+.viewer-fights .bout-results .bout-summary {
+  background: var(--wash);
+  border: 0;
+  border-radius: 0;
+}
+.bout-results :is(.border-b, li), .bout-info, .bout-info .border-t, .bout-chat .border-b { border-color: var(--line); }
+.bout-results h2, .bout-info h2 { font-size: 1.25em; font-weight: 720; letter-spacing: -.04em; }
+.bout-results li button { font-size: .92em; }
+.bout-results li button:is(:hover, [aria-current]) { background: var(--wash); }
+.bout-results li button[aria-current] { box-shadow: inset 3px 0 var(--blue); }
+:is(.bout-results, .bout-summary, .bout-info, .bout-scores) :is(.text-zinc-200, .text-zinc-300, .text-zinc-400) { color: var(--low); }
+:is(.bout-results, .bout-summary) .text-emerald-400 { color: #0c7150; }
+:is(.bout-results, .bout-summary, .bout-info, .bout-scores, .viewer-competitor) .text-rose-200 { color: var(--ruby); }
+:is(.bout-results, .bout-summary, .bout-info, .bout-scores, .viewer-competitor) .text-sky-200 { color: var(--blue); }
+.bout-action, .bout-like, .tournament-subscription {
+  color: var(--ink);
+  background: var(--wash);
+}
+:is(.bout-action, .bout-like, .tournament-subscription):enabled:hover:where(:not([aria-pressed=true])) { color: var(--blue); }
+.bout-actions .bout-action[aria-pressed=true], .tournament-subscription[aria-pressed=true] {
+  color: var(--paper);
+  background: var(--ink);
+}
+:is(.bout-actions, .catalog-bout-row) .bout-like[aria-pressed=true] { color: var(--ruby); }
+/* Кнопки поверх видео остаются контрастными. Открытые диалоги имеют свою тему. */
+.bout-overlay-header { color: white; }
+.bout-overlay-header > button, .bout-overlay-actions > button {
+  color: white;
+  background: #101012cc;
+}
+:is(.bout-overlay-header, .bout-overlay-actions) > button:enabled:hover { background: var(--ink); color: white; }
+.bout-overlay-actions .bout-like[aria-pressed=true] svg { color: #ff6a52; }
+.viewer-engagement {
+  color-scheme: light;
+  width: min(24rem, 90vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.af.viewer-engagement p { margin-bottom: 12px; font-size: 18px; line-height: 1.35; letter-spacing: -.02em; }
+.af.viewer-engagement .pill { width: 100%; }
+:is(.viewer-fights, .viewer-competitor, .viewer-scoreboard) :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.viewer-competitor > div { max-width: 50rem; padding: 1.6em 2em 3em; }
+.viewer-competitor :is(.text-zinc-300, .text-zinc-400, .text-zinc-200, [role=status]) { color: var(--low); }
+.viewer-competitor :is(header a, a:hover, .athlete-back:hover) { color: var(--blue); }
+.viewer-competitor h2 { font-weight: 720; font-size: 1.65em; letter-spacing: -.045em; }
+.viewer-competitor li > a, .viewer-competitor .athlete-back, .viewer-competitor header .rounded-full {
+  background: var(--wash);
+  color: var(--ink);
+}
+.viewer-competitor li > a:hover { box-shadow: inset 0 0 0 2px var(--blue); }
+.viewer-stage-message {
+  color: var(--low);
+  padding: 1.5em;
+  border-radius: 22px;
+  background: var(--wash);
+  max-height: 85dvh;
+  overflow: auto;
+}
+.viewer-stage-message a { color: var(--ink); }
+.viewer-scoreboard {
+  max-width: 1780px;
+  padding: clamp(24px, 3.3vw, 56px) var(--pad) 3em;
+}
+.viewer-scoreboard header a { color: var(--ink); background: var(--wash); font-weight: 600; font-size: .9em; }
+.viewer-scoreboard header a:hover { color: var(--blue); }
+.viewer-scoreboard :is(p, .text-zinc-400) { color: var(--low); }
+.viewer-scoreboard section { background: var(--wash); border-radius: 22px; padding: clamp(14px, 2vw, 24px); }
+.viewer-scoreboard ul li { border-color: var(--line); }
+.viewer-scoreboard .text-zinc-200 { color: var(--ink); }
+.viewer-scoreboard h2 { font-size: 1.4em; font-weight: 720; letter-spacing: -.04em; }
+.viewer-scoreboard .text-emerald-400 { color: #126445; }
+.viewer-scoreboard :is(.text-rose-200, .text-rose-300) { color: var(--ruby); }
+.viewer-scoreboard :is(.text-sky-200, .text-sky-300) { color: var(--blue); }
+.viewer-scoreboard li > .text-sm { min-width: 0; font-size: 1em; font-weight: 600; }
+.viewer-scoreboard li > .text-sm > span:first-child:not(:only-child) { font-size: .76em; font-weight: 450; }
+.viewer-scoreboard li > .tabular-nums { font-size: 1.5em; letter-spacing: -.035em; }
+
+/* Единая панель эфира и записи. Таймлайн может сжиматься до ширины
+   доступной колонки, включая плеер с открытым чатом. */
+html:has([data-player-full]) { overflow: hidden; }
+[data-player-full] {
+  position: fixed !important;
+  inset: 0;
+  background: black;
+  width: 100%;
+  height: var(--visible-height, 100dvh);
+  max-height: none;
+  z-index: 80;
+  margin: 0 !important;
+  color-scheme: dark;
+}
+[data-bout-media="full"] > [data-board-position] {
+  top: calc(3.5rem + env(safe-area-inset-top));
+  right: max(4rem, env(safe-area-inset-right));
+}
+/* В обычной ленте оставляем место для верхней строки и кнопок справа. */
+[data-bout-media="full"] .watch-timing [data-board-position] {
+  top: max(0px, calc(3.25rem + env(safe-area-inset-top) - (100dvh - 100%) / 2));
+  right: max(4rem, env(safe-area-inset-right));
+}
+[data-bout-media]:has([data-board-position="top-left"]) .bout-partner {
+  left: auto;
+  right: .5rem;
+}
+/* Табло использует ширину видимого ковра. Не растягиваем шрифт и подписи
+   вместе с пикселями видео, особенно при переходе из сетки 4×4. */
+[data-camera-zoom] .watch-timing {
+  width: calc(100% * var(--camera-scale));
+  height: calc(100% * var(--camera-scale));
+  transform: scale(calc(1 / var(--camera-scale)));
+  transform-origin: top left;
+}
+.watch-video:has(.watch-timing [data-board-position="top-right"]) .watch-count {
+  right: auto;
+  left: max(8px, env(safe-area-inset-left));
+}
+.watch-video:has(.player-controls[data-visible=true]) {
+  --board-offset: min(var(--controls-height, 56px), 65%);
+}
+.watch-video .watch-timing :not([data-quad="1"], [data-quad="2"]) > [data-board-position^="bottom"] {
+  bottom: var(--board-offset, 0px);
+}
+.watch-count {
+  position: absolute;
+  top: 12px;
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0009;
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 10px;
+  pointer-events: none;
+  font-size: 12px;
+}
+.player-controls {
+  position: absolute;
+  z-index: 20;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 3px;
+  color: #fff;
+  background: linear-gradient(transparent, #000d);
+  pointer-events: none;
+  transition: opacity .18s;
+}
+.player-controls[data-visible=false]:not(:has(:is(:focus-visible, [data-dragging], select:open))) {
+  opacity: 0;
+}
+.player-controls:is([data-visible=true], :has(:is(:focus-visible, [data-dragging], select:open))) > * {
+  pointer-events: auto;
+}
+/* При смене иконки под курсором WebKit может потерять pointerleave вместе со старым SVG. */
+.player-controls button > * { pointer-events: none; }
+.player-controls :is(button, .player-setting) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 5px;
+  font-size: 18px;
+}
+.player-controls button:hover { background-color: #ffffff19; }
+.player-controls .player-live {
+  min-width: 44px;
+  height: 28px;
+  width: auto;
+  padding-inline: .7em;
+  background: var(--ruby);
+  font-size: 11px;
+  font-weight: 700;
+}
+.player-controls .player-quality { width: auto; font-size: 12px; gap: .45em; padding-inline: 8px; }
+.player-controls .player-quality span { color: #d4d4d8; }
+.player-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  color: white;
+  font: 12px/1.3 var(--font-geist-mono), monospace;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+}
+.player-time:has(input:disabled) { visibility: hidden; }
+.player-seek {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.player-seek input[type=range] {
+  --range-track: linear-gradient(to right, #fffe var(--played), #fff7 var(--played));
+  --range-thumb: white;
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  touch-action: none;
+}
+.player-seek input[type=range]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  box-shadow: 0 1px 4px #0009;
+}
+.player-seek input[type=range]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  box-shadow: 0 1px 4px #0009;
+}
+.player-seek output {
+  position: absolute;
+  pointer-events: none;
+  bottom: 100%;
+  left: clamp(3em, var(--played), 100% - 3em);
+  transform: translateX(-50%);
+  border-radius: 6px;
+  padding: .35em .6em;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: #08090bd9;
+}
+.player-controls > input { width: 80px; flex: none; }
+.player-controls .quality-options {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  background: #191a1cf2;
+  min-width: 120px;
+  padding: 5px;
+  border-radius: 10px;
+  overflow-y: auto;
+  max-height: min(45vh, 15em);
+}
+.player-controls .quality-options button { width: 100%; justify-content: flex-start; font-size: 14px; padding: 8px 12px; }
+.player-setting { position: relative; }
+.player-setting select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.player-setting:focus-within { outline: 2px solid white; }
+.recording-title { padding-right: 7em; }
+.recording-title > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recording-title > div:last-child { color: #ddd; }
+
+@media (width < 1024px) {
+  .watch-video { --controls-height: 88px; }
+  .watch-video:has(.watch-timing [data-quad] [data-board-position]) .watch-count { display: none; }
+  .viewer-watch {
+    --gutter: clamp(12px, 3.8vw, 26px);
+    min-height: 0;
+  }
+  .viewer-watch .watch-stage:not([data-player-full]) {
+    margin: 0;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    flex-direction: column;
+  }
+  .viewer-watch .watch-video { min-width: 0; border-radius: 0; }
+  .watch-stage:not([data-player-full]) .watch-video {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16/9;
+    max-height: 52dvh;
+  }
+  .watch-stage:not([data-player-full]) .watch-video:has(.watch-idle) { aspect-ratio: auto; height: auto; flex: 1 1 55%; }
+  .watch-idle { gap: .5em; }
+  .watch-idle h2 { font-size: 1.5em; }
+  .watch-idle > svg { width: 2.2em; height: 2.2em; }
+  .watch-idle :is(button,a) { flex-shrink: 0; }
+  .watch-bar { gap: .55em; padding: 7px var(--pad); }
+  .watch-owner { font-size: .93em; min-height: 44px; flex: 1; max-width: none; }
+  .watch-bar h1 { font-size: .97em; padding-left: .6em; max-width: 28%; }
+  .watch-live { font-size: .8em; }
+  .watch-bar .catalog-buttons { gap: .45em; }
+  .watch-bar .catalog-buttons > :is(button,a) { padding-inline: .8em; min-height: 44px; }
+  .viewer-watch .watch-chat { min-width: 0; min-height: 0; }
+  .viewer-watch .watch-chat > div { width: 100% !important; min-height: 0; }
+  .viewer-watch .watch-chat .chat-pane { margin: 0; border-radius: 0; border: 0; }
+  .viewer-watch .watch-chat[aria-hidden=true] { display: none; }
+  .watch-stage:not([data-player-full]) .watch-chat { width: 100% !important; flex: 1 1 42%; }
+  .watch-stage:not([data-player-full]):has(.watch-chat[aria-hidden=true]) .watch-video { flex: 1; max-height: none; }
+  .viewer-watch[data-replays] .watch-stage { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-video { flex: none; }
+  .viewer-watch[data-replays] .watch-stage .watch-chat { flex: 0 0 clamp(230px, 34dvh, 340px); }
+  .viewer-watch [data-player-full] .watch-chat {
+    display: flex;
+    flex-direction: column;
+    max-width: min(46%, 300px);
+    background: white;
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    color-scheme: light;
+  }
+  .viewer-watch [data-player-full] .watch-chat[aria-hidden=true] { display: none; }
+  .viewer-watch .close-chat {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5em;
+    min-height: 44px;
+    color: var(--blue);
+    border-bottom: 1px solid var(--line);
+  }
+  .recording-links { min-height: 52px; padding: 4px var(--pad); gap: .5em; }
+  .recording-stage { padding: 0; }
+  .recording-stage > div { border-radius: 0; }
+  .recording-close { top: 6px; right: 8px; min-height: 44px; justify-content: center; }
+  .recording-title { padding: 8px 102px 10px 12px; }
+  [data-player-full] .recording-close, [data-player-full] .watch-count {
+    top: max(6px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  .player-cameras {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(2px, 1vw, 8px);
+    padding: 7px min(2vw, var(--gutter));
+    color: var(--ink);
+    background: white;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .player-cameras button {
+    background: var(--wash);
+    display: grid;
+    place-items: center;
+    font-size: clamp(12px, 3.42vw, 16px);
+    letter-spacing: -.025em;
+    white-space: nowrap;
+    min-width: 44px;
+    min-height: 44px;
+    flex: 1;
+    border-radius: 999px;
+    font-weight: 650;
+    transition: background-color .15s, color .15s;
+  }
+  .player-cameras button:first-child { flex: none; }
+  .player-cameras button[aria-pressed=true], .recording-stage .player-cameras button[aria-pressed=true] {
+    color: var(--paper);
+    background: var(--ink);
+  }
+  .player-controls {
+    gap: 0;
+    padding: 0 6px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    background: linear-gradient(transparent, #0009 42%, #000c);
+  }
+  [data-player-full] .player-controls {
+    padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+  }
+  .player-controls :is(button,.player-setting) { width: 44px; height: 44px; font-size: 20px; }
+  .player-controls .player-live { font-size: 12px; height: 44px; background: transparent; color: white; }
+  .player-controls > button:first-child { margin-right: auto; }
+  .player-controls > input { display: none; }
+  .player-controls .player-time { order: 1; flex-basis: 100%; padding-inline: 6px; }
+  .player-seek input[type=range] { height: 44px; }
+  [data-keyboard] .viewer-watch .watch-bar, [data-keyboard] .viewer-watch header,
+  [data-keyboard] .viewer-watch .player-cameras { display: none; }
+  [data-keyboard] .watch-stage:not([data-player-full]) .watch-video { max-height: 46%; }
+}
+@media (width < 650px) {
+  .watch-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .45em; }
+  .watch-bar .catalog-buttons { grid-column: 2; grid-row: 1 / 3; }
+  .watch-bar .watch-live { display: none; }
+  .watch-owner { grid-column: 1; grid-row: 1 / 3; align-self: stretch; position: relative; }
+  .watch-owner:has(+ h1) > span:last-child { align-self: start; padding-top: 1px; }
+  .watch-bar h1 {
+    grid-area: 2 / 1;
+    max-width: none;
+    pointer-events: none;
+    margin-left: calc(38px + 2.1em);
+    padding: 0;
+    color: var(--low);
+    font-size: .84em;
+    border: 0;
+    align-self: end;
+    padding-bottom: 1px;
+  }
+  .watch-bar .catalog-buttons > .catalog-outline { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  .watch-bar .catalog-buttons > .catalog-outline svg { width: 20px; height: 20px; }
+  .watch-bar .watch-tournament { min-height: 44px; padding-inline: .8em; }
+  .watch-tournament > span { display: none; }
+  .watch-tournament::after { content: 'Турнир'; }
+  .watch-count { top: 8px; right: 8px; }
+  .watch-count::before { content: "В ЭФИРЕ"; font-size: 10px; font-weight: 700; }
+}
+@media (width < 390px) {
+  .watch-bar:has(.watch-tournament) .watch-owner > span[aria-hidden] { display: none; }
+  .watch-bar:has(.watch-tournament) h1 { margin-left: 1.55em; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count { flex-direction: column; gap: 1px; padding: 5px; }
+  .watch-video:has(.watch-timing [data-board-position]) .watch-count::before { content: none; }
+}
+@media (width < 650px) and (orientation: portrait) {
+  .viewer-watch [data-player-full] { flex-direction: column; }
+  .viewer-watch [data-player-full] .watch-chat {
+    width: 100% !important;
+    max-width: none;
+    height: max(110px + env(safe-area-inset-bottom), 52%);
+  }
+}
+@media (width < 1024px) and (height < 520px) {
+  .watch-stage:not([data-player-full]) { overflow-y: auto; }
+  .watch-stage:not([data-player-full], :has(.watch-idle)) .watch-chat { min-height: 240px; }
+}
+@media (520px <= width < 1024px) and (height < 520px) {
+  .viewer-watch .watch-stage:has(.watch-idle) { flex-direction: row; }
+  .watch-stage:not([data-player-full]) .watch-video:has(.watch-idle) { max-height: none; }
+  .watch-idle { padding: .5em; }
+  .watch-idle > svg { display: none; }
+  .watch-idle .catalog-action { margin-top: 0; }
+}

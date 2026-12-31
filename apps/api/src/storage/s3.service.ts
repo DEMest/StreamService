@@ -102,11 +102,25 @@ export class S3Service {
 
   /** Размер объекта в байтах. */
   async getObjectSize(key: string): Promise<number> {
+    return (await this.getObjectMetadata(key)).size ?? 0;
+  }
+
+  async getObjectMetadata(key: string, abortSignal?: AbortSignal) {
     const res = await this.client.send(new HeadObjectCommand({
       Bucket: this.bucket,
       Key: key,
-    }));
-    return res.ContentLength ?? 0;
+    }), { abortSignal });
+    return { size: res.ContentLength, etag: res.ETag };
+  }
+
+  /** Для CDN версия файла не должна измениться между HEAD и чтением блока. */
+  async openObjectRange(key: string, start: number, end: number, etag: string, abortSignal: AbortSignal) {
+    return this.client.send(new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Range: `bytes=${start}-${end}`,
+      IfMatch: etag,
+    }), { abortSignal });
   }
 
   /** Байты [offset, offset+length) объекта — range-GET, без скачивания целиком. */
@@ -135,14 +149,14 @@ export class S3Service {
    * Одиночный маленький объект (картинки-превью, плейлисты). Для больших
    * файлов — uploadFiles (потоковый multipart).
    */
-  async putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  async putObject(key: string, body: Buffer, contentType: string, abortSignal?: AbortSignal): Promise<void> {
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
       Body: body,
       ContentType: contentType,
       CacheControl: 'public, max-age=300',
-    }));
+    }), { abortSignal });
   }
 
   /** Тело объекта как Buffer — для проксирования картинок через API. */

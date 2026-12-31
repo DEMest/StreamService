@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Симулятор UWWTiming · Лига Лайв</title>
+<link rel="stylesheet" href="/panel.css"><script defer src="/simulator.js"></script>
+</head><body><main>
+<header><div><small>ЛИГА ЛАЙВ · ЛОКАЛЬНЫЙ СТЕНД</small><h1>Симулятор UWWTiming</h1></div>
+<a href="http://127.0.0.1:17890/" target="_blank" rel="noopener">Открыть Bridge ↗</a></header>
+<p id="error" role="alert"></p>
+<nav id="mats"></nav>
+<section>
+<div class="between"><strong id="fight"></strong><button data-op="offline"></button></div>
+<div class="timer"><b id="time"></b><small id="period"></small></div>
+<div class="row"><button class="primary" data-op="clock"></button><button data-op="break">Перерыв</button>
+<button data-op="period">Следующий период</button><button data-op="mode"></button></div>
+<div class="row"><label>Секунды<input type="number" min="0" max="5999" id="seconds" value="94"></label>
+<button data-op="time">Установить время</button></div>
+</section>
+<div class="grid" id="athletes"></div>
+<section>
+<div class="row"><button data-op="names">Применить имена</button><button data-op="load">Загрузить пару</button>
+<button data-op="finish">Подтвердить итог в тестовой Arena</button><button class="primary" data-op="next">Следующая пара →</button></div>
+<p class="hint">Для смены участников впишите имя и фамилию через пробел. Дождитесь обновления расписания в Bridge.</p>
+<div class="row"><button data-op="auto"></button><button data-op="reverse"></button>
+<button data-op="double">Дублировать пакет</button></div>
+</section>
+<footer>Все участники вымышленные. Симулятор отправляет UDP только на этот компьютер.</footer>
+</main></body></html>

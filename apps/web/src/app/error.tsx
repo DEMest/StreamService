@@ -1,0 +1,57 @@
+'use client';
+
+import { PageStatus } from '@/components/PageStatus';
+import { useEffect, useState } from 'react';
+import { isPhoneBrowser } from '@/lib/phone';
+
+const retryKey = 'last-chunk-reload';
+const tabPaths = ['/', '/events', '/map', '/streams', '/archive', '/profile'];
+
+export default function PageError({ error }: { error: Error }) {
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (error.name !== 'ChunkLoadError' || !isPhoneBrowser() || !tabPaths.includes(window.location.pathname)) return;
+
+    // App Router сохраняет отклонённый Promise чанка даже после reset().
+    // Повторяем загрузку документа один раз, когда пик запросов уже прошёл.
+    try {
+      const lastRetry = sessionStorage.getItem(retryKey);
+      if (lastRetry && Date.now() - Number(lastRetry) < 60_000) return;
+    } catch {
+      return;
+    }
+
+    const url = window.location.href;
+    setRetrying(true);
+    const timer = window.setTimeout(() => {
+      if (window.location.href !== url) {
+        setRetrying(false);
+        return;
+      }
+      try {
+        sessionStorage.setItem(retryKey, String(Date.now()));
+      } catch {
+        // Без метки в этой вкладке нельзя исключить цикл перезагрузок.
+        setRetrying(false);
+        return;
+      }
+      window.location.reload();
+    }, 2_000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+
+  return (
+    <PageStatus>
+      {retrying ? <p role="status">Загружаем страницу ещё раз…</p> : (
+        <>
+          <h1 role="alert">Не удалось загрузить страницу</h1>
+          <button type="button" className="pill"
+            onClick={() => window.location.reload()}>
+            Обновить страницу
+          </button>
+        </>
+      )}
+    </PageStatus>
+  );
+}

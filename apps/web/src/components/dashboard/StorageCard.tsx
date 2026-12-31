@@ -86,22 +86,20 @@ function plural(n: number, one: string, few: string, many: string): string {
 
 /**
  * Тон полосы: пока свободно больше четверти тома — спокойный, дальше тревожный.
- * Штатный цвет — НЕ brand: brand у нас #E54433, то есть почти неотличим от
- * red-500, и критическое состояние переставало читаться. Светофор emerald →
- * amber → red однозначен.
+ * Цвет зависит только от свободного места и сохраняет смысл при смене темы.
  */
 function barTone(freeRatio: number): { bar: string; text: string } {
-  if (freeRatio < 0.1) return { bar: 'bg-red-500', text: 'text-red-300' };
-  if (freeRatio < 0.25) return { bar: 'bg-amber-500', text: 'text-amber-300' };
-  return { bar: 'bg-emerald-500', text: 'text-zinc-100' };
+  if (freeRatio < 0.1) return { bar: 'bg-red-500', text: 'text-studio-danger' };
+  if (freeRatio < 0.25) return { bar: 'bg-amber-500', text: 'text-studio-warning' };
+  return { bar: 'bg-emerald-500', text: 'text-studio-title' };
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="flex flex-col gap-0.5 p-3 rounded-lg bg-surface-primary border border-zinc-800/60">
-      <span className="text-[11px] text-zinc-500">{label}</span>
-      <span className="text-sm font-medium text-zinc-100 tabular-nums">{value}</span>
-      {hint && <span className="text-[11px] text-zinc-600">{hint}</span>}
+    <div className="studio-storage-stat flex flex-col gap-0.5 p-3 rounded-lg bg-studio-inset border border-studio-line">
+      <span className="text-[11px] text-studio-meta">{label}</span>
+      <span className="text-sm font-medium text-studio-title tabular-nums">{value}</span>
+      {hint && <span className="text-[11px] text-studio-hint">{hint}</span>}
     </div>
   );
 }
@@ -136,13 +134,13 @@ export function StorageCard() {
   const bitrateLabel = storage ? String(storage.estimate.bitrateMbps).replace('.', ',') : '';
 
   return (
-    <section className="bg-surface-elevated border border-zinc-800/50 rounded-xl p-5">
-      <h2 className="flex items-center gap-2 text-base font-medium text-zinc-300 mb-4">
-        <HardDrives size={18} className="text-zinc-400" />
+    <section id="storage" className="studio-storage scroll-mt-4 bg-studio-panel border border-studio-line rounded-xl p-5">
+      <h2 className="flex items-center gap-2 text-base font-medium text-studio-label mb-4">
+        <HardDrives size={18} className="text-studio-muted" />
         Хранилище
       </h2>
 
-      {isLoading && <p className="text-sm text-zinc-600">Загрузка…</p>}
+      {isLoading && <p className="text-sm text-studio-hint">Загрузка…</p>}
 
       {/* Все исходы без цифр разобраны одной лестницей, а не набором
           независимых условий: ответ, не подошедший ни под одно из них (тело
@@ -152,15 +150,15 @@ export function StorageCard() {
           // Красная плашка — только когда показывать нечего: при сбое фонового
           // refetch React Query отдаёт прошлые данные, и тревога над ними
           // выглядела бы так, будто устаревшие цифры актуальны.
-          <p className="text-sm text-red-400">Не удалось получить метрику хранилища</p>
+          <p className="text-sm text-studio-danger">Не удалось получить метрику хранилища</p>
         ) : (
           // Тон светлее, чем у «Загрузки»: там серый уместен — процесс идёт сам
           // и вмешательства не просит. Здесь же это единственное содержимое
           // карточки, и набирать его самым тусклым тоном палитры значит
           // спрятать сообщение, ради которого карточка и осталась на экране.
           <div className="flex flex-col gap-1">
-            <p className="text-sm text-zinc-400">Данные хранилища сейчас недоступны</p>
-            <p className="text-[11px] text-zinc-600">
+            <p className="text-sm text-studio-muted">Данные хранилища сейчас недоступны</p>
+            <p className="text-[11px] text-studio-hint">
               Обновите страницу. Если не пройдёт само — сообщите администратору.
             </p>
           </div>
@@ -180,7 +178,7 @@ export function StorageCard() {
               </div>
 
               <div
-                className="h-2 w-full rounded-full bg-zinc-800 overflow-hidden"
+                className="h-2 w-full rounded-full bg-studio-soft overflow-hidden"
                 role="progressbar"
                 aria-label="Занято места на диске сервера"
                 aria-valuenow={usedPercent}
@@ -193,14 +191,14 @@ export function StorageCard() {
                 />
               </div>
 
-              <p className="text-xs text-zinc-500 tabular-nums">
+              <p className="text-xs text-studio-meta tabular-nums">
                 Свободно {formatBytes(storage.disk.freeBytes)} из {formatBytes(storage.disk.totalBytes)}
-                <span className="text-zinc-600"> · занято {usedPercent}%</span>
+                <span className="text-studio-hint"> · занято {usedPercent}%</span>
               </p>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="studio-storage-grid grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Stat
               label="Ваш архив"
               value={formatBytes(storage.archive.usedBytes)}
@@ -220,8 +218,8 @@ export function StorageCard() {
             />
           </div>
 
-          <div className="flex items-start gap-2 text-[11px] text-zinc-600 leading-relaxed">
-            <Info size={14} className="shrink-0 mt-px text-zinc-700" />
+          <div className="flex items-start gap-2 text-[11px] text-studio-hint leading-relaxed">
+            <Info size={14} className="shrink-0 mt-px text-studio-muted" />
             <p>
               Записи не удаляются сами — освобождайте место, удаляя ненужные трансляции.{' '}
               {storage.estimate.fromHistory

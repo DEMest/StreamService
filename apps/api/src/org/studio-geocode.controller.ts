@@ -1,10 +1,10 @@
-import { Controller, Get, Header, Query, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiForbiddenResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiOperation, ApiResponse, ApiServiceUnavailableResponse, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { JwtPayload } from '../auth/auth.service';
-import { CurrentUser } from '../auth/current-user.decorator';
+import type { AccountRequest } from '../auth/account-identity';
+import { StudioEventAccess } from './studio-event-access';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -17,9 +17,9 @@ import { StudioGeocodeService } from './studio-geocode.service';
 @ApiCookieAuth('accessCookie')
 @Controller('v1/org/geo/geocode')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('org_admin')
+@Roles('org_admin', 'account')
 export class StudioGeocodeController {
-  constructor(private readonly geocoder: StudioGeocodeService) {}
+  constructor(private readonly geocoder: StudioGeocodeService, private readonly access: StudioEventAccess) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -31,8 +31,8 @@ export class StudioGeocodeController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   @ApiResponse({ status: 429, type: ApiErrorDto })
   @ApiServiceUnavailableResponse({ type: ApiErrorDto, description: 'GEOCODER_UNAVAILABLE: введите координаты вручную.' })
-  search(@CurrentUser() user: JwtPayload, @Query() { q }: StudioGeocodeQueryDto): Promise<StudioGeocodeResultDto[]> {
-    if (!user.orgId) throw new UnauthorizedException('Сессия организации не найдена');
-    return this.geocoder.search(user.orgId, q);
+  async search(@Req() req: AccountRequest, @Query() { q, eventId }: StudioGeocodeQueryDto): Promise<StudioGeocodeResultDto[]> {
+    const { orgId } = await this.access.resolve(req, eventId);
+    return this.geocoder.search(orgId, q);
   }
 }

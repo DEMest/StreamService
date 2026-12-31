@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liga Live Bridge</title>
+<link rel="stylesheet" href="/panel.css"><script defer src="/bridge.js"></script>
+</head><body><main>
+<header><div><small>ЛИГА ЛАЙВ · ПЛОЩАДКА</small><h1>Liga Live Bridge</h1></div>
+<button id="run" class="primary">Остановить синхронизацию</button></header>
+<p id="error" role="alert"></p>
+<section><small>ТУРНИР</small><h2 id="title"></h2>
+<div class="between"><strong>Liga Live</strong><span id="ligaStatus"></span></div>
+<div class="between"><strong>UWW Arena</strong><span id="arenaStatus"></span></div>
+<div class="between"><strong>Судейские табло</strong><span id="boards"></span></div>
+<p class="hint" id="diagnostics"></p>
+<a id="simulator" hidden href="http://127.0.0.1:17891/" target="_blank" rel="noopener">Открыть симулятор ↗</a>
+</section>
+<details id="settings"><summary>Подключение и настройки</summary>
+<form id="pair"><div class="row"><label>Код из Студии<input name="code" maxlength="12" required autocomplete="off"></label>
+<button>Подключить турнир</button></div></form>
+<p class="hint">Откройте настройки турнира в Студии и создайте одноразовый код в разделе интеграции с судейским оборудованием.</p>
+<form id="arena">
+<label>Адрес локальной Arena<input name="url" type="url" required></label>
+<div class="row"><label>App ID<input name="clientId" autocomplete="off"></label>
+<label>Secret<input type="password" name="secret" autocomplete="off"></label>
+<label>API Key<input type="password" name="apiKey" autocomplete="off"></label>
+<button class="primary">Проверить и подключить Arena</button></div>
+<p class="hint">Данные доступа Arena нужны при каждом запуске. Смена адреса сбрасывает настройки приёма ковров.</p>
+</form>
+<form id="event"><div class="row"><label>Соревнование Arena<select name="id"></select></label>
+<button>Открыть для проверки</button></div></form>
+<p class="hint">После выбора в Студии действует её привязка. Там же сопоставьте площадки и включите публикацию на нужных коврах.</p>
+</details>
+<div id="mats" class="grid"></div>
+<footer>Последнее сообщение старше 20 секунд отмечаем как задержку. Для перехода на ручной ввод смените источник в Студии.</footer>
+<template id="mat"><section>
+<div class="between"><strong></strong><small></small></div>
+<p class="mapping"></p>
+<div class="match"><span></span><b class="score"></b><span></span></div>
+<p class="clock"></p><p class="hint"></p>
+<details><summary>Настроить табло</summary>
+<form><label>Сеть для приёма<select name="address"></select></label>
+<label>IP судейского компьютера<input placeholder="Например, 192.168.1.21" name="source" required></label>
+<div class="row"><label>Порт табло<input type="number" name="port" min="1" max="65535" required></label>
+<label>Порт запросов, если разрешены<input type="number" name="requestPort" min="1" max="65535"></label></div>
+<div class="row"><button class="primary">Слушать</button><button type="button">Запросить снимок</button></div>
+</form></details>
+</section></template>
+</main></body></html>

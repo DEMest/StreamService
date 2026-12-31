@@ -1,0 +1,48 @@
+groups:
+  - name: streamservice
+    rules:
+      - alert: StreamServiceMetricsMissing
+        expr: |
+          up{job=~"api|node-exporter|pod-state|cadvisor|alertmanager"} == 0
+          or absent(container_memory_working_set_bytes{job="cadvisor",namespace="streamservice",container="api"})
+          or absent(kube_pod_status_ready{job="pod-state",namespace="streamservice"})
+          or absent(node_filesystem_avail_bytes{job="node-exporter",mountpoint="/"})
+        for: 2m
+        annotations:
+          summary: "Не поступают метрики {{ $labels.job }} {{ $labels.container }} {{ $labels.instance }}"
+      - alert: HostOutOfDiskSpace
+        expr: 100 * node_filesystem_avail_bytes{job="node-exporter",mountpoint="/"} / node_filesystem_size_bytes < 10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "На корневом разделе {{ $labels.instance }} свободно менее 10%"
+      - alert: ContainerFrequentOOM
+        expr: |
+          sum by (namespace, pod, container) (
+            increase(container_oom_events_total{namespace="streamservice",container!="",container!="POD"}[15m])
+          ) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Повторные OOM в {{ $labels.pod }}/{{ $labels.container }}"
+      - alert: PodOOMKilled
+        expr: |
+          kube_pod_container_status_last_terminated_reason{namespace="streamservice",reason="OOMKilled"} == 1
+          and on(namespace,pod,uid,container)
+          (time() - kube_pod_container_status_last_terminated_timestamp{namespace="streamservice"} < 900)
+        labels:
+          severity: warning
+        annotations:
+          summary: "Из-за нехватки памяти остановлен {{ $labels.pod }}/{{ $labels.container }}"
+      - alert: StreamServiceProbeFailed
+        expr: probe_success{job="service-health"} == 0 or up{job="service-health"} == 0
+        for: 2m
+        annotations:
+          summary: "Нет успешной проверки {{ $labels.instance }}"
+      - alert: MediaMTXMetricsUnavailable
+        expr: up{job="mediamtx"} == 0
+        for: 2m
+        annotations:
+          summary: "Prometheus не получает метрики MediaMTX"

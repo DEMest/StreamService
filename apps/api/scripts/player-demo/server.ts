@@ -12,6 +12,8 @@ import { ThumbnailModule } from '../../src/thumbnail/thumbnail.module';
 import { EventFeedController, GlobalBoutsController } from '../../src/event/event-feed.controller';
 import { EventFeedService } from '../../src/event/event-feed.service';
 import { EventLifecycleService } from '../../src/event/event-lifecycle.service';
+import { TournamentEngagementController } from '../../src/event/tournament-engagement.controller';
+import { TournamentEngagementService } from '../../src/event/tournament-engagement.service';
 import { ScoreboardModule } from '../../src/event/scoreboard.module';
 import { BoutHighlightsModule } from '../../src/event/bout-highlights.controller';
 import { StudioScoreboardService } from '../../src/org/studio-scoreboard.service';
@@ -21,8 +23,8 @@ import { seed, tick } from './tournament';
 // Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
 @Module({
   imports: [PrismaModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
-  controllers: [EventFeedController, GlobalBoutsController],
-  providers: [EventFeedService, StudioScoreboardService, EventLifecycleService],
+  controllers: [EventFeedController, GlobalBoutsController, TournamentEngagementController],
+  providers: [EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
 })
 class DemoModule {}
 

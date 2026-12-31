@@ -57,6 +57,16 @@ describe('LogTailer', () => {
     expect(t.read()).toEqual(['первая строка']);
   });
 
+  it('дочитывает строку на границе выбранного лимита без повтора', () => {
+    fs.writeFileSync(file, '');
+    const t = new LogTailer(file, 5);
+    t.read();
+    fs.appendFileSync(file, 'abc\ndefg\n');
+    expect(t.read()).toEqual(['abc']);
+    expect(t.read()).toEqual(['defg']);
+    expect(t.read()).toEqual([]);
+  });
+
   it('не читает целиком гигантский хвост за один раз', () => {
     fs.writeFileSync(file, '');
     const t = new LogTailer(file);

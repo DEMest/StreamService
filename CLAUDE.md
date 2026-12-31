@@ -194,14 +194,15 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
 
 ### Recording pipeline (`recording/`)
 - Recording is **off** in MediaMTX's `pathDefaults`; the API turns it on for a specific path through the MediaMTX control API when the Stream has recording enabled. Segments are written as fmp4 to `/recordings/%path/...`.
-- On Broadcast end, `RecordingService.onStreamEnded` runs **without any video transcode**: it moves the fmp4 segments into a scratch dir (`slot-1/`), probes durations with **ffprobe** and concatenates them into one fragmented `download.mp4` (FFmpeg `-c copy`, `frag_keyframe+empty_moov+default_base_moof` — one fragment per keyframe). **That file is the only copy of the video in the archive**: it is both the download and, via byte ranges, the stream for the player.
+- On Broadcast end, `RecordingService.onStreamEnded` runs **without any video transcode**: it saves the ordered filenames in `Recording.sourceFiles`, moves the fmp4 segments into a scratch dir (`slot-1/`), probes durations with **ffprobe** and concatenates them into one fragmented `download.mp4` (FFmpeg `-c copy`, `frag_keyframe+empty_moov+default_base_moof` — one fragment per keyframe). **That file is the only copy of the video in the archive**: it is both the download and, via byte ranges, the stream for the player.
 - **The player never gets MediaMTX's own segments.** `recordSegmentDuration` is 3h, and hls.js downloads a whole playlist entry before showing a frame — a 6 GB entry never plays. Instead `fmp4-index.ts` walks `download.mp4` box by box, and `hls-vod.ts` builds `vod.m3u8` from its fragments: `EXT-X-MAP` for the init, `EXT-X-BYTERANGE` per chunk (one GOP, glued up to ≥6 s). `master.m3u8` has a single variant pointing at it. The walk doubles as an integrity check — a truncated file throws, and a file covering noticeably less than its sources is rejected, because the sources are deleted after upload.
-- Upload (`S3Service.uploadFiles`) sends `download.mp4`, `vod.m3u8`, `master.m3u8` and `preview.jpg` to `archive/<basePath>/<broadcastId>/`; the source segments never leave the scratch dir. Local scratch is deleted only *after* a successful upload — otherwise a Recording would be marked ready with no object behind it, and `retryFailed` would have nothing to rebuild from. `Recording.manifestPath` holds the S3 key.
-- Archive playback goes through `RecordingController` (`.../broadcasts/:broadcastId/recording/hls/*`; a private Stream's archive only via `…/private/:key/broadcasts/…`, see «Private Streams»): playlists are served by the API, while `download.mp4` is handed out as a **302 redirect to a presigned S3 URL**, bypassing the API's own bandwidth. The browser carries the `Range` header across the redirect, so S3 answers each chunk with a 206.
+- Upload (`S3Service.uploadFiles`) sends `download.mp4`, `vod.m3u8`, `master.m3u8` and `preview.jpg` to `archive/<basePath>/<broadcastId>/`; the source segments never leave the scratch dir. Local scratch is deleted only *after* a successful upload and the database update to `ready` — otherwise a Recording would be marked ready with no object behind it, and `retryFailed` would have nothing to rebuild from. `Recording.manifestPath` holds the S3 key.
+- Archive playback goes through `RecordingController` at `.../broadcasts/:broadcastId/recording/hls/*`. A private Stream requires `…/private/:key/broadcasts/…`. The API serves playlists and returns a 302 to a presigned S3 URL for MP4 by default. The opt-in [archive CDN](infra/deploy/TIMEWEB-ARCHIVE.md) reuses the live CDN. For selected public recordings the API rewrites `vod.m3u8` to signed fragment URLs. On a miss `ArchiveCdnController` checks public access and streams a bounded range of the matching S3 version. A player retry requests `?delivery=s3`. Studio downloads and private recordings stay on S3.
 - **Recordings are never deleted automatically** — only when the org deletes the broadcast, or together with a deleted Stream / Organization (`deleteRecordingsForStreams` drops their S3 prefixes *before* the DB cascade, which would make them unfindable). Disk is shared with live ingest, so the dashboard's «Хранилище» card is what tells the org it is time to clean up. The privacy policy and FAQ state the same; change them together with the code.
 - **Тревога о месте на диске** — суперадмину, инцидентом `disk` на `/admin/capacity` и письмом/телеграмом (`capacity/disk-watch.ts`, раз в минуту из `CapacityAlertsService`). Пороги выведены из `DISK_RESERVE_BYTES`: свободно меньше 2× резерва — warn, меньше 1× — тот же инцидент повышается до crit, закрывается, только когда свободно не меньше 3× (пила от заливки записи иначе давала бы по паре писем на эфир). Замер тома архива и условие «архив в локальном MinIO» — общие с карточкой «Хранилище» (`org/archive-disk.ts`): разъехавшись, тревога и прогноз «сколько часов записи влезет» говорили бы о разном. Плитка дисков в `capacity/host-metrics.ts` — отдельный обзорный замер для экрана, тревога его не читает. Открытый disk-инцидент подхватывается из базы после рестарта API: нехватка места длится днями, а каждый мерж — рестарт, без этого каждая выкатка слала бы повторную тревогу. Уведомление уходит до записи инцидента в базу — полный диск роняет как раз Postgres.
 - **Archives uploaded before byte-range playlists** (master → `slot-1/index.m3u8` over the raw 3h segments) are migrated on API boot in the background (`migrateLegacyArchives`): `vod.m3u8` is built from the `download.mp4` already in S3 via range reads and checked against `Recording.duration`, master is switched to it, the `slot-1/` duplicate is deleted, and `expiresAt` is nulled. A non-null `expiresAt` is the "not migrated yet" marker, so a migrated recording is never selected again, and a boot interrupted mid-way finishes the job on the next one. When no row has `expiresAt` left, the migration and `legacySlotDir` can be deleted.
-- Cron (`@nestjs/schedule`): `retryFailed` at 03:30 (rebuilds the archive from the scratch sources if the first attempt moved them — reusing a `download.mp4` that already passes the check; never looks into `live/` in that case — the next broadcast may already be there), and `finalizeStaleGlue` every 5 minutes — a manual-mode Broadcast whose stream never came back is closed at the moment it dropped, not at the moment the cron noticed. Without scratch, `retryFailed` falls back to the full pipeline from `live/`, but only if the Stream has no later Broadcast. Recordings are rebuilt one at a time, each claimed atomically (`failed` → `processing`).
+- At 03:30, `retryFailed` claims one recording at a time (`failed` → `processing`). For a partial move it retrieves only the missing files listed in `sourceFiles` from `live/`. Later broadcasts skip these reserved files. Legacy recordings without a list use scratch if available, falling back to `live/` only if no later broadcast exists.
+- Every five minutes, `finalizeStaleGlue` closes expired manual pauses at the time the stream dropped.
 - **A restart mid-conversion** (every deploy restarts `api`) used to leave the Recording in `processing` forever. Conversions run in-process, so `onModuleInit` flips every `processing` row to `failed` at boot. It is awaited, and it runs before the port opens and before any cron starts. Two minutes later `resumeInterrupted` rebuilds just those rows, **from scratch only**: deploys happen mid-broadcast, and `live/` then holds a segment MediaMTX is still writing. Rows without scratch wait for the 03:30 cron.
 
 ### API modules (`apps/api/src/`)
@@ -252,7 +253,7 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   пишет свои. После правки описанного эндпоинта — `pnpm api:contract`.
 
 **Auth tokens & cookies** (`auth.controller.ts`):
-- JWT payload: `{ sub, role: 'superadmin'|'org_admin'|'ad_manager', orgId?, orgSlug? }`.
+- JWT payload: `{ sub, role: 'superadmin'|'org_admin'|'ad_manager'|'account', orgId?, orgSlug? }`. Новые сессии проверяются на сервере по `sessionId`, `staffSessionId` или `orgSessionId`.
 - **Роль `ad_manager`** — рекламный менеджер, не администратор платформы.
   Живёт только на `ads.liga-live.ru` и открывает ровно одну страницу
   `/admin/ads`. Экран у неё **общий с суперадмином**, а выборка разная:
@@ -262,11 +263,10 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   объявление суперадмину отдаётся как 404, по тому же принципу, что
   межтенантные проверки в `/v1/org/*`.
 - Аккаунт менеджера **создаётся сам** при старте API, если его нет
-  (`ads/ad-manager.bootstrap.ts`): логин `admanager`, пароль генерируется и
-  уходит письмом на `MAIL_TO` плюс баннером в лог. Сброс — удалить строку из
-  `User` и перезапустить API. Переменных окружения у этого нет намеренно:
-  правка `docker-compose.yml` тянет за собой перезапуск MediaMTX с разрывом
-  ингеста, а настраиваемый логин такой цены не стоит.
+  (`ads/ad-manager.bootstrap.ts`). Новый менеджер ждёт активации. Администратор
+  задаёт служебный адрес, сотрудник подтверждает его кодом и задаёт пароль.
+  Сервисное письмо содержит инструкцию без пароля. Обновление сохраняет
+  действующие учётные записи.
 - Роль читается из строки `User.role`, а не подставляется литералом в
   `AuthService.login`. Зашитая константа там была ровно до тех пор, пока в
   таблице жил один суперадмин; вернув её, вы выдадите менеджеру полный
@@ -277,11 +277,15 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   либо `org_admin` при выбранной организации. В обоих контекстах JWT несёт
   `accountId`. `JwtAuthGuard` проверяет сессию и доступ к выбранной организации,
   `AccountGuard` проверяет актуальность согласия.
-- После схемной миграции запустите в контейнере API бэкфилл владельцев.
+- [Двухэтапный вход и выпуск](docs/email-login-rollout.md) требуют отдельного
+  `AUTH_EMAIL_SECRET` на всех репликах API. Сайт начинает вход с
+  `/v1/auth/sign-in/start`. На 202 показывает форму кода. Старая ручка
+  `/v1/auth/login` на защищённом аккаунте отвечает 403 `EMAIL_CODE_REQUIRED`.
+- Исторический бэкфилл владельцев относится только к старому общему входу.
   Команда создаёт аккаунты `<slug>@legacy.local` без согласия и сохраняет старые
-  пароли и вход по слагу. Для передачи организации реальному владельцу
-  добавьте аргументы `assign <slug> <email>`. Адрес должен быть предварительно
-  подтверждён владельцем. Бэкфилл можно запускать повторно.
+  пароли и вход по слагу. Бэкфилл пропускает организации, у которых общий
+  вход закрыт. Для проверки перед выпуском используйте `email-rollout.js report`.
+  Переход на личный профиль завершает сам владелец через Студию.
 
   ```bash
   docker compose exec -T api pnpm --filter api exec ts-node --project ../../prisma/tsconfig.seed.json ../../prisma/data/004-backfill-account-owners.ts
@@ -291,27 +295,19 @@ MediaMTX's built-in HLS server is **disabled** (`hls: false` in `infra/mediamtx/
   Ссылки открывают экран `/profile` с токеном во фрагменте. Публичный контракт
   описан в [документации API](docs/api-contract.md#аккаунты-зрителей).
 - On HTTP test stands set `COOKIE_SECURE=false`, otherwise the browser drops the cookie and `/v1/org/me` returns 401.
-- **Админка суперадмина отвечает только на `admin.liga-live.ru`**: на основном
-  домене `/admin` уезжает 301-м на поддомен, а `/api/v1/admin` отдаёт 404. Это
-  не украшение, а единственный способ держать в одном браузере две сессии
-  сразу: cookie ставятся без атрибута `domain`, то есть host-only, и на разных
-  именах живут независимо. На одном домене второй вход просто перезаписывал бы
-  первый. Обратная сторона того же свойства: перенести уже выданную сессию на
-  соседнее имя нельзя. Суперадмин, вошедший на основном домене, доедет по
-  редиректу до админки, но войти ему придётся там ещё раз — это цена
-  разделения, а не недоработка. Клиентский код про хосты ничего не знает
-  намеренно: топология описана только в конфиге nginx.
-- **Исключение из правила «мерж = релиз»**: разделение живёт в
-  `infra/deploy/nginx-streamservice.conf`, а его `deploy.sh` не копирует и не
-  перезагружает. Пока конфиг не применён на сервере руками (порядок — в
-  `infra/deploy/DEPLOY.md`), мерж в этой части не меняет ничего. В
-  `docker-compose.yml` для поддомена нет ничего намеренно: любая правка compose
-  тянет за собой перезапуск MediaMTX с разрывом ингеста.
-- `apps/web/src/middleware.ts` проверяет **роль**, а не только валидность
-  токена: `/admin` — суперадмин, `/dashboard` — организация, чужой раздел даёт
-  редирект. Иначе страница чужого раздела отрисовывалась бы каркасом, сыплющим
-  403 из API. Он же знает про топологию хостов: суперадмина с `/dashboard`
-  уводит на `/`, а не в `/admin`, которого на этом имени нет.
+- На основном домене `/admin` перенаправляет на `admin.`, а `/api/v1/admin`
+  возвращает 404. Публичные ссылки на кабинеты проходят через `/profile/panel`.
+  Сайт получает от API одноразовый код на минуту и адрес кабинета из `SITE_URL`
+  и роли. Поддомен обменивает код через `/api/v1/auth/panel-enter`, проверив
+  источник запроса. Для суперадмина это `admin.`, для менеджера рекламы — `ads.`.
+  Правила маршрутизации описаны в `k8s/overlays/prod/ingress-prod.yaml`.
+- Cookie ограничены своим хостом. У сайта и открытого из него кабинета одна
+  запись `StaffSession`. Выход отзывает её для обоих доменов. Самостоятельные
+  входы в других браузерах или на других доменах остаются независимыми.
+  На локальном HTTP-стенде сайт и кабинеты используют один хост.
+- `apps/web/src/middleware.ts` проверяет доступ к разделам по `SECTIONS`.
+  Переход служебной роли из Студии ведёт в профиль. API проверяет действующую
+  сессию и роль при обращении к закрытым данным.
 
 ### Chat (`chat/`) — one room per Stream
 - `/chat` Socket.io namespace. Client emits `join { orgSlug, streamSlug?, key? }`; `ChatService.resolveStreamId` maps that to a Stream (a private one only with its `previewKey`) and the socket joins `stream:<streamId>` (`chatRoomKey`). There is no cross-Stream room.
@@ -336,9 +332,9 @@ The org-overview canvas is a **separate** component (`OrgCanvasPlayer.tsx`), whi
 | Route | Page |
 |-------|------|
 | `/` | Landing / public catalog of live orgs |
-| `/login` | Login (superadmin + org_admin + ad_manager). Куда вести после входа, решает общая таблица разделов `apps/web/src/lib/sections.ts` — та же, что питает middleware и шапку |
+| `/login` | Вход в аккаунт. Организатор и сотрудники переходят в профиль с доступными разделами |
 | `/admin`, `/admin/requests`, `/admin/feedback`, `/admin/capacity` | Superadmin: orgs/users, contact requests, feedback, ёмкость сервера. **Отвечают только на `admin.<домен>`** — на основном домене nginx уводит 301-м (см. раздел про cookie выше) |
-| `/admin/ads` | Управление рекламой. Единственная страница, отвечающая на **двух** именах: `admin.<домен>` (суперадмину — его объявления) и `ads.<домен>` (рекламному менеджеру — вся реклама платформы) |
+| `/admin/ads` | Управление рекламой. Доступно на двух именах `admin.<домен>` (суперадмину — его объявления) и `ads.<домен>` (рекламному менеджеру — вся реклама платформы) |
 | `/dashboard` | Org dashboard (streams, broadcasts, storage) |
 | `/dashboard/streams/[id]` | One Stream: ingest instructions, recordings, preview upload |
 | `/streams`, `/organizations`, `/archive`, `/search` | Public listings and search |
@@ -525,7 +521,9 @@ Additional skills are available on request in `.claude/skills/`:
   every task — this is the default for any session in this repository. It is
   overridden by an explicit request in a given session ("don't merge, leave it
   for review") and by the two hard stops below.
-- **Docs-only PRs have no CI.** `ci.yml` skips `**.md`, `docs/**`,
+- **Studio help articles run CI and deploy.** The API reads `docs/knowledge-base/*.md`
+  at runtime. Wait for checks and deployment even when only these articles change.
+- **Other docs-only PRs have no CI.** `ci.yml` skips other `**.md`, `docs/**`,
   `.claude/**`, `CODEOWNERS`, `LICENSE` and `infra-diagram.html` on both
   `pull_request` and `push`, so a PR touching only those gets no checks and
   `gh pr checks --watch` has nothing to wait for — merge it right away. Its

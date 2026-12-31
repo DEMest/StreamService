@@ -1,3 +1,4 @@
+import type { TimingDto, VenueOverlayDto } from '../bridge/bridge.dto';
 import { Logger } from '@nestjs/common';
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
@@ -14,8 +15,43 @@ export class ScoreboardGateway {
 
   constructor(private readonly scoreboard: ScoreboardService) {}
 
+  publishOverlay(eventId: string, settings: VenueOverlayDto) {
+    this.server.to(`event:${eventId}`).emit('overlay_update', { eventId, ...settings });
+  }
+
+  publishTiming(eventId: string, point: TimingDto) {
+    this.scoreboard.remember(point);
+    this.server.to(`event:${eventId}`).emit('timing_update', { eventId, ...point });
+  }
+
+  async publishBridge(eventId: string, points: TimingDto[], updates: Map<string, BoutUpdate>) {
+    if (!points.length && !updates.size) return;
+    for (const point of points) this.scoreboard.remember(point);
+    const room = `event:${eventId}`;
+    if (!this.server.adapter.rooms.has(room)) return;
+    try {
+      const bouts = await this.scoreboard.publicBouts(eventId, [...updates.keys()]);
+      // При одновременных изменениях на нескольких коврах один пакет на сокет
+      // существенно дешевле, чем два отдельных сообщения на каждый ковёр.
+      if (this.server.adapter.rooms.has(room + ':compact')) {
+        this.server.to(room + ':compact').emit('bridge_update', { eventId, points, bouts });
+      }
+      if (this.server.adapter.rooms.has(room + ':classic')) {
+        const classic = this.server.to(room + ':classic');
+        for (const point of points) classic.emit('timing_update', { eventId, ...point });
+        for (const bout of bouts) classic.emit(updates.get(bout.id), { eventId, ...bout });
+      }
+    } catch (error) {
+      this.logger.error('Не удалось отправить обновление Bridge', error);
+    }
+  }
+
+  scheduleChanged(eventId: string) {
+    this.server.to(`event:${eventId}`).emit('schedule_changed', { eventId });
+  }
+
   @SubscribeMessage('join')
-  async join(@ConnectedSocket() client: Socket, @MessageBody() request?: { eventId?: unknown }) {
+  async join(@ConnectedSocket() client: Socket, @MessageBody() request?: { eventId?: unknown; compact?: unknown }) {
     const eventId = request?.eventId;
     if (typeof eventId !== 'string' || !EVENT_ID_PATTERN.test(eventId)) {
       return { ok: false, code: 'INVALID_EVENT_ID' };
@@ -40,7 +76,10 @@ export class ScoreboardGateway {
     // Встроенный адаптер меняет комнаты синхронно. Запоздалый результат
     // проверки публикации не должен вернуть зрителя в предыдущий турнир.
     if (previousRoom && previousRoom !== room) client.leave(previousRoom);
-    client.join(room);
+    const format = room + (request?.compact === true ? ':compact' : ':classic');
+    if (client.data.scoreboardFormat) client.leave(client.data.scoreboardFormat);
+    client.join([room, format]);
+    client.data.scoreboardFormat = format;
     client.data.scoreboardRoom = room;
     return { ok: true };
   }

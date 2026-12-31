@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { decodeCursor } from '../common/api/cursor';
 import { eventBoutsSql } from './bout-feed-filters';
-import { EVENT_ID_PATTERN } from './event-feed.dto';
+import { type BoutFeedQueryDto, EVENT_ID_PATTERN } from './event-feed.dto';
 
 const RECENT_BOUT_MS = 15 * 60 * 1000;
 
@@ -57,9 +57,13 @@ export function boutFeedPageSql(
   limit: number,
   cursor?: BoutFeedPosition,
   filters: Prisma.Sql = Prisma.empty,
+  section?: BoutFeedQueryDto['section'],
 ): Prisma.Sql {
   const before = new Date(asOf).toISOString().slice(0, -1);
   const since = new Date(asOf - RECENT_BOUT_MS).toISOString().slice(0, -1);
+  const byFinish = section === 'recordings'
+    ? Prisma.sql`b."endedAt" IS NOT NULL`
+    : Prisma.sql`b."endedAt" BETWEEN ${since}::timestamp AND ${before}::timestamp`;
   const afterCursor = cursor ? Prisma.sql`
     WHERE ("group", "timeKey", "sequenceKey", "venueNumber", id)
         > (${cursor.group}, ${cursor.timeKey}, ${cursor.sequenceKey}, ${cursor.venueNumber}, ${cursor.id})
@@ -71,7 +75,7 @@ export function boutFeedPageSql(
     WITH classified AS (
       SELECT b.id, b."scheduledAt", b."endedAt", b.sequence, v.number AS "venueNumber",
         CASE
-          WHEN b."endedAt" BETWEEN ${since}::timestamp AND ${before}::timestamp THEN 1
+          WHEN ${byFinish} THEN 1
           WHEN b."startedAt" <= ${before}::timestamp AND (b."endedAt" IS NULL OR b."endedAt" > ${before}::timestamp) THEN 0
           ELSE 2
         END AS "group"

@@ -122,9 +122,6 @@ describe('ChatService — per-Stream chat', () => {
     });
 
     it('default Stream: OR-фильтр включает legacy orgId-сообщения', async () => {
-      // getOrgMetaForStream использует первый findUnique-вызов (returns stream).
-      // Затем listMessages второй раз вызывает findUnique для streamMeta (slug check).
-      // Замокаем оба вызова одинаково.
       mockPrisma.stream.findUnique.mockResolvedValue({
         orgId: 'o1',
         slug: '',
@@ -247,6 +244,7 @@ describe('ChatService — per-Stream chat', () => {
         expect.arrayContaining([
           { orgId: 'o1' },
           { stream: { orgId: 'o1' } },
+          { event: { orgId: 'o1' } },
         ]),
       );
     });

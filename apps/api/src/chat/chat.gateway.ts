@@ -8,6 +8,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { SessionAccessService } from '../auth/session-access.service';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
@@ -18,9 +19,10 @@ import {
 } from '../auth/access-token';
 import type { JwtPayload } from '../auth/auth.service';
 import { ChatService, chatRoomKey } from './chat.service';
+import { EVENT_ID_PATTERN } from '../event/event-feed.dto';
 
 /**
- * Room ключ = `stream:<streamId>`, резолвится один раз в handleJoin и
+ * Ключ комнаты stream:<streamId> или event:<eventId> проверяется в handleJoin и
  * стабилен на весь сеанс сокета (переключение стрима — только при повторном
  * `join` от клиента, не автоматически).
  *
@@ -39,7 +41,8 @@ import { ChatService, chatRoomKey } from './chat.service';
 export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server;
   private readonly logger = new Logger(ChatGateway.name);
-  // socketId → room key ("stream:<streamId>")
+  // Чат общий для турнира, а доступ и статистика по-прежнему относятся к потоку.
+  private readonly eventSockets = new Map<string, Set<Socket>>();
   private readonly socketRoom = new Map<string, string>();
   // socketId → streamId (для writeMessage)
   private readonly socketStreamId = new Map<string, string>();
@@ -52,6 +55,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   constructor(
     private chat: ChatService,
     private jwt: JwtService,
+    private readonly sessions: SessionAccessService,
   ) {}
 
   afterInit(server: Server) {
@@ -75,6 +79,17 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   handleConnection(client: Socket) {
     this.logger.log(`Socket connected: ${client.id}`);
     this.emitAuthState(client);
+    if (client.data.user) {
+      // Каждая реплика проверяет сессию перед обработкой события. После отзыва
+      // подключение остаётся гостевым, права из handshake больше не действуют.
+      client.use(async (_packet, next) => {
+        if (client.data.user) {
+          await this.authenticateSocket(client);
+          if (!client.data.user) this.emitAuthState(client);
+        }
+        next();
+      });
+    }
   }
 
   /** Access JWT до событий; битый/expired → аноним + `authFailure` для сигнала `auth`. */
@@ -107,6 +122,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         client.data.authFailure = 'invalid';
         return;
       }
+      await this.sessions.check(payload);
       client.data.user = payload;
       delete client.data.authFailure;
     } catch (err) {
@@ -139,7 +155,18 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
 
   handleDisconnect(client: Socket) {
     this.logger.log(`Socket disconnected: ${client.id}`);
+    this.leaveRoom(client);
+  }
+
+  private leaveRoom(client: Socket) {
     const room = this.socketRoom.get(client.id);
+    const streamId = this.socketStreamId.get(client.id);
+    if (streamId && client.data.chatEventId) {
+      const sockets = this.eventSockets.get(streamId);
+      sockets?.delete(client);
+      if (!sockets?.size) this.eventSockets.delete(streamId);
+      delete client.data.chatEventId;
+    }
     this.socketStreamId.delete(client.id);
     this.socketOrg.delete(client.id);
     if (!room) return;
@@ -154,9 +181,19 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   @SubscribeMessage('join')
   async handleJoin(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { orgSlug: string; streamSlug?: string; key?: string },
+    @MessageBody() data: { orgSlug: string; streamSlug?: string; key?: string; eventId?: string },
   ) {
-    if (!data?.orgSlug) return;
+    if (!data?.orgSlug || typeof data.orgSlug !== 'string') return;
+    const { eventId } = data;
+    if (eventId !== undefined && (typeof eventId !== 'string' || !EVENT_ID_PATTERN.test(eventId))) {
+      client.emit('error', { message: 'Stream not found' });
+      return;
+    }
+
+    // Второй join на том же сокете может закончиться раньше первого.
+    const attempt = Symbol('join');
+    client.data.chatJoin = attempt;
+    const isCurrent = () => !client.disconnected && client.data.chatJoin === attempt;
 
     // Проверка ключа — запрос в БД. Если за это время организация закрыла
     // стрим или сменила ссылку, сокет со старым ключом вошёл бы в только что
@@ -166,28 +203,31 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     let epoch: number;
     do {
       epoch = this.accessEpoch;
-      streamId = await this.chat.resolveStreamId(data.orgSlug, data.streamSlug, data.key);
+      streamId = await this.chat.resolveStreamId(data.orgSlug, data.streamSlug, data.key, eventId);
+      if (!isCurrent()) return;
     } while (streamId && epoch !== this.accessEpoch);
     if (!streamId) {
       client.emit('error', { message: 'Stream not found' });
       return;
     }
-    const room = chatRoomKey(streamId);
+    const room = eventId ? `event:${eventId}` : chatRoomKey(streamId);
 
     // Если socket уже был в другой комнате (переключение между Stream'ами
     // одной орги в SPA), сначала покидаем её и декрементим viewer-count там.
     const prevRoom = this.socketRoom.get(client.id);
-    if (prevRoom && prevRoom !== room) {
+    const alreadyJoined = prevRoom === room && this.socketStreamId.get(client.id) === streamId;
+    if (prevRoom && !alreadyJoined) {
       client.leave(prevRoom);
-      const prevCount = this.roomViewers.get(prevRoom) ?? 0;
-      const nextPrevCount = Math.max(0, prevCount - 1);
-      if (nextPrevCount > 0) this.roomViewers.set(prevRoom, nextPrevCount);
-      else this.roomViewers.delete(prevRoom);
-      client.to(prevRoom).emit('viewers', nextPrevCount);
+      this.leaveRoom(client);
     }
 
     client.join(room);
-    const alreadyJoined = prevRoom === room;
+    if (eventId) {
+      const sockets = this.eventSockets.get(streamId) ?? new Set<Socket>();
+      sockets.add(client);
+      this.eventSockets.set(streamId, sockets);
+      client.data.chatEventId = eventId;
+    }
     this.socketRoom.set(client.id, room);
     this.socketStreamId.set(client.id, streamId);
     this.socketOrg.set(client.id, data.orgSlug);
@@ -200,14 +240,18 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     client.emit('viewers', count);
     client.to(room).emit('viewers', count);
 
+    let history;
     try {
-      const { messages, ttlMinutes, chatEnabled } = await this.chat.listMessages(streamId);
-      client.emit('history', messages);
-      client.emit('chat_ttl', ttlMinutes);
-      client.emit('chat_enabled', chatEnabled);
+      history = await this.chat.listMessages(streamId, eventId);
     } catch (err) {
       this.logger.error(`Failed to load history for ${data.orgSlug}/${data.streamSlug ?? ''}: ${err}`);
-      client.emit('history', []);
+    }
+    // Пока читали историю, доступ могли отозвать даже без смены сокета.
+    if (!isCurrent() || this.socketRoom.get(client.id) !== room) return;
+    client.emit('history', history?.messages ?? []);
+    if (history) {
+      client.emit('chat_ttl', history.ttlMinutes);
+      client.emit('chat_enabled', history.chatEnabled);
     }
   }
 
@@ -227,13 +271,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         streamId,
         data.nickname.trim(),
         data.content.trim(),
+        client.data.chatEventId,
       );
       if (message) {
         client.to(room).emit('message', message);
-        client.emit('message', message);
+        if (this.socketRoom.get(client.id) === room) client.emit('message', message);
       } else {
         const enabled = await this.chat.isChatEnabled(orgSlug);
-        if (!enabled) client.emit('chat_enabled', false);
+        if (!enabled && this.socketRoom.get(client.id) === room) client.emit('chat_enabled', false);
       }
     } catch (err) {
       this.logger.error(`Failed to save message for socket ${client.id}: ${err}`);
@@ -254,7 +299,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
    * бы единицу. Сокет же открывает каждый зритель персонально.
    */
   getViewers(streamId: string): number {
-    return this.roomViewers.get(chatRoomKey(streamId)) ?? 0;
+    return (this.roomViewers.get(chatRoomKey(streamId)) ?? 0) + (this.eventSockets.get(streamId)?.size ?? 0);
   }
 
   /**
@@ -272,6 +317,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   accessChanged(streamId: string, revoke: boolean) {
     const room = chatRoomKey(streamId);
     this.server.to(room).emit('access_changed');
+    for (const client of this.eventSockets.get(streamId) ?? []) {
+      client.emit('access_changed');
+      if (revoke) {
+        client.leave(this.socketRoom.get(client.id)!);
+        this.leaveRoom(client);
+      }
+    }
     if (!revoke) return;
 
     this.accessEpoch += 1;
@@ -291,12 +343,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     }
   }
 
-  /**
-   * org-level clear (без streamId) → транслирует chat_cleared во все rooms,
-   * где есть зрители этой орги. НЕ имеет текущего production-вызывающего —
-   * per-Stream chat-clear (`StreamService.clearChatForOrg`) очищает БД, но
-   * пока не эмитит real-time broadcast; известный гэп.
-   */
+  broadcastEventChatCleared(eventId: string) {
+    this.server.to(`event:${eventId}`).emit('chat_cleared');
+  }
+
   broadcastChatCleared(orgSlug: string, streamId?: string) {
     if (streamId) {
       this.server.to(chatRoomKey(streamId)).emit('chat_cleared');
@@ -308,8 +358,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   /**
-   * Все актуальные rooms, где есть хотя бы один зритель этой орги.
-   * Опирается на socketOrg-map. Room-ключ всегда `stream:<streamId>`.
+   * Все комнаты каналов и турниров, где есть хотя бы один зритель этой организации.
    */
   private roomsForOrg(orgSlug: string): string[] {
     const rooms = new Set<string>();

@@ -78,7 +78,7 @@ export async function tick(db: PrismaClient, studio: StudioScoreboardService) {
   const bouts = await db.bout.findMany({ where: { eventId, startedAt: { not: null }, endedAt: null } });
   for (const bout of bouts) {
     const apply = (kind: 'nextPeriod' | 'resumeClock' | 'score', revision = bout.scoreboardRevision) =>
-      studio.applyAction(org, eventId, bout.id, { kind, revision, ...(kind === 'score' && {
+      studio.applyAction({ orgId: org, delegated: false }, eventId, bout.id, { kind, revision, ...(kind === 'score' && {
         redScore: (bout.redScore + 1) % 12, blueScore: (bout.blueScore + bout.redScore % 2) % 12,
       }) });
     if (bout.clockStartedAt && Date.now() - +bout.clockStartedAt >= bout.remainingMs) {

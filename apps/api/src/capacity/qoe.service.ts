@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { QoeMetrics } from './qoe.metrics';
 
 /** Плеер шлёт отчёт раз в 15 с; 45 с без отчёта — считаем, что вкладку закрыли. */
 const PLAYER_TTL_MS = 45_000;
@@ -47,7 +50,26 @@ export interface QoeSnapshot {
 export class QoeService {
   private readonly players = new Map<string, PlayerState>();
 
+  private liveStreams = new Set<string>();
+
+  constructor(
+    private readonly metrics: QoeMetrics,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  // Ключ из публичного отчёта становится меткой Prometheus. Проверяем его
+  // по общему списку эфиров, чтобы не ходить в БД на каждый отчёт плеера.
+  @Cron('*/10 * * * * *', { waitForCompletion: true })
+  async refreshLiveStreams(): Promise<void> {
+    const streams = await this.prisma.stream.findMany({
+      where: { isLive: true },
+      select: { slug: true, org: { select: { slug: true } } },
+    });
+    this.liveStreams = new Set(streams.map((s) => `${s.org.slug}/${s.slug}`));
+  }
+
   ingest(r: QoeReport): void {
+    if (!this.liveStreams.has(r.streamKey)) return;
     this.players.set(r.clientId, {
       at: Date.now(),
       streamKey: r.streamKey,
@@ -66,7 +88,9 @@ export class QoeService {
     // Чистим здесь, а не по таймеру: снимок и так берётся раз в несколько
     // секунд, а лишний таймер — лишняя вещь, которую нужно останавливать.
     for (const [id, st] of this.players) {
-      if (now - st.at > PLAYER_TTL_MS) this.players.delete(id);
+      if (now - st.at > PLAYER_TTL_MS || !this.liveStreams.has(st.streamKey)) {
+        this.players.delete(id);
+      }
     }
 
     const alive = [...this.players.values()];
@@ -82,13 +106,17 @@ export class QoeService {
       if (p.fragLoadMs != null) loads.push(p.fragLoadMs);
     }
 
-    return {
+    const snap: QoeSnapshot = {
       players: alive.length,
       stallingShare: alive.length > 0 ? stalling / alive.length : 0,
       fragLoadP95: percentile(loads, 0.95),
       byRendition,
       byStream,
     };
+    // Тот же снимок, что читают экран ёмкости и старый детектор. Второй
+    // пересчёт в метриках разъехался бы с ними.
+    this.metrics.publish(snap);
+    return snap;
   }
 }
 

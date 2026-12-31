@@ -64,12 +64,30 @@ export class StudioEventDto {
 
 export class StudioEventsDto extends CursorPage(StudioEventDto) {}
 
+const CLIP_STATUSES = [
+  'no_stream', 'offline', 'recording_off', 'ready_to_start',
+  'linked', 'processing', 'ready', 'partial', 'no_start', 'unavailable',
+] as const;
+
 export class StudioBoutDto extends ScoreboardBoutDto {
   @ApiProperty()
   canUndo: boolean;
+
+  @ApiPropertyOptional({ description: 'В расписании Arena ещё нет обоих участников. Старт и запись итога недоступны.' })
+  waitingForArena?: boolean;
+
+  @ApiProperty({
+    enum: CLIP_STATUSES,
+    description: 'До старта — готовность источника, после — состояние нарезки или причина пропуска на старте. '
+      + 'partial — запись до обрыва. Неизвестное значение показывается как неизвестное состояние без блокировки табло.',
+  })
+  clipStatus: (typeof CLIP_STATUSES)[number];
 }
 
 export class StudioVenueDto {
+  @ApiPropertyOptional({ enum: ['legacy', 'manual', 'secretary', 'uww'] })
+  scoreSource?: string;
+
   @ApiProperty()
   id: string;
 
@@ -84,6 +102,9 @@ export class StudioVenueDto {
 }
 
 export class StudioScoreboardDto extends StudioEventDto {
+  @ApiPropertyOptional()
+  secretaryEnabled?: boolean;
+
   @ApiProperty({ type: [StudioVenueDto] })
   venues: StudioVenueDto[];
 }

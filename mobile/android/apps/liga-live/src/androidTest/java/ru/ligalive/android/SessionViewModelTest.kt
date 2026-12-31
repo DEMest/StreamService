@@ -20,6 +20,7 @@ class SessionViewModelTest {
     val feedResponse = CompletableDeferred<Page<Bout>>()
     val account = object : AccountRepository {
       override suspend fun restore(): Account? = null
+      override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String): Account = error("Unexpected verification")
       override suspend fun login(email: String, password: String) = Account(true, "v2")
       override suspend fun accept(version: String) = Account(false, version)
       override suspend fun register(email: String, password: String, name: String) = error("unused")

@@ -74,7 +74,7 @@ fun ScoreRow(b: Bout, modifier: Modifier = Modifier, large: Boolean = false) {
   }
 }
 
-fun Bout.caption() = listOfNotNull(sport, weightClass).joinToString(" · ")
+fun Bout.caption() = listOfNotNull(sport, weightClass, stage).joinToString(" · ")
 
 @Composable
 private fun FilterBar(

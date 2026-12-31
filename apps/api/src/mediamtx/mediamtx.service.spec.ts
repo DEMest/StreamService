@@ -18,6 +18,14 @@ describe('MediamtxService', () => {
   const deleteUrls = () => mockedAxios.delete.mock.calls.map((c) => c[0] as string);
   const postBodies = () => mockedAxios.post.mock.calls.map((c) => c[1] as any);
 
+  it('ограничивает время переключения записи под блокировкой канала', async () => {
+    await service.setStreamRecording('club', 'mat', false);
+    expect(mockedAxios.patch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/paths\/patch\/live\/club\/mat$/), { record: false },
+      expect.objectContaining({ timeout: 5000 }),
+    );
+  });
+
   describe('addStreamPaths', () => {
     it('default Stream: один POST paths/add/live/<orgSlug>', async () => {
       await service.addStreamPaths('club', '', 'secret');

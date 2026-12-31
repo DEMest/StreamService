@@ -7,6 +7,7 @@ import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
 
 enum class UiFailure(@StringRes val messageId: Int) {
+  InvalidCode(R.string.invalid_code),
   InvalidLogin(R.string.error_login),
   SessionExpired(R.string.error_session),
   Forbidden(R.string.error_forbidden),

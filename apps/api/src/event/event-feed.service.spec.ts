@@ -71,6 +71,49 @@ describe('публичная лента турниров', () => {
     await expect(service.globalBouts({ limit: 2, cursor: 'bad' })).rejects.toMatchObject({ status: 400 });
   });
 
+  it('показывает в ленте и на ковре один и тот же счёт без журнала исправлений', async () => {
+    const result = {
+      id: 'bout1', venueId: venue.id, redScore: 3, blueScore: 3, redWarnings: 2, blueWarnings: 1,
+      leader: 'blue', winner: null, victoryMethod: null,
+    };
+    const live = {
+      ...result, startedAt: event.startedAt, endedAt: null, venue, scoreboardRevision: 8,
+      recordings: [], _count: { likes: 0 }, leaderReason: 'private',
+      scoreActions: [{ revision: 8, kind: 'score', after: { ...result, reason: 'private' } }],
+    };
+    prisma.event.findFirst.mockResolvedValue({ ...event, venues: [venue], bouts: [live] });
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [{ id: live.id }] }]);
+    db.bout.findMany.mockResolvedValue([live]);
+
+    const detail = await service.getEvent(event.id);
+    const { items: [card] } = await service.listBouts(event.id, { limit: 1 });
+    expect(detail.venues[0].liveBout).toMatchObject({ ...result, revision: 8, status: 'live' });
+    expect(card).toMatchObject(detail.venues[0].liveBout!);
+    expect(JSON.stringify([detail, card])).not.toContain('private');
+  });
+
+  it('отдаёт подписи быстрой схватки в ленте и на ковре без фиктивных спортсменов', async () => {
+    const live = {
+      id: 'quick', venueId: venue.id, venue, quickStart: true, redLabel: null, blueLabel: '№17',
+      redAthlete: null, blueAthlete: null, redScore: 0, blueScore: 0,
+      startedAt: event.startedAt, endedAt: null, scoreboardRevision: 1, scoreActions: [],
+      recordings: [], _count: { likes: 0 },
+    };
+    prisma.event.findFirst.mockResolvedValue({ ...event, venues: [venue], bouts: [live] });
+    db.$queryRaw.mockResolvedValue([{ revision: 'a'.repeat(32), rows: [{ id: live.id }] }]);
+    db.bout.findMany.mockResolvedValue([live]);
+
+    const detail = await service.getEvent(event.id);
+    const { items: [card] } = await service.listBouts(event.id, { limit: 1 });
+    expect(detail.venues[0].liveBout).toMatchObject({
+      status: 'live', redAthlete: null, blueAthlete: null, redLabel: null, blueLabel: '№17',
+    });
+    expect(card).toMatchObject(detail.venues[0].liveBout!);
+    expect(db.bout.findMany.mock.calls[0][0].select).toMatchObject({
+      quickStart: true, redLabel: true, blueLabel: true,
+    });
+  });
+
   it('в карточке спортсмена собирает схватки из его турниров и ограничивает курсор профилем', async () => {
     const athlete = { id: 'a', orgId: 'org', firstName: 'Иван', lastName: 'Орлов', school: 'Север', photoPath: 'key' };
     db.event.findFirst.mockResolvedValue(event);
@@ -121,6 +164,17 @@ describe('публичная лента турниров', () => {
       { id: 'next', posterUrl: null },
     ]);
     expect(page.items[0]).not.toHaveProperty('posterPath');
+  });
+
+  it('отмечает на афише только доступную зрителю трансляцию и не раскрывает данные потока', async () => {
+    const streams = [publicStream, { ...publicStream, isPublic: false }, { ...publicStream, orgId: 'other' },
+      { ...publicStream, isLive: false }];
+    const events = streams.map((stream, i) => ({ ...event, id: 'event' + i, venues: [{ ...venue, stream }] }));
+    db.$queryRaw.mockResolvedValue(events);
+    prisma.event.findMany.mockResolvedValue(events);
+    const page = await service.listEvents({ limit: 5 });
+    expect(page.items.map(item => !!item.hasLiveVideo)).toEqual([true, false, false, false]);
+    for (const card of page.items) expect(card.venues[0]).not.toHaveProperty('stream');
   });
 
   it('скрывает видео и стоп-кадр закрытого или чужого потока, сохраняя ковёр', async () => {

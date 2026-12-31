@@ -1,5 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import type { SessionAccessService } from './session-access.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 function ctx(req: Record<string, unknown>) {
@@ -16,7 +17,7 @@ describe('JwtAuthGuard', () => {
 
   beforeEach(() => {
     jwt = { verifyAsync: jest.fn() };
-    guard = new JwtAuthGuard(jwt as unknown as JwtService);
+    guard = new JwtAuthGuard(jwt as unknown as JwtService, { check: jest.fn() } as unknown as SessionAccessService);
   });
 
   it('пускает с cookie access_token', async () => {

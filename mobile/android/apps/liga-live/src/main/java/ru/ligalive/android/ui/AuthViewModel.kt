@@ -8,7 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import ru.ligalive.android.domain.account.*
-import ru.ligalive.android.domain.model.Account
+import ru.ligalive.android.domain.model.*
 
 enum class Stage { Splash, Login, Consent, Home, Offline }
 
@@ -17,11 +17,14 @@ data class AuthUiState(
   val consentVersion: String = "",
   val busy: Boolean = false,
   val sent: Boolean = false,
+  val challenge: EmailChallenge? = null,
+  val recovery: Account? = null,
   val failure: UiFailure? = null
 ) {
   val consent get() = stage == Stage.Consent
 
   internal fun failed(error: UiFailure) = when {
+    challenge != null && error == UiFailure.SessionExpired -> copy(busy = false, failure = UiFailure.InvalidCode)
     error == UiFailure.SessionExpired -> AuthUiState(stage = Stage.Login,
       failure = if (stage == Stage.Login) UiFailure.InvalidLogin else error)
     stage == Stage.Splash -> AuthUiState(stage = Stage.Offline, failure = error)
@@ -29,9 +32,11 @@ data class AuthUiState(
   }
 }
 
-internal fun Account?.toAuthState() = when {
+internal fun LoginResult?.toAuthState(): AuthUiState = when {
+  this is EmailChallenge -> AuthUiState(stage = Stage.Login, challenge = this)
+  this is Account && recoveryCodes.isNotEmpty() -> AuthUiState(stage = Stage.Login, recovery = this)
   this == null -> AuthUiState(stage = Stage.Login)
-  needsConsent -> AuthUiState(stage = Stage.Consent, consentVersion = consentVersion)
+  this is Account && needsConsent -> AuthUiState(stage = Stage.Consent, consentVersion = consentVersion)
   else -> AuthUiState(stage = Stage.Home)
 }
 
@@ -72,6 +77,15 @@ class AuthViewModel @Inject constructor(
       register(email, password, name)
       AuthUiState(stage = Stage.Login, sent = true)
     }
+  }
+
+  fun verify(code: String) {
+    val challenge = state.value.challenge ?: return
+    submit { login.verify(challenge, code).toAuthState() }
+  }
+
+  fun continueLogin() {
+    state.value = state.value.recovery?.copy(recoveryCodes = emptyList()).toAuthState()
   }
 
   fun accept() = submit { acceptConsent(state.value.consentVersion).toAuthState() }

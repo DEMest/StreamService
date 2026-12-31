@@ -11,7 +11,8 @@ interface Api {
   @GET("v1/public/events/{event}/bouts?limit=100")
   suspend fun eventBouts(@Path("event") event: String, @Query("cursor") cursor: String?): PageDto<BoutDto>
 
-  @POST("v1/auth/login") suspend fun login(@Body credentials: Map<String, String>): SessionDto
+  @POST("v1/auth/sign-in/start") suspend fun login(@Body credentials: Map<String, String>): SessionDto
+  @POST("v1/auth/sign-in/verify") suspend fun verify(@Body body: Map<String, String>): SessionDto
   @POST("v1/auth/register") suspend fun register(@Body body: Registration)
   @POST("v1/auth/refresh") suspend fun refresh(@Body body: Map<String, String>): SessionDto
   @POST("v1/auth/logout") suspend fun logout(@Body body: Map<String, String>)
@@ -33,6 +34,8 @@ interface Api {
   suspend fun like(@Path("event") event: String, @Path("id") id: String): LikeDto
   @DELETE("v1/public/events/{event}/bouts/{id}/like")
   suspend fun unlike(@Path("event") event: String, @Path("id") id: String): LikeDto
+  @GET("v1/public/events/{event}/scoreboard/current")
+  suspend fun currentScores(@Path("event") event: String, @Query("since") since: Long?): CurrentScoresDto
   @GET("v1/public/events/{event}/scoreboard")
   suspend fun scoreboard(@Path("event") event: String, @Query("cursor") cursor: String?): PageDto<ScoreDto>
 }

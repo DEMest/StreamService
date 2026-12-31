@@ -18,7 +18,8 @@ data class Bout(
   val venueNumber: Int? = null,
   val thumbnailUrl: String? = null,
   val archive: Archive? = null,
-  val period: Int? = null
+  val period: Int? = null,
+  val stage: String? = null
 ) {
   val video: Video? get() = when (status) {
     BoutStatus.Live -> live

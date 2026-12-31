@@ -8,8 +8,13 @@ import * as bcrypt from 'bcrypt';
 const hash = (p: string) => bcrypt.hashSync(p, 10);
 
 const mockPrisma = {
+  $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma),
+  $executeRaw: jest.fn(),
   user: { findUnique: jest.fn() },
+  staffSession: { deleteMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 'web-session' }) },
   organization: { findUnique: jest.fn() },
+  orgSession: { create: jest.fn().mockResolvedValue({ id: 'org-session' }) },
+  authRollout: { findFirst: jest.fn().mockResolvedValue(null) },
 };
 
 const mockJwt = {
@@ -47,8 +52,7 @@ describe('AuthService', () => {
       id: 'org1', slug: 'club', passwordHash: hash('key'), isActive: true,
     });
     const result = await service.login('club', 'key');
-    expect(result.role).toBe('org_admin');
-    expect(result.orgId).toBe('org1');
+    expect(result).toMatchObject({ role: 'org_admin', orgId: 'org1' });
   });
 
   it('throws UnauthorizedException for wrong password', async () => {

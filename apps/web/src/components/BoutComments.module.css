@@ -1,0 +1,58 @@
+.list { overflow-wrap: anywhere; }
+.list article { padding-block: 16px; }
+.list article + article { border-top: 1px solid var(--line); }
+.list article > div { display: flex; align-items: center; gap: .55em; min-height: 28px; }
+.list article button { margin-left: auto; width: 36px; display: grid; place-items: center; }
+.list time { color: var(--low); white-space: nowrap; font-size: 12px; }
+.list article p { white-space: pre-wrap; margin-top: 4px; }
+.state { padding: 1.5em 1em; margin: auto; text-align: center; color: var(--low); }
+.state button, .login a, .more { color: var(--blue); font-weight: 600; }
+.more { min-height: 44px; width: 100%; }
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-top: clamp(24px, 10cqh, 96px);
+  font-size: 18px;
+  font-weight: 640;
+}
+.empty svg { color: var(--low); }
+.login { color: var(--low); padding-block: 10px 4px; }
+.empty + .login { text-align: center; padding-top: 18px; }
+.login .signIn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 24px;
+  border-radius: 99px;
+  background: var(--wash);
+}
+.signIn:hover { background: var(--ink); color: var(--paper); }
+.form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+.form p { width: 100%; color: var(--ruby); }
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  resize: vertical;
+  padding: .65em;
+  font-size: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.form button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--ink);
+}
+.form button:disabled { opacity: .4; }
+@media (pointer: coarse) {
+  .list article button { min-width: 44px; min-height: 44px; }
+}

@@ -18,7 +18,11 @@ private fun String.toBoutStatus() = when (this) {
 }
 
 private fun VideoDto.toDomain() = Video(hlsUrl, quad)
-private fun AthleteDto.toDomain() = Athlete(firstName, lastName, school, photoUrl)
+private fun AthleteDto?.toDomain(label: String?) = when {
+  this != null -> Athlete(firstName, lastName, school, photoUrl)
+  !label.isNullOrBlank() -> Athlete("", label)
+  else -> null
+}
 
 internal fun String?.instant(): Instant? = try {
   this?.let { Instant.parse(it) }
@@ -46,7 +50,7 @@ internal fun BoutDto.toDomain(event: Bout? = null) = Bout(
     else -> null
   }) else null,
   partner = partner?.let { Partner(it.text, it.logoUrl, it.link) } ?: event?.partner,
-  redAthlete = redAthlete?.toDomain(), blueAthlete = blueAthlete?.toDomain(),
+  redAthlete = redAthlete.toDomain(redLabel), blueAthlete = blueAthlete.toDomain(blueLabel), stage = stage,
   score = Score(redScore, blueScore), revision = revision, like = Like(liked, likeCount),
   live = hlsUrl?.let { Video(it, quad) }, recording = recording?.toDomain()
 )

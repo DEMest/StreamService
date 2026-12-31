@@ -1,8 +1,12 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OverviewLayoutDto } from '../common/viewer-layout.dto';
+import { inStudioOrg } from './studio-transaction';
+import { testShop } from './studio-test-shop';
 import { PrismaService } from '../prisma/prisma.service';
 import { RecordingService } from '../recording/recording.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ImageService } from '../storage/image.service';
+import { handleMissingStream, managedStreamFilter } from '../stream/stream-management';
 import { hourlyRate, hoursLeft } from './storage-estimate';
 import { IngestConfigDto, readIngestConfig } from './ingest-config';
 import { ArchiveDisk, DiskStatus, readArchiveDisk } from './archive-disk';
@@ -65,10 +69,19 @@ export class OrgService {
         chatTtlMinutes: true,
         chatEnabled: true,
         imagePath: true,
+        overviewLayout: true,
       },
     });
     if (!org) throw new NotFoundException('Organization not found');
-    return org;
+    return org.isActive && testShop(orgId) ? { ...org, testPaymentsEnabled: true } : org;
+  }
+
+  saveOverviewLayout(orgId: string, { preset, order }: OverviewLayoutDto) {
+    return inStudioOrg(this.prisma, orgId, async (tx) => {
+      const count = await tx.stream.count({ where: { orgId, isPublic: true, id: { in: order } } });
+      if (count !== order.length) throw new NotFoundException('Публичный поток не найден');
+      await tx.organization.update({ where: { id: orgId }, data: { overviewLayout: { preset, order } } });
+    });
   }
 
   /**
@@ -155,16 +168,14 @@ export class OrgService {
    * «главному» Stream'у — раньше искало только у default Stream'а, из-за чего
    * update/delete 404-ились для broadcast'ов именованных Stream'ов).
    */
-  async updateBroadcast(orgId: string, broadcastId: string, data: { title?: string; description?: string }) {
-    const broadcast = await this.prisma.broadcast.findFirst({
-      where: { id: broadcastId, stream: { orgId } },
-    });
-    if (!broadcast) throw new NotFoundException('Broadcast not found');
+  async updateBroadcast(
+    orgId: string, broadcastId: string, data: { title?: string; description?: string }, executorAccountId?: string,
+  ) {
     return this.prisma.broadcast.update({
-      where: { id: broadcastId },
-      data,
+      where: { id: broadcastId, stream: managedStreamFilter(orgId, executorAccountId) },
+      data: { title: data.title, description: data.description },
       select: { id: true, title: true, description: true },
-    });
+    }).catch(handleMissingStream);
   }
 
   async deleteBroadcast(orgId: string, broadcastId: string) {
@@ -182,9 +193,12 @@ export class OrgService {
    * финализация кладёт авто-кадр). Ключ живёт под префиксом записи —
    * удаляется вместе с ней. Tenant-scope как у updateBroadcast: 404 для чужих.
    */
-  async uploadBroadcastPreview(orgId: string, broadcastId: string, fileBuffer: Buffer): Promise<{ ok: true }> {
+  async uploadBroadcastPreview(
+    orgId: string, broadcastId: string, fileBuffer: Buffer, executorAccountId?: string,
+  ): Promise<{ ok: true }> {
+    const where = { id: broadcastId, stream: managedStreamFilter(orgId, executorAccountId) };
     const broadcast = await this.prisma.broadcast.findFirst({
-      where: { id: broadcastId, stream: { orgId } },
+      where,
       select: { id: true, stream: { select: { slug: true, org: { select: { slug: true } } } } },
     });
     if (!broadcast?.stream) throw new NotFoundException('Broadcast not found');
@@ -194,9 +208,9 @@ export class OrgService {
     const key = `archive/${basePath}/${broadcastId}/preview.jpg`;
     await this.images.upload(key, fileBuffer);
     await this.prisma.broadcast.update({
-      where: { id: broadcastId },
+      where,
       data: { previewImagePath: key },
-    });
+    }).catch(handleMissingStream);
     return { ok: true };
   }
 

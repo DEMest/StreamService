@@ -4,6 +4,9 @@ import { ApiException } from '../common/api/api-error';
 import { version } from '../common/legal-version.json';
 import type { AccountSessionRecord } from './account-sessions.service';
 import type { JwtPayload } from './auth.service';
+import { LEGACY_ACCOUNT_DOMAIN } from './legacy-account';
+
+export { LEGACY_ACCOUNT_DOMAIN };
 
 export interface AccountRequest extends Request {
   user?: JwtPayload;
@@ -28,6 +31,15 @@ export function requireAccountSession(req: AccountRequest): AccountSessionRecord
     throw new ApiException(HttpStatus.FORBIDDEN, 'ACCOUNT_REQUIRED', 'Войдите в личный аккаунт');
   }
   return req.accountSession;
+}
+
+export function verifiedAccount(req: AccountRequest) {
+  const { account } = requireAccountSession(req);
+  assertCurrentConsent(account);
+  if (!account.emailVerifiedAt || account.email.toLowerCase().endsWith(LEGACY_ACCOUNT_DOMAIN)) {
+    throw new ApiException(HttpStatus.FORBIDDEN, 'EMAIL_VERIFICATION_REQUIRED', 'Подтвердите адрес электронной почты');
+  }
+  return account;
 }
 
 export function assertCurrentConsent(account: { consentAt: Date | null; consentVersion: string | null }): void {

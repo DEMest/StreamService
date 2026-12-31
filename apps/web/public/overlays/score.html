@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liga Live · Пример табло</title>
+<style>
+  * { box-sizing: border-box }
+  body {
+    margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 24%;
+    grid-template-rows: 24% 38% 38%; color: #17233c; background: #f5f8ff;
+    font: bold min(4.5vw, 18vh)/1 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    text-transform: uppercase;
+  }
+  header, #timer { display: flex; align-items: center; background: #11254c; color: white }
+  header { grid-column: span 2; padding-inline: 3vw; font-size: .73em; letter-spacing: .04em }
+  span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #timer { grid-column: 2; grid-row: 2 / span 2; flex-direction: column; justify-content: center; gap: .3em }
+  #period { font-size: .67em }
+  time { font-size: 1.48em }
+  .corner { background: white; display: flex; align-items: center; padding-left: 2vw; border-left: 2vw solid var(--team) }
+  #red { --team: #ca1544 }
+  #blue { --team: #0059cb; background: #e4edfc }
+  b { background: var(--team); color: white; display: grid; place-items: center; width: 14vw; height: 100%; font-size: 1.4em; flex: none }
+  i { margin-left: auto; margin-right: 1.5vw; font-style: normal; font-size: .82em; white-space: nowrap }
+</style>
+<header><span id="caption">Liga Live</span></header>
+<div id="red" class="corner"><span>Красный</span><i></i><b>0</b></div>
+<div id="blue" class="corner"><span>Синий</span><i></i><b>0</b></div>
+<div id="timer"><span id="period"></span><time>—</time></div>
+<script>
+  // Время и счёт уже синхронизированы с видео. Не запускайте здесь свои часы.
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (event.source !== parent || data?.type !== 'liga-live:score' || data.version !== 1) return;
+    const put = (selector, value) => document.querySelector(selector).textContent = value;
+    put('#caption', [data.caption, data.venue, data.number != null && '№' + data.number,
+      data.weightClass, data.stage].filter(Boolean).join(' · '));
+    for (const side of ['red', 'blue']) {
+      const team = data[side];
+      put('#' + side + ' span', team.name || (side === 'red' ? 'Красный' : 'Синий'));
+      put('#' + side + ' i', [team.injury && '✚', team.activity, team.challenge && 'Ч',
+        team.warnings && '⚠' + team.warnings, data.winner === side ? '✓' : data.advantage === side && '◆']
+        .filter(Boolean).join(' '));
+      put('#' + side + ' b', team.score);
+    }
+    put('#period', data.winner ? 'Итог' : data.stale ? 'Задержка' : data.period);
+    put('time', data.clock);
+    document.querySelector('time').style.color = data.stopped ? '#ffda64' : '#fff';
+    event.source.postMessage({ type: 'liga-live:rendered', serial: data.serial }, event.origin);
+  });
+</script>
+</html>

@@ -1,3 +1,4 @@
+import { SessionAccessService } from '../auth/session-access.service';
 import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -8,6 +9,7 @@ import { join } from 'path';
 import { configureApi } from '../common/api/configure-api';
 import { PrismaService } from '../prisma/prisma.service';
 import { LiveAccessCache } from '../recording/live-access-cache';
+import { ArchiveCdnService } from '../recording/archive-cdn.service';
 import { RecordingController } from '../recording/recording.controller';
 import { RecordingService } from '../recording/recording.service';
 import { ImageService } from '../storage/image.service';
@@ -39,10 +41,12 @@ describe('HLS из карточки турнира', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [EventFeedController, RecordingController],
       providers: [
+        { provide: SessionAccessService, useValue: { check: jest.fn() } },
         EventFeedService, LiveAccessCache,
         { provide: PrismaService, useValue: prisma },
         { provide: ImageService, useValue: {} },
         { provide: ThumbnailService, useValue: {} },
+        { provide: ArchiveCdnService, useValue: {} },
         { provide: RecordingService, useValue: {} },
         { provide: S3Service, useValue: {} },
         { provide: JwtService, useValue: {} },
@@ -72,6 +76,16 @@ describe('HLS из карточки турнира', () => {
     jest.restoreAllMocks();
     await app?.close();
     if (fixtureDir) fs.rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it('передаёт ID для обновления одной карточки и отклоняет невалидный фильтр', async () => {
+    const list = jest.spyOn(app.get(EventFeedService), 'listBouts').mockResolvedValue({ items: [], nextCursor: null });
+    const url = `${base}/v1/public/events/event/bouts?limit=1&boutId=`;
+    expect((await fetch(url + 'bout-1')).status).toBe(200);
+    expect(list).toHaveBeenCalledWith('event', expect.objectContaining({ limit: 1, boutId: 'bout-1' }), undefined);
+    expect((await fetch(url + 'invalid/id')).status).toBe(400);
+    expect(list).toHaveBeenCalledTimes(1);
+    list.mockRestore();
   });
 
   it('открывает master из карточки, вложенный плейлист и сегмент по HTTP', async () => {

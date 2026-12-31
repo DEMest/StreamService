@@ -810,7 +810,7 @@
           "expr": "nodejs_heap_space_size_available_bytes{instance=~\"$instance\"}",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "Heap Used - {{instance}} - {{space}}",
+          "legendFormat": "Heap Available - {{instance}} - {{space}}",
           "refId": "A"
         }
       ],

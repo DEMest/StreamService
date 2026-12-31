@@ -24,11 +24,21 @@ class DefaultAccountRepository @Inject constructor(
     viewer(sessions.authorized { api.me() })
   }
 
-  override suspend fun login(email: String, password: String): Account = repositoryCall {
+  override suspend fun login(email: String, password: String): LoginResult = repositoryCall {
     val session = api.login(mapOf("login" to email, "password" to password))
+    if (session.challengeId != null) {
+      EmailChallenge(session.challengeId, requireNotNull(session.clientKey), requireNotNull(session.maskedEmail))
+    } else open(session)
+  }
+
+  override suspend fun verify(challenge: EmailChallenge, code: String): Account = repositoryCall {
+    open(api.verify(mapOf("challengeId" to challenge.id, "clientKey" to challenge.clientKey, "code" to code)))
+  }
+
+  private suspend fun open(session: SessionDto): Account {
     requireNotNull(session.account)
     sessions.save(session)
-    viewer(session)
+    return viewer(session).copy(recoveryCodes = session.recoveryCodes)
   }
 
   override suspend fun register(email: String, password: String, name: String) = repositoryCall {

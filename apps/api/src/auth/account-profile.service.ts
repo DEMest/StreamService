@@ -6,7 +6,9 @@ import { ImageService } from '../storage/image.service';
 import type { AccountProfileDto } from './account.dto';
 
 const AVATAR_SIZE = 320;
-const profileSelect = { id: true, email: true, displayName: true, avatarPath: true } satisfies Prisma.AccountSelect;
+const profileSelect = {
+  id: true, email: true, displayName: true, avatarPath: true, publicId: true, publicProfile: true,
+} satisfies Prisma.AccountSelect;
 
 function profile(account: Prisma.AccountGetPayload<{ select: typeof profileSelect }>): AccountProfileDto {
   const { avatarPath, ...fields } = account;

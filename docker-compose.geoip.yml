@@ -1,0 +1,12 @@
+# Опционально после pnpm geoip:install. Каталог позволяет заменять MMDB без рестарта API.
+services:
+  api:
+    environment:
+      GEOIP_COUNTRY_DB: /run/geoip/country.mmdb
+    volumes:
+      - type: bind
+        source: ./.local/geoip
+        target: /run/geoip
+        read_only: true
+        bind:
+          create_host_path: false

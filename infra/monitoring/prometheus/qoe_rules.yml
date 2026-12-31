@@ -1,0 +1,15 @@
+# Как в IncidentDetector: два минутных замера выше порога открывают
+# инцидент, три спокойных подряд закрывают его.
+groups:
+  - name: qoe_alerts
+    interval: 1m
+    rules:
+      - alert: QoeStallShareHigh
+        expr: round(stream_qoe_stalling_share{job="api"}, 0.001) > 0.05
+        for: 1m
+        keep_firing_for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Подвисания у части зрителей"
+          description: "Доля зрителей с подвисанием выше 5% два замера подряд ({{ $value | printf \"%.3f\" }})."

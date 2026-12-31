@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { ViewerLoading } from '@/components/catalog/ViewerLoading';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 
 export const metadata: Metadata = {
@@ -17,5 +19,7 @@ export const metadata: Metadata = {
 };
 
 export default function ArchiveLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return (
+    <Suspense fallback={<ViewerLoading section="archive" />}>{children}</Suspense>
+  );
 }

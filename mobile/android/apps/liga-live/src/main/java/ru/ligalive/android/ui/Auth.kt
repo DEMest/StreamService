@@ -36,6 +36,7 @@ private fun Input(
   label: String, value: String, type: KeyboardType, modifier: Modifier = Modifier, change: (String) -> Unit
 ) {
   val placeholder = when (type) {
+    KeyboardType.NumberPassword -> "••••••"
     KeyboardType.Password -> stringResource(R.string.password)
     KeyboardType.Text -> stringResource(R.string.name_hint)
     else -> stringResource(R.string.email_hint)
@@ -56,7 +57,8 @@ private fun Input(
 @Composable
 internal fun Auth(
   s: AuthUiState, onDismiss: () -> Unit, onAccept: () -> Unit, onLogout: () -> Unit,
-  onEnter: (String, String, String?) -> Unit, modifier: Modifier = Modifier
+  onEnter: (String, String, String?) -> Unit, onVerify: (String) -> Unit = {},
+  onContinue: () -> Unit = {}, modifier: Modifier = Modifier
 ) {
   var form by remember { mutableStateOf(AuthForm()) }
   val register = form.register
@@ -64,6 +66,8 @@ internal fun Auth(
     form = form.switchTo(!register)
     onDismiss()
   }
+  BackHandler(s.challenge != null) { if (!s.busy) onContinue() }
+  LaunchedEffect(s.challenge) { if (s.challenge != null) form = AuthForm() }
   BackHandler(register) { if (!s.busy) switch() }
   LaunchedEffect(s.sent) { if (s.sent) form = form.switchTo(false) }
   Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(Dimens.screen),
@@ -71,7 +75,20 @@ internal fun Auth(
     Mark()
     val consent = s.consent
     Text(stringResource(if (consent) R.string.documents else if (register) R.string.registration else R.string.login_title), fontSize = LigaType.authTitle, fontWeight = Extra)
-    if (consent) {
+    if (s.recovery != null) {
+      Text(stringResource(R.string.save_codes))
+      androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(s.recovery.recoveryCodes.joinToString("\n"))
+      }
+      Primary(stringResource(R.string.continue_button), true, onContinue)
+    } else if (s.challenge != null) {
+      var code by remember(s.challenge) { mutableStateOf("") }
+      Input(stringResource(R.string.email_code, s.challenge.maskedEmail), code, KeyboardType.NumberPassword) {
+        code = it.filter { digit -> digit in '0'..'9' }.take(6)
+      }
+      Primary(stringResource(R.string.login), code.length == 6 && !s.busy) { onVerify(code) }
+      TextButton(onContinue, enabled = !s.busy) { Text(stringResource(R.string.restart_login)) }
+    } else if (consent) {
       Text(stringResource(R.string.review_documents))
       Agreement(form.agreed) { form = form.copy(agreed = it) }
       Primary(stringResource(R.string.continue_button), form.agreed && !s.busy, onAccept)
