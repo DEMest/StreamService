@@ -3,4 +3,7 @@
   <foreground>
     <inset android:drawable="@drawable/liga_foreground" android:inset="12%" />
   </foreground>
+  <monochrome>
+    <inset android:drawable="@drawable/liga_foreground" android:inset="12%" />
+  </monochrome>
 </adaptive-icon>

@@ -6,3 +6,9 @@ build/
 *.iml
 *.jks
 *.keystore
+*.p12
+*.pfx
+signing.properties
+keystore.properties
+*.apk
+*.aab

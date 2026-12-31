@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android)
   alias(libs.plugins.kotlin)
@@ -26,7 +28,34 @@ android {
     buildConfigField("String", "API", "\"https://api.liga-live.ru/\"")
     buildConfigField("String", "SITE", "\"https://liga-live.ru\"")
   }
+  // Подпись включается явно. Обычная сборка и синхронизация IDE не читают ключи.
+  val releaseKey = providers.gradleProperty("ligaSigningFile").orNull?.let { path ->
+    val config = rootProject.file(path).canonicalFile
+    val repo = rootProject.file("../..").canonicalFile
+    require(config.isFile && !config.startsWith(repo)) { "Укажите файл подписи вне репозитория" }
+    val values = Properties().apply { config.reader().use { load(it) } }
+    fun required(key: String) = requireNotNull(values.getProperty(key)?.takeIf { it.isNotBlank() }) {
+      "Отсутствует параметр подписи $key"
+    }
+    val store = config.resolveSibling(required("storeFile")).canonicalFile
+    require(store.isFile && !store.startsWith(repo)) { "Укажите хранилище ключей вне репозитория" }
+    signingConfigs.create("release") {
+      storeFile = store
+      storePassword = required("storePassword")
+      keyAlias = required("keyAlias")
+      keyPassword = required("keyPassword")
+      storeType = values.getProperty("storeType", "PKCS12")
+      enableV2Signing = true
+      enableV3Signing = true
+    }
+  }
   buildTypes {
+    release {
+      signingConfig = releaseKey
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
     debug {
       val demo = providers.gradleProperty("playerDemo").orNull == "true"
       val local = "http://127.0.0.1:3101"
