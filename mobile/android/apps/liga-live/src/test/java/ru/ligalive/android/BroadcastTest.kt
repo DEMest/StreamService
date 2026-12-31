@@ -10,6 +10,7 @@ import ru.ligalive.android.domain.repository.FeedRepository
 import ru.ligalive.android.ui.broadcast.BroadcastViewModel
 import ru.ligalive.android.ui.broadcast.BroadcastState
 import ru.ligalive.android.ui.broadcast.playbackTargets
+import ru.ligalive.android.ui.broadcast.playbackSources
 import org.junit.Assert.*
 import ru.ligalive.android.data.Access
 import ru.ligalive.android.data.Network
@@ -19,6 +20,12 @@ import ru.ligalive.android.data.json
 import ru.ligalive.android.domain.model.*
 
 class BroadcastTest {
+  @Test fun oneDecoderPerSourceRegardlessOfQuadOrOrder() {
+    val mats = (1..4).map { BroadcastMat(it, Video("/shared", it), null, emptyList()) }
+    assertEquals(mats.reversed(), playbackSources(mats.reversed()).values.single())
+    assertEquals(4, playbackSources(mats.map { it.copy(video = Video("/mat/${it.number}")) }).size)
+  }
+
   @Test fun multiviewRetainsEventAndMatAcrossRefreshAndRestore() = runBlocking {
     val saved = SavedStateHandle(mapOf("eventId" to "volkov", "mat" to 1))
     val requests = mutableListOf<String?>()

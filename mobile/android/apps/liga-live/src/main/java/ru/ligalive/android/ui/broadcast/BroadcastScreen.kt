@@ -9,6 +9,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +63,18 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
   val mats = state.broadcast?.mats.orEmpty()
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val height = ((maxHeight - Dimens.small) / 2).coerceAtLeast(Dimens.tileMinHeight)
+    // TextureView привязан к одному декодеру. Плитки рисуют один и тот же кадр
+    // из слоя GPU, без копирования пикселей через Bitmap.
+    val shared = players.values.groupingBy { it }.eachCount().filterValues { it > 1 }
+    val layers = shared.keys.associateWith { playback ->
+      key(playback) {
+        val layer = rememberGraphicsLayer()
+        VideoTexture(playback.player, Modifier.matchParentSize().drawWithContent {
+          layer.record { this@drawWithContent.drawContent() }
+        })
+        layer
+      }
+    }
     LazyVerticalGrid(GridCells.Fixed(2), state = grid, verticalArrangement = Arrangement.spacedBy(Dimens.small),
       horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
       items(mats, key = { it.number }) { mat ->
@@ -66,8 +85,12 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
           .clickable { open(mat.number) }) {
           val playback = players[mat.number]
           if (mat.video != null && playback != null) {
-            if (playback.failure == null) PlayerBox(mat.video, playback, false, {}, controls = false)
-            else NoVideo(mat)
+            val layer = layers[playback]
+            when {
+              playback.failure != null -> NoVideo(mat)
+              layer != null -> SharedFrame(layer, mat.video.quad)
+              else -> PlayerBox(mat.video, playback, false, {}, controls = false)
+            }
           } else if (mat.video == null) NoVideo(mat)
           Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(Dimens.tight),
             color = if (active) Gold else Color.White, fontWeight = Bold, fontSize = LigaType.label)
@@ -83,6 +106,20 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun SharedFrame(layer: GraphicsLayer, quad: Int?) {
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Canvas(Modifier.fillMaxWidth().aspectRatio(16f / 9).clipToBounds()) {
+      if (layer.size.width == 0 || layer.size.height == 0) return@Canvas
+      val factor = if (quad == null) 1f else 2f
+      withTransform({
+        if (quad != null) translate(-size.width * ((quad - 1) % 2), -size.height * ((quad - 1) / 2))
+        scale(factor * size.width / layer.size.width, factor * size.height / layer.size.height, Offset.Zero)
+      }) { drawLayer(layer) }
     }
   }
 }

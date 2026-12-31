@@ -12,6 +12,10 @@ internal fun playbackTargets(state: BroadcastState, grid: Boolean, visible: List
   return visible.mapNotNull { mats.getOrNull(it) }.filter { it.video != null }.take(4)
 }
 
+// Квадрант задаёт область вывода, а не отдельный источник видео.
+internal fun playbackSources(targets: List<BroadcastMat>) =
+  targets.groupBy { requireNotNull(it.video).hlsUrl }
+
 // Один владелец плееров на сетку, развёрнутый ковёр и ленту. Вид меняется,
 // а выбранный Media3 и его буфер остаются до выхода из эфира.
 @Composable
@@ -29,9 +33,10 @@ internal fun rememberBroadcastPlayers(
   val players = mutableMapOf<Int, Playback>()
   if (active) {
     val targets = playbackTargets(state, showGrid, if (showGrid) visible else emptyList())
-    for (mat in targets) {
-      key(state.broadcast?.eventId, mat.number) {
-        players[mat.number] = rememberPlayback(requireNotNull(mat.video), live = true, preview = showGrid)
+    for ((url, mats) in playbackSources(targets)) {
+      key(state.broadcast?.eventId, url) {
+        val playback = rememberPlayback(requireNotNull(mats.first().video), live = true, preview = showGrid)
+        mats.forEach { players[it.number] = playback }
       }
     }
   }

@@ -17,7 +17,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.*
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import kotlinx.coroutines.delay
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
@@ -126,11 +128,23 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun createPlayer(context: android.content.Context): ExoPlayer {
+  val renderers = DefaultRenderersFactory(context)
+    .setEnableDecoderFallback(true)
+    .setMediaCodecSelector { mime, secure, tunneling ->
+      val codecs = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+      // Goldfish при адаптивной смене разрешения оставляет старый размер буфера.
+      codecs.sortedBy { it.name == "c2.goldfish.h264.decoder" }
+    }
+  return ExoPlayer.Builder(context, renderers).build()
+}
+
 @Composable
 internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = false): Playback {
   val activity = requireNotNull(LocalActivity.current)
-  val playback = remember(activity, video, live) {
-    Playback(ExoPlayer.Builder(activity).build(), live)
+  val playback = remember(activity, video.hlsUrl, live) {
+    Playback(createPlayer(activity), live)
   }
   val player = playback.player
   DisposableEffect(playback) {
@@ -163,12 +177,20 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
 }
 
 @Composable
+internal fun VideoTexture(player: ExoPlayer, modifier: Modifier) {
+  key(player) {
+    AndroidView(factory = { TextureView(it).also(player::setVideoTextureView) },
+      modifier = modifier, onRelease = { player.clearVideoTextureView(it) })
+  }
+}
+
+@Composable
 internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle: () -> Unit, controls: Boolean = true, volume: Boolean = true) {
   val activity = LocalActivity.current ?: return
   val player = playback.player
   Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clipToBounds()) {
-      AndroidView(factory = { TextureView(it) }, update = { player.setVideoTextureView(it) },
+      VideoTexture(player,
         modifier = Modifier.fillMaxSize().graphicsLayer {
           video.quad?.let {
             scaleX = 2f
