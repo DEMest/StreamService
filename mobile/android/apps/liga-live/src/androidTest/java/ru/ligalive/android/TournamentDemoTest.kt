@@ -62,13 +62,17 @@ class TournamentDemoTest {
         }
       }
     }
+    // После смены фильтра ViewModel может ещё содержать предыдущий ответ.
+    // Дожидаемся появления новой карточки в дереве Compose.
+    fun awaitCard(matcher: SemanticsMatcher) {
+      compose.waitUntil(15000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    }
     fun click(label: String) {
       val matcher = hasText(label) and hasClickAction()
+      awaitCard(matcher)
       compose.onNode(matcher).performScrollTo().performClick()
     }
     click("В эфире")
-    // Ждём ответа API без обхода дерева Compose во время отрисовки.
-    compose.waitUntil(15000) { catalog.ui.value.events.isNotEmpty() }
     click("Тестирование Android — Liga Live")
     compose.runOnIdle { assertEquals("android-player-demo", id) }
     compose.waitUntil(15000) { tournament.ui.value.detail != null }
@@ -83,6 +87,7 @@ class TournamentDemoTest {
       val row = tournament.ui.value.rows.singleOrNull()?.bout
       row?.venueNumber == 2 && row.recording != null
     }
+    awaitCard(archive)
     compose.onNode(archive).assertTextContains("Ковёр 2", substring = true)
     compose.onNode(archive).performScrollTo().performClick()
     compose.runOnIdle {
