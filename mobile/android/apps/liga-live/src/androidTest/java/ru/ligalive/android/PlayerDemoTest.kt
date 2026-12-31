@@ -43,6 +43,22 @@ class PlayerDemoTest {
     } >= 14
   }
 
+  private fun awaitFrame(node: SemanticsNodeInteraction, number: Int, stage: String) {
+    // isPlaying срабатывает до вывода первого кадра. Не перегружаем программный
+    // рендерер эмулятора непрерывным чтением текстуры во время переключения.
+    val deadline = SystemClock.elapsedRealtime() + 25_000
+    do {
+      if (hasFrame(node, number)) return
+      SystemClock.sleep(250)
+    } while (SystemClock.elapsedRealtime() < deadline)
+    val details = compose.runOnIdle {
+      val player = players.getValue(number).player
+      "${player.videoSize.width}x${player.videoSize.height}, playing=${player.isPlaying}, " +
+        "frames=${player.videoDecoderCounters?.renderedOutputBufferCount}, error=${player.playerError?.errorCode}"
+    }
+    fail("$stage, ковёр $number: нет полного кадра ($details)")
+  }
+
   private fun tile(number: Int) = compose.onNodeWithText("Ковёр $number")
 
   private fun checkGrid(sources: Int) {
@@ -53,7 +69,7 @@ class PlayerDemoTest {
     }
     compose.runOnIdle { assertEquals(sources, players.values.distinct().size) }
     for (number in 1..4) {
-      compose.waitUntil(10_000) { hasFrame(tile(number), number) }
+      awaitFrame(tile(number), number, "Сетка")
     }
   }
 
@@ -70,7 +86,7 @@ class PlayerDemoTest {
         player.isPlaying && player.videoSize.height == height
       }
     }
-    compose.waitUntil(10_000) { hasFrame(compose.onNodeWithTag("video"), 1) }
+    awaitFrame(compose.onNodeWithTag("video"), 1, "Качество $height")
   }
 
   // Форсируем тот же таймаут, что и при зависании загрузки сегмента.
@@ -145,7 +161,9 @@ class PlayerDemoTest {
           MatGrid(state, grid, current, { state = state.copy(number = it, expanded = true) }, {}, Modifier.fillMaxSize())
         } else {
           Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).testTag("video")) {
-            PlayerBox(requireNotNull(state.selected?.video), current.getValue(state.number!!), true, {})
+            val playback = current.getValue(state.number!!)
+            // Как в ExpandedMat, на время ошибки освобождаем TextureView.
+            if (playback.failure == null) PlayerBox(requireNotNull(state.selected?.video), playback, true, {})
           }
         }
       }
@@ -173,11 +191,12 @@ class PlayerDemoTest {
         playback.player.isPlaying && playback.player.videoSize.height == 360
       }
     }
+    awaitFrame(compose.onNodeWithTag("video"), 1, "Восстановление 360p")
     quality("360p", 1080)
     compose.runOnIdle { state = state.copy(expanded = false) }
     checkGrid(sources)
     tile(4).performClick()
-    compose.waitUntil(15_000) { hasFrame(compose.onNodeWithTag("video"), 4) }
+    awaitFrame(compose.onNodeWithTag("video"), 4, "Раскрытие")
     compose.runOnIdle { state = state.copy(expanded = false) }
     checkGrid(sources)
   }
