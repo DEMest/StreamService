@@ -103,7 +103,6 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator'
       - name: Сборка и проверка release с одноразовой подписью
         run: |
@@ -121,6 +120,7 @@ jobs:
             image="system-images;android-$api;google_apis;x86_64"
             "$tools/sdkmanager" "$image"
             echo no | "$tools/avdmanager" create avd -n "release$api" -k "$image" -d pixel_2
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
             emulator -avd "release$api" -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator-$api.log" 2>&1 &
             pid=$!
             trap 'adb emu kill || true' EXIT
