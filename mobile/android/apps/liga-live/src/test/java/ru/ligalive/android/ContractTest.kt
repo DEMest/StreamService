@@ -120,6 +120,19 @@ class ContractTest {
     org.junit.Assume.assumeTrue(!base.isNullOrEmpty())
     val api = Network.create(requireNotNull(base), Access())
     runBlocking {
+      val catalog = api.catalog(emptyMap(), null)
+      catalog.items.firstOrNull()?.let { card ->
+        val event = api.tournament(card.id).toDomain()
+        assertEquals(card.id, event.id)
+        if (event.local) {
+          api.section(event.id, "schedule", null, null)
+          api.section(event.id, "recordings", null, null).items.forEach { row ->
+            val replay = row.copy(eventId = event.id, title = event.title, sport = event.sport).toDomain()
+            assertNotNull(replay.recording)
+            assertEquals(replay.recording, replay.video)
+          }
+        }
+      }
       val filters = api.options()
       val first = api.page(null, filters.sports, emptyList(), emptyList(), null).toDomain()
       first.items.firstOrNull()?.let {

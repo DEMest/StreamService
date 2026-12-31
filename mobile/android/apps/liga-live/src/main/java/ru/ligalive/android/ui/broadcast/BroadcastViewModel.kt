@@ -50,13 +50,17 @@ class BroadcastViewModel @Inject constructor(
 
   fun select(bout: Bout? = null) {
     val live = bout?.takeIf { it.status == BoutStatus.Live }
+    selectEvent(live?.eventId, live?.venueNumber, false)
+  }
+
+  fun selectEvent(eventId: String?, number: Int?, expanded: Boolean) {
     val session = state.value.session + 1
     saved["session"] = session
-    saved["eventId"] = live?.eventId
-    saved["mat"] = live?.venueNumber
-    saved["expanded"] = false
+    saved["eventId"] = eventId
+    saved["mat"] = number
+    saved["expanded"] = expanded
     saved["muted"] = false
-    state.value = BroadcastState(session = session, number = live?.venueNumber)
+    state.value = BroadcastState(session = session, number = number, expanded = expanded)
   }
 
   fun clear() {

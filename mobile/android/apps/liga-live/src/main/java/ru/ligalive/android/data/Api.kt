@@ -4,6 +4,17 @@ import retrofit2.http.*
 import ru.ligalive.android.data.dto.*
 
 interface Api {
+  @GET("v1/public/events?catalog=world&limit=16")
+  suspend fun catalog(@QueryMap filters: Map<String, String>, @Query("cursor") cursor: String?): CatalogPageDto
+  @GET("v1/public/events/{event}?catalog=world")
+  suspend fun tournament(@Path("event") event: String): TournamentDto
+  @GET("v1/public/events/{event}/protocol")
+  suspend fun protocol(@Path("event") event: String, @Query("part") part: String,
+    @Query("category") category: String?): ProtocolDto
+  @GET("v1/public/events/{event}/bouts?limit=24")
+  suspend fun section(@Path("event") event: String, @Query("section") section: String,
+    @Query("venueNumber") mat: Int?, @Query("cursor") cursor: String?): PageDto<BoutDto>
+
   @GET("v1/public/events?mode=live&limit=1")
   suspend fun liveEvents(): PageDto<EventIdDto>
   @GET("v1/public/events/{event}")

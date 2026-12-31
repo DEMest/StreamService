@@ -75,6 +75,12 @@ private fun Home(
   val nav = rememberNavController()
   val entry by nav.currentBackStackEntryAsState()
   val active = when (entry?.destination?.route) {
+    "feed", "vertical/{id}" -> 1
+    "bout/{id}" -> when (nav.previousBackStackEntry?.destination?.route) {
+      "feed" -> 1
+      BroadcastRoute -> 2
+      else -> 0
+    }
     BroadcastRoute -> 2
     "profile" -> 3
     else -> 0
@@ -83,11 +89,12 @@ private fun Home(
   val live = rememberPipSource(pip, current)
   val route = entry?.destination?.route
   val owner = LocalLifecycleOwner.current
-  val watching = route == BroadcastRoute || (route == "feed" && live.session != 0)
+  val browsing = route == "feed" || route == "catalog" || route == "tournament/{id}"
+  val watching = route == BroadcastRoute || (browsing && live.session != 0)
   LaunchedEffect(owner, broadcast, watching, live.session) {
     if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
   }
-  val mini = live.returnMat?.takeIf { route == "feed" }
+  val mini = live.returnMat?.takeIf { browsing }
   val grid = rememberLazyGridState()
   val players = rememberBroadcastPlayers(live, grid, showGrid = route == BroadcastRoute && !live.expanded,
     active = route == BroadcastRoute || mini != null)
@@ -97,19 +104,39 @@ private fun Home(
       broadcast.grid()
       return
     }
-    broadcast.select(bout)
-    nav.navigate(BroadcastRoute) { popUpTo("feed") }
+    val tournament = nav.previousBackStackEntry?.destination?.route == "tournament/{id}"
+    if (tournament && bout != null) broadcast.selectEvent(bout.eventId, bout.venueNumber, false)
+    else broadcast.select(bout)
+    nav.navigate(BroadcastRoute) {
+      if (tournament && bout != null) popUpTo("tournament/{id}") else popUpTo("catalog")
+    }
   }
   var fullscreen by remember { mutableStateOf(false) }
   val hidden = fullscreen || pip
   val vertical = route == "vertical/{id}"
-  LaunchedEffect(vm) { vm.feed() }
+
   Column(if (hidden) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
-    NavHost(nav, "feed", Modifier.weight(1f)) {
+    NavHost(nav, "catalog", Modifier.weight(1f)) {
+      @Composable fun tournament(id: String?) {
+        TournamentScreen(id, { nav.popBackStack() },
+          open = { nav.navigate("tournament/${android.net.Uri.encode(it)}") },
+          watch = { number ->
+            broadcast.selectEvent(id, number, number != null)
+            nav.navigate(BroadcastRoute)
+          },
+          bout = {
+            vm.openLive(it)
+            nav.navigate("bout/${it.id}")
+          },
+          expire = { clearSession(); expire() })
+      }
+      composable("catalog") { tournament(null) }
+      composable("tournament/{id}") { tournament(it.arguments?.getString("id")) }
       composable("feed",
         exitTransition = { if (targetState.destination.route == "vertical/{id}") ExitTransition.None else null },
         popEnterTransition = { if (initialState.destination.route == "vertical/{id}") EnterTransition.None else null }
       ) {
+        LaunchedEffect(vm) { if (s.bouts.isEmpty() && !s.busy) vm.feed() }
         Feed(
           s, vm::search, vm::applyFilter,
           onRetry = { vm.feed() }, onMore = { vm.feed(more = true) },
@@ -134,7 +161,7 @@ private fun Home(
             onBack = { nav.popBackStack() }, onLike = { vm.like(bout) },
             onLive = { live ->
               vm.openLive(live)
-              nav.navigate("bout/${live.id}") { popUpTo("feed") }
+              nav.navigate("bout/${live.id}") { popUpTo("bout/{id}") { inclusive = true } }
             })
         } else if (!s.busy) Hint(stringResource(R.string.bout_unavailable)) { nav.popBackStack() }
       }
@@ -157,9 +184,12 @@ private fun Home(
     if (!hidden && !vertical) HomeTabs(active, { i ->
       if (i == 2) openGrid() else {
         vm.dismiss()
-        if (i == 0) {
-          if (entry?.destination?.route == "feed") vm.feed() else nav.popBackStack("feed", false)
-        } else if (i != active) nav.navigate("profile") { popUpTo("feed") }
+        when {
+          i == 0 -> nav.popBackStack("catalog", false)
+          i == 1 && route == "feed" -> vm.feed()
+          i == 1 && i == active -> nav.popBackStack("feed", false)
+          i != active -> nav.navigate(if (i == 1) "feed" else "profile") { popUpTo("catalog") }
+        }
       }
     })
   }
@@ -196,16 +226,16 @@ private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier 
     contentAlignment = Alignment.Center) {
     Row(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().height(Dimens.tabsHeight)
       .shadow(Dimens.small, CircleShape).background(Ink, CircleShape).padding(Dimens.small)) {
-      val labels = listOf(R.string.feed, R.string.map, R.string.broadcast, R.string.profile)
-      listOf("feed", "map", "live", "person").forEachIndexed { i, icon ->
+      val labels = listOf(R.string.afisha, R.string.feed, R.string.broadcast, R.string.profile)
+      listOf("calendar", "feed", "live", "person").forEachIndexed { i, icon ->
         val active = i == selected
         val weight by animateFloatAsState(if (active) 2.08f else 1f, label = "tabWidth")
         val label = stringResource(labels[i])
         Row(Modifier.weight(weight).fillMaxHeight().clip(CircleShape)
           .background(if (active) Panel else Color.Transparent)
-          .clickable(enabled = i != 1) { onSelect(i) }, horizontalArrangement = Arrangement.Center,
+          .clickable { onSelect(i) }, horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically) {
-          Glyph(icon, if (active) null else label, if (active) Ink else if (i == 1) Gray else Panel)
+          Glyph(icon, if (active) null else label, if (active) Ink else Panel)
           if (active) Text(label, Modifier.padding(start = Dimens.small), color = Ink, fontWeight = Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -12,7 +12,7 @@ data class LiveEventDto(
 )
 
 @Serializable
-data class MatDto(val number: Int, val hlsUrl: String? = null, val quad: Int? = null)
+data class MatDto(val number: Int, val hlsUrl: String? = null, val quad: Int? = null, val name: String? = null)
 
 @Serializable
 data class ClockDto(val period: Int, val remainingMs: Long, val running: Boolean)

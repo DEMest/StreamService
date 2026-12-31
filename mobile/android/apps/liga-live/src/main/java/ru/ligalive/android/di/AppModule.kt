@@ -15,6 +15,7 @@ import ru.ligalive.android.domain.repository.AccountRepository
 import ru.ligalive.android.domain.repository.BroadcastRepository
 import ru.ligalive.android.domain.repository.BoutRepository
 import ru.ligalive.android.domain.repository.FeedRepository
+import ru.ligalive.android.domain.repository.TournamentRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -23,6 +24,7 @@ object AppModule {
   @Provides fun accounts(impl: DefaultAccountRepository): AccountRepository = impl
   @Provides fun bouts(impl: DefaultBoutRepository): BoutRepository = impl
   @Provides fun broadcast(impl: DefaultBroadcastRepository): BroadcastRepository = impl
+  @Provides fun tournaments(impl: DefaultTournamentRepository): TournamentRepository = impl
   @Provides fun feed(impl: DefaultFeedRepository): FeedRepository = impl
   @Provides fun loadFeed(repository: FeedRepository) = LoadFeed(repository)
   @Provides fun toggleBoutLike(repository: FeedRepository) = ToggleBoutLike(repository)

@@ -71,7 +71,14 @@ private fun Arena(color: Color, modifier: Modifier) {
 
 @Composable
 internal fun Ticket(bout: Bout) {
-  val style = remember(bout.sport) { posterStyle(bout.sport) }
+  Ticket(bout.title, bout.sport, listOfNotNull(
+    bout.venueNumber?.let { stringResource(R.string.mat_title, it.toString()) },
+    bout.weightClass, bout.stage).joinToString(" · ")) { Status(bout) }
+}
+
+@Composable
+internal fun Ticket(title: String, sport: String, caption: String, badge: @Composable () -> Unit) {
+  val style = remember(sport) { posterStyle(sport) }
   val art = style.art
   var missing by remember(art) { mutableStateOf(false) }
   Column(Modifier.fillMaxWidth().clip(LigaShapes.card).background(style.tint)) {
@@ -84,10 +91,10 @@ internal fun Ticket(bout: Bout) {
         null, image, alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit,
         onError = { missing = true })
       Column(Modifier.fillMaxWidth(.56f).fillMaxHeight().padding(start = Dimens.gutter, top = Dimens.medium)) {
-        Text(bout.sport.uppercase(), color = style.text, fontSize = LigaType.caption,
+        Text(sport.uppercase(), color = style.text, fontSize = LigaType.caption,
           fontFamily = FontFamily.Monospace, fontWeight = Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-          Text(bout.title.uppercase(), Modifier.clearAndSetSemantics { text = AnnotatedString(bout.title) },
+          Text(title.uppercase(), Modifier.clearAndSetSemantics { text = AnnotatedString(title) },
             color = style.text, fontFamily = FontFamily.SansSerif,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Black, fontSize = LigaType.title,
             lineHeight = LigaType.title, letterSpacing = LigaType.headingTracking, maxLines = 3,
@@ -103,11 +110,9 @@ internal fun Ticket(bout: Bout) {
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.gutter).heightIn(min = Dimens.action),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-      Status(bout)
-      Text(listOfNotNull(bout.venueNumber?.let { stringResource(R.string.mat_title, it.toString()) },
-        bout.weightClass, bout.stage).joinToString(" · "), Modifier.weight(1f),
-        fontWeight = Bold, color = style.text, fontSize = LigaType.bodySmall,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
+      badge()
+      Text(caption, Modifier.weight(1f), fontWeight = Bold, color = style.text,
+        fontSize = LigaType.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Glyph("arrow_right", null, style.text, Dimens.smallIcon)
     }
   }
