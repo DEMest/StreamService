@@ -28,7 +28,17 @@ jobs:
   android:
     # Штатный self-hosted раннер API изолирован от Docker и KVM.
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 35, variant: debug }
+          - { api: 26, variant: releaseCheck }
+          - { api: 33, variant: releaseCheck }
+          - { api: 36, variant: releaseCheck }
+    env:
+      PLAYER_VARIANT: ${{ matrix.variant }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,7 +51,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-${{ matrix.api }};google_apis;x86_64'
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter api exec prisma generate
@@ -52,7 +62,12 @@ jobs:
           DOCKER
           docker create --name streamservice-mediamtx-dev player-render /bin/true
 
+      - name: Сборка плеера с R8 и инструментальных тестов
+        if: matrix.variant == 'releaseCheck'
+        working-directory: mobile/android
+        run: ./gradlew -PreleaseTests=true :apps:liga-live:assembleReleaseCheck :apps:liga-live:assembleReleaseCheckAndroidTest
       - name: Сборка APK, модульные тесты и lint
+        if: matrix.variant == 'debug'
         working-directory: mobile/android
         run: ./gradlew :apps:liga-live:assembleDebug :apps:liga-live:testDebugUnitTest :apps:liga-live:lintDebug
 
@@ -62,7 +77,7 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n player -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n player -k 'system-images;android-${{ matrix.api }};google_apis;x86_64' -d pixel_6
           test -f "$ANDROID_AVD_HOME/player.ini"
           emulator -avd player -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
@@ -74,6 +89,7 @@ jobs:
             sleep 2
           done
           adb shell input keyevent 82
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
           adb reverse tcp:3101 tcp:3101
 
       - name: Плеер — single

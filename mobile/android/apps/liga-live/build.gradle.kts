@@ -49,12 +49,27 @@ android {
       enableV3Signing = true
     }
   }
+  val releaseTests = providers.gradleProperty("releaseTests").orNull == "true"
+  if (releaseTests) {
+    testBuildType = "releaseCheck"
+    providers.environmentVariable("DEMO_VIEWER_PASSWORD").orNull?.let {
+      defaultConfig.testInstrumentationRunnerArguments["viewerPassword"] = it
+    }
+  }
   buildTypes {
     release {
       signingConfig = releaseKey
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+    if (releaseTests) create("releaseCheck") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debug")
+      applicationIdSuffix = ".release.demo.ci"
+      matchingFallbacks += "release"
+      buildConfigField("String", "API", "\"http://127.0.0.1:3101/\"")
+      buildConfigField("String", "SITE", "\"http://127.0.0.1:3101\"")
     }
     debug {
       val demo = providers.gradleProperty("playerDemo").orNull == "true"
@@ -103,6 +118,7 @@ dependencies {
   }
   androidTestImplementation("androidx.compose.ui:ui-test-junit4")
   androidTestImplementation("androidx.test:runner:1.7.0")
+  if (android.testBuildType == "releaseCheck") add("releaseCheckImplementation", "androidx.compose.ui:ui-test-manifest")
   debugImplementation("androidx.compose.ui:ui-test-manifest")
   testImplementation("junit:junit:4.13.2")
   testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
