@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { Cron } from '@nestjs/schedule';
 import type { Prisma, StudioTestPayment } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { yookassaIdempotencyWindowMs, YookassaService } from '../yookassa/yookassa.service';
 import { boardAccessUntil } from './secretary-access-policy';
 import { studioAssistantConfigured } from './studio-assistant.config';
 import {
@@ -10,9 +11,7 @@ import {
 } from './studio-test-payments.dto';
 import { assistantBalance, testShop } from './studio-test-shop';
 import { inStudioOrg } from './studio-transaction';
-import { testPayment } from './yookassa-test';
 
-const idempotencyWindowMs = 24 * 60 * 60 * 1000;
 type Shop = NonNullable<ReturnType<typeof testShop>>;
 
 async function manualBoardEnd(tx: Prisma.TransactionClient, orgId: string) {
@@ -54,7 +53,7 @@ function status(order?: StudioTestPayment): TestProductDto['status'] {
   if (!plan && !(order.product === 'secretary' && order.status === 'succeeded')) return 'available';
   if (order.status === 'succeeded' && (!order.validUntil || order.validUntil.getTime() <= Date.now() ||
       assistantBalance(order)?.remaining === 0)) return 'available';
-  if (!order.paymentId && Date.now() - order.createdAt.getTime() >= idempotencyWindowMs) return 'available';
+  if (!order.paymentId && Date.now() - order.createdAt.getTime() >= yookassaIdempotencyWindowMs) return 'available';
   if (order.status === 'succeeded' || order.status === 'canceled') return order.status;
   return 'pending';
 }
@@ -63,7 +62,7 @@ function status(order?: StudioTestPayment): TestProductDto['status'] {
 export class StudioTestPaymentsService {
   private readonly logger = new Logger(StudioTestPaymentsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly yookassa: YookassaService) {}
 
   async checkout(orgId: string, input: TestPaymentInputDto): Promise<TestCheckoutDto> {
     const { product, expectedOrgId, planId = plans.find(plan => plan.product === product)?.id } = input;
@@ -110,7 +109,7 @@ export class StudioTestPaymentsService {
     if (order.status === 'succeeded') return {};
     const back = eventId && '/dashboard/events/' + encodeURIComponent(eventId)
       + (entry === 'integration' ? '?step=4' : '/secretary') + '#board-payment';
-    return this.sync(shop, order, back);
+    return this.sync(order, back);
   }
 
   // Пользователь мог закрыть страницу ЮKassa после оплаты. Только читаем уже созданные платежи.
@@ -132,7 +131,7 @@ export class StudioTestPaymentsService {
       select: { testPayments: { where: { orgId, shopId: shop.shopId, status: 'pending', paymentId: { not: null } } } },
     });
     if (!org) unavailable();
-    await Promise.all(org.testPayments.filter(planFor).map(order => this.sync(shop, order)));
+    await Promise.all(org.testPayments.filter(planFor).map(order => this.sync(order)));
   }
 
   async check(orgId: string): Promise<TestPaymentsDto> {
@@ -159,8 +158,20 @@ export class StudioTestPaymentsService {
     };
   }
 
-  private async sync(shop: Shop, order: StudioTestPayment, back?: string): Promise<TestCheckoutDto> {
-    const payment = await testPayment(shop, order, back);
+  private async sync(order: StudioTestPayment, back?: string): Promise<TestCheckoutDto> {
+    const plan = planFor(order);
+    if (!plan) unavailable();
+    const invoice = {
+      orderId: order.id, shopId: order.shopId, amountKopecks: plan.amountRub * 100, createdAt: order.createdAt,
+    };
+    const payment = order.paymentId !== null
+      ? await this.yookassa.getPayment(invoice, order.paymentId)
+      : await this.yookassa.createPayment(invoice, {
+        description: plan.product === 'assistant'
+          ? `Лига Лайв · Тест ИИ-помощника · ${plan.days} дней · ${plan.answers} ответов`
+          : `Лига Лайв · Тест борцовского табло · ${plan.days} дней`,
+        returnPath: plan.product === 'assistant' ? '/dashboard#studio-assistant' : back ?? '/dashboard/events',
+      });
     // При повторной проверке открытого счёта обновлять строку и блокировать организацию не нужно.
     if (order.paymentId && payment.status === 'pending') return { confirmationUrl: payment.url };
     // Просроченный ответ не меняет новую попытку и не продлевает уже выданный доступ.
@@ -169,7 +180,7 @@ export class StudioTestPaymentsService {
         ? await manualBoardEnd(tx, order.orgId) : null;
       return tx.studioTestPayment.updateMany({
         where: {
-          id: order.id, orgId: order.orgId, status: 'pending', shopId: shop.shopId,
+          id: order.id, orgId: order.orgId, status: 'pending', shopId: order.shopId,
           OR: [{ paymentId: null }, { paymentId: payment.id }],
         },
         data: {
