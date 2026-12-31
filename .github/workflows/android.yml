@@ -86,3 +86,58 @@ jobs:
         run: |
           adb emu kill || true
           pnpm demo:stop
+
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Подготовка SDK и KVM
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator'
+      - name: Сборка и проверка release с одноразовой подписью
+        run: |
+          dir="$RUNNER_TEMP/liga-test-key"
+          trap 'rm -f "$dir/test.p12" "$dir/signing.properties" "$dir/password"' EXIT
+          bash test-signing.sh "$dir"
+          bash release.sh "$dir/signing.properties"
+      - name: Установка и запуск одного APK на Android 8, 13 и 16
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/release-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          for api in 26 33 36; do
+            echo "API $api"
+            image="system-images;android-$api;google_apis;x86_64"
+            "$tools/sdkmanager" "$image"
+            echo no | "$tools/avdmanager" create avd -n "release$api" -k "$image" -d pixel_2
+            emulator -avd "release$api" -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator-$api.log" 2>&1 &
+            pid=$!
+            trap 'adb emu kill || true' EXIT
+            deadline=$((SECONDS + 300))
+            until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+              if ! kill -0 "$pid" 2>/dev/null || (( SECONDS > deadline )); then
+                tail -80 "$RUNNER_TEMP/emulator-$api.log"
+                exit 1
+              fi
+              sleep 2
+            done
+            adb shell input keyevent 82
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$api"
+            bash smoke-release.sh
+            adb emu kill
+            wait "$pid" || true
+            trap - EXIT
+            "$tools/avdmanager" delete avd -n "release$api"
+            "$tools/sdkmanager" --uninstall "$image"
+          done
