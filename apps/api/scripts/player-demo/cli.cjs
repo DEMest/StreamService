@@ -43,9 +43,13 @@ async function start(mode) {
   fs.chmodSync(cache, 0o700);
   const media = render(cache);
   const password = secret();
-  const id = docker('run', '-d', '--rm', '--label', label, '--name', 'liga-player-demo-db',
-    '--tmpfs', '/var/lib/postgresql/data', '-e', 'POSTGRES_DB=player_demo', '-e', 'POSTGRES_PASSWORD=' + password,
-    '-p', '127.0.0.1::5432', 'postgres:16-alpine');
+  // В сообщении об ошибке execFileSync печатает аргументы команды.
+  // Docker читает значение переменной из окружения дочернего процесса.
+  const id = execFileSync('docker', ['run', '-d', '--rm', '--label', label, '--name', 'liga-player-demo-db',
+    '--tmpfs', '/var/lib/postgresql/data', '-e', 'POSTGRES_DB=player_demo', '-e', 'POSTGRES_PASSWORD',
+    '-p', '127.0.0.1::5432', 'postgres:16-alpine'], {
+    env: { ...process.env, POSTGRES_PASSWORD: password }, encoding: 'utf8',
+  }).trim();
   let child;
   try {
     const port = docker('port', id, '5432/tcp').split(':').pop();
