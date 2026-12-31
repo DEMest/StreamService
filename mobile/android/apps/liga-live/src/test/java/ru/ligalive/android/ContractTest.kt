@@ -80,7 +80,7 @@ class ContractTest {
       server.enqueue(MockResponse().setResponseCode(202).setBody(
         """{"challengeId":"attempt","clientKey":"binding","maskedEmail":"a***@example.org","canTrust":true}"""))
       server.enqueue(MockResponse().setBody(
-        """{"account":{"needsConsent":false,"needsContextSelection":false,"consentVersion":"v1"},"recoveryCodes":["sample"]}"""))
+        """{"account":{"id":"viewer","needsConsent":false,"needsContextSelection":false,"consentVersion":"v1"},"recoveryCodes":["sample"]}"""))
       val api = Network.create(server.url("/").toString(), Access())
       runBlocking {
         val pending = api.login(mapOf("login" to "a@example.org", "password" to "example-only"))

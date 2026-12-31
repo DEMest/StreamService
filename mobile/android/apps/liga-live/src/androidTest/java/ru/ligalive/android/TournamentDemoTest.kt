@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -11,16 +13,40 @@ import org.junit.Test
 import ru.ligalive.android.data.*
 import ru.ligalive.android.domain.feed.ObserveScores
 import ru.ligalive.android.domain.model.Bout
+import ru.ligalive.android.domain.model.SavedTournament
 import ru.ligalive.android.ui.*
 
 class TournamentDemoTest {
   @get:Rule val compose = createComposeRule()
+
+  @Test fun bookmarksSurviveRepositoryRecreationAndStayPrivate() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val access = Access()
+    val api = Network.create(BuildConfig.API, access)
+    val session = SessionManager(api, Vault(context), access)
+    fun library() = LibraryRepository(context, api, session, LiveAlerts(context))
+    val item = SavedTournament("android-player-demo", "Кубок")
+    val owner = "test-${java.util.UUID.randomUUID()}"
+    runBlocking {
+      library().favorite(owner, item)
+      try {
+        assertEquals(listOf(item), library().observe(owner).first().favorites)
+        assertTrue(library().observe("other").first().favorites.isEmpty())
+      } finally {
+        library().favorite(owner, item)
+      }
+      assertTrue(library().observe(owner).first().favorites.isEmpty())
+    }
+  }
 
   @Test fun catalogToVenueAndReplay() {
     assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".demo.ci"))
     val access = Access()
     val api = Network.create(BuildConfig.API, access)
     val session = SessionManager(api, Vault(InstrumentationRegistry.getInstrumentation().targetContext), access)
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val alerts = LiveAlerts(context)
+    val following = LibraryViewModel(LibraryRepository(context, api, session, alerts), alerts)
     val repository = DefaultTournamentRepository(api, session)
     val scores = ObserveScores(DefaultFeedRepository(api, session))
     val catalog = TournamentViewModel(repository, scores)
@@ -31,7 +57,7 @@ class TournamentDemoTest {
     compose.setContent {
       LigaTheme {
         key(id) {
-          TournamentScreen(id, {}, { id = it }, { selected = it }, { replay = it }, { fail() },
+          TournamentScreen(id, {}, { id = it }, { selected = it }, { replay = it }, { fail() }, following,
             if (id == null) catalog else tournament)
         }
       }

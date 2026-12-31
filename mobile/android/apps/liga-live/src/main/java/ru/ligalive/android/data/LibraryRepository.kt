@@ -1,0 +1,83 @@
+package ru.ligalive.android.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import ru.ligalive.android.BuildConfig
+import ru.ligalive.android.LiveAlerts
+import ru.ligalive.android.domain.model.*
+
+private val Context.libraryStore by preferencesDataStore("tournament-library")
+
+@Singleton
+class LibraryRepository @Inject constructor(
+  @ApplicationContext context: Context, private val api: Api, private val sessions: SessionManager,
+  private val alerts: LiveAlerts
+) {
+  private val store = context.libraryStore
+  private val lock = Mutex()
+  private fun key(viewer: String) = stringPreferencesKey("${BuildConfig.API}:$viewer")
+  private fun decode(raw: String?) = raw?.let { json.decodeFromString<Library>(it) } ?: Library()
+
+  fun observe(viewer: String) = store.data.map { decode(it[key(viewer)]) }.distinctUntilChanged()
+
+  private suspend fun update(viewer: String, change: (Library) -> Library) {
+    val field = key(viewer)
+    store.edit { it[field] = json.encodeToString(change(decode(it[field]))) }
+  }
+
+  suspend fun favorite(viewer: String, item: SavedTournament) = update(viewer) { it.toggle(item) }
+
+  suspend fun subscribe(viewer: String, item: SavedTournament, enable: Boolean) = lock.withLock {
+    val result = repositoryCall {
+      sessions.authorized { if (enable) api.subscribe(item.id) else api.unsubscribe(item.id) }
+    }
+    update(viewer) { old ->
+      val other = old.subscriptions.filterNot { it.id == item.id }
+      old.copy(subscriptions = if (result.subscribed) listOf(item) + other else other)
+    }
+    if (!result.subscribed) alerts.dismiss(item.id)
+  }
+
+  suspend fun notifications(viewer: String, enable: Boolean) = lock.withLock {
+    if (enable) alerts.enable(viewer) else alerts.cancel()
+    update(viewer) { it.copy(alerts = enable) }
+  }
+
+  fun signOut() = alerts.cancel()
+
+  suspend fun refresh(viewer: String, background: Boolean = false) = lock.withLock {
+    if (background) {
+      if (!alerts.scheduled(viewer) || !alerts.allowed()) return@withLock
+      if (!sessions.restore()) return@withLock
+      val account = repositoryCall { sessions.authorized { api.me() }.account }
+      if (account?.id != viewer || account.needsConsent) return@withLock
+    }
+    val current = repositoryCall {
+      val items = mutableListOf<SavedTournament>()
+      var cursor: String? = null
+      do {
+        val page = sessions.authorized { api.subscriptions(cursor) }
+        items += page.items.map { SavedTournament(it.id, it.title, it.hasLiveVideo) }
+        cursor = page.nextCursor
+      } while (cursor != null)
+      items.distinctBy { it.id }
+    }
+    val old = observe(viewer).first()
+    if (background && !alerts.scheduled(viewer)) return@withLock
+    if (!background && old.alerts && alerts.allowed()) alerts.enable(viewer)
+    update(viewer) { it.copy(subscriptions = current) }
+    val live = current.filter { it.live }.mapTo(mutableSetOf()) { it.id }
+    old.subscriptions.filter { it.live && it.id !in live }
+      .forEach { alerts.dismiss(it.id) }
+    old.started(current).forEach { alerts.notify(viewer, it) }
+  }
+}

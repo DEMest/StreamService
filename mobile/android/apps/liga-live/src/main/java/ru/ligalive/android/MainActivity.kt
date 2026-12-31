@@ -2,6 +2,7 @@ package ru.ligalive.android
 
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
@@ -55,11 +56,33 @@ class MainActivity : ComponentActivity() {
     if (Build.VERSION.SDK_INT < 31 && autoPip) enterPip(false)
   }
 
+  internal var liveAlert by mutableStateOf<Pair<String, String>?>(null)
+    private set
+
+  private fun readAlert(intent: Intent) {
+    val event = intent.getStringExtra(ALERT_EVENT) ?: return
+    val owner = intent.getStringExtra(ALERT_OWNER) ?: return
+    if (event.matches(Regex("[A-Za-z0-9_-]{1,128}"))) liveAlert = owner to event
+  }
+
+  internal fun consumeAlert() {
+    liveAlert = null
+    intent.removeExtra(ALERT_EVENT)
+    intent.removeExtra(ALERT_OWNER)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    readAlert(intent)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     pip = isInPictureInPictureMode
+    readAlert(intent)
     setContent { LigaRoot(model, pip) }
   }
 

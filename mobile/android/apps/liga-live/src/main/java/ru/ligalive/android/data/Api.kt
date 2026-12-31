@@ -4,6 +4,13 @@ import retrofit2.http.*
 import ru.ligalive.android.data.dto.*
 
 interface Api {
+  @GET("v1/me/event-subscriptions?limit=100")
+  suspend fun subscriptions(@Query("cursor") cursor: String?): PageDto<SubscriptionEventDto>
+  @PUT("v1/public/events/{event}/subscription")
+  suspend fun subscribe(@Path("event") event: String): SubscriptionDto
+  @DELETE("v1/public/events/{event}/subscription")
+  suspend fun unsubscribe(@Path("event") event: String): SubscriptionDto
+
   @GET("v1/public/events?catalog=world&limit=16")
   suspend fun catalog(@QueryMap filters: Map<String, String>, @Query("cursor") cursor: String?): CatalogPageDto
   @GET("v1/public/events/{event}?catalog=world")

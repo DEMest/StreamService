@@ -105,7 +105,7 @@ private fun Filters(initial: Map<String, String>, close: () -> Unit, apply: (Map
 }
 
 @Composable
-private fun CatalogCard(event: Tournament, open: () -> Unit) {
+private fun CatalogCard(event: Tournament, saved: Boolean, busy: Boolean, save: () -> Unit, open: () -> Unit) {
   Column(Modifier.fillMaxWidth().clip(LigaShapes.card).border(Dimens.stroke, Outline, LigaShapes.card)
     .clickable(onClick = open)) {
     Ticket(event.title, event.sport, event.dates()) {
@@ -118,11 +118,14 @@ private fun CatalogCard(event: Tournament, open: () -> Unit) {
       Text(status, Modifier.background(Ink, CircleShape).padding(Dimens.small, Dimens.tiny),
         color = Panel, fontSize = LigaType.label, fontWeight = Bold)
     }
-    Column(Modifier.padding(Dimens.medium), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
-      if (event.title.length > 36) Text(event.title, fontWeight = Extra, fontSize = LigaType.bodyLarge)
-      Text(listOfNotNull(event.location.ifBlank { null }, stringResource(R.string.catalog_broadcasts, event.live).takeIf { event.live > 0 },
-        stringResource(R.string.catalog_recordings, event.recordings).takeIf { event.recordings > 0 }).joinToString("   /   ")
-        .ifBlank { stringResource(R.string.catalog_location) }, color = Gray, fontSize = LigaType.bodySmall)
+    Row(Modifier.padding(start = Dimens.medium), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f).padding(vertical = Dimens.small), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
+        if (event.title.length > 36) Text(event.title, fontWeight = Extra, fontSize = LigaType.bodyLarge)
+        Text(listOfNotNull(event.location.ifBlank { null }, stringResource(R.string.catalog_broadcasts, event.live).takeIf { event.live > 0 },
+          stringResource(R.string.catalog_recordings, event.recordings).takeIf { event.recordings > 0 }).joinToString("   /   ")
+          .ifBlank { stringResource(R.string.catalog_location) }, color = Gray, fontSize = LigaType.bodySmall)
+      }
+      Bookmark(saved, busy, save)
     }
   }
 }
@@ -131,9 +134,13 @@ private fun CatalogCard(event: Tournament, open: () -> Unit) {
 internal fun TournamentScreen(
   id: String?, back: () -> Unit, open: (String) -> Unit, watch: (Int?) -> Unit,
   bout: (Bout) -> Unit, expire: () -> Unit,
-  vm: TournamentViewModel = hiltViewModel()
+  following: LibraryViewModel, vm: TournamentViewModel = hiltViewModel()
 ) {
   val state by vm.ui.collectAsStateWithLifecycle()
+  val library by following.library.collectAsStateWithLifecycle()
+  val busy by following.busy.collectAsStateWithLifecycle()
+  val error by following.failure.collectAsStateWithLifecycle()
+  var tab by rememberSaveable { mutableStateOf("") }
   var query by rememberSaveable { mutableStateOf("") }
   var period by rememberSaveable { mutableStateOf("") }
   var media by rememberSaveable { mutableStateOf("") }
@@ -149,10 +156,11 @@ internal fun TournamentScreen(
     if (query.isNotBlank()) put("q", query.trim())
   }
   val selection = Selection(section, mat, category)
-  val list = rememberLazyListState()
+  val list = androidx.compose.runtime.key(tab) { rememberLazyListState() }
   val owner = LocalLifecycleOwner.current
   LaunchedEffect(state.failure) { if (state.failure == UiFailure.SessionExpired) expire() }
-  LaunchedEffect(owner, params, selection) {
+  LaunchedEffect(owner, params, selection, tab) {
+    if (tab.isNotEmpty()) return@LaunchedEffect
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       vm.observe(id, params, selection)
     }
@@ -166,17 +174,23 @@ internal fun TournamentScreen(
     LazyColumn(Modifier.widthIn(max = Dimens.contentMax).fillMaxSize(), state = list,
       contentPadding = PaddingValues(Dimens.gutter, Dimens.small),
       verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
+      if (error != null) item { Hint(stringResource(R.string.library_failed), following::retry) }
       if (id == null) {
         item {
-          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+          Row(Modifier.fillMaxWidth().heightIn(min = Dimens.header), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Brand()
-            TextButton({ sheet = true }) {
+            if (tab.isEmpty()) TextButton({ sheet = true }) {
               Text(if (filters.isEmpty()) stringResource(R.string.catalog_filters)
                 else stringResource(R.string.catalog_filter_count, filters.size))
             }
           }
-          Text(stringResource(R.string.afisha), fontWeight = Extra, fontSize = LigaType.authTitle, letterSpacing = LigaType.headingTracking)
+          Chips(mapOf("" to stringResource(R.string.afisha), "saved" to stringResource(R.string.favorites),
+            "subscriptions" to stringResource(R.string.subscriptions)), tab) { tab = it }
+        }
+        if (tab.isNotEmpty()) {
+          libraryItems(tab == "saved", library, busy, following, open)
+          return@LazyColumn
         }
         item {
           OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(),
@@ -193,12 +207,15 @@ internal fun TournamentScreen(
           ), media) { media = it }
         }
         if (state.partial) item { Hint(stringResource(R.string.catalog_partial)) }
-        items(state.events, key = { it.id }) { event -> CatalogCard(event) { open(event.id) } }
+        items(state.events, key = { it.id }) { event ->
+          CatalogCard(event, library.favorites.any { it.id == event.id }, busy,
+            { following.favorite(event.saved()) }) { open(event.id) }
+        }
       } else {
         item { TextButton(back) { Glyph("back", null); Text(stringResource(R.string.afisha)) } }
         state.detail?.let { event ->
           tournamentDetails(event, state.rows, selection, { section = it.section; mat = it.mat; category = it.category },
-            watch, bout)
+            watch, bout) { TournamentActions(event, library, busy, following) }
         }
       }
       item {

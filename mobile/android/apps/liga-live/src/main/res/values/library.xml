@@ -1,0 +1,15 @@
+<resources>
+  <string name="favorites">Избранное</string>
+  <string name="subscriptions">Подписки</string>
+  <string name="subscribe">Подписаться</string>
+  <string name="unsubscribe">Отписаться</string>
+  <string name="bookmark">В избранное</string>
+  <string name="unbookmark">Убрать из избранного</string>
+  <string name="favorites_empty">Здесь появятся турниры, которые вы сохраните на этом устройстве.</string>
+  <string name="subscriptions_empty">Откройте турнир Liga Live и нажмите «Подписаться».</string>
+  <string name="live_alerts">Уведомления о начале эфиров</string>
+  <string name="alerts_info">Для всех подписок на этом устройстве. В фоне возможна задержка.</string>
+  <string name="alerts_settings">Разрешить в настройках Android</string>
+  <string name="alert_started">Эфир начался</string>
+  <string name="library_failed">Не удалось обновить подписки. Проверьте соединение.</string>
+</resources>

@@ -16,7 +16,7 @@ import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 
 @Composable
-private fun Overview(event: Tournament, watch: (Int?) -> Unit) {
+private fun Overview(event: Tournament, watch: (Int?) -> Unit, actions: @Composable () -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
     Text(event.title, fontWeight = Extra, fontSize = LigaType.heading, letterSpacing = LigaType.headingTracking)
     Text(event.dates() + "  " + event.hours, color = Blue, fontWeight = Bold)
@@ -37,6 +37,7 @@ private fun Overview(event: Tournament, watch: (Int?) -> Unit) {
         stringResource(R.string.catalog_mats, event.mats.size).takeIf { event.mats.isNotEmpty() }).joinToString("   /   "),
         fontSize = LigaType.bodySmall, fontWeight = Bold)
     }
+    actions()
     if (event.unavailable) Hint(stringResource(R.string.catalog_unavailable))
     if (event.live > 0) {
       Primary(stringResource(R.string.catalog_grid, event.live)) { watch(null) }
@@ -58,9 +59,9 @@ private fun Overview(event: Tournament, watch: (Int?) -> Unit) {
 
 internal fun LazyListScope.tournamentDetails(
   event: Tournament, rows: List<TournamentRow>, selection: Selection, choose: (Selection) -> Unit,
-  watch: (Int?) -> Unit, open: (Bout) -> Unit
+  watch: (Int?) -> Unit, open: (Bout) -> Unit, actions: @Composable () -> Unit
 ) {
-  item { Overview(event, watch) }
+  item { Overview(event, watch, actions) }
   if (event.sections.isEmpty()) return
   val active = selection.section.takeIf { it in event.sections } ?: event.sections.first()
   item {

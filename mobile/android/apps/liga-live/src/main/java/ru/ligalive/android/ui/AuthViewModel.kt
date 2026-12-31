@@ -14,6 +14,7 @@ enum class Stage { Splash, Login, Consent, Home, Offline }
 
 data class AuthUiState(
   val stage: Stage = Stage.Splash,
+  val viewer: String = "",
   val consentVersion: String = "",
   val busy: Boolean = false,
   val sent: Boolean = false,
@@ -32,12 +33,14 @@ data class AuthUiState(
   }
 }
 
-internal fun LoginResult?.toAuthState(): AuthUiState = when {
-  this is EmailChallenge -> AuthUiState(stage = Stage.Login, challenge = this)
-  this is Account && recoveryCodes.isNotEmpty() -> AuthUiState(stage = Stage.Login, recovery = this)
-  this == null -> AuthUiState(stage = Stage.Login)
-  this is Account && needsConsent -> AuthUiState(stage = Stage.Consent, consentVersion = consentVersion)
-  else -> AuthUiState(stage = Stage.Home)
+internal fun LoginResult?.toAuthState(): AuthUiState = when (this) {
+  null -> AuthUiState(stage = Stage.Login)
+  is EmailChallenge -> AuthUiState(stage = Stage.Login, challenge = this)
+  is Account -> when {
+    recoveryCodes.isNotEmpty() -> AuthUiState(stage = Stage.Login, recovery = this)
+    needsConsent -> AuthUiState(stage = Stage.Consent, consentVersion = consentVersion)
+    else -> AuthUiState(stage = Stage.Home, viewer = id)
+  }
 }
 
 @HiltViewModel

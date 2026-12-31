@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class AccountDto(
-  val needsConsent: Boolean, val consentVersion: String, val needsContextSelection: Boolean
+  val needsConsent: Boolean, val consentVersion: String, val needsContextSelection: Boolean, val id: String
 )
 
 @Serializable

@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.*
 import coil.compose.AsyncImage
+import ru.ligalive.android.MainActivity
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.Bout
 import ru.ligalive.android.ui.broadcast.*
@@ -62,17 +63,19 @@ private const val BroadcastRoute = "broadcast"
 private fun Home(
   auth: AuthUiState, logout: () -> Unit, expire: () -> Unit, pip: Boolean,
   vm: FeedViewModel = hiltViewModel(), profile: ProfileViewModel = hiltViewModel(),
-  broadcast: BroadcastViewModel = hiltViewModel()
+  broadcast: BroadcastViewModel = hiltViewModel(), following: LibraryViewModel = hiltViewModel()
 ) {
   val s by vm.ui.collectAsStateWithLifecycle()
   val account by profile.ui.collectAsStateWithLifecycle()
+  val libraryFailure by following.failure.collectAsStateWithLifecycle()
   fun clearSession() {
+    following.clear()
     vm.clear()
     profile.clear()
     broadcast.clear()
   }
-  LaunchedEffect(s.failure, account.failure) {
-    if (s.failure == UiFailure.SessionExpired || account.failure == UiFailure.SessionExpired) {
+  LaunchedEffect(s.failure, account.failure, libraryFailure) {
+    if (UiFailure.SessionExpired in listOf(s.failure, account.failure, libraryFailure)) {
       clearSession()
       expire()
     }
@@ -95,6 +98,9 @@ private fun Home(
   val route = entry?.destination?.route
   val owner = LocalLifecycleOwner.current
   val browsing = route == "feed" || route == "catalog" || route == "tournament/{id}"
+  LaunchedEffect(owner, auth.viewer) {
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { following.observe(auth.viewer) }
+  }
   val watching = route == BroadcastRoute || (browsing && live.session != 0)
   LaunchedEffect(owner, broadcast, watching, live.session) {
     if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
@@ -117,6 +123,18 @@ private fun Home(
     }
   }
   var fullscreen by remember { mutableStateOf(false) }
+  val activity = LocalActivity.current as? MainActivity
+  val alert = activity?.liveAlert
+  LaunchedEffect(alert) {
+    if (alert != null) {
+      activity.consumeAlert()
+      if (alert.first == auth.viewer) {
+        fullscreen = false
+        broadcast.selectEvent(alert.second, null, false)
+        nav.navigate(BroadcastRoute) { popUpTo("catalog") }
+      }
+    }
+  }
   FullscreenWindow(fullscreen, pip)
   val hidden = fullscreen || pip
   val vertical = route == "vertical/{id}"
@@ -134,7 +152,7 @@ private fun Home(
             vm.openLive(it)
             nav.navigate("bout/${it.id}")
           },
-          expire = { clearSession(); expire() })
+          expire = { clearSession(); expire() }, following = following)
       }
       composable("catalog") { tournament(null) }
       composable("tournament/{id}") { tournament(it.arguments?.getString("id")) }

@@ -42,3 +42,9 @@ data class MatchDto(
 
 @Serializable
 data class StandingDto(val place: Int, val athlete: AthleteDto, val weightClass: String? = null)
+
+@Serializable
+data class SubscriptionDto(val subscribed: Boolean)
+
+@Serializable
+data class SubscriptionEventDto(val id: String, val title: String, val hasLiveVideo: Boolean = false)
