@@ -30,7 +30,9 @@ android {
       val demo = providers.gradleProperty("playerDemo").orNull == "true"
       val local = "http://127.0.0.1:3101"
       if (demo) {
-        applicationIdSuffix = ".demo"
+        // connectedDebugAndroidTest удаляет тестируемое приложение после запуска.
+        val playerTest = providers.gradleProperty("android.testInstrumentationRunnerArguments.playerMode").isPresent
+        applicationIdSuffix = if (playerTest) ".demo.ci" else ".demo"
         manifestPlaceholders["appLabel"] = "Liga Live Demo"
       }
       val api = if (demo) local else providers.gradleProperty("ligaApi").getOrElse("http://10.0.2.2:3001")
