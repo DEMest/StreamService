@@ -52,18 +52,19 @@ describe('публичная лента турниров', () => {
   });
 
   it('собирает общую ленту в порядке запроса, сохраняет лайки и границу страницы', async () => {
+    const athlete = { id: 'red', orgId: event.orgId, firstName: 'Иван', lastName: 'Орлов', birthYear: 2010 };
     const rows = ['live', 'waiting', 'archive'].map((id, tier) => ({ id, tier, stamp: 10 }));
     const card = { venue, event, startedAt: null, endedAt: null, recordings: [], scoreboardRevision: 0,
       scoreActions: [], _count: { likes: 1 }, likes: [{ accountId: 'viewer' }] };
     db.$queryRaw.mockResolvedValueOnce(rows).mockResolvedValueOnce([]);
     db.bout.findMany.mockResolvedValueOnce([
-      { ...card, id: 'waiting' }, { ...card, id: 'live', startedAt: new Date() },
+      { ...card, id: 'waiting', blueAthlete: athlete }, { ...card, id: 'live', startedAt: new Date(), redAthlete: athlete },
     ]);
     const filters = { limit: 2, sport: ['Борьба', 'Самбо'], birthYear: ['2010'], regionCode: ['RU-NVS'], q: 'Орлов' };
     const page = await service.globalBouts(filters, 'viewer');
     expect(page.items).toMatchObject([
-      { id: 'live', eventId: event.id, title: event.title, liked: true },
-      { id: 'waiting', sport: event.sport, status: 'waiting' },
+      { id: 'live', eventId: event.id, title: event.title, liked: true, redAthlete: { lastName: 'Орлов', birthYear: null } },
+      { id: 'waiting', sport: event.sport, status: 'waiting', blueAthlete: { birthYear: null } },
     ]);
     expect(db.$queryRaw.mock.calls[0][0].values).toEqual(expect.arrayContaining(['Самбо', 'Борьба', 2010, 'RU-NVS', 'Орлов']));
     await service.globalBouts({ ...filters, cursor: page.nextCursor! });

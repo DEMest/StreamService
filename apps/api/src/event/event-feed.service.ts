@@ -315,7 +315,7 @@ export class EventFeedService {
       const cards = new Map(bouts.map(bout => {
         const { event } = bout;
         return [bout.id, {
-          ...toCard(bout, event), eventId: event.id, title: event.title, sport: event.sport,
+          ...toCard(bout, event, true), eventId: event.id, title: event.title, sport: event.sport,
           partner: toEventPartner(event, `${FEED_URL}/${event.id}`),
         }];
       }));
