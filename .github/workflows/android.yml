@@ -1,0 +1,80 @@
+name: Android
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &android_paths
+      - 'mobile/android/**'
+      - 'apps/api/**'
+      - 'prisma/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths: *android_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    # Штатный self-hosted раннер API изолирован от Docker и KVM.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Подготовка SDK и тестового API
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter api exec prisma generate
+          # render.cjs использует образ для FFmpeg. Сам контейнер не запускаем.
+          docker build -t player-render - <<'DOCKER'
+          FROM alpine:3.20
+          RUN apk add --no-cache ffmpeg
+          DOCKER
+          docker create --name streamservice-mediamtx-dev player-render /bin/true
+
+      - name: Сборка APK, модульные тесты и lint
+        working-directory: mobile/android
+        run: ./gradlew :apps:liga-live:assembleDebug :apps:liga-live:testDebugUnitTest :apps:liga-live:lintDebug
+
+      - name: Запуск эмулятора
+        id: emulator
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n player -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          emulator -avd player -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done' || {
+            tail -80 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          }
+          adb shell input keyevent 82
+          adb reverse tcp:3101 tcp:3101
+
+      - name: Плеер — single
+        run: bash mobile/android/check-player.sh single
+      - name: Плеер — composite
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bash mobile/android/check-player.sh composite
+      - name: Остановка эмулятора и стенда
+        if: always()
+        run: |
+          adb emu kill || true
+          pnpm demo:stop
