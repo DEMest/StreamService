@@ -1,6 +1,12 @@
 package ru.ligalive.android
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
@@ -11,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
+import ru.ligalive.android.ui.broadcast.BroadcastGrid
 import ru.ligalive.android.ui.broadcast.MatGrid
 import ru.ligalive.android.ui.broadcast.BroadcastState
 import ru.ligalive.android.ui.detail.BoutBackCard
@@ -36,7 +43,7 @@ class LigaUiTest {
     fields[0].performTextInput("test@example.org")
     text(R.string.login).assertIsNotEnabled()
     fields[1].performTextInput("example-only")
-    text(R.string.login).assertIsEnabled().performClick()
+    text(R.string.login).performScrollTo().assertIsEnabled().performClick()
     compose.runOnIdle { assertEquals("test@example.org", login) }
   }
 
@@ -100,6 +107,36 @@ class LigaUiTest {
     }
     compose.onNodeWithContentDescription(context.getString(R.string.watch_highlight)).performClick()
     compose.runOnIdle { assertEquals(4100L, offset) }
+  }
+
+  private fun showGrid(width: Int, height: Int, fontScale: Float) {
+    val mats = (1..4).map { BroadcastMat(it, null, bout, listOf(ScheduledBout(bout, null))) }
+    val state = BroadcastState(Broadcast("e", mats), loading = false, number = 1)
+    compose.setContent {
+      LigaTheme {
+        CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+          Box(Modifier.requiredSize(width.dp, height.dp)) {
+            BroadcastGrid(state, mats.first(), rememberLazyGridState(), emptyMap(), {}, {})
+          }
+        }
+      }
+    }
+  }
+
+  @Test fun compactGridKeepsFourMatsAndOpensSchedule() {
+    showGrid(288, 260, 1.3f)
+    for (number in 1..4) {
+      compose.onNodeWithText(context.getString(R.string.mat_title, number)).assertIsDisplayed()
+    }
+    text(R.string.scoreboard).assertIsDisplayed().performClick()
+    text(R.string.waiting).assertIsDisplayed()
+  }
+
+  @Test fun wideGridPlacesScheduleBesideVideo() {
+    showGrid(960, 470, 1f)
+    val tile = compose.onNodeWithText(context.getString(R.string.mat_title, 2))
+    val queue = text(R.string.waiting)
+    assertTrue(queue.getUnclippedBoundsInRoot().left > tile.getUnclippedBoundsInRoot().right)
   }
 
   @Test fun multiviewCanOpenMatWithoutVideo() {

@@ -36,7 +36,7 @@ class ReleaseJourneyTest {
     }
     await(hasSetTextAction()).performTextInput("viewer@example.org")
     ui.onAllNodes(hasSetTextAction())[1].performTextInput(secret)
-    ui.onNodeWithText("Войти").performClick()
+    ui.onNodeWithText("Войти").performScrollTo().performClick()
     click("В эфире")
     click("Тестирование Android — Liga Live")
     click("В избранное")
