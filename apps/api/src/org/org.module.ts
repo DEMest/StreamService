@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { NotifyModule } from '../notify/notify.module';
+import { YookassaModule } from '../yookassa/yookassa.module';
 import { StudioEventAccess } from './studio-event-access';
 import { SecretaryAccessController } from './secretary-access.controller';
 import { SecretaryAccessService } from './secretary-access.service';
@@ -23,6 +24,7 @@ import { StudioTestPaymentsService } from './studio-test-payments.service';
 @Module({
   imports: [
     PrismaModule, StreamModule, RecordingModule, ChatModule, StorageModule, ScoreboardModule, EventLifecycleModule, NotifyModule,
+    YookassaModule,
   ],
   providers: [
     StudioEventAccess, OrgService, StudioScoreboardService, SecretaryAccessService, SecretaryService, StudioTestPaymentsService,
