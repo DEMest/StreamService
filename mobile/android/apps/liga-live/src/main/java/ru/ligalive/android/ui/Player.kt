@@ -31,6 +31,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 
@@ -60,6 +61,10 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   var muted by mutableStateOf(live)
     private set
   var quality by mutableStateOf<Int?>(null)
+    private set
+  // Ошибка может повториться до следующего кадра Compose, когда значение
+  // failure уже снова Network. Каждая попытка должна запустить новый таймер.
+  var attempt by mutableIntStateOf(0)
     private set
   private var reconnects = 0
   private var choice: TrackSelectionOverride? = null
@@ -99,6 +104,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   }
 
   fun retry() {
+    attempt++
     failure = null
     // Для архива Media3 сохраняет текущую позицию при stop/prepare.
     if (live) player.seekToDefaultPosition()
@@ -128,8 +134,14 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     configureVideo(preview = false)
   }
 
+  private var inGrid = false
+
   fun configureVideo(preview: Boolean) {
+    inGrid = preview
     val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+    // В сетке volume=0 оставляет аудиодекодер и AudioTrack работающими
+    // на каждом ковре. Декодируем звук только для выбранного источника.
+    params.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, preview && muted)
     if (preview) params.setMaxVideoSize(854, 480)
     else {
       params.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
@@ -143,6 +155,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   fun setSound(enabled: Boolean) {
     if (muted == !enabled) return
     muted = !enabled
+    if (inGrid) configureVideo(true)
     player.volume = if (muted) 0f else 1f
   }
 }
@@ -197,12 +210,15 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
       }
     }
   }
-  LaunchedEffect(owner, playback, playback.buffering, playback.failure, playback.playing) {
+  // Таймауты сети измеряются реальным временем, независимо от часов анимации.
+  LaunchedEffect(owner, playback, playback.buffering, playback.failure, playback.playing, playback.attempt) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      if (playback.failure != null) playback.reconnect()
-      else if (playback.buffering) {
-        delay(12_000)
-        playback.timeout()
+      kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+        if (playback.failure != null) playback.reconnect()
+        else if (playback.buffering) {
+          delay(12_000)
+          playback.timeout()
+        }
       }
     }
   }
