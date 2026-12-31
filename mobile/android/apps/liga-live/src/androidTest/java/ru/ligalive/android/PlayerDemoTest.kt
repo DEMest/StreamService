@@ -144,8 +144,14 @@ class PlayerDemoTest {
     if (!BuildConfig.APPLICATION_ID.endsWith(".demo.ci")) assumeNotNull(mode)
     require(mode == "single" || mode == "composite")
     require(BuildConfig.API == "http://127.0.0.1:3101/")
+    val load = InstrumentationRegistry.getArguments().getString("loadMinutes")?.toInt()
     val event = runBlocking { Network.create(BuildConfig.API, Access()).event("android-player-demo") }
-    val mats = event.venues.sortedBy { it.number }.map {
+    // Сервер стенда раздаёт оба набора HLS независимо от режима тестовой БД.
+    val mats = if (load != null) (1..4).map { number ->
+      val stream = if (mode == "single") "mat-$number" else "composite"
+      val path = "/api/v1/public/orgs/player-demo/streams/$stream/live/hls/master.m3u8"
+      BroadcastMat(number, Video(path, number.takeIf { mode == "composite" }), null, emptyList())
+    } else event.venues.sortedBy { it.number }.map {
       BroadcastMat(it.number, Video(requireNotNull(it.hlsUrl), it.quad), null, emptyList())
     }
     val sources = if (mode == "single") 4 else 1
@@ -169,6 +175,27 @@ class PlayerDemoTest {
       }
     }
     checkGrid(sources)
+    if (load != null) {
+      require(load in 1..60)
+      measureGrid(load, sources)
+      checkGrid(sources)
+      return
+    }
+    fun checkSound(number: Int) {
+      compose.waitUntil(15000) {
+        compose.runOnIdle {
+          val audible = players.getValue(number)
+          players.values.distinct().all {
+            it.tracks.isTypeSelected(androidx.media3.common.C.TRACK_TYPE_AUDIO) == (it === audible)
+          }
+        }
+      }
+    }
+    checkSound(1)
+    compose.runOnIdle { state = state.copy(number = 2) }
+    checkSound(2)
+    compose.runOnIdle { state = state.copy(number = 1) }
+    checkSound(1)
     tile(1).performClick()
     compose.waitUntil(20_000) { compose.runOnIdle { players[1]?.player?.isPlaying == true } }
     quality("Авто", 1080)
@@ -199,5 +226,41 @@ class PlayerDemoTest {
     awaitFrame(compose.onNodeWithTag("video"), 4, "Раскрытие")
     compose.runOnIdle { state = state.copy(expanded = false) }
     checkGrid(sources)
+  }
+
+  private fun measureGrid(minutes: Int, sources: Int) {
+    val start = SystemClock.elapsedRealtime()
+    val previous = mutableMapOf<androidx.media3.exoplayer.DecoderCounters, Pair<Int, Int>>()
+    var lastCpu = android.os.Process.getElapsedCpuTime()
+    var lastTime = start
+    var lastFrame = start
+    while (true) {
+      SystemClock.sleep(5000)
+      val now = SystemClock.elapsedRealtime()
+      val cpu = android.os.Process.getElapsedCpuTime()
+      val frames = compose.runOnIdle {
+        val unique = players.values.distinct()
+        assertEquals(sources, unique.size)
+        unique.map { playback ->
+          val counters = playback.player.videoDecoderCounters
+          counters?.ensureUpdated()
+          val rendered = counters?.renderedOutputBufferCount ?: 0
+          val dropped = counters?.droppedBufferCount ?: 0
+          val old = counters?.let { previous.put(it, rendered to dropped) }
+          val shown = rendered - (old?.first ?: 0)
+          val lost = dropped - (old?.second ?: 0)
+          val state = playback.failure?.name ?: if (playback.player.isPlaying) "ok" else "wait"
+          "$shown:$lost:$state"
+        }
+      }
+      val elapsed = now - start
+      val usage = 100 * (cpu - lastCpu) / (now - lastTime)
+      android.util.Log.i("LigaLoad", "$elapsed $usage ${android.os.Debug.getPss()} ${frames.joinToString(" ")}")
+      if (frames.all { it.endsWith(":ok") && it.substringBefore(':').toInt() > 0 }) lastFrame = now
+      assertTrue("Сетка не восстановилась за 90 с", now - lastFrame < 90_000)
+      if (elapsed >= minutes * 60_000L) break
+      lastCpu = cpu
+      lastTime = now
+    }
   }
 }
