@@ -83,6 +83,10 @@
   <string name="pause_symbol">Ⅱ</string>
   <string name="play">Воспроизвести</string>
   <string name="pip">PiP</string>
+  <string name="pip_disabled">Режим «Картинка в картинке» недоступен. Проверьте разрешение в настройках приложения.</string>
+  <string name="player_pause">Пауза</string>
+  <string name="player_forward">+10 с</string>
+  <string name="player_rewind">−10 с</string>
   <string name="collapse">Свернуть</string>
   <string name="fullscreen">На весь экран</string>
   <string name="unmute">Включить звук</string>

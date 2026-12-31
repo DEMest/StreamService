@@ -1,8 +1,6 @@
 package ru.ligalive.android.ui.detail
 
-import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -18,8 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,17 +48,7 @@ private fun BoutDetailContent(
   expand: (Boolean) -> Unit, onBack: () -> Unit, onLike: () -> Unit, onLive: (Bout) -> Unit,
   onMultiview: () -> Unit, onFlip: () -> Unit, retry: () -> Unit, modifier: Modifier = Modifier
 ) {
-  val activity = LocalActivity.current ?: return
-  var wide by remember { mutableStateOf(false) }
-  fun toggle() {
-    wide = !wide
-    expand(wide)
-    activity.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-      else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-    if (wide) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
-  }
-  DisposableEffect(activity) { onDispose { if (wide) toggle() } }
+  fun toggle() = expand(!hidden)
   val finished = bout.status == BoutStatus.Finished
   val playback = bout.video?.let { rememberPlayback(it, !finished) }
   val back = finished && state.back
@@ -70,7 +56,7 @@ private fun BoutDetailContent(
     if (!back) playback?.pause()
     onFlip()
   }
-  BackHandler(wide || back) { if (wide) toggle() else flip() }
+  BackHandler(hidden || back) { if (hidden) toggle() else flip() }
   if (hidden) {
     Box(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
       BoutVideo(bout, playback, true, busy, ::toggle, onLike, ::flip)
@@ -143,7 +129,7 @@ private fun BoutVideo(
   toggle: () -> Unit, onLike: () -> Unit, flip: () -> Unit
 ) {
   val finished = b.status == BoutStatus.Finished
-  val size = if (finished && !hidden) Modifier.heightIn(min = Dimens.archiveMinHeight).aspectRatio(1f)
+  val size = if (hidden) Modifier.fillMaxSize() else if (finished) Modifier.heightIn(min = Dimens.archiveMinHeight).aspectRatio(1f)
     else Modifier.aspectRatio(16f / 9)
   val failure = playback?.failure
   Box(Modifier.fillMaxWidth().then(size).clip(if (hidden) androidx.compose.ui.graphics.RectangleShape else LigaShapes.video)

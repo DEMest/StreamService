@@ -1,6 +1,16 @@
 package ru.ligalive.android.ui
 
+import android.net.ConnectivityManager
+import android.net.Network
 import android.view.TextureView
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.media3.datasource.HttpDataSource
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collect
+import ru.ligalive.android.MainActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -35,8 +45,8 @@ internal fun videoFailure(code: Int): VideoFailure = when (code) {
   else -> VideoFailure.Unavailable
 }
 
-internal fun liveRetryDelay(live: Boolean, playing: Boolean, failure: VideoFailure?, attempt: Int): Long? =
-  if (live && playing && failure == VideoFailure.Network) 1000L shl attempt.coerceIn(0, 4) else null
+internal fun retryDelay(playing: Boolean, failure: VideoFailure?, attempt: Int): Long? =
+  if (playing && failure == VideoFailure.Network) 1000L shl attempt.coerceIn(0, 4) else null
 
 internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Listener {
   var failure by mutableStateOf<VideoFailure?>(null)
@@ -57,7 +67,11 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     private set
 
   override fun onTracksChanged(value: Tracks) { tracks = value }
-  override fun onPlayerError(error: PlaybackException) { failure = videoFailure(error.errorCode) }
+  override fun onPlayerError(error: PlaybackException) {
+    val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+    failure = if (status == 408 || status == 429 || status in 500..599) VideoFailure.Network
+      else videoFailure(error.errorCode)
+  }
   override fun onPlaybackStateChanged(state: Int) {
     ready = state == Player.STATE_READY
     buffering = state == Player.STATE_BUFFERING
@@ -72,7 +86,7 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
   }
 
   suspend fun reconnect() {
-    val wait = liveRetryDelay(live, playing, failure, reconnects) ?: return
+    val wait = retryDelay(playing, failure, reconnects) ?: return
     delay(wait)
     if (playing && failure == VideoFailure.Network) {
       reconnects++
@@ -80,8 +94,13 @@ internal class Playback(val player: ExoPlayer, val live: Boolean) : Player.Liste
     }
   }
 
+  fun togglePlay() {
+    if (playing) pause() else play()
+  }
+
   fun retry() {
     failure = null
+    // Для архива Media3 сохраняет текущую позицию при stop/prepare.
     if (live) player.seekToDefaultPosition()
     player.prepare()
     play()
@@ -164,6 +183,20 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
     onStopOrDispose { player.pause() }
   }
   val owner = LocalLifecycleOwner.current
+  LaunchedEffect(owner, playback) {
+    val network = activity.getSystemService(ConnectivityManager::class.java) ?: return@LaunchedEffect
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      callbackFlow {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+          override fun onAvailable(network: Network) { trySend(Unit) }
+        }
+        network.registerDefaultNetworkCallback(callback)
+        awaitClose { network.unregisterNetworkCallback(callback) }
+      }.collect {
+        if (playback.playing && playback.failure == VideoFailure.Network) playback.retry()
+      }
+    }
+  }
   LaunchedEffect(owner, playback, playback.buffering, playback.failure, playback.playing) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       if (playback.failure != null) playback.reconnect()
@@ -185,11 +218,43 @@ internal fun VideoTexture(player: ExoPlayer, modifier: Modifier) {
 }
 
 @Composable
-internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle: () -> Unit, controls: Boolean = true, volume: Boolean = true) {
-  val activity = LocalActivity.current ?: return
+internal fun PlayerBox(
+  video: Video, playback: Playback, hidden: Boolean, toggle: () -> Unit, controls: Boolean = true,
+  sound: (() -> Unit)? = null, switchMat: ((Int) -> Unit)? = null
+) {
+  val activity = LocalActivity.current as? MainActivity
+  val pip = activity?.pip == true
   val player = playback.player
-  Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clipToBounds()) {
+  var visible by remember(playback, hidden) { mutableStateOf(true) }
+  var menu by remember(playback) { mutableStateOf(false) }
+  var dragging by remember(playback) { mutableStateOf(false) }
+  var feedback by remember(playback) { mutableIntStateOf(0) }
+  if (controls) {
+    DisposableEffect(activity, playback, playback.playing, playback.ready) {
+      activity?.allowAutoPip(playback.playing && playback.ready)
+      onDispose { activity?.allowAutoPip(false) }
+    }
+    LaunchedEffect(visible, hidden, playback.playing, menu, dragging, feedback) {
+      if (feedback != 0) {
+        delay(700)
+        feedback = 0
+      } else if (visible && hidden && playback.playing && !menu && !dragging) {
+        delay(4000)
+        visible = false
+      }
+    }
+  }
+  val gestures = if (!controls || pip) Modifier else Modifier.playerGestures(playback, switchMat,
+    tap = { visible = !visible }, feedback = { forward ->
+      visible = true
+      feedback = when (forward) {
+        true -> R.string.player_forward
+        false -> R.string.player_rewind
+        null -> if (playback.playing) R.string.play else R.string.player_pause
+      }
+    })
+  Box(Modifier.fillMaxSize().clipToBounds().then(gestures), contentAlignment = Alignment.Center) {
+    Box(Modifier.aspectRatio(16f / 9).clipToBounds()) {
       VideoTexture(player,
         modifier = Modifier.fillMaxSize().graphicsLayer {
           video.quad?.let {
@@ -200,15 +265,29 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
           }
         })
     }
-    if (controls && (!hidden || !activity.isInPictureInPictureMode)) {
-      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .6f))) {
-        if (!playback.live) ArchiveProgress(player)
+    if (controls && visible && !pip) {
+      if (feedback != 0) Text(stringResource(feedback),
+        Modifier.background(Color.Black.copy(alpha = .7f), CircleShape).padding(Dimens.medium), color = Panel)
+      val inset = if (hidden) Modifier.displayCutoutPadding() else Modifier
+      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .6f)).then(inset)) {
+        if (!playback.live) ArchiveProgress(player, dragging, { dragging = it })
         Row(verticalAlignment = Alignment.CenterVertically) {
-          IconButton({ if (playback.playing) playback.pause() else playback.play() }) {
-            if (playback.playing) Text(stringResource(R.string.pause_symbol), color = Panel) else Glyph("play", stringResource(R.string.play), Panel)
+          val pause = stringResource(R.string.player_pause)
+          IconButton(playback::togglePlay) {
+            if (playback.playing) Text(stringResource(R.string.pause_symbol),
+              Modifier.semantics { contentDescription = pause }, color = Panel)
+            else Glyph("play", stringResource(R.string.play), Panel)
           }
-          if (volume && (playback.live || hidden)) VolumeButton(playback)
-          QualityMenu(playback)
+          if (sound != null) {
+            IconButton(sound) {
+              Glyph(if (playback.muted) "mute" else "volume",
+                stringResource(if (playback.muted) R.string.unmute else R.string.mute), Panel)
+            }
+          } else if (playback.live || hidden) VolumeButton(playback)
+          QualityMenu(playback, menu, { menu = it })
+          if (activity?.supportsPip == true) {
+            IconButton({ activity.enterPip() }) { Glyph("pip", stringResource(R.string.pip), Panel) }
+          }
           IconButton(toggle) { Glyph("full", stringResource(if (hidden) R.string.collapse else R.string.fullscreen), Panel) }
         }
       }
@@ -224,40 +303,38 @@ internal fun VolumeButton(playback: Playback, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ArchiveProgress(player: Player, modifier: Modifier = Modifier) {
+private fun ArchiveProgress(player: Player, dragging: Boolean, drag: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   var fraction by remember(player) { mutableFloatStateOf(0f) }
-  var dragging by remember(player) { mutableStateOf(false) }
+  val seeking by rememberUpdatedState(dragging)
   val owner = LocalLifecycleOwner.current
   LaunchedEffect(player, owner) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       while (true) {
         val duration = player.duration
-        if (!dragging && duration > 0) fraction = (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+        if (!seeking && duration > 0) fraction = (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
         delay(500)
       }
     }
   }
-  Slider(fraction, { dragging = true; fraction = it }, modifier.height(Dimens.seekHeight).padding(horizontal = Dimens.medium),
+  Slider(fraction, { drag(true); fraction = it }, modifier.height(Dimens.seekHeight).padding(horizontal = Dimens.medium),
     colors = SliderDefaults.colors(thumbColor = Panel, activeTrackColor = Red),
     onValueChangeFinished = {
       if (player.duration > 0) player.seekTo((fraction * player.duration).toLong())
-      dragging = false
+      drag(false)
     })
 }
 
 @Composable
-private fun QualityMenu(playback: Playback, modifier: Modifier = Modifier) {
-  val player = playback.player
-  var menu by remember(player) { mutableStateOf(false) }
+private fun QualityMenu(playback: Playback, menu: Boolean, show: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   Box(modifier) {
-    TextButton({ menu = true }) {
+    TextButton({ show(true) }) {
       Text(playback.quality?.let { stringResource(R.string.quality_height, it) }
         ?: stringResource(R.string.auto_quality), color = Panel)
     }
-    DropdownMenu(menu, { menu = false }) {
+    DropdownMenu(menu, { show(false) }) {
       DropdownMenuItem({ Text(stringResource(R.string.auto_quality)) }, {
         playback.chooseQuality(null, null)
-        menu = false
+        show(false)
       })
       playback.tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.forEach { group ->
         for (i in 0 until group.length) {
@@ -265,7 +342,7 @@ private fun QualityMenu(playback: Playback, modifier: Modifier = Modifier) {
           if (h <= 0 || !group.isTrackSupported(i)) continue
           DropdownMenuItem({ Text(stringResource(R.string.quality_height, h)) }, {
             playback.chooseQuality(h, TrackSelectionOverride(group.mediaTrackGroup, i))
-            menu = false
+            show(false)
           })
         }
       }

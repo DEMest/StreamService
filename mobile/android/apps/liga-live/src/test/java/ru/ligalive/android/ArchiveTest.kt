@@ -14,7 +14,8 @@ import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.VideoFailure
 import ru.ligalive.android.ui.detail.*
 import ru.ligalive.android.ui.videoFailure
-import ru.ligalive.android.ui.liveRetryDelay
+import ru.ligalive.android.ui.retryDelay
+import ru.ligalive.android.ui.seekTarget
 
 class ArchiveTest {
   private val dto = json.decodeFromString<BoutDto>("""
@@ -64,13 +65,20 @@ class ArchiveTest {
     }
   }
 
-  @Test fun retriesOnlyActiveLivePlaybackWithCappedDelay() {
+  @Test fun retriesOnlyPlayingMediaWithCappedDelay() {
     val network = videoFailure(PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
-    assertEquals(1000L, liveRetryDelay(true, true, network, 0))
-    assertEquals(16000L, liveRetryDelay(true, true, network, 9))
-    assertNull(liveRetryDelay(true, false, network, 1))
-    assertNull(liveRetryDelay(false, true, network, 1))
-    assertNull(liveRetryDelay(true, true, VideoFailure.Unavailable, 1))
+    assertEquals(1000L, retryDelay(true, network, 0))
+    assertEquals(16000L, retryDelay(true, network, 9))
+    assertNull(retryDelay(false, network, 1))
+    assertNull(retryDelay(true, VideoFailure.Unavailable, 1))
+  }
+
+  @Test fun doubleTapSeeksInsideArchiveAndReservesCenterForPause() {
+    assertEquals(0L, seekTarget(3000, 32000, .1f))
+    assertEquals(17000L, seekTarget(7000, 32000, .9f))
+    assertEquals(32000L, seekTarget(30000, 32000, .8f))
+    assertNull(seekTarget(3000, 32000, .5f))
+    assertNull(seekTarget(3000, -1, .9f))
   }
 
   @Test fun distinguishesNetworkFromUnavailableMedia() {

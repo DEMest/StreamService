@@ -52,7 +52,6 @@ internal object Dimens {
   val verticalSwipe = 56.dp
   val horizontalSwipe = 64.dp
   val matSwitchHeight = 56.dp
-  val soundInset = 56.dp
   val icon = 24.dp
   val smallIcon = 20.dp
   val dot = 6.dp

@@ -98,21 +98,19 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
       Box(Modifier.fillMaxWidth().height(height).clip(if (hidden) RectangleShape else LigaShapes.card).background(RaisedPanel)) {
         val video = mat.video
         if (video == null || playback == null) NoVideo(mat) else {
-          var controls by remember(playback) { mutableStateOf(false) }
           val failure = playback.failure
           if (failure == null) {
-            Box(Modifier.fillMaxSize().clickable { controls = !controls }) {
-              PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls = controls || hidden, volume = false)
-            }
+            val cameras = state.broadcast?.mats.orEmpty().filter { it.video != null }
+            PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, sound = { sound(mat.number) },
+              switchMat = if (!hidden || cameras.size < 2) null else { step ->
+                val index = cameras.indexOfFirst { it.number == mat.number }
+                open(cameras[(index + step + cameras.size) % cameras.size].number)
+              })
             if (!hidden) {
               Row(Modifier.padding(Dimens.medium).background(Red, CircleShape).padding(horizontal = Dimens.small, vertical = Dimens.tiny),
                 verticalAlignment = Alignment.CenterVertically) {
                 Glyph("dot", null, Panel, size = Dimens.dot)
                 Text(stringResource(R.string.live_label), color = Panel, fontSize = LigaType.caption)
-              }
-              IconButton({ sound(mat.number) }, Modifier.align(Alignment.BottomStart)
-                .padding(start = Dimens.medium, bottom = if (controls) Dimens.soundInset else Dimens.medium).background(Panel, CircleShape)) {
-                Glyph(if (state.muted) "mute" else "volume", stringResource(if (state.muted) R.string.unmute else R.string.mute))
               }
             }
           } else Column(Modifier.align(Alignment.Center)) {

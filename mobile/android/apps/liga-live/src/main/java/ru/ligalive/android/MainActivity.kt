@@ -1,6 +1,11 @@
 package ru.ligalive.android
 
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
+import android.widget.Toast
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,12 +21,45 @@ import ru.ligalive.android.ui.LigaRoot
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
   private val model by viewModels<AuthViewModel>()
-  private var pip by mutableStateOf(false)
+  internal var pip by mutableStateOf(false)
+    private set
+
+  internal val supportsPip by lazy {
+    packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+  }
+  private var autoPip = false
+
+  private fun pipParams() = PictureInPictureParams.Builder().apply {
+    setAspectRatio(Rational(16, 9))
+    if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(autoPip)
+  }.build()
+
+  internal fun allowAutoPip(enabled: Boolean) {
+    if (!supportsPip || enabled == autoPip) return
+    autoPip = enabled
+    if (Build.VERSION.SDK_INT >= 31) setPictureInPictureParams(pipParams())
+  }
+
+  internal fun enterPip(manual: Boolean = true) {
+    if (!supportsPip || isInPictureInPictureMode || isFinishing) return
+    val entered = try {
+      enterPictureInPictureMode(pipParams())
+    } catch (_: IllegalStateException) {
+      false
+    }
+    if (!entered && manual) Toast.makeText(this, R.string.pip_disabled, Toast.LENGTH_LONG).show()
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (Build.VERSION.SDK_INT < 31 && autoPip) enterPip(false)
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+    pip = isInPictureInPictureMode
     setContent { LigaRoot(model, pip) }
   }
 

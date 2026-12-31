@@ -1,5 +1,10 @@
 package ru.ligalive.android.ui
 
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -112,6 +117,7 @@ private fun Home(
     }
   }
   var fullscreen by remember { mutableStateOf(false) }
+  FullscreenWindow(fullscreen, pip)
   val hidden = fullscreen || pip
   val vertical = route == "vertical/{id}"
 
@@ -249,4 +255,24 @@ private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier 
 internal fun <T> rememberPipSource(pip: Boolean, current: T): T {
   val source = remember(pip) { current }
   return if (pip) source else current
+}
+
+
+@Composable
+private fun FullscreenWindow(fullscreen: Boolean, pip: Boolean) {
+  val activity = LocalActivity.current ?: return
+  if (!fullscreen) return
+  val bars = remember(activity) { WindowCompat.getInsetsController(activity.window, activity.window.decorView) }
+  DisposableEffect(activity) {
+    val orientation = activity.requestedOrientation
+    val behavior = bars.systemBarsBehavior
+    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    onDispose {
+      bars.show(WindowInsetsCompat.Type.systemBars())
+      bars.systemBarsBehavior = behavior
+      activity.requestedOrientation = orientation
+    }
+  }
+  LaunchedEffect(pip) { if (!pip) bars.hide(WindowInsetsCompat.Type.systemBars()) }
 }
