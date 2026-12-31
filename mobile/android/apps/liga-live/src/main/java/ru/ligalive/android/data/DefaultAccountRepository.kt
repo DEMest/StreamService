@@ -13,7 +13,7 @@ class DefaultAccountRepository @Inject constructor(
     val account = requireNotNull(session.account)
     if (!account.needsConsent && (account.needsContextSelection || session.orgId != null)) {
       val personal = sessions.authorized { api.personal(mapOf("orgId" to null)) }
-      sessions.save(personal)
+      sessions.save(personal, contextChange = true)
       return requireNotNull(personal.account).toDomain()
     }
     return account.toDomain()

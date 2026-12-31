@@ -9,21 +9,33 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+// Только смена контекста может вернуть один access JWT без ротации refresh.
+internal fun SessionDto.validateTokens(contextChange: Boolean = false): String {
+  val token = requireNotNull(accessToken?.takeIf { it.isNotBlank() })
+  require((contextChange && refreshToken == null) || !refreshToken.isNullOrBlank())
+  return token
+}
+
 @Singleton
 class SessionManager @Inject constructor(
   private val api: Api, private val vault: Vault, private val access: Access
 ) {
   private val lock = Mutex()
 
-  internal suspend fun save(session: SessionDto) {
+  internal suspend fun save(session: SessionDto, contextChange: Boolean = false) = lock.withLock {
+    persist(session, contextChange)
+  }
+
+  private suspend fun persist(session: SessionDto, contextChange: Boolean = false) {
+    val token = session.validateTokens(contextChange)
     session.refreshToken?.let { vault.save(it) }
-    access.token = requireNotNull(session.accessToken)
+    access.token = token
   }
 
   private suspend fun rotate() {
     val token = vault.read() ?: return
     try {
-      save(api.refresh(mapOf("refreshToken" to token)))
+      persist(api.refresh(mapOf("refreshToken" to token)))
     } catch (e: HttpException) {
       if (e.code() == 401) {
         access.token = null

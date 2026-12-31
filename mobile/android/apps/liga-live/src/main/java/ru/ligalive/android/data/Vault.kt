@@ -16,6 +16,9 @@ import javax.inject.Singleton
 
 private val Context.sessionStore by preferencesDataStore("session")
 
+// IV (12 байт), непустой токен и тег GCM (16 байт).
+internal fun validEnvelope(data: ByteArray) = data.size > 12 + 16
+
 @Singleton class Vault @Inject constructor(@ApplicationContext context: Context) {
   private val store = context.sessionStore
   private val field = byteArrayPreferencesKey("refresh:" + ru.ligalive.android.BuildConfig.API)
@@ -31,6 +34,10 @@ private val Context.sessionStore by preferencesDataStore("session")
 
   suspend fun read(): String? {
     val data = store.data.first()[field] ?: return null
+    if (!validEnvelope(data)) {
+      clear()
+      return null
+    }
     return try {
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
       cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
@@ -47,5 +54,5 @@ private val Context.sessionStore by preferencesDataStore("session")
     store.edit { it[field] = cipher.iv + cipher.doFinal(value.encodeToByteArray()) }
   }
 
-  suspend fun clear() { store.edit { it.clear() } }
+  suspend fun clear() { store.edit { it.remove(field) } }
 }
