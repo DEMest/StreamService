@@ -18,6 +18,7 @@ import { ExecutorChatController } from '../studio-assistant/executor-chat.contro
 import { ExecutorChatService } from '../studio-assistant/executor-chat.service';
 import { StudioChatController } from '../studio-assistant/studio-chat.controller';
 import { StudioChatService } from '../studio-assistant/studio-chat.service';
+import { YookassaModule } from '../yookassa/yookassa.module';
 import { SecretaryAccessController } from './secretary-access.controller';
 import { SecretaryAccessService } from './secretary-access.service';
 import { StudioEventAccess } from './studio-event-access';
@@ -62,7 +63,7 @@ describePostgres('Тестовый магазин Студии через HTTP �
     });
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
-      imports: [JwtModule.register({ secret: randomUUID() })],
+      imports: [JwtModule.register({ secret: randomUUID() }), YookassaModule],
       controllers: [
         ExecutorChatController, StudioChatController, StudioTestPaymentsController, SecretaryAccessController, StudioEventController,
       ],
@@ -276,6 +277,18 @@ describePostgres('Тестовый магазин Студии через HTTP �
     await prisma.studioTestPayment.update({ where: { id: orderId, orgId }, data: { answersUsed } });
     post.mockReset().mockResolvedValue(reply);
   }
+
+  it('чат без ключа магазина видит купленные ответы только своего магазина и не начинает оплату', async () => {
+    await activate(20);
+    delete process.env.YOOKASSA_TEST_SECRET_KEY;
+    expect(await assistant()).toEqual({
+      enabled: true, answerLimit: 100, answersRemaining: 80, validUntil: expect.any(String),
+    });
+    expect((await start()).status).toBe(404);
+    expect(post).not.toHaveBeenCalled();
+    process.env.YOOKASSA_TEST_SHOP_ID = '98765';
+    expect(await assistant()).toEqual({ enabled: false });
+  });
 
   describe('личный ИИ исполнителя', () => {
     const url = chat + '/sessions';

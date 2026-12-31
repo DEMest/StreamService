@@ -1,22 +1,15 @@
 import type { StudioTestPayment } from '@prisma/client';
+import { yookassaShop } from '../yookassa/yookassa.config';
 import { planFor, type Product } from './studio-test-payments.dto';
 
-// Чату достаточно идентификаторов. Ключ магазина есть только у API, создающего платежи.
 export function testShopIdentity(orgId: string) {
   if (!orgId || orgId !== process.env.YOOKASSA_TEST_ORG_ID) return null;
-  const shopId = process.env.YOOKASSA_TEST_SHOP_ID?.trim();
-  const site = process.env.SITE_URL?.trim().replace(/\/$/, '');
-  if (!shopId || !/^\d+$/.test(shopId) || !site) return null;
-  const allowed = process.env.NODE_ENV === 'production'
-    ? site === 'https://liga-live.ru'
-    : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(site);
-  return allowed ? { shopId, site } : null;
+  return yookassaShop();
 }
 
 export function testShop(orgId: string) {
   const identity = testShopIdentity(orgId);
-  const key = process.env.YOOKASSA_TEST_SECRET_KEY?.trim();
-  return identity && key?.startsWith('test_') ? { ...identity, key } : null;
+  return identity?.enabled ? identity : null;
 }
 
 const accessFields = {
