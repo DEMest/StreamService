@@ -25,7 +25,7 @@ private fun Agreement(checked: Boolean, change: (Boolean) -> Unit) {
       Text(stringResource(R.string.agree), fontSize = LigaType.bodySmall)
       for ((path, title) in listOf("privacy" to stringResource(R.string.privacy), "terms" to stringResource(R.string.terms))) {
         Text(title, Modifier.clickable { browser.openUri(BuildConfig.SITE + "/legal/" + path) }.padding(vertical = Dimens.linkVertical),
-          color = Gold, fontSize = LigaType.bodySmall)
+          color = Blue, fontSize = LigaType.bodySmall)
       }
     }
   }
@@ -72,9 +72,10 @@ internal fun Auth(
   LaunchedEffect(s.sent) { if (s.sent) form = form.switchTo(false) }
   Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(Dimens.screen),
     verticalArrangement = Arrangement.spacedBy(Dimens.formGap, Alignment.CenterVertically)) {
-    Mark()
+    Brand()
+    if (!register && !s.consent && s.challenge == null && s.recovery == null) WelcomeArt()
     val consent = s.consent
-    Text(stringResource(if (consent) R.string.documents else if (register) R.string.registration else R.string.login_title), fontSize = LigaType.authTitle, fontWeight = Extra)
+    Text(stringResource(if (consent) R.string.documents else if (register) R.string.registration else R.string.login_title), fontSize = LigaType.authTitle, fontWeight = Extra, letterSpacing = LigaType.headingTracking)
     if (s.recovery != null) {
       Text(stringResource(R.string.save_codes))
       androidx.compose.foundation.text.selection.SelectionContainer {
@@ -108,7 +109,7 @@ private fun AccountFields(
 ) {
   val (register, email, password, name, agreed) = form
   val browser = LocalUriHandler.current
-  if (s.sent) Text(stringResource(R.string.confirm_email), color = Gold)
+  if (s.sent) Text(stringResource(R.string.confirm_email), color = Blue)
   if (register) Input(stringResource(R.string.name), name, KeyboardType.Text) { onChange(form.copy(name = it.take(80))) }
   Input(stringResource(R.string.email), email, KeyboardType.Email) { onChange(form.copy(email = it.take(254))) }
   Input(stringResource(if (register) R.string.password_requirements else R.string.password), password, KeyboardType.Password) { onChange(form.copy(password = it)) }

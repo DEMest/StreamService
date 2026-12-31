@@ -18,8 +18,8 @@ import ru.ligalive.android.ui.*
 internal fun ArchiveFooter(live: Bout?, onLive: (Bout) -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.tight)) {
     Row(Modifier.background(Field, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-      Text(stringResource(R.string.stream), Modifier.background(Gold, LigaShapes.leadingTab)
-        .padding(Dimens.medium, Dimens.small), color = Ink, fontSize = LigaType.bodySmall, fontWeight = Bold)
+      Text(stringResource(R.string.stream), Modifier.background(Ink, LigaShapes.leadingTab)
+        .padding(Dimens.medium, Dimens.small), color = Panel, fontSize = LigaType.bodySmall, fontWeight = Bold)
       Text(stringResource(R.string.media_agent), Modifier.clickable(enabled = false) {}.padding(Dimens.medium, Dimens.small), color = Gray, fontSize = LigaType.bodySmall)
     }
     Text(stringResource(R.string.stage_two), color = Gray, fontSize = LigaType.caption)
@@ -37,7 +37,7 @@ internal fun ArchiveFooter(live: Bout?, onLive: (Bout) -> Unit) {
         Text(stringResource(R.string.mat_score, live.venueNumber.toString(), live.score.red, live.score.blue), fontSize = LigaType.bodySmall)
       }
       Button({ onLive(live) }, contentPadding = PaddingValues(horizontal = Dimens.medium)) {
-        Text(stringResource(R.string.back_to_live), color = Ink)
+        Text(stringResource(R.string.back_to_live), color = Panel)
       }
     }
   }

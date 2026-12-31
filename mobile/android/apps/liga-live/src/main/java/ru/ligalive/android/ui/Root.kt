@@ -1,5 +1,6 @@
 package ru.ligalive.android.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
@@ -11,6 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -27,20 +31,21 @@ import ru.ligalive.android.ui.detail.BoutDetailScreen
 @Composable
 fun LigaRoot(vm: AuthViewModel, pip: Boolean) = LigaTheme {
   val s by vm.ui.collectAsStateWithLifecycle()
-  Surface(Modifier.fillMaxSize(), color = Ink) {
+  Surface(Modifier.fillMaxSize(), color = Panel, contentColor = Ink) {
     when (s.stage) {
       Stage.Splash -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Mark()
-        Spacer(Modifier.height(Dimens.large))
-        Text(stringResource(R.string.app_name), fontSize = LigaType.display, fontWeight = Extra)
+        Brand()
       }
       Stage.Offline -> Column(Modifier.fillMaxSize().safeDrawingPadding().padding(Dimens.screen), verticalArrangement = Arrangement.Center) {
         Text(stringResource(R.string.feed), fontSize = LigaType.heading, fontWeight = Bold)
         Hint(s.failure.message(), vm::restore)
         TextButton(vm::logout) { Text(stringResource(R.string.logout)) }
       }
-      Stage.Login, Stage.Consent -> Box(Modifier.safeDrawingPadding()) { Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter, vm::verify, vm::continueLogin) }
+      Stage.Login, Stage.Consent -> Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter, vm::verify, vm::continueLogin,
+          Modifier.widthIn(max = Dimens.dockMax))
+      }
       Stage.Home -> Home(s, vm::logout, vm::expire, pip)
     }
   }
@@ -162,31 +167,48 @@ private fun Home(
 
 @Composable
 private fun ProfileScreen(s: ProfileUiState, retry: () -> Unit, logout: () -> Unit, modifier: Modifier = Modifier) {
-  Column(modifier.fillMaxSize().padding(Dimens.screen), verticalArrangement = Arrangement.spacedBy(Dimens.gutter)) {
-    Text(stringResource(R.string.profile), fontSize = LigaType.heading, fontWeight = Bold)
+  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Dimens.large),
+    verticalArrangement = Arrangement.spacedBy(Dimens.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
+    Brand(Modifier.align(Alignment.Start))
+    Text(stringResource(R.string.profile), Modifier.align(Alignment.Start), fontSize = LigaType.heading,
+      fontWeight = Extra, letterSpacing = LigaType.headingTracking)
     if (s.busy) LinearProgressIndicator()
     Hint(s.failure.message(), retry)
-    s.profile?.let {
-      it.avatarUrl?.let { path -> AsyncImage(media(path), null, Modifier.size(Dimens.profileAvatar).clip(CircleShape)) }
-      Text(it.displayName, fontSize = LigaType.title)
-      Text(it.email, color = Gray)
+    s.profile?.let { profile ->
+      Column(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().background(Field, LigaShapes.video)
+        .padding(Dimens.screen), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        Box(Modifier.size(Dimens.profileAvatar).clip(CircleShape).background(Ice), contentAlignment = Alignment.Center) {
+          Text(profile.displayName.take(1).uppercase(), fontSize = LigaType.authTitle, fontWeight = Extra)
+          profile.avatarUrl?.let { AsyncImage(media(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Text(profile.displayName, fontSize = LigaType.title, fontWeight = Extra)
+        Text(profile.email, color = Gray)
+      }
     }
-    Primary(stringResource(R.string.logout), !s.busy, logout)
+    Box(Modifier.widthIn(max = Dimens.dockMax)) { Primary(stringResource(R.string.logout), !s.busy, logout) }
   }
 }
 
 @Composable
 private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-  Row(modifier.fillMaxWidth().background(Panel).height(Dimens.tabsHeight)) {
-    val labels = listOf(R.string.feed, R.string.map, R.string.broadcast, R.string.profile)
-    listOf("feed", "map", "live", "person").forEachIndexed { i, icon ->
-      val active = i == selected
-      Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = i != 1) {
-        onSelect(i)
-      }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(Dimens.buttonHeight, Dimens.smallControl).background(if (active) Gold else Color.Transparent, CircleShape),
-          contentAlignment = Alignment.Center) { Glyph(icon, null, if (active) Ink else Color.White) }
-        Text(stringResource(labels[i]), fontSize = LigaType.caption, color = if (active) Gold else Gray)
+  Box(modifier.fillMaxWidth().padding(horizontal = Dimens.gutter, vertical = Dimens.small),
+    contentAlignment = Alignment.Center) {
+    Row(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().height(Dimens.tabsHeight)
+      .shadow(Dimens.small, CircleShape).background(Ink, CircleShape).padding(Dimens.small)) {
+      val labels = listOf(R.string.feed, R.string.map, R.string.broadcast, R.string.profile)
+      listOf("feed", "map", "live", "person").forEachIndexed { i, icon ->
+        val active = i == selected
+        val weight by animateFloatAsState(if (active) 2.08f else 1f, label = "tabWidth")
+        val label = stringResource(labels[i])
+        Row(Modifier.weight(weight).fillMaxHeight().clip(CircleShape)
+          .background(if (active) Panel else Color.Transparent)
+          .clickable(enabled = i != 1) { onSelect(i) }, horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically) {
+          Glyph(icon, if (active) null else label, if (active) Ink else if (i == 1) Gray else Panel)
+          if (active) Text(label, Modifier.padding(start = Dimens.small), color = Ink, fontWeight = Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
       }
     }
   }

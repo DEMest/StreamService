@@ -205,11 +205,11 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
         if (!playback.live) ArchiveProgress(player)
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton({ if (playback.playing) playback.pause() else playback.play() }) {
-            if (playback.playing) Text(stringResource(R.string.pause_symbol)) else Glyph("play", stringResource(R.string.play))
+            if (playback.playing) Text(stringResource(R.string.pause_symbol), color = Panel) else Glyph("play", stringResource(R.string.play), Panel)
           }
           if (volume && (playback.live || hidden)) VolumeButton(playback)
           QualityMenu(playback)
-          IconButton(toggle) { Glyph("full", stringResource(if (hidden) R.string.collapse else R.string.fullscreen)) }
+          IconButton(toggle) { Glyph("full", stringResource(if (hidden) R.string.collapse else R.string.fullscreen), Panel) }
         }
       }
     }
@@ -219,7 +219,7 @@ internal fun PlayerBox(video: Video, playback: Playback, hidden: Boolean, toggle
 @Composable
 internal fun VolumeButton(playback: Playback, modifier: Modifier = Modifier) {
   IconButton(playback::toggleMute, modifier) {
-    if (playback.muted) Glyph("mute", stringResource(R.string.unmute)) else Glyph("volume", stringResource(R.string.mute))
+    if (playback.muted) Glyph("mute", stringResource(R.string.unmute), Panel) else Glyph("volume", stringResource(R.string.mute), Panel)
   }
 }
 
@@ -238,6 +238,7 @@ private fun ArchiveProgress(player: Player, modifier: Modifier = Modifier) {
     }
   }
   Slider(fraction, { dragging = true; fraction = it }, modifier.height(Dimens.seekHeight).padding(horizontal = Dimens.medium),
+    colors = SliderDefaults.colors(thumbColor = Panel, activeTrackColor = Red),
     onValueChangeFinished = {
       if (player.duration > 0) player.seekTo((fraction * player.duration).toLong())
       dragging = false
@@ -251,7 +252,7 @@ private fun QualityMenu(playback: Playback, modifier: Modifier = Modifier) {
   Box(modifier) {
     TextButton({ menu = true }) {
       Text(playback.quality?.let { stringResource(R.string.quality_height, it) }
-        ?: stringResource(R.string.auto_quality))
+        ?: stringResource(R.string.auto_quality), color = Panel)
     }
     DropdownMenu(menu, { menu = false }) {
       DropdownMenuItem({ Text(stringResource(R.string.auto_quality)) }, {

@@ -13,6 +13,7 @@ val consent = groovy.json.JsonSlurper().parse(legal) as Map<*, *>
 android {
   namespace = "ru.ligalive.android"
   compileSdk = 36
+  sourceSets["main"].assets.srcDir(rootProject.file("../../apps/web/public/afisha-art"))
   defaultConfig {
     applicationId = "ru.ligalive.android"
     manifestPlaceholders["appLabel"] = "Liga Live"

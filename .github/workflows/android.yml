@@ -6,6 +6,7 @@ on:
     paths: &android_paths
       - 'mobile/android/**'
       - 'apps/api/**'
+      - 'apps/web/public/afisha-art/**'
       - 'prisma/**'
       - 'package.json'
       - 'pnpm-lock.yaml'

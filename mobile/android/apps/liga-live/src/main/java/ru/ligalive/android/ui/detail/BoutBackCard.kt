@@ -29,7 +29,7 @@ internal fun BoutBackCard(
     Text(stringResource(R.string.bout_result, bout.redAthlete?.lastName ?: "—",
       bout.score.red, bout.score.blue, bout.blueAthlete?.lastName ?: "—"),
       Modifier.align(Alignment.CenterHorizontally), textAlign = TextAlign.Center, fontSize = LigaType.bodyLarge)
-    Text(stringResource(R.string.highlights), Modifier.align(Alignment.CenterHorizontally), color = Gold,
+    Text(stringResource(R.string.highlights), Modifier.align(Alignment.CenterHorizontally), color = Blue,
       fontSize = LigaType.caption, fontWeight = Bold, letterSpacing = LigaType.tracking)
     when (moments) {
       Moments.Idle, Moments.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -44,7 +44,7 @@ internal fun BoutBackCard(
     Column(Modifier.align(Alignment.End).clip(LigaShapes.field).clickable(onClick = flip),
       horizontalAlignment = Alignment.CenterHorizontally) {
       Box(Modifier.size(Dimens.action).background(RaisedPanel, CircleShape), contentAlignment = Alignment.Center) {
-        Glyph("return_video", null)
+        Glyph("return_video", null, Panel)
       }
       Text(stringResource(R.string.to_video), fontSize = LigaType.caption)
     }

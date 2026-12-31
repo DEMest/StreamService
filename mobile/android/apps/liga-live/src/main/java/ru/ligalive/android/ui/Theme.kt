@@ -1,8 +1,6 @@
 package ru.ligalive.android.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,19 +18,19 @@ import coil.request.ImageRequest
 import ru.ligalive.android.BuildConfig
 import ru.ligalive.android.R
 
-val Gold = Color(0xFFF7D154)
-val Ink = Color(0xFF0D0E10)
-val Panel = Color(0xFF16181D)
-val Field = Color(0xFF1F2229)
-val Gray = Color(0xFF8E95A2)
-val Green = Color(0xFF2EBA75)
-val Red = Color(0xFFE53935)
-internal val RaisedPanel = Color(0xFF2A2E38)
-internal val Outline = Color(0xFF2E323C)
-internal val RedRing = Color(0xFFD32F2F)
-internal val BlueRing = Color(0xFF1976D2)
-internal val RedCorner = Color(0xFFE52E2E)
-internal val BlueCorner = Color(0xFF137CDB)
+// Цвета из apps/web/src/app/afisha.css. Видео остаётся на тёмной подложке.
+val Ink = Color(0xFF101012)
+val Panel = Color.White
+val Field = Color(0xFFF2F3F4)
+val Gray = Color(0xFF67686D)
+val Red = Color(0xFFFF3B1A)
+val Blue = Color(0xFF2045EB)
+internal val RaisedPanel = Color(0xFF141519)
+internal val Outline = Color(0xFFDEDFE2)
+internal val RedRing = Red
+internal val BlueRing = Blue
+internal val RedCorner = Red
+internal val BlueCorner = Blue
 val Extra = FontWeight.ExtraBold
 val Bold = FontWeight.Bold
 
@@ -43,17 +41,19 @@ private val manrope = FontFamily(listOf(400, 500, 600, 700, 800).map {
 
 @Composable
 fun LigaTheme(content: @Composable () -> Unit) {
-  MaterialTheme(colorScheme = darkColorScheme(
-    primary = Gold, onPrimary = Ink, background = Ink, surface = Panel, onSurface = Color.White
+  MaterialTheme(colorScheme = lightColorScheme(
+    primary = Ink, onPrimary = Panel, background = Panel, onBackground = Ink,
+    surface = Panel, onSurface = Ink, surfaceContainerLow = Field, surfaceContainerHigh = Field,
+    onSurfaceVariant = Gray, outline = Outline, secondary = Blue, surfaceTint = Panel
   )) {
-    CompositionLocalProvider(LocalTextStyle provides androidx.compose.ui.text.TextStyle(
-      fontFamily = manrope, fontWeight = FontWeight.Medium, fontSize = LigaType.body
+    CompositionLocalProvider(LocalContentColor provides Ink, LocalTextStyle provides androidx.compose.ui.text.TextStyle(
+      fontFamily = manrope, fontWeight = FontWeight.Medium, fontSize = LigaType.body, letterSpacing = LigaType.tight
     ), content = content)
   }
 }
 
 @Composable
-fun Glyph(name: String, description: String?, tint: Color = Color.White, size: Dp = Dimens.icon) {
+fun Glyph(name: String, description: String?, tint: Color = LocalContentColor.current, size: Dp = Dimens.icon) {
   Asset(name, Modifier.size(size), description, ColorFilter.tint(tint))
 }
 
@@ -72,7 +72,7 @@ fun media(path: String) = if (path.startsWith("/")) BuildConfig.SITE + path else
 @Composable
 fun Primary(label: String, enabled: Boolean = true, click: () -> Unit) {
   Button(click, Modifier.fillMaxWidth().height(Dimens.buttonHeight), enabled = enabled) {
-    Text(label, fontFamily = manrope, color = if (enabled) Ink else Gray)
+    Text(label, fontFamily = manrope, fontWeight = Bold, fontSize = LigaType.bodyLarge, color = if (enabled) Panel else Gray)
   }
 }
 
@@ -90,4 +90,10 @@ fun Hint(message: String?, retry: (() -> Unit)? = null) {
 }
 
 @Composable
-fun Mark(modifier: Modifier = Modifier) = Box(modifier.size(Dimens.smallControl, Dimens.markHeight).background(Gold, CircleShape))
+internal fun Brand(modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.liga_foreground), null,
+      Modifier.size(Dimens.logoWidth, Dimens.seekHeight), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    Asset("wordmark", Modifier.size(Dimens.wordmarkWidth, Dimens.large), stringResource(R.string.app_name))
+  }
+}

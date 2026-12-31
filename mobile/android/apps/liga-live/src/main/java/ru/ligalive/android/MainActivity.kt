@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+    val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     setContent { LigaRoot(model, pip) }
   }

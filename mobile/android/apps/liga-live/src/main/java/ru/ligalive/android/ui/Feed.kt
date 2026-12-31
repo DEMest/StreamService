@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -27,15 +26,21 @@ import ru.ligalive.android.ui.detail.clock
 import ru.ligalive.android.ui.detail.winnerName
 
 @Composable
-fun Badge(b: Bout, modifier: Modifier = Modifier) {
+internal fun Status(b: Bout) {
   val (text, color) = when (b.status) {
     BoutStatus.Live -> stringResource(R.string.live_badge) to Red
-    BoutStatus.Finished -> stringResource(R.string.archive_badge) to Outline
-    BoutStatus.Waiting -> stringResource(R.string.waiting_badge) to Green
+    BoutStatus.Finished -> stringResource(R.string.archive_badge) to Ink
+    BoutStatus.Waiting -> stringResource(R.string.waiting_badge) to Field
   }
+  Text(text, Modifier.background(color, CircleShape).padding(horizontal = Dimens.tight, vertical = Dimens.badgeVertical),
+    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = LigaType.caption, fontWeight = Bold,
+    color = if (color == Field) Ink else Panel)
+}
+
+@Composable
+fun Badge(b: Bout, modifier: Modifier = Modifier) {
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-    Text(text, Modifier.background(color, CircleShape).padding(horizontal = Dimens.tight, vertical = Dimens.badgeVertical),
-      fontSize = LigaType.caption, color = if (color == Green) Ink else Color.White)
+    Status(b)
     Text(b.title, fontSize = LigaType.label, color = Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
@@ -49,7 +54,7 @@ private fun Corner(person: Athlete?, red: Boolean, large: Boolean, modifier: Mod
       Text(person?.let { it.firstName.take(1) + it.lastName.take(1) } ?: "?", fontWeight = Extra)
       person?.photoUrl?.let { AsyncImage(media(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
-    Text(person?.lastName ?: stringResource(R.string.unknown_athlete), textAlign = TextAlign.Center, fontSize = LigaType.bodySmall,
+    Text(person?.lastName ?: stringResource(R.string.unknown_athlete), textAlign = TextAlign.Center, fontSize = LigaType.bodySmall, fontWeight = Bold,
       maxLines = 2, overflow = TextOverflow.Ellipsis)
     Text(person?.school.orEmpty(), color = Gray, fontSize = LigaType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
@@ -65,10 +70,10 @@ fun ScoreRow(b: Bout, modifier: Modifier = Modifier, large: Boolean = false) {
       if (large && b.status == BoutStatus.Finished) {
         val duration = b.archive?.durationMs?.clock()
         Text(listOfNotNull(stringResource(R.string.result), duration).joinToString(" · "), fontSize = LigaType.body)
-        b.winnerName()?.let { Text(stringResource(R.string.winner, it), color = Gold, fontSize = LigaType.caption, textAlign = TextAlign.Center) }
+        b.winnerName()?.let { Text(stringResource(R.string.winner, it), color = Blue, fontSize = LigaType.caption, textAlign = TextAlign.Center) }
       } else if (b.status == BoutStatus.Live) {
-        b.period?.let { Text(stringResource(R.string.period, it), color = Gold, fontSize = LigaType.label) }
-      } else Text(stringResource(if (b.status == BoutStatus.Finished) R.string.result else R.string.soon), color = Gold, fontSize = LigaType.label)
+        b.period?.let { Text(stringResource(R.string.period, it), color = Blue, fontSize = LigaType.label) }
+      } else Text(stringResource(if (b.status == BoutStatus.Finished) R.string.result else R.string.soon), color = Blue, fontSize = LigaType.label)
     }
     Corner(b.blueAthlete, false, large, Modifier.weight(1f))
   }
@@ -91,14 +96,18 @@ private fun FilterBar(
       submit(input)
     }
   }
-  Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.tight),
-    horizontalArrangement = Arrangement.spacedBy(Dimens.tight)) {
+  Row(modifier.fillMaxWidth().padding(horizontal = Dimens.large).height(Dimens.header),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Brand()
     IconButton({
       search = !search
       if (!search) input = ""
     }, Modifier.background(Field, CircleShape)) {
       Glyph("search", stringResource(R.string.search))
     }
+  }
+  Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.large),
+    horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
     FeedFilter.entries.forEach { filter ->
       val count = remember(filter, filters) { filter.selection(filters).size }
       FilterButton(stringResource(filter.label), count, { opened = filter })
@@ -119,10 +128,10 @@ private fun FilterBar(
 
 @Composable
 private fun FilterButton(label: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  Row(modifier.height(Dimens.buttonHeight).clip(CircleShape).background(Panel).clickable(onClick = onClick)
+  Row(modifier.height(Dimens.action).clip(CircleShape).background(if (count > 0) Ink else Field).clickable(onClick = onClick)
     .padding(horizontal = Dimens.medium), verticalAlignment = Alignment.CenterVertically) {
-    Text(if (count > 0) stringResource(R.string.filter_count, label, count) else label, color = if (count > 0) Gold else Color.White)
-    Glyph("down", null)
+    Text(if (count > 0) stringResource(R.string.filter_count, label, count) else label, fontWeight = Bold, color = if (count > 0) Panel else Ink)
+    Glyph("down", null, if (count > 0) Panel else Ink, Dimens.smallIcon)
   }
 }
 
@@ -154,7 +163,7 @@ private fun FilterSheet(
 }
 
 @Composable
-private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BoutCard(bout: Bout, featured: Boolean, onOpen: (String) -> Unit, onVertical: (String) -> Unit, modifier: Modifier = Modifier) {
   val angle = remember(bout.id) { Animatable(0f) }
   val showVertical by rememberUpdatedState(onVertical)
   var flipping by remember(bout.id) { mutableStateOf(false) }
@@ -173,12 +182,20 @@ private fun BoutCard(bout: Bout, onOpen: (String) -> Unit, onVertical: (String) 
   Column(modifier.then(gesture).graphicsLayer {
     rotationX = angle.value
     cameraDistance = 400 * density
-  }.fillMaxWidth().heightIn(min = Dimens.cardMinHeight).clip(LigaShapes.card)
-    .background(Panel).clickable(enabled = !flipping) { onOpen(bout.id) }.padding(Dimens.medium),
-    verticalArrangement = Arrangement.spacedBy(Dimens.medium, Alignment.CenterVertically)) {
-    Badge(bout)
-    ScoreRow(bout)
-    Text(bout.caption(), color = Gray, fontSize = LigaType.label)
+  }.fillMaxWidth().clip(LigaShapes.card).background(Panel)
+    .border(Dimens.stroke, Outline, LigaShapes.card).clickable(enabled = !flipping) { onOpen(bout.id) }
+    .padding(bottom = Dimens.medium), verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
+    if (featured) Ticket(bout)
+    else Badge(bout, Modifier.padding(start = Dimens.medium, end = Dimens.medium, top = Dimens.medium))
+    ScoreRow(bout, Modifier.padding(horizontal = Dimens.small))
+    if (!featured) Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.medium),
+      horizontalArrangement = Arrangement.spacedBy(Dimens.small), verticalAlignment = Alignment.CenterVertically) {
+      Text(bout.caption(), Modifier.weight(1f), color = Gray, fontSize = LigaType.label)
+      bout.venueNumber?.let {
+        Text(stringResource(R.string.mat_title, it.toString()), fontWeight = Bold, fontSize = LigaType.label)
+      }
+      Glyph("arrow_right", null, Ink, Dimens.smallIcon)
+    }
   }
 }
 
@@ -195,15 +212,15 @@ internal fun Feed(
     if (previousFilters != s.filters) list.scrollToItem(0)
     previousFilters = s.filters
   }
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.section)) {
-    Text(stringResource(R.string.feed), Modifier.padding(start = Dimens.gutter, top = Dimens.section), fontSize = LigaType.heading, fontWeight = Bold)
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.small),
+    horizontalAlignment = Alignment.CenterHorizontally) {
     FilterBar(s.filters, s.options, onSearch, onApply)
     Hint(s.failure.message(), onRetry)
     if (s.showEmpty) Hint(stringResource(R.string.empty_feed), onRetry)
-    LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.tiny),
+    LazyColumn(Modifier.weight(1f).widthIn(max = Dimens.contentMax), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.tiny),
       verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
-      items(s.bouts, key = { it.id }) { b ->
-        BoutCard(b, open, onVertical)
+      itemsIndexed(s.bouts, key = { _, b -> b.id }) { index, b ->
+        BoutCard(b, index == 0, open, onVertical)
       }
       item {
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

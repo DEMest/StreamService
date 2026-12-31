@@ -42,7 +42,7 @@ internal fun BroadcastScreen(
     verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
     if (!hidden) {
       Text(if (state.expanded) stringResource(R.string.mat_title, state.number.toString()) else stringResource(R.string.broadcast),
-        Modifier.padding(vertical = Dimens.medium), fontWeight = Bold, fontSize = LigaType.heading)
+        Modifier.padding(vertical = Dimens.medium), fontWeight = Bold, fontSize = LigaType.heading, letterSpacing = LigaType.headingTracking)
       if (state.failed) Hint(stringResource(R.string.broadcast_failed), vm::retry)
     }
     when {
@@ -81,7 +81,7 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
         val active = state.number == mat.number
         val audible = active && !state.muted && mat.video != null
         Box(Modifier.height(height).clip(LigaShapes.card).background(RaisedPanel)
-          .border(if (active) Dimens.activeStroke else Dimens.stroke, if (active) Gold else Outline, LigaShapes.card)
+          .border(if (active) Dimens.activeStroke else Dimens.stroke, if (active) Blue else Outline, LigaShapes.card)
           .clickable { open(mat.number) }) {
           val playback = players[mat.number]
           if (mat.video != null && playback != null) {
@@ -92,16 +92,19 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
               else -> PlayerBox(mat.video, playback, false, {}, controls = false)
             }
           } else if (mat.video == null) NoVideo(mat)
-          Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(Dimens.tight),
-            color = if (active) Gold else Color.White, fontWeight = Bold, fontSize = LigaType.label)
+          Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(Dimens.compact).background(if (active) Blue else Ink.copy(alpha = .8f), LigaShapes.field)
+              .padding(horizontal = Dimens.small, vertical = Dimens.tiny),
+            color = Color.White, fontWeight = Bold, fontSize = LigaType.label)
           IconButton({ sound(mat.number) }, Modifier.align(Alignment.TopEnd), enabled = mat.video != null) {
             Glyph(if (audible) "volume" else "mute", stringResource(if (audible) R.string.mute else R.string.unmute),
-              size = Dimens.smallIcon)
+              tint = Panel, size = Dimens.smallIcon)
           }
           mat.current?.let {
             Text(stringResource(R.string.grid_score, it.redAthlete?.lastName.orEmpty(),
                 it.score.red, it.score.blue, it.blueAthlete?.lastName.orEmpty()),
-              Modifier.align(Alignment.BottomStart).padding(Dimens.tight), fontSize = LigaType.caption,
+              Modifier.align(Alignment.BottomStart).padding(Dimens.compact)
+                .background(Ink.copy(alpha = .8f), LigaShapes.field).padding(Dimens.tiny),
+              color = Panel, fontSize = LigaType.caption,
               fontWeight = Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
@@ -127,7 +130,7 @@ private fun SharedFrame(layer: GraphicsLayer, quad: Int?) {
 @Composable
 internal fun NoVideo(mat: BroadcastMat) {
   Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-    mat.current?.score?.let { Text(stringResource(R.string.score, it.red, it.blue), fontWeight = Bold) }
-    Text(stringResource(if (mat.current == null) R.string.waiting_live else R.string.score_only), fontSize = LigaType.caption, color = Gray)
+    mat.current?.score?.let { Text(stringResource(R.string.score, it.red, it.blue), color = Panel, fontWeight = Bold) }
+    Text(stringResource(if (mat.current == null) R.string.waiting_live else R.string.score_only), fontSize = LigaType.caption, color = Outline)
   }
 }

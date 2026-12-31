@@ -94,7 +94,7 @@ private fun BoutDetailContent(
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = Dimens.small).graphicsLayer {
       rotationY = if (reverse) angle - 180f else angle
       cameraDistance = 16f * density
-    }.clip(shape).background(if (finished && !reverse) Ink else Panel)
+    }.clip(shape).background(Panel)
       .border(Dimens.stroke, Outline, shape).then(swipe).padding(Dimens.medium)) {
       if (reverse) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -148,44 +148,46 @@ private fun BoutVideo(
   val failure = playback?.failure
   Box(Modifier.fillMaxWidth().then(size).clip(if (hidden) androidx.compose.ui.graphics.RectangleShape else LigaShapes.video)
     .background(Ink), contentAlignment = Alignment.Center) {
-    val video = b.video
-    when {
-      failure != null -> VideoErrorContent(failure, playback::retry)
-      video != null && playback != null -> Box(Modifier.fillMaxSize()) {
-        PlayerBox(video, playback, hidden, toggle)
-      }
-      else -> {
-        Asset("rings", Modifier.size(Dimens.videoPlaceholder))
-        Text(stringResource(if (b.status == BoutStatus.Waiting) R.string.waiting_start else R.string.video_unavailable),
-          Modifier.background(Ink).padding(Dimens.compact))
-      }
-    }
-    if (hidden && (failure != null || video == null)) {
-      TextButton(toggle, Modifier.align(Alignment.BottomEnd)) { Text(stringResource(R.string.return_button)) }
-    }
-    if (!hidden && (failure == null || finished)) {
-      val controlsHeight = if (finished && playback != null) Dimens.archiveControls else Dimens.none
-      Column(Modifier.align(Alignment.CenterEnd).padding(end = Dimens.tiny, bottom = controlsHeight),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.large)) {
-        val button = Modifier.size(Dimens.action).background(RaisedPanel, CircleShape)
-        if (finished && playback != null) VolumeButton(playback, button)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          IconButton(onLike, button, enabled = !busy) {
-            Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
-          }
-          Text(b.like.count.toString(), fontSize = LigaType.caption)
+    CompositionLocalProvider(LocalContentColor provides Panel) {
+      val video = b.video
+      when {
+        failure != null -> VideoErrorContent(failure, playback::retry)
+        video != null && playback != null -> Box(Modifier.fillMaxSize()) {
+          PlayerBox(video, playback, hidden, toggle)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Gray) }
-          Text(stringResource(R.string.chat), color = Gray, fontSize = LigaType.caption)
+        else -> {
+          Asset("rings", Modifier.size(Dimens.videoPlaceholder))
+          Text(stringResource(if (b.status == BoutStatus.Waiting) R.string.waiting_start else R.string.video_unavailable),
+            Modifier.background(Ink).padding(Dimens.compact))
         }
-        if (finished) {
+      }
+      if (hidden && (failure != null || video == null)) {
+        TextButton(toggle, Modifier.align(Alignment.BottomEnd)) { Text(stringResource(R.string.return_button), color = Panel) }
+      }
+      if (!hidden && (failure == null || finished)) {
+        val controlsHeight = if (finished && playback != null) Dimens.archiveControls else Dimens.none
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = Dimens.tiny, bottom = controlsHeight),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(Dimens.large)) {
+          val button = Modifier.size(Dimens.action).background(RaisedPanel, CircleShape)
+          if (finished && playback != null) VolumeButton(playback, button)
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton(flip, Modifier.size(Dimens.action).background(Gold, CircleShape)) {
-              Glyph("flip", stringResource(R.string.flip_action), Ink)
+            IconButton(onLike, button, enabled = !busy) {
+              Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
             }
-            Text(stringResource(R.string.flip), fontSize = LigaType.caption)
+            Text(b.like.count.toString(), fontSize = LigaType.caption)
+          }
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Outline) }
+            Text(stringResource(R.string.chat), color = Panel, fontSize = LigaType.caption)
+          }
+          if (finished) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              IconButton(flip, Modifier.size(Dimens.action).background(Panel, CircleShape)) {
+                Glyph("flip", stringResource(R.string.flip_action), Ink)
+              }
+              Text(stringResource(R.string.flip), fontSize = LigaType.caption)
+            }
           }
         }
       }

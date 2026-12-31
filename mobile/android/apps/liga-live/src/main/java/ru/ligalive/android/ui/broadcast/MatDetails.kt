@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.ui.*
+import ru.ligalive.android.ui.detail.VideoErrorContent
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
@@ -28,7 +29,7 @@ internal fun ScorePanel(mat: BroadcastMat, audible: Boolean) {
     .border(Dimens.stroke, Outline, LigaShapes.card).padding(Dimens.medium),
     verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
     Text(stringResource(if (audible) R.string.sound_on else R.string.sound_off, mat.number),
-      color = Gold, fontSize = LigaType.caption, letterSpacing = LigaType.tracking)
+      color = Blue, fontSize = LigaType.caption, letterSpacing = LigaType.tracking)
     ScoreLine(mat)
     mat.upcoming.forEach { row ->
       Row(Modifier.fillMaxWidth().background(Field, LigaShapes.field).padding(horizontal = Dimens.medium, vertical = Dimens.scheduleVertical),
@@ -98,15 +99,16 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
         val video = mat.video
         if (video == null || playback == null) NoVideo(mat) else {
           var controls by remember(playback) { mutableStateOf(false) }
-          if (playback.failure == null) {
+          val failure = playback.failure
+          if (failure == null) {
             Box(Modifier.fillMaxSize().clickable { controls = !controls }) {
               PlayerBox(video, playback, hidden, { fullscreen(!hidden) }, controls = controls || hidden, volume = false)
             }
             if (!hidden) {
               Row(Modifier.padding(Dimens.medium).background(Red, CircleShape).padding(horizontal = Dimens.small, vertical = Dimens.tiny),
                 verticalAlignment = Alignment.CenterVertically) {
-                Glyph("dot", null, size = Dimens.dot)
-                Text(stringResource(R.string.live_label), fontSize = LigaType.caption)
+                Glyph("dot", null, Panel, size = Dimens.dot)
+                Text(stringResource(R.string.live_label), color = Panel, fontSize = LigaType.caption)
               }
               IconButton({ sound(mat.number) }, Modifier.align(Alignment.BottomStart)
                 .padding(start = Dimens.medium, bottom = if (controls) Dimens.soundInset else Dimens.medium).background(Panel, CircleShape)) {
@@ -114,21 +116,21 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
               }
             }
           } else Column(Modifier.align(Alignment.Center)) {
-            Hint(stringResource(R.string.video_unavailable), playback::retry)
-            if (hidden) TextButton({ fullscreen(false) }) { Text(stringResource(R.string.return_button)) }
+            VideoErrorContent(failure, playback::retry)
+            if (hidden) TextButton({ fullscreen(false) }) { Text(stringResource(R.string.return_button), color = Panel) }
           }
         }
       }
       if (!hidden) {
         ScoreLine(mat)
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-          OutlinedButton(grid, Modifier.weight(1f).height(Dimens.buttonHeight), border = BorderStroke(Dimens.stroke, Gold)) {
+          OutlinedButton(grid, Modifier.weight(1f).height(Dimens.buttonHeight), border = BorderStroke(Dimens.stroke, Outline)) {
             Glyph("arrow_right", null)
-            Text(stringResource(R.string.to_grid), color = Color.White)
+            Text(stringResource(R.string.to_grid), color = Ink)
           }
           OutlinedButton({ mat.current?.let(card) }, Modifier.weight(1f).height(Dimens.buttonHeight), enabled = mat.current != null,
-            contentPadding = PaddingValues(Dimens.tiny), border = BorderStroke(Dimens.stroke, Gold)) {
-            Text(stringResource(R.string.bout_card), color = if (mat.current == null) Gray else Color.White)
+            contentPadding = PaddingValues(Dimens.tiny), border = BorderStroke(Dimens.stroke, Outline)) {
+            Text(stringResource(R.string.bout_card), color = if (mat.current == null) Gray else Ink)
           }
         }
         if (others.isNotEmpty()) {
@@ -136,7 +138,7 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
           Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
             others.forEach { item ->
               Box(Modifier.width(otherWidth).height(Dimens.matSwitchHeight).clip(LigaShapes.field)
-                .background(RaisedPanel).clickable { open(item.number) }, contentAlignment = Alignment.Center) {
+                .background(Field).clickable { open(item.number) }, contentAlignment = Alignment.Center) {
                 Text(item.current?.score?.let { stringResource(R.string.mat_with_score, item.number, it.red, it.blue) }
                   ?: stringResource(R.string.mat_title, item.number), fontSize = LigaType.caption)
               }

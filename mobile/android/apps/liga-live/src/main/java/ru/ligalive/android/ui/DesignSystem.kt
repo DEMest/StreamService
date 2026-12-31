@@ -12,7 +12,12 @@ internal object Dimens {
   val tiny = 4.dp
   val badgeVertical = 5.dp
   val linkVertical = 5.dp
-  val markHeight = 3.dp
+  val logoWidth = 34.dp
+  val wordmarkWidth = 106.dp
+  val header = 54.dp
+  val dockMax = 520.dp
+  val contentMax = 680.dp
+  val posterMax = 216.dp
   val compact = 6.dp
   val scheduleVertical = 7.dp
   val small = 8.dp
@@ -37,7 +42,6 @@ internal object Dimens {
   val highlightMinHeight = 88.dp
   val tileMinHeight = 132.dp
   val videoPlaceholder = 148.dp
-  val cardMinHeight = 184.dp
   val expandedMinHeight = 190.dp
   val matDetailsHeight = 230.dp
   val matDetailsWithQueueHeight = 320.dp
@@ -65,13 +69,15 @@ internal object LigaType {
   val heading = 28.sp
   val authTitle = 32.sp
   val display = 40.sp
+  val tight = (-0.25).sp
+  val headingTracking = (-1.2).sp
   val tracking = 0.6.sp
 }
 
 internal object LigaShapes {
   val preview = RoundedCornerShape(8.dp)
   val field = RoundedCornerShape(12.dp)
-  val card = RoundedCornerShape(16.dp)
+  val card = RoundedCornerShape(18.dp)
   val video = RoundedCornerShape(20.dp)
   val leadingTab = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
 }
