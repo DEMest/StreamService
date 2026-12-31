@@ -5,6 +5,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import ru.ligalive.android.domain.Failure
+import ru.ligalive.android.domain.RepositoryException
 import ru.ligalive.android.domain.repository.TournamentRepository
 import ru.ligalive.android.domain.feed.ObserveScores
 import ru.ligalive.android.domain.model.*
@@ -81,8 +83,17 @@ class TournamentViewModel @Inject constructor(
         state.update { it.copy(detail = event) }
         val category = selection.category ?: event.categories.keys.firstOrNull()
         val section = selection.section.takeIf { it in event.sections } ?: event.sections.firstOrNull()
-        val page = if (section == null) Page(emptyList())
+        val page = try {
+          if (section == null) Page(emptyList())
           else repository.rows(event, section, selection.mat, category, cursor)
+        } catch (e: RepositoryException) {
+          // BOUT_FEED_CHANGED: курсор привязан к прежнему порядку схваток.
+          // Сбрасываем его до запроса, чтобы и ручной повтор начал с первой страницы.
+          if (cursor == null || e.failure != Failure.Conflict) throw e
+          paged = false
+          state.update { it.copy(cursor = null) }
+          return@runUiTask load(id, filters, selection, more = false)
+        }
         val current = state.value.rows
         val rows = if (more) (current + page.items).distinctBy { it.bout?.id } else {
           val existing = current.mapNotNull { it.bout }.associateBy { it.id }
