@@ -67,3 +67,15 @@ test('таймер и изменение счёта через Socket.IO', async
     assert.ok(row.revision > 0);
   } finally { socket.disconnect(); }
 });
+
+test('афиша, расписание и записи турнира', async () => {
+  const page = await (await get('/v1/public/events?catalog=world&broadcast=1&q=Android')).json();
+  assert.ok(page.items.some(item => item.id === eventId && item.catalog.marker === 'broadcasting'));
+  const detail = await (await get(path + '?catalog=world')).json();
+  assert.equal(detail.catalog.liveCount, 4);
+  assert.equal(detail.catalog.recordingCount, 4);
+  const schedule = await (await get(path + '/bouts?section=schedule&venueNumber=2')).json();
+  assert.ok(schedule.items.length && schedule.items.every(row => row.venueNumber === 2));
+  const archive = await (await get(path + '/bouts?section=recordings')).json();
+  assert.equal(archive.items.filter(row => row.recording?.hlsUrl).length, 4);
+});

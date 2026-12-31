@@ -4,6 +4,9 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as cookieParser from 'cookie-parser';
 import { AuthModule } from '../../src/auth/auth.module';
+import { CatalogGeoService } from '../../src/catalog/catalog-geo.service';
+import { CatalogService } from '../../src/catalog/catalog.service';
+import { SourcesModule } from '../../src/catalog/sources.module';
 import { configureApi } from '../../src/common/api/configure-api';
 import { PrismaModule } from '../../src/prisma/prisma.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -22,9 +25,9 @@ import { seed, tick } from './tournament';
 
 // Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
 @Module({
-  imports: [PrismaModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
+  imports: [PrismaModule, SourcesModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
   controllers: [EventFeedController, GlobalBoutsController, TournamentEngagementController],
-  providers: [EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
+  providers: [CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
 })
 class DemoModule {}
 
