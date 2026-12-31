@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.media3.common.Player
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -57,6 +58,10 @@ class PlayerDemoTest {
   }
 
   private fun quality(from: String, height: Int) {
+    if (compose.onAllNodesWithText(from).fetchSemanticsNodes().isEmpty()) {
+      compose.onNodeWithTag("video").performTouchInput { click() }
+      compose.waitUntil(5000) { compose.onAllNodesWithText(from).fetchSemanticsNodes().isNotEmpty() }
+    }
     compose.onNodeWithText(from).performClick()
     compose.onNodeWithText("${height}p").performClick()
     compose.waitUntil(25_000) {
@@ -66,6 +71,56 @@ class PlayerDemoTest {
       }
     }
     compose.waitUntil(10_000) { hasFrame(compose.onNodeWithTag("video"), 1) }
+  }
+
+  // Форсируем тот же таймаут, что и при зависании загрузки сегмента.
+  // Дальше Media3 сам повторно загружает настоящий HLS стенда.
+  private fun interrupt(playback: Playback) {
+    playback.onPlaybackStateChanged(Player.STATE_BUFFERING)
+    playback.timeout()
+    assertEquals(VideoFailure.Network, playback.failure)
+  }
+
+  @Test fun archiveGesturesAndRecovery() {
+    val mode = InstrumentationRegistry.getArguments().getString("playerMode")
+    if (!BuildConfig.APPLICATION_ID.endsWith(".demo.ci")) assumeNotNull(mode)
+    require(BuildConfig.API == "http://127.0.0.1:3101/")
+    val archive = runBlocking {
+      Network.create(BuildConfig.API, Access()).section("android-player-demo", "recordings", 2, null)
+        .items.first().recording!!
+    }
+    val video = Video(archive.hlsUrl, archive.quad)
+    lateinit var playback: Playback
+    compose.setContent {
+      LigaTheme {
+        val current = rememberPlayback(video, live = false)
+        SideEffect { playback = current }
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).testTag("replay")) {
+          PlayerBox(video, current, false, {})
+        }
+      }
+    }
+    compose.waitUntil(20_000) { compose.runOnIdle { playback.ready } }
+    val replay = compose.onNodeWithTag("replay")
+    replay.performTouchInput { doubleClick(centerRight - androidx.compose.ui.geometry.Offset(width * .15f, 0f)) }
+    compose.waitUntil(10_000) { compose.runOnIdle { playback.player.currentPosition in 9500L..10500L } }
+    compose.runOnIdle { assertFalse(playback.playing) }
+    replay.performTouchInput { doubleClick(center) }
+    compose.waitUntil(10_000) { compose.runOnIdle { playback.player.isPlaying } }
+    val before = compose.runOnIdle {
+      val position = playback.player.currentPosition
+      interrupt(playback)
+      position
+    }
+    compose.waitUntil(20_000) { compose.runOnIdle { playback.player.isPlaying && playback.failure == null } }
+    compose.runOnIdle { assertTrue(playback.player.currentPosition >= before - 500) }
+    replay.performTouchInput { doubleClick(center) }
+    compose.runOnIdle {
+      assertFalse(playback.playing)
+      interrupt(playback)
+    }
+    SystemClock.sleep(1500)
+    compose.runOnIdle { assertFalse(playback.player.playWhenReady) }
   }
 
   @Test fun liveGridQualityAndRecovery() {
@@ -110,6 +165,13 @@ class PlayerDemoTest {
       val next = frames()
       assertTrue("360p: декодер остановился ($previous → $next)", next > previous)
       previous = next
+    }
+    compose.runOnIdle { interrupt(players.getValue(1)) }
+    compose.waitUntil(30_000) {
+      compose.runOnIdle {
+        val playback = players.getValue(1)
+        playback.player.isPlaying && playback.player.videoSize.height == 360
+      }
     }
     quality("360p", 1080)
     compose.runOnIdle { state = state.copy(expanded = false) }
