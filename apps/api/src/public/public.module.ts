@@ -1,3 +1,4 @@
+import { ScoreboardModule } from '../event/scoreboard.module';
 import { Module } from '@nestjs/common';
 import { AthleteCatalogController } from '../catalog/athlete-catalog.controller';
 import { AthleteCatalogService } from '../catalog/athlete-catalog.service';
@@ -21,7 +22,7 @@ import { TournamentEngagementController } from '../event/tournament-engagement.c
 import { TournamentEngagementService } from '../event/tournament-engagement.service';
 
 @Module({
-  imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule, SourcesModule],
+  imports: [ScoreboardModule, ThumbnailModule, ContactModule, FeedbackModule, StorageModule, SourcesModule],
   controllers: [PublicController, PublicStreamsController, GlobalBoutsController, EventFeedController, EventMapController, TournamentEngagementController,
     AthleteCatalogController, BoutCommentsController],
   providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService, CatalogService,

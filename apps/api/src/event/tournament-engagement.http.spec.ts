@@ -17,6 +17,7 @@ import { PublicService } from '../public/public.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { ScoreboardGateway } from './scoreboard.gateway';
 import { BoutCommentsController } from './bout-comments.controller';
 import { BoutCommentsService } from './bout-comments.service';
 import { GlobalBoutsController, EventFeedController } from './event-feed.controller';
@@ -59,6 +60,7 @@ describePostgres('лайки, комментарии, подписки и уве
       controllers: [GlobalBoutsController, EventFeedController, TournamentEngagementController, PublicStreamsController, BoutCommentsController],
       providers: [
         AccountSessionsService, SessionAccessService, EventFeedService, EventLifecycleService, PublicService,
+        { provide: ScoreboardGateway, useValue: { commentsChanged: jest.fn() } },
         TournamentEngagementService, TournamentStartEmailService, BoutCommentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mail },
@@ -155,6 +157,9 @@ describePostgres('лайки, комментарии, подписки и уве
     expect((await request(wrongCup)).status).toBe(404);
     expect((await request(`${other}/${first.id}`, 'DELETE', author)).status).toBe(404);
     expect((await request(`${path}/${first.id}`, 'DELETE', rival)).status).toBe(404);
+    const notify = app.get(ScoreboardGateway).commentsChanged;
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(cup.id, path.split('/').at(-2));
     await post(path, 'Ещё один', rival);
     const page = await (await request(path + '?limit=1', 'GET', author)).json();
     expect(page).toMatchObject({ signedIn: true, items: [{ text: 'Ещё один', mine: false, author: 'Антон' }] });
@@ -164,6 +169,7 @@ describePostgres('лайки, комментарии, подписки и уве
     await expect(request(path + '?cursor=' + page.nextCursor, 'GET', author).then(r => r.json()))
       .resolves.toMatchObject({ items: [first], nextCursor: null });
     expect((await request(`${path}/${first.id}`, 'DELETE', author)).status).toBe(204);
+    expect(notify).toHaveBeenCalledTimes(3);
     const paused = jest.replaceProperty(process, 'env', { ...process.env, ACCOUNT_INVITATIONS_PAUSED: 'true' });
     try {
       await expect(request(path).then(r => r.json())).resolves.toMatchObject({ items: [{ text: 'Ещё один', author: 'Зритель' }] });

@@ -3,6 +3,9 @@ import { createServer } from 'node:net';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as cookieParser from 'cookie-parser';
+import { ChatModule } from '../../src/chat/chat.module';
+import { BoutCommentsController } from '../../src/event/bout-comments.controller';
+import { BoutCommentsService } from '../../src/event/bout-comments.service';
 import { AuthModule } from '../../src/auth/auth.module';
 import { CatalogGeoService } from '../../src/catalog/catalog-geo.service';
 import { CatalogService } from '../../src/catalog/catalog.service';
@@ -25,9 +28,9 @@ import { seed, tick } from './tournament';
 
 // Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
 @Module({
-  imports: [PrismaModule, SourcesModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
-  controllers: [EventFeedController, GlobalBoutsController, TournamentEngagementController],
-  providers: [CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
+  imports: [ChatModule, PrismaModule, SourcesModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
+  controllers: [BoutCommentsController, EventFeedController, GlobalBoutsController, TournamentEngagementController],
+  providers: [BoutCommentsService, CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
 })
 class DemoModule {}
 
