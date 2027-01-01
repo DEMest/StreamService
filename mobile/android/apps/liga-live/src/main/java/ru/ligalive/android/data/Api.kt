@@ -41,7 +41,8 @@ interface Api {
   @POST("v1/auth/sign-in/start") suspend fun login(@Body credentials: Map<String, String>): SessionDto
   @POST("v1/auth/sign-in/verify") suspend fun verify(@Body body: Map<String, String>): SessionDto
   @POST("v1/auth/register") suspend fun register(@Body body: Registration)
-  @POST("v1/auth/refresh") suspend fun refresh(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/refresh") suspend fun refresh(@Body body: Map<String, String>,
+    @Header("X-Refresh-Request") requestId: String): SessionDto
   @POST("v1/auth/logout") suspend fun logout(@Body body: Map<String, String>)
   @GET("v1/auth/me") suspend fun me(): SessionDto
   @POST("v1/auth/context") suspend fun personal(@Body body: Map<String, String?>): SessionDto

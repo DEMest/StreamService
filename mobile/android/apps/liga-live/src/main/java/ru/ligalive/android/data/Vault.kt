@@ -1,6 +1,7 @@
 package ru.ligalive.android.data
 
 import android.content.Context
+import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties.*
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
@@ -32,7 +33,9 @@ internal fun validEnvelope(data: ByteArray) = data.size > 12 + 16
     }
   }
 
-  suspend fun read(): String? {
+  internal data class StoredRefresh(val token: String, val requestId: String)
+
+  internal suspend fun read(): StoredRefresh? {
     val data = store.data.first()[field] ?: return null
     if (!validEnvelope(data)) {
       clear()
@@ -41,7 +44,12 @@ internal fun validEnvelope(data: ByteArray) = data.size > 12 + 16
     return try {
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
       cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
-      cipher.doFinal(data, 12, data.size - 12).decodeToString()
+      val token = cipher.doFinal(data, 12, data.size - 12).decodeToString()
+      // Зашифрованная запись со случайным IV стабильна до атомарной замены.
+      // Одного JWT недостаточно, чтобы повторить запрос с тем же идентификатором.
+      val digest = java.security.MessageDigest.getInstance("SHA-256").digest(data)
+      val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+      StoredRefresh(token, Base64.encodeToString(digest, flags))
     } catch (_: java.security.GeneralSecurityException) {
       clear()
       null

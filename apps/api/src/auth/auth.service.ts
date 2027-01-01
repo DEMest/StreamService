@@ -267,9 +267,9 @@ export class AuthService {
    * (rotation: одновременно новый refresh, чтобы сессия скользила).
    * Идентификатор юзера/орги перечитывается из БД — права/слаг могли измениться.
    */
-  async refresh(rawRefresh: string, app = false) {
+  async refresh(rawRefresh: string, app = false, requestId?: string) {
     const payload = await this.verifyRefresh(rawRefresh);
-    if (payload.role === 'account' && this.accountSessions) return this.accountSessions.refresh(payload);
+    if (payload.role === 'account' && this.accountSessions) return this.accountSessions.refresh(payload, app ? requestId : undefined);
     // Обе роли из таблицы User обслуживаются одной веткой: роль всё равно
     // перечитывается из БД, поэтому разделять их незачем.
     if (payload.role === 'superadmin' || payload.role === AD_MANAGER_ROLE) {

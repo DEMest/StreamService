@@ -35,9 +35,9 @@ class SessionManager @Inject constructor(
   // Сервер меняет одноразовый refresh до ответа. Закрытие экрана не должно
   // отменять запрос или запись нового токена посередине ротации.
   private suspend fun rotate() = withContext(NonCancellable) {
-    val token = vault.read() ?: return@withContext
+    val stored = vault.read() ?: return@withContext
     try {
-      persist(api.refresh(mapOf("refreshToken" to token)))
+      persist(api.refresh(mapOf("refreshToken" to stored.token), stored.requestId))
     } catch (e: HttpException) {
       if (e.code() == 401) {
         access.token = null
@@ -67,7 +67,7 @@ class SessionManager @Inject constructor(
   }
 
   internal suspend fun logout() = lock.withLock {
-    val refresh = vault.read()
+    val refresh = vault.read()?.token
     vault.clear()
     access.token = null
     if (refresh != null) {

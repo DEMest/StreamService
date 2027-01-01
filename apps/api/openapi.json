@@ -227,6 +227,16 @@
         "operationId": "authRefresh",
         "parameters": [
           {
+            "name": "X-Refresh-Request",
+            "in": "header",
+            "description": "Идентификатор ротации аккаунта для приложений с refreshToken в теле. Повтор с тем же идентификатором доступен до 10 минут, пока не выполнена следующая ротация.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,

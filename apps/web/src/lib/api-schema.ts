@@ -5076,6 +5076,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description Идентификатор ротации аккаунта для приложений с refreshToken в теле. Повтор с тем же идентификатором доступен до 10 минут, пока не выполнена следующая ротация. */
+                "X-Refresh-Request"?: string;
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
             };
