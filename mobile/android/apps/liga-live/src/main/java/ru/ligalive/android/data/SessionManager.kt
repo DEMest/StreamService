@@ -21,9 +21,12 @@ class SessionManager @Inject constructor(
   private val api: Api, private val vault: Vault, private val access: Access
 ) {
   private val lock = Mutex()
+  // Ротация JWT не меняет сессию. Новый вход и выход отменяют повторы старых запросов.
+  @Volatile private var generation = 0L
 
   internal suspend fun save(session: SessionDto, contextChange: Boolean = false) = lock.withLock {
     persist(session, contextChange)
+    if (!contextChange) generation++
   }
 
   private suspend fun persist(session: SessionDto, contextChange: Boolean = false) {
@@ -48,16 +51,19 @@ class SessionManager @Inject constructor(
   }
 
   internal suspend fun <T> authorized(call: suspend () -> T): T {
+    val started = generation
     val previous = access.token
     return try {
       call()
     } catch (e: HttpException) {
       if (e.code() != 401) throw e
       lock.withLock {
+        if (started != generation) throw CancellationException("Сессия сменилась")
         if (previous == access.token) rotate()
+        currentCoroutineContext().ensureActive()
         if (access.token == null) throw e
+        call()
       }
-      call()
     }
   }
 
@@ -69,6 +75,7 @@ class SessionManager @Inject constructor(
   internal suspend fun logout() = lock.withLock {
     val refresh = vault.read()?.token
     vault.clear()
+    generation++
     access.token = null
     if (refresh != null) {
       try {

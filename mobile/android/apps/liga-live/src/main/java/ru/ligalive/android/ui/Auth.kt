@@ -1,6 +1,8 @@
 package ru.ligalive.android.ui
 
 import android.util.Patterns
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -65,6 +67,13 @@ internal fun Auth(
   onEnter: (String, String, String?) -> Unit, onVerify: (String) -> Unit = {},
   onContinue: () -> Unit = {}, modifier: Modifier = Modifier
 ) {
+  // Защищаем в том числе резервные коды. После входа возвращаем прежний режим окна.
+  val window = LocalActivity.current?.window
+  DisposableEffect(window) {
+    val added = window != null && window.attributes.flags and FLAG_SECURE == 0
+    if (added) window?.addFlags(FLAG_SECURE)
+    onDispose { if (added) window?.clearFlags(FLAG_SECURE) }
+  }
   var form by remember { mutableStateOf(AuthForm()) }
   val register = form.register
   fun switch() {

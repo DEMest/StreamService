@@ -17,11 +17,16 @@ val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 object Network {
   fun create(base: String, access: Access): Api {
-    val client = OkHttpClient.Builder().addInterceptor { chain ->
+    // Авторизация и профиль работают только с прямыми ответами API.
+    val client = OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
       val request = chain.request().newBuilder()
         .header("X-Client", "app")
         .header("X-Client-Version", "android/" + BuildConfig.VERSION_NAME)
-      access.token?.let { request.header("Authorization", "Bearer $it") }
+      when (chain.request().url.encodedPath) {
+        "/v1/auth/sign-in/start", "/v1/auth/sign-in/verify", "/v1/auth/register",
+        "/v1/auth/refresh", "/v1/auth/logout" -> Unit
+        else -> access.token?.let { request.header("Authorization", "Bearer $it") }
+      }
       chain.proceed(request.build())
     }.build()
     return Retrofit.Builder().baseUrl(base).client(client)

@@ -14,6 +14,22 @@ class ContractTest {
     "redScore":1,"blueScore":2,"revision":3,"liked":false,"likeCount":4,
     "hlsUrl":"/api/live.m3u8?key=test","quad":2,"recentActions":[]}"""
 
+  @Test fun sessionRequestsStayOnApiAndDoNotSendPreviousAccessToken() {
+    MockWebServer().use { server ->
+      val api = Network.create(server.url("/").toString(), Access().apply { token = "previous" })
+      server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/other"))
+      server.enqueue(MockResponse().setBody("{}"))
+      val error = assertThrows(retrofit2.HttpException::class.java) {
+        runBlocking { api.refresh(mapOf("refreshToken" to "test"), "a".repeat(43)) }
+      }
+      assertEquals(302, error.code())
+      assertEquals(1, server.requestCount)
+      assertNull(server.takeRequest().getHeader("Authorization"))
+      runBlocking { api.me() }
+      assertEquals("Bearer previous", server.takeRequest().getHeader("Authorization"))
+    }
+  }
+
   @Test fun repeatedFiltersAndCursor() {
     MockWebServer().use { server ->
       server.enqueue(MockResponse().setBody("""{"items":[$card],"nextCursor":"second"}"""))

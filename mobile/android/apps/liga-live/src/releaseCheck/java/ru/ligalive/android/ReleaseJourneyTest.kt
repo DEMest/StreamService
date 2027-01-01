@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import android.app.job.JobScheduler
 import android.content.res.Configuration
 import android.os.Build
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -57,10 +58,14 @@ class ReleaseJourneyTest {
     if (Build.VERSION.SDK_INT >= 33) {
       runner.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
     }
-    await(hasSetTextAction()).performTextInput("viewer@example.org")
+    val window = ui.activity.window
+    await(hasSetTextAction())
+    ui.runOnIdle { assertTrue(window.attributes.flags and FLAG_SECURE != 0) }
+    ui.onAllNodes(hasSetTextAction())[0].performTextInput("viewer@example.org")
     ui.onAllNodes(hasSetTextAction())[1].performTextInput(secret)
     ui.onNodeWithText("Войти").performScrollTo().activate()
     await(hasContentDescription("Профиль"))
+    ui.runOnIdle { assertEquals(0, window.attributes.flags and FLAG_SECURE) }
     // Отдельный клиент стенда не изменяет refresh-токен приложения.
     val photoAccess = Access()
     val photoApi = Network.create(BuildConfig.API, photoAccess)

@@ -2,7 +2,9 @@ package ru.ligalive.android
 
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -10,6 +12,31 @@ import ru.ligalive.android.data.*
 import ru.ligalive.android.data.dto.SessionDto
 
 class SessionRotationTest {
+  @Test fun unauthorizedRequestCannotRetryAfterAnotherLogin() {
+    assumeTrue(BuildConfig.APPLICATION_ID in setOf("ru.ligalive.android.demo.ci", "ru.ligalive.android.release.demo.ci"))
+    val access = Access().apply { token = "first" }
+    val vault = Vault(InstrumentationRegistry.getInstrumentation().targetContext)
+    val sessions = SessionManager(Network.create(BuildConfig.API, access), vault, access)
+    runBlocking {
+      var calls = 0
+      try {
+        sessions.authorized {
+          calls++
+          if (calls == 1) {
+            sessions.save(SessionDto(accessToken = "second", refreshToken = "next"))
+            throw retrofit2.HttpException(retrofit2.Response.error<Unit>(401, "".toResponseBody()))
+          }
+        }
+        fail("Запрос предыдущего зрителя повторён")
+      } catch (_: CancellationException) {
+        assertEquals(1, calls)
+        assertEquals("second", access.token)
+      } finally {
+        vault.clear()
+      }
+    }
+  }
+
   @Test fun lostResponseReusesRequestIdAcrossRestartOnlyUntilSaved() {
     assumeTrue(BuildConfig.APPLICATION_ID in setOf("ru.ligalive.android.demo.ci", "ru.ligalive.android.release.demo.ci"))
     val context = InstrumentationRegistry.getInstrumentation().targetContext
