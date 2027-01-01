@@ -13,4 +13,7 @@ interface AccountRepository {
   suspend fun accept(version: String): Account
   suspend fun logout()
   suspend fun profile(): Profile
+  suspend fun rename(name: String): Profile
+  suspend fun avatar(): ByteArray
+  suspend fun setAvatar(jpeg: ByteArray?)
 }

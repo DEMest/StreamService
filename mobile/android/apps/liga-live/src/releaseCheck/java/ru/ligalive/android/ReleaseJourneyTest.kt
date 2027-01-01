@@ -1,6 +1,9 @@
 package ru.ligalive.android
 
 import android.app.NotificationManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.app.job.JobScheduler
 import android.content.res.Configuration
 import android.os.Build
@@ -57,6 +60,38 @@ class ReleaseJourneyTest {
     await(hasSetTextAction()).performTextInput("viewer@example.org")
     ui.onAllNodes(hasSetTextAction())[1].performTextInput(secret)
     ui.onNodeWithText("Войти").performScrollTo().activate()
+    await(hasContentDescription("Профиль"))
+    // Отдельный клиент стенда не изменяет refresh-токен приложения.
+    val photoAccess = Access()
+    val photoApi = Network.create(BuildConfig.API, photoAccess)
+    val account = DefaultAccountRepository(photoApi, SessionManager(photoApi, Vault(context), photoAccess))
+    runBlocking {
+      photoAccess.token = requireNotNull(photoApi.login(mapOf("login" to "viewer@example.org", "password" to secret)).accessToken)
+      val photo = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+      for (color in listOf(android.graphics.Color.RED, android.graphics.Color.BLUE)) {
+        photo.eraseColor(color)
+        val jpeg = ByteArrayOutputStream().use { out ->
+          check(photo.compress(Bitmap.CompressFormat.JPEG, 90, out))
+          out.toByteArray()
+        }
+        account.setAvatar(jpeg)
+        val bytes = account.avatar()
+        val pixel = BitmapFactory.decodeByteArray(bytes, 0, bytes.size).getPixel(0, 0)
+        assertEquals(color == android.graphics.Color.BLUE, android.graphics.Color.blue(pixel) > 200)
+      }
+    }
+    await(hasContentDescription("Профиль")).activate()
+    await(hasContentDescription("Фото профиля"))
+    click("Удалить фото")
+    await(hasText("Удалить фото профиля?"))
+    ui.onAllNodesWithText("Удалить фото").onLast().activate()
+    await(hasText("Добавить фото"))
+    runBlocking { assertNull(account.profile().avatarUrl) }
+    click("Изменить имя")
+    ui.onNode(hasSetTextAction()).performTextReplacement("Анна на трибуне")
+    await(hasText("Сохранить") and isEnabled()).activate()
+    await(hasText("Анна на трибуне") and !hasSetTextAction())
+    await(hasContentDescription("Афиша")).activate()
     click("В эфире")
     click("Тестирование Android — Liga Live")
     click("В избранное")
@@ -112,12 +147,12 @@ class ReleaseJourneyTest {
     click("Ковёр 2")
     click("  Чат эфира")
     await(hasText("Здесь пока нет сообщений"))
-    await(hasText("Вы пишете как Зритель стенда"))
+    await(hasText("Вы пишете как Анна на трибуне"))
     ui.onAllNodes(hasSetTextAction()).assertCountEquals(1)
     ui.onNode(hasSetTextAction()).performTextInput("Live test")
     await(hasText("Отправить") and isEnabled()).activate()
     await(hasText("Live test") and !hasSetTextAction())
-    await(hasText("Зритель стенда")).assertIsDisplayed()
+    await(hasText("Анна на трибуне")).assertIsDisplayed()
     closeSheet()
     await(hasContentDescription("На весь экран")).activate()
     val activity = ui.activity

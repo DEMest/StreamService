@@ -16,7 +16,7 @@ data class SessionDto(
 )
 
 @Serializable
-data class ProfileDto(val displayName: String, val email: String, val avatarUrl: String? = null)
+data class ProfileDto(val displayName: String, val email: String, val avatarUrl: String? = null, val publicId: String? = null)
 
 @Serializable
 data class Consent(val consentVersion: String, val consent: Boolean = true)

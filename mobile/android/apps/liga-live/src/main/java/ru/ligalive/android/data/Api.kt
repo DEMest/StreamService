@@ -46,6 +46,10 @@ interface Api {
   @GET("v1/auth/me") suspend fun me(): SessionDto
   @POST("v1/auth/context") suspend fun personal(@Body body: Map<String, String?>): SessionDto
   @POST("v1/auth/consent") suspend fun accept(@Body body: Consent): AccountDto
+  @PATCH("v1/me") suspend fun rename(@Body body: Map<String, String>): ProfileDto
+  @GET("v1/me/avatar") suspend fun avatar(): okhttp3.ResponseBody
+  @Multipart @PUT("v1/me/avatar") suspend fun uploadAvatar(@Part file: okhttp3.MultipartBody.Part)
+  @DELETE("v1/me/avatar") suspend fun deleteAvatar()
   @GET("v1/me") suspend fun profile(): ProfileDto
   @GET("v1/public/events/{event}/bouts/{id}/highlights")
   suspend fun highlights(@Path("event") event: String, @Path("id") id: String): HighlightsDto

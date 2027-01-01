@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -30,7 +29,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.*
-import coil.compose.AsyncImage
 import ru.ligalive.android.MainActivity
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.Bout
@@ -201,7 +199,7 @@ private fun Home(
       composable("profile") {
         LaunchedEffect(profile) { profile.refresh() }
         ProfileScreen(account.copy(busy = account.busy || auth.busy, failure = auth.failure ?: account.failure),
-          profile::refresh, { clearSession(); logout() })
+          profile::refresh, profile::rename, profile::setAvatar, { clearSession(); logout() })
       }
     }
     if (!hidden && mini != null) ReturnToLive(mini, players[mini.number]) {
@@ -219,31 +217,6 @@ private fun Home(
         }
       }
     })
-  }
-}
-
-@Composable
-private fun ProfileScreen(s: ProfileUiState, retry: () -> Unit, logout: () -> Unit, modifier: Modifier = Modifier) {
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Dimens.large),
-    verticalArrangement = Arrangement.spacedBy(Dimens.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
-    Brand(Modifier.align(Alignment.Start))
-    Text(stringResource(R.string.profile), Modifier.align(Alignment.Start), fontSize = LigaType.heading,
-      fontWeight = Extra, letterSpacing = LigaType.headingTracking)
-    if (s.busy) LinearProgressIndicator()
-    Hint(s.failure.message(), retry)
-    s.profile?.let { profile ->
-      Column(Modifier.widthIn(max = Dimens.dockMax).fillMaxWidth().background(Field, LigaShapes.video)
-        .padding(Dimens.screen), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
-        Box(Modifier.size(Dimens.profileAvatar).clip(CircleShape).background(Ice), contentAlignment = Alignment.Center) {
-          Text(profile.displayName.take(1).uppercase(), fontSize = LigaType.authTitle, fontWeight = Extra)
-          profile.avatarUrl?.let { AsyncImage(media(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        }
-        Text(profile.displayName, fontSize = LigaType.title, fontWeight = Extra)
-        Text(profile.email, color = Gray)
-      }
-    }
-    Box(Modifier.widthIn(max = Dimens.dockMax)) { Primary(stringResource(R.string.logout), !s.busy, logout) }
   }
 }
 

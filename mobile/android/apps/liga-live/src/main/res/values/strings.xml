@@ -200,4 +200,16 @@
   <string name="confirm_delete">Удалить комментарий?</string>
   <string name="keep_comment">Отмена</string>
   <string name="close_discussion">Закрыть</string>
+  <string name="edit_name">Изменить имя</string>
+  <string name="chat_name_hint">Это имя увидят зрители в чате турнира.</string>
+  <string name="profile_save">Сохранить</string>
+  <string name="profile_cancel">Отмена</string>
+  <string name="profile_photo">Фото профиля</string>
+  <string name="add_photo">Добавить фото</string>
+  <string name="replace_photo">Заменить фото</string>
+  <string name="remove_photo">Удалить фото</string>
+  <string name="remove_photo_question">Удалить фото профиля?</string>
+  <string name="invalid_photo">Не удалось открыть фото. Выберите другое изображение.</string>
+  <string name="profile_number">ID %1$s · Скопировать</string>
+  <string name="profile_copied">ID %1$s скопирован</string>
 </resources>

@@ -25,6 +25,9 @@ class SessionViewModelTest {
       override suspend fun accept(version: String) = Account(false, version)
       override suspend fun register(email: String, password: String, name: String) = error("unused")
       override suspend fun logout() = Unit
+      override suspend fun rename(name: String): Profile = error("unused")
+      override suspend fun avatar(): ByteArray = error("unused")
+      override suspend fun setAvatar(jpeg: ByteArray?) = error("unused")
       override suspend fun profile() = profileResponse.await()
     }
     val repository = object : FeedRepository {
@@ -41,7 +44,7 @@ class SessionViewModelTest {
     instrumentation.runOnMainSync {
       auth = AuthViewModel(RestoreAccount(account), Login(account), Register(account), AcceptConsent(account), Logout(account))
       feed = FeedViewModel(ToggleBoutLike(repository), ObserveScores(repository), LoadFeed(repository))
-      profile = ProfileViewModel(LoadProfile(account))
+      profile = ProfileViewModel(account)
       assertEquals(Stage.Login, auth.ui.value.stage)
       auth.enter("test@example.org", "example-only", null)
       assertEquals("v2", auth.ui.value.consentVersion)

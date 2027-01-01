@@ -5,7 +5,7 @@ import java.time.format.DateTimeParseException
 import ru.ligalive.android.domain.model.*
 
 internal fun AccountDto.toDomain() = Account(needsConsent, consentVersion, id = id)
-internal fun ProfileDto.toDomain() = Profile(displayName, email, avatarUrl)
+internal fun ProfileDto.toDomain() = Profile(displayName, email, avatarUrl, publicId)
 internal fun OptionsDto.toDomain() = Options(sports, regionCodes, birthYears)
 internal fun LikeDto.toDomain() = Like(liked, likeCount)
 internal fun ScoreDto.toDomain() = BoutUpdate(id, revision, Score(redScore, blueScore), status.toBoutStatus(),

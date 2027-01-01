@@ -1,6 +1,9 @@
 package ru.ligalive.android.data
 
 import javax.inject.Inject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import ru.ligalive.android.data.dto.*
 import ru.ligalive.android.domain.model.*
 import ru.ligalive.android.domain.repository.AccountRepository
@@ -51,6 +54,23 @@ class DefaultAccountRepository @Inject constructor(
   }
 
   override suspend fun logout() = repositoryCall { sessions.logout() }
+
+  override suspend fun rename(name: String) = repositoryCall {
+    sessions.authorized { api.rename(mapOf("displayName" to name.trim())) }.toDomain()
+  }
+
+  override suspend fun avatar() = repositoryCall {
+    sessions.authorized { api.avatar() }.use { it.bytes() }
+  }
+
+  override suspend fun setAvatar(jpeg: ByteArray?) = repositoryCall {
+    sessions.authorized {
+      if (jpeg == null) api.deleteAvatar() else {
+        val file = jpeg.toRequestBody("image/jpeg".toMediaType())
+        api.uploadAvatar(MultipartBody.Part.createFormData("file", "avatar.jpg", file))
+      }
+    }
+  }
 
   override suspend fun profile() = repositoryCall {
     sessions.authorized { api.profile() }.toDomain()

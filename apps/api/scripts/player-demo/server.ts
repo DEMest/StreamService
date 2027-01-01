@@ -13,6 +13,7 @@ import { SourcesModule } from '../../src/catalog/sources.module';
 import { configureApi } from '../../src/common/api/configure-api';
 import { PrismaModule } from '../../src/prisma/prisma.module';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { S3Service } from '../../src/storage/s3.service';
 import { StorageModule } from '../../src/storage/storage.module';
 import { ThumbnailModule } from '../../src/thumbnail/thumbnail.module';
 import { EventFeedController, GlobalBoutsController } from '../../src/event/event-feed.controller';
@@ -40,6 +41,19 @@ async function start() {
     throw new Error('Используйте pnpm demo:start');
   }
   const app = await NestFactory.create(DemoModule, { logger: ['error'], abortOnError: false });
+  // У локального стенда нет S3. Проверка и обработка фото остаются штатными.
+  const storage = app.get(S3Service);
+  const photos = new Map<string, Buffer>();
+  storage.putObject = async (key, body) => {
+    if (!key.startsWith('images/account/')) throw new Error('Стенд принимает только фото профиля');
+    photos.set(key, body);
+  };
+  storage.getObjectBuffer = async key => {
+    const data = photos.get(key);
+    if (!data) throw new Error('Фото не найдено');
+    return data;
+  };
+  storage.deleteObject = async key => { photos.delete(key); };
   const db = app.get(PrismaService);
   const archives = await seed(db, process.env.MODE === 'composite', process.env.VIEWER_PASSWORD!);
   app.use(cookieParser());

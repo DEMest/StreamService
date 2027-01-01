@@ -15,6 +15,13 @@ class AccountTest {
   private val account = Account(true, "v2")
   private val profile = Profile("Иван", "test@example.org")
 
+  @Test fun profileNameRequiresVisibleTextAndRespectsServerLimit() {
+    assertFalse(validProfileName("   "))
+    assertTrue(validProfileName(" А "))
+    assertTrue(validProfileName("я".repeat(80)))
+    assertFalse(validProfileName("я".repeat(81)))
+  }
+
   @Test fun accountOperationsKeepVersionAndPasswordAndTrimOnlyPublicFields() = runBlocking {
     val calls = mutableListOf<String>()
     val repository = object : AccountRepository {
@@ -38,6 +45,9 @@ class AccountTest {
         return account.copy(needsConsent = false)
       }
       override suspend fun logout() { calls += "logout" }
+      override suspend fun rename(name: String): Profile = error("unused")
+      override suspend fun avatar(): ByteArray = error("unused")
+      override suspend fun setAvatar(jpeg: ByteArray?) = error("unused")
       override suspend fun profile() = this@AccountTest.profile
     }
     assertEquals(Stage.Login, RestoreAccount(repository)().toAuthState().stage)
