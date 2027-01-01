@@ -155,7 +155,7 @@ cd mobile/android
 
 ## Подготовка релиза
 
-Нужны JDK 21, `ANDROID_HOME`, Android SDK 36, Build Tools 35.0.0 и OpenSSL.
+Нужны JDK 21, `ANDROID_HOME`, Android SDK 36, Build Tools 35.0.0, Python 3 и OpenSSL.
 Перед выпуском обновите `versionCode` и `versionName` в
 [`apps/liga-live/build.gradle.kts`](apps/liga-live/build.gradle.kts).
 Для обновления установленного приложения используйте тот же ключ подписи.
@@ -186,7 +186,9 @@ bash release.sh "$HOME/.gradle/liga-live/signing.properties"
 Сценарий собирает APK и Android App Bundle с R8 и удалением неиспользуемых
 ресурсов, запускает JVM-тесты и lint для release. Он проверяет имя пакета,
 уровни SDK, отсутствие отладки, выравнивание APK, подпись v2/v3 и совпадение
-сертификатов APK и AAB. Без `-PligaSigningFile` обычный Gradle создаёт
+сертификатов APK и AAB. Проверка отклоняет APK с разрешённым резервным
+копированием или открытым HTTP. В обоих пакетах она ищет известные адреса
+стенда, тестовый аккаунт, файлы подписи и заголовки закрытых ключей. Без `-PligaSigningFile` обычный Gradle создаёт
 неподписанные release-артефакты. Подпись debug для release не используется.
 
 Сохраните вместе следующие файлы из `apps/liga-live/build/outputs/`

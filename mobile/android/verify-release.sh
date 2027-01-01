@@ -14,6 +14,23 @@ grep -q 'Verified using v2 scheme .*: true' <<< "$signature"
 grep -q 'Verified using v3 scheme .*: true' <<< "$signature"
 manifest=$("$tools/aapt" dump xmltree "$apk" AndroidManifest.xml)
 grep -Eq 'android:usesCleartextTraffic.*0x0$' <<< "$manifest"
+grep -Eq 'android:allowBackup.*0x0$' <<< "$manifest"
+# Проверяем содержимое обоих пакетов без вывода найденных значений в CI.
+python3 - "$apk" "$bundle" <<'PYTHON'
+import re
+import sys
+import zipfile
+
+markers = re.compile(rb'http://(?:10\.0\.2\.2|127\.0\.0\.1|localhost):(?:3000|3001|3101)\b'
+                     rb'|viewer@example\.org|android-player-demo|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')
+for path in sys.argv[1:]:
+    with zipfile.ZipFile(path) as package:
+        for name in package.namelist():
+            if name.lower().endswith(('.jks', '.p12', '.keystore', '/.env', 'signing.properties')):
+                sys.exit('В релиз попал файл конфигурации или ключей')
+            if markers.search(package.read(name)):
+                sys.exit('В релизе найден маркер стенда или закрытого ключа')
+PYTHON
 badging=$("$tools/aapt" dump badging "$apk")
 grep -q "^package: name='ru.ligalive.android' " <<< "$badging"
 grep -q "^sdkVersion:'26'" <<< "$badging"
