@@ -94,6 +94,19 @@ jobs:
 
       - name: Плеер — single
         run: bash mobile/android/check-player.sh single
+      # На API 33 после теста PiP следующий прогон может потерять ввод во всех Activity.
+      - name: Перезагрузить эмулятор Android 13 между режимами
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && matrix.api == 33 }}
+        timeout-minutes: 4
+        run: |
+          adb reboot
+          adb wait-for-disconnect
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb reverse tcp:3101 tcp:3101
       - name: Плеер — composite
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
         run: bash mobile/android/check-player.sh composite
