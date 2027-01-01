@@ -46,7 +46,10 @@ private fun Input(
     Text(label, fontSize = LigaType.bodySmall, color = Gray)
     TextField(value, change, Modifier.fillMaxWidth().heightIn(min = Dimens.inputHeight), singleLine = true,
       placeholder = { Text(placeholder) },
-      visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
+      visualTransformation = when (type) {
+        KeyboardType.Password, KeyboardType.NumberPassword -> PasswordVisualTransformation()
+        else -> VisualTransformation.None
+      },
       keyboardOptions = KeyboardOptions(keyboardType = type,
         imeAction = if (type == KeyboardType.Text || type == KeyboardType.Email) ImeAction.Next else ImeAction.Done),
       shape = LigaShapes.field, colors = TextFieldDefaults.colors(

@@ -31,6 +31,24 @@ class LigaUiTest {
   private val bout = Bout("b", "e", "Кубок", "Самбо", BoutStatus.Finished,
     score = Score(3, 1), revision = 2, like = Like(false, 0))
 
+  @Test fun emailCodeIsMaskedAndRequiresSixDigits() {
+    var verified: String? = null
+    val challenge = EmailChallenge("challenge", "client", "a***@example.org")
+    compose.setContent {
+      LigaTheme {
+        Auth(AuthUiState(stage = Stage.Login, challenge = challenge), {}, {}, {}, { _, _, _ -> },
+          onVerify = { verified = it })
+      }
+    }
+    val field = compose.onNode(hasSetTextAction())
+    field.performTextInput("12345")
+    text(R.string.login).assertIsNotEnabled()
+    field.performTextInput("6")
+    field.assert(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Password))
+    text(R.string.login).performScrollTo().assertIsEnabled().performClick()
+    compose.runOnIdle { assertEquals("123456", verified) }
+  }
+
   @Test fun loginRequiresValidEmailAndPassword() {
     var login: String? = null
     compose.setContent {
