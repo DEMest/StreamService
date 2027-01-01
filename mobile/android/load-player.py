@@ -75,6 +75,9 @@ async def run(mode, minutes):
           continue
         if not line:
           raise RuntimeError("Потеряно подключение к logcat")
+        if line.startswith("first_frame_ms "):
+          print(mode, line, flush=True)
+          continue
         if not line.split()[0].isdigit():
           continue
         elapsed = int(line.split()[0])

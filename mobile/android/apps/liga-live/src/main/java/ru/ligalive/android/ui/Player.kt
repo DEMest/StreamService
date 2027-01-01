@@ -184,7 +184,6 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
     player.setMediaItem(MediaItem.fromUri(media(video.hlsUrl)))
     player.volume = if (live) 0f else 1f
     playback.configureVideo(preview)
-    player.prepare()
     onDispose {
       player.removeListener(playback)
       player.release()
@@ -192,8 +191,16 @@ internal fun rememberPlayback(video: Video, live: Boolean, preview: Boolean = fa
   }
   LaunchedEffect(playback, preview) { playback.configureVideo(preview) }
   LifecycleStartEffect(player) {
+    if (player.playbackState == Player.STATE_IDLE && playback.failure == null) {
+      if (live && playback.playing) player.seekToDefaultPosition()
+      player.prepare()
+    }
     if (playback.playing) player.play()
-    onStopOrDispose { player.pause() }
+    onStopOrDispose {
+      // Пауза не останавливает обновление live HLS. В видимом PiP экран остаётся STARTED.
+      player.pause()
+      if (live) player.stop()
+    }
   }
   val owner = LocalLifecycleOwner.current
   LaunchedEffect(owner, playback) {

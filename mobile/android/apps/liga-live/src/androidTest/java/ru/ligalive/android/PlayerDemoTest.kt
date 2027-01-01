@@ -8,7 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -24,7 +26,7 @@ import ru.ligalive.android.ui.broadcast.*
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerDemoTest {
-  @get:Rule val compose = createComposeRule()
+  @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
   private var players = emptyMap<Int, Playback>()
 
   // Замеряем полосу по всей ширине кадра. Проверка одного пикселя пропустила бы
@@ -157,12 +159,30 @@ class PlayerDemoTest {
     val sources = if (mode == "single") 4 else 1
     assertEquals(listOf(1, 2, 3, 4), mats.map { it.number })
     assertEquals(sources, mats.map { it.video?.hlsUrl }.distinct().size)
+    val opened = SystemClock.elapsedRealtime()
+    val firstFrames = mutableSetOf<Playback>()
     var state by mutableStateOf(BroadcastState(Broadcast(event.id, mats), number = 1, loading = false))
     compose.setContent {
       LigaTheme {
         val grid = rememberLazyGridState()
         val current = rememberBroadcastPlayers(state, grid, !state.expanded, active = true)
         SideEffect { players = current }
+        if (load != null) {
+          current.values.distinct().forEach { playback ->
+            DisposableEffect(playback) {
+              val listener = object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                  if (firstFrames.add(playback)) {
+                    val elapsed = SystemClock.elapsedRealtime() - opened
+                    android.util.Log.i("LigaLoad", "first_frame_ms $elapsed")
+                  }
+                }
+              }
+              playback.player.addListener(listener)
+              onDispose { playback.player.removeListener(listener) }
+            }
+          }
+        }
         if (!state.expanded) {
           MatGrid(state, grid, current, { state = state.copy(number = it, expanded = true) }, {}, Modifier.fillMaxSize())
         } else {
@@ -176,11 +196,23 @@ class PlayerDemoTest {
     }
     checkGrid(sources)
     if (load != null) {
+      compose.runOnIdle { assertEquals(sources, firstFrames.size) }
       require(load in 1..60)
       measureGrid(load, sources)
       checkGrid(sources)
       return
     }
+    val scenario = compose.activityRule.scenario
+    scenario.moveToState(Lifecycle.State.CREATED)
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+      assertEquals(sources, players.values.distinct().size)
+      players.values.distinct().forEach {
+        assertEquals(Player.STATE_IDLE, it.player.playbackState)
+        assertFalse(it.player.playWhenReady)
+      }
+    }
+    scenario.moveToState(Lifecycle.State.RESUMED)
+    checkGrid(sources)
     fun checkSound(number: Int) {
       compose.waitUntil(15000) {
         compose.runOnIdle {
