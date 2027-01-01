@@ -112,20 +112,21 @@ internal fun MatGrid(state: BroadcastState, grid: LazyGridState, players: Map<In
           .border(if (active) Dimens.activeStroke else Dimens.stroke, if (active) Blue else Outline, LigaShapes.card)
           .clickable { open(mat.number) }) {
           val playback = players[mat.number]
+          val placeholder = mat.video == null || playback?.failure != null
           if (mat.video != null && playback != null) {
             val layer = layers[playback]
             when {
-              playback.failure != null -> NoVideo(mat)
+              playback.failure != null -> NoVideo(mat, grid = true)
               layer != null -> SharedFrame(layer, mat.video.quad)
               else -> PlayerBox(mat.video, playback, false, {}, controls = false)
             }
-          } else if (mat.video == null) NoVideo(mat)
+          } else if (mat.video == null) NoVideo(mat, grid = true)
           Text(stringResource(R.string.mat_title, mat.number.toString()), Modifier.padding(end = Dimens.buttonHeight).padding(Dimens.compact).background(if (active) Blue else Ink.copy(alpha = .8f), LigaShapes.field)
               .padding(horizontal = Dimens.small, vertical = Dimens.tiny),
             color = Color.White, fontWeight = Bold, fontSize = LigaType.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
           IconButton({ sound(mat.number) }, Modifier.align(Alignment.TopEnd), enabled = mat.video != null) {
             Glyph(if (audible) "volume" else "mute", stringResource(if (audible) R.string.mute else R.string.unmute),
-              tint = Panel, size = Dimens.smallIcon)
+              tint = if (placeholder) Gray else Panel, size = Dimens.smallIcon)
           }
           mat.current?.let {
             val score = if (height < Dimens.tileMinHeight * 2) {
@@ -159,9 +160,10 @@ private fun SharedFrame(layer: GraphicsLayer, quad: Int?) {
 }
 
 @Composable
-internal fun NoVideo(mat: BroadcastMat) {
-  Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-    mat.current?.score?.let { Text(stringResource(R.string.score, it.red, it.blue), color = Panel, fontWeight = Bold) }
-    Text(stringResource(if (mat.current == null) R.string.waiting_live else R.string.score_only), fontSize = LigaType.caption, color = Outline)
-  }
+internal fun NoVideo(mat: BroadcastMat, grid: Boolean = false) {
+  VideoPlaceholder(
+    stringResource(if (mat.current == null) R.string.waiting_live else R.string.score_only),
+    grid = grid,
+    score = mat.current?.score?.let { stringResource(R.string.score, it.red, it.blue) }
+  )
 }

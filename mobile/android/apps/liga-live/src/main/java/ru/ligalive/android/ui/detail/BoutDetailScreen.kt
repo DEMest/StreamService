@@ -134,21 +134,21 @@ private fun BoutVideo(
   val failure = playback?.failure
   Box(Modifier.fillMaxWidth().then(size).clip(if (hidden) androidx.compose.ui.graphics.RectangleShape else LigaShapes.video)
     .background(Ink), contentAlignment = Alignment.Center) {
-    CompositionLocalProvider(LocalContentColor provides Panel) {
-      val video = b.video
+    val video = b.video
+    val foreground = if (failure == null && (video == null || playback == null)) Ink else Panel
+    CompositionLocalProvider(LocalContentColor provides foreground) {
       when {
         failure != null -> VideoErrorContent(failure, playback::retry)
         video != null && playback != null -> Box(Modifier.fillMaxSize()) {
           PlayerBox(video, playback, hidden, toggle)
         }
-        else -> {
-          Asset("rings", Modifier.size(Dimens.videoPlaceholder))
-          Text(stringResource(if (b.status == BoutStatus.Waiting) R.string.waiting_start else R.string.video_unavailable),
-            Modifier.background(Ink).padding(Dimens.compact))
-        }
+        else -> VideoPlaceholder(
+          stringResource(if (b.status == BoutStatus.Waiting) R.string.waiting_start else R.string.video_unavailable),
+          inset = Dimens.buttonHeight
+        )
       }
       if (hidden && (failure != null || video == null)) {
-        TextButton(toggle, Modifier.align(Alignment.BottomEnd)) { Text(stringResource(R.string.return_button), color = Panel) }
+        TextButton(toggle, Modifier.align(Alignment.BottomEnd)) { Text(stringResource(R.string.return_button), color = if (failure == null) Blue else Panel) }
       }
       if (!hidden && (failure == null || finished)) {
         val controlsHeight = if (finished && playback != null) Dimens.archiveControls else Dimens.none
@@ -165,7 +165,7 @@ private fun BoutVideo(
           }
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Outline) }
-            Text(stringResource(R.string.chat), color = Panel, fontSize = LigaType.caption)
+            Text(stringResource(R.string.chat), color = foreground, fontSize = LigaType.caption)
           }
           if (finished) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

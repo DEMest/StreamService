@@ -58,7 +58,7 @@ internal fun VerticalLive(bout: Bout?, modifier: Modifier = Modifier, close: () 
       PlayerBox(video, playback, true, {}, controls = false)
     }
     if (playback == null || !playback.ready || playback.failure != null) {
-      Asset("vertical_rings", Modifier.size(Dimens.verticalPlaceholder), stringResource(R.string.waiting_stream))
+      VideoPlaceholder(stringResource(if (playback?.failure == null) R.string.waiting_stream else R.string.video_unavailable))
     }
   }
 }

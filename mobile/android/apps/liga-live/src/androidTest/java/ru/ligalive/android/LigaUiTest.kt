@@ -123,6 +123,20 @@ class LigaUiTest {
     }
   }
 
+  @Test fun waitingVideoKeepsMessageAndBrandOnPhone() {
+    compose.setContent {
+      LigaTheme {
+        CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+          Box(Modifier.requiredSize(288.dp, 162.dp)) {
+            VideoPlaceholder(androidx.compose.ui.res.stringResource(R.string.waiting_start), inset = Dimens.buttonHeight)
+          }
+        }
+      }
+    }
+    text(R.string.waiting_start).assertIsDisplayed()
+    compose.onNodeWithContentDescription(context.getString(R.string.app_name)).assertIsDisplayed()
+  }
+
   @Test fun compactGridKeepsFourMatsAndOpensSchedule() {
     showGrid(288, 260, 1.3f)
     for (number in 1..4) {
@@ -149,6 +163,7 @@ class LigaUiTest {
           sound = {}, modifier = Modifier)
       }
     }
+    text(R.string.waiting_live).assertIsDisplayed()
     compose.onNodeWithText(context.getString(R.string.mat_title, 3)).performClick()
     compose.runOnIdle { assertEquals(3, selected) }
   }

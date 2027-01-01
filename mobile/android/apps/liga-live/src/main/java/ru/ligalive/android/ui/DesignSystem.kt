@@ -45,10 +45,8 @@ internal object Dimens {
   val sidePanelWidth = 340.dp
   val wideLayout = 840.dp
   val catalogWide = 1080.dp
-  val videoPlaceholder = 148.dp
   val expandedMinHeight = 162.dp
   val scorePanelHeight = 230.dp
-  val verticalPlaceholder = 324.dp
   val archiveMinHeight = 340.dp
   val inputHeight = 52.dp
   val filterMaxHeight = 340.dp
