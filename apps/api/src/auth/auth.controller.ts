@@ -1,5 +1,5 @@
 import {
-  Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
+  BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiHeader,
@@ -114,8 +114,11 @@ export class AuthController {
     const app = fromBody.kind === 'ok';
     const raw = app ? fromBody.token : fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
-    const requestId = app && req.headers?.['x-refresh-request'];
-    const result = typeof requestId === 'string' && /^[A-Za-z0-9_-]{43}$/.test(requestId)
+    const requestId = app ? req.headers?.['x-refresh-request'] : undefined;
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId))) {
+      throw new BadRequestException('Некорректный идентификатор обновления сессии');
+    }
+    const result = typeof requestId === 'string'
       ? await this.auth.refresh(raw, true, requestId)
       : await this.auth.refresh(raw, app);
     return sessionBody(res, result, app);

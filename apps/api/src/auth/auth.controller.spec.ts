@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 
@@ -87,6 +87,21 @@ describe('AuthController', () => {
     expect(body).toMatchObject({ accessToken: 'a2', refreshToken: 'r2' });
     expect(res.cookie).not.toHaveBeenCalled();
     expect(res.clearCookie).not.toHaveBeenCalled();
+  });
+
+  it('не расходует токен при неверном идентификаторе повтора', async () => {
+    await expect(controller.refresh(req({ 'x-refresh-request': 'invalid' }),
+      { refreshToken: 'from-body' }, res as any)).rejects.toThrow(BadRequestException);
+    expect(auth.refresh).not.toHaveBeenCalled();
+  });
+
+  it('передаёт идентификатор повтора только для обновления приложения', async () => {
+    const id = 'a'.repeat(43);
+    auth.refresh.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', role: 'account' });
+    await controller.refresh(req({ 'x-refresh-request': id }), { refreshToken: 'app' }, res as any);
+    expect(auth.refresh).toHaveBeenLastCalledWith('app', true, id);
+    await controller.refresh(req({ 'x-refresh-request': id }, { refresh_token: 'web' }), {}, res as any);
+    expect(auth.refresh).toHaveBeenLastCalledWith('web', false);
   });
 
   it('refresh только из cookie без X-Client — токенов в body нет, cookie обновляются', async () => {
