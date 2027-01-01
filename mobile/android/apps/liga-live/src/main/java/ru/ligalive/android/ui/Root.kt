@@ -46,8 +46,23 @@ fun LigaRoot(vm: AuthViewModel, pip: Boolean) = LigaTheme {
       }
       Stage.Offline -> Column(Modifier.fillMaxSize().safeDrawingPadding().padding(Dimens.screen), verticalArrangement = Arrangement.Center) {
         Text(stringResource(R.string.feed), fontSize = LigaType.heading, fontWeight = Bold)
-        Hint(s.failure.message(), vm::restore)
-        TextButton(vm::logout) { Text(stringResource(R.string.logout)) }
+        var confirming by remember { mutableStateOf(false) }
+        val owner = LocalLifecycleOwner.current
+        if (!confirming && s.failure == UiFailure.Offline) {
+          LaunchedEffect(owner, vm) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+              var interval = 3000L
+              while (true) {
+                kotlinx.coroutines.delay(interval)
+                vm.retryOffline()
+                interval = (interval * 2).coerceAtMost(30000L)
+              }
+            }
+          }
+        }
+        Hint(s.failure.message(), if (s.busy) null else vm::restore)
+        TextButton({ confirming = true }, enabled = !s.busy) { Text(stringResource(R.string.logout)) }
+        if (confirming) LogoutDialog({ confirming = false }, vm::logout)
       }
       Stage.Login, Stage.Consent -> Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
         Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter, vm::verify, vm::continueLogin,

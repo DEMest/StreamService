@@ -32,8 +32,10 @@ class SessionManager @Inject constructor(
     access.token = token
   }
 
-  private suspend fun rotate() {
-    val token = vault.read() ?: return
+  // Сервер меняет одноразовый refresh до ответа. Закрытие экрана не должно
+  // отменять запрос или запись нового токена посередине ротации.
+  private suspend fun rotate() = withContext(NonCancellable) {
+    val token = vault.read() ?: return@withContext
     try {
       persist(api.refresh(mapOf("refreshToken" to token)))
     } catch (e: HttpException) {

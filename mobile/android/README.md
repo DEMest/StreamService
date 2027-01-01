@@ -82,7 +82,7 @@ LIGA_TEST_API=http://127.0.0.1:3001/ ./gradlew :apps:liga-live:testDebugUnitTest
 ## Устройство клиента
 
 - `domain` содержит модели, правила выбора видео и обновления счёта, UseCase и интерфейсы репозиториев.
-- `data` реализует Retrofit, Socket.IO и обновление сессии. Access JWT живёт в памяти, refresh JWT хранится в DataStore с AES-GCM и ключом Android Keystore.
+- `data` реализует Retrofit, Socket.IO и обновление сессии. Access JWT живёт в памяти, refresh JWT хранится в DataStore с AES-GCM и ключом Android Keystore. При закрытии экрана уже начатая ротация refresh завершается вместе с записью нового токена. Если при запуске нет сети, клиент повторяет восстановление сессии, пока экран виден, с интервалом от 3 до 30 секунд.
 - `ui` содержит Compose и навигацию. За сессию отвечает `AuthViewModel`, за афишу и страницу турнира — `TournamentViewModel`, за ленту и счёт — `FeedViewModel`, за профиль — `ProfileViewModel`. Карточка и мультивью используют `BoutDetailViewModel` и `BroadcastViewModel`. Тексты находятся в `res/values/strings.xml`, размеры и стили — в `ui/DesignSystem.kt` и `ui/Theme.kt`. Фильтры существуют до выхода или завершения процесса. При повторном нажатии на вкладку ленты данные обновляются.
 - Видеоплеер использует Media3. В эфире звук изначально выключен. Для архива нужен ручной запуск. Список качества зависит от вариантов HLS.
 

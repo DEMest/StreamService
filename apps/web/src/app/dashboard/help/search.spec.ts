@@ -9,6 +9,7 @@ const articles = readdirSync(directory).filter(name => name.endsWith('.md')).map
 });
 
 it.each([
+  ['Как выйти из аккаунта на Android?', 'account-security'],
   ['Как изменить имя и фото в профиле на Android?', 'account-security'],
   ['Аккаунт организации уязвим, как привязать почту?', 'account-security'],
   ['Как выйти на всех других устройствах?', 'account-security'],

@@ -74,6 +74,17 @@ class AuthViewModel @Inject constructor(
     submit { restoreAccount().toAuthState() }
   }
 
+  fun retryOffline() {
+    val current = state.value
+    if (current.stage != Stage.Offline || current.busy || current.failure != UiFailure.Offline) return
+    task = viewModelScope.launch {
+      state.update { it.copy(busy = true) }
+      runUiTask({ failure -> state.update { it.failed(failure) } }) {
+        state.value = restoreAccount().toAuthState()
+      }
+    }
+  }
+
   fun enter(email: String, password: String, name: String?) = submit {
     if (name == null) login(email, password).toAuthState()
     else {

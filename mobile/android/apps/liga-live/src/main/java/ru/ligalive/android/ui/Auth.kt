@@ -97,7 +97,9 @@ internal fun Auth(
       Text(stringResource(R.string.review_documents))
       Agreement(form.agreed) { form = form.copy(agreed = it) }
       Primary(stringResource(R.string.continue_button), form.agreed && !s.busy, onAccept)
-      TextButton(onLogout) { Text(stringResource(R.string.logout)) }
+      var confirming by remember { mutableStateOf(false) }
+      if (confirming) LogoutDialog({ confirming = false }, onLogout)
+      TextButton({ confirming = true }, enabled = !s.busy) { Text(stringResource(R.string.logout)) }
     } else {
       AccountFields(s, form, { form = it }, ::switch, onEnter)
     }

@@ -155,9 +155,22 @@ internal fun ProfileScreen(
           }
         }
       }
-      TextButton(logout, Modifier.fillMaxWidth(), enabled = !busy) {
+      var confirming by remember { mutableStateOf(false) }
+      if (confirming) LogoutDialog({ confirming = false }, logout)
+      TextButton({ confirming = true }, Modifier.fillMaxWidth(), enabled = !busy) {
         Text(stringResource(R.string.logout), color = Gray)
       }
     }
   }
+}
+
+@Composable
+internal fun LogoutDialog(dismiss: () -> Unit, logout: () -> Unit) {
+  AlertDialog(onDismissRequest = dismiss,
+    title = { Text(stringResource(R.string.confirm_logout)) },
+    text = { Text(stringResource(R.string.logout_hint)) },
+    confirmButton = {
+      TextButton({ dismiss(); logout() }) { Text(stringResource(R.string.logout_here), color = Red) }
+    },
+    dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.profile_cancel)) } })
 }

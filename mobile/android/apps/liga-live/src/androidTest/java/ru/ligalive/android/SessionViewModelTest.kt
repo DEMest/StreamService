@@ -15,21 +15,45 @@ import ru.ligalive.android.ui.*
 class SessionViewModelTest {
   private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
+  private fun accountStub(profileResponse: CompletableDeferred<Profile>) = object : AccountRepository {
+    override suspend fun restore(): Account? = null
+    override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String): Account = error("Unexpected verification")
+    override suspend fun login(email: String, password: String) = Account(true, "v2")
+    override suspend fun accept(version: String) = Account(false, version)
+    override suspend fun register(email: String, password: String, name: String) = error("unused")
+    override suspend fun logout() = Unit
+    override suspend fun rename(name: String): Profile = error("unused")
+    override suspend fun avatar(): ByteArray = error("unused")
+    override suspend fun setAvatar(jpeg: ByteArray?) = error("unused")
+    override suspend fun profile() = profileResponse.await()
+  }
+
+  @Test fun offlineRestoreRetriesUntilConnectedAndStopsAtHome() {
+    var attempts = 0
+    val account = object : AccountRepository by accountStub(CompletableDeferred()) {
+      override suspend fun restore(): Account {
+        if (++attempts < 3) throw ru.ligalive.android.domain.RepositoryException(
+          ru.ligalive.android.domain.Failure.Offline, java.io.IOException())
+        return Account(false, "v2")
+      }
+    }
+    instrumentation.runOnMainSync {
+      val auth = AuthViewModel(RestoreAccount(account), Login(account), Register(account), AcceptConsent(account), Logout(account))
+      assertEquals(Stage.Offline, auth.ui.value.stage)
+      auth.retryOffline()
+      assertEquals(Stage.Offline, auth.ui.value.stage)
+      assertFalse(auth.ui.value.busy)
+      auth.retryOffline()
+      assertEquals(Stage.Home, auth.ui.value.stage)
+      auth.retryOffline()
+      assertEquals(3, attempts)
+    }
+  }
+
   @Test fun logoutClearsSavedSelectionAndCancelsPendingRequests() {
     val profileResponse = CompletableDeferred<Profile>()
     val feedResponse = CompletableDeferred<Page<Bout>>()
-    val account = object : AccountRepository {
-      override suspend fun restore(): Account? = null
-      override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String): Account = error("Unexpected verification")
-      override suspend fun login(email: String, password: String) = Account(true, "v2")
-      override suspend fun accept(version: String) = Account(false, version)
-      override suspend fun register(email: String, password: String, name: String) = error("unused")
-      override suspend fun logout() = Unit
-      override suspend fun rename(name: String): Profile = error("unused")
-      override suspend fun avatar(): ByteArray = error("unused")
-      override suspend fun setAvatar(jpeg: ByteArray?) = error("unused")
-      override suspend fun profile() = profileResponse.await()
-    }
+    val account = accountStub(profileResponse)
     val repository = object : FeedRepository {
       override suspend fun page(filters: Filters, cursor: String?) = feedResponse.await()
       override suspend fun options() = Options()

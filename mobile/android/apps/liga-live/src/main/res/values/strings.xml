@@ -212,4 +212,7 @@
   <string name="invalid_photo">Не удалось открыть фото. Выберите другое изображение.</string>
   <string name="profile_number">ID %1$s · Скопировать</string>
   <string name="profile_copied">ID %1$s скопирован</string>
+  <string name="confirm_logout">Выйти из аккаунта?</string>
+  <string name="logout_hint">На этом устройстве потребуется войти заново.</string>
+  <string name="logout_here">Выйти на этом устройстве</string>
 </resources>

@@ -91,6 +91,11 @@ class ReleaseJourneyTest {
     ui.onNode(hasSetTextAction()).performTextReplacement("Анна на трибуне")
     await(hasText("Сохранить") and isEnabled()).activate()
     await(hasText("Анна на трибуне") and !hasSetTextAction())
+    click("Выйти")
+    await(hasText("Выйти из аккаунта?"))
+    await(hasText("Отмена")).activate()
+    ui.waitUntil(10000) { ui.onAllNodes(hasText("Выйти из аккаунта?")).fetchSemanticsNodes().isEmpty() }
+    await(hasText("Анна на трибуне"))
     await(hasContentDescription("Афиша")).activate()
     click("В эфире")
     click("Тестирование Android — Liga Live")
