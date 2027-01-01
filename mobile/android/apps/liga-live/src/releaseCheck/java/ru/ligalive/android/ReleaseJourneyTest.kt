@@ -25,11 +25,11 @@ import ru.ligalive.android.domain.model.SavedTournament
 class ReleaseJourneyTest {
   @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-  private fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+  private fun await(matcher: SemanticsMatcher, step: String = "Ожидание"): SemanticsNodeInteraction {
     try {
       ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     } catch (timeout: ComposeTimeoutException) {
-      throw AssertionError("Не появился элемент: ${matcher.description}", timeout)
+      throw AssertionError("$step. Не появился элемент: ${matcher.description}", timeout)
     }
     return ui.onAllNodes(matcher).onFirst()
   }
@@ -89,7 +89,7 @@ class ReleaseJourneyTest {
     await(hasContentDescription("Фото профиля"))
     click("Удалить фото")
     await(hasText("Удалить фото профиля?"))
-    ui.onAllNodesWithText("Удалить фото").onLast().activate()
+    await(hasText("Удалить фото") and hasAnyAncestor(isDialog()) and isEnabled()).activate()
     await(hasText("Добавить фото"))
     runBlocking { assertNull(account.profile().avatarUrl) }
     click("Изменить имя")
@@ -156,7 +156,7 @@ class ReleaseJourneyTest {
     ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
     await(archive).performScrollTo().activate()
     await(hasContentDescription("Комментарии")).performScrollTo().activate()
-    await(hasText("Здесь пока нет сообщений"))
+    await(hasText("Здесь пока нет сообщений"), "Открытие комментариев")
     // Второй зритель не авторизован. Проверяем приход обоих изменений до фоновой сверки.
     val access = Access()
     val api = Network.create(BuildConfig.API, access)
@@ -172,10 +172,12 @@ class ReleaseJourneyTest {
         await(hasText("Отправить") and isEnabled()).activate()
         ui.waitUntil(10000) { spectator.rows.singleOrNull()?.text == "Replay test" }
         assertFalse(spectator.rows.single().mine)
-        await(hasText("Удалить")).activate()
+        await(hasText("Удалить") and isEnabled()).activate()
         await(hasText("Удалить комментарий?"))
-        ui.onAllNodesWithText("Удалить").onLast().activate()
-        await(hasText("Здесь пока нет сообщений"))
+        val confirmation = isDialog() and hasAnyDescendant(hasText("Удалить комментарий?"))
+        await(hasText("Удалить") and hasAnyAncestor(confirmation) and isEnabled()).activate()
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Удалить комментарий?").fetchSemanticsNodes().isEmpty() }
+        await(hasText("Здесь пока нет сообщений"), "Подтверждение удаления комментария")
         ui.waitUntil(10000) { spectator.rows.isEmpty() }
       } finally {
         observer.cancelAndJoin()
@@ -185,7 +187,7 @@ class ReleaseJourneyTest {
     await(hasContentDescription("Назад")).activate()
     click("Ковёр 2")
     click("  Чат эфира")
-    await(hasText("Здесь пока нет сообщений"))
+    await(hasText("Здесь пока нет сообщений"), "Открытие чата эфира")
     await(hasText("Вы пишете как Анна на трибуне"))
     ui.onAllNodes(hasSetTextAction()).assertCountEquals(1)
     ui.onNode(hasSetTextAction()).performTextInput("Live test")
