@@ -89,9 +89,16 @@ internal fun DiscussionContent(room: Discussion, state: DiscussionState, close: 
           if (!state.ready) TextButton(retry) { Text(stringResource(R.string.retry)) }
         }
       }
-      if (chat) OutlinedTextField(state.nickname, { state.nickname = it.take(30) },
-        Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.nickname)) },
-        singleLine = true, enabled = !state.busy, shape = LigaShapes.field)
+      if (chat && state.profileFailed) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(stringResource(R.string.chat_profile_failed), Modifier.weight(1f), color = Gray)
+          TextButton(retry) { Text(stringResource(R.string.retry)) }
+        }
+      }
+      state.author?.let { name ->
+        Text(stringResource(R.string.chat_author, name), color = Gray, fontSize = LigaType.bodySmall,
+          maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      }
       Row(Modifier.padding(bottom = Dimens.small), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
         OutlinedTextField(state.draft, { if (it.length <= 500) state.draft = it }, Modifier.weight(1f),

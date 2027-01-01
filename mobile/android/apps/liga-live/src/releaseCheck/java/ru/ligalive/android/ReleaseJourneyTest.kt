@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import ru.ligalive.android.data.*
+import ru.ligalive.android.domain.account.LoadProfile
 import ru.ligalive.android.domain.model.Discussion
 import ru.ligalive.android.ui.DiscussionState
 import org.junit.Assert.*
@@ -85,8 +86,10 @@ class ReleaseJourneyTest {
     // Второй зритель не авторизован. Проверяем приход обоих изменений до фоновой сверки.
     val access = Access()
     val api = Network.create(BuildConfig.API, access)
-    val repo = DiscussionRepository(api, SessionManager(api, Vault(context), access))
-    val spectator = DiscussionState(repo, Discussion.Comments(item.id, "mat-2-bout-0"))
+    val session = SessionManager(api, Vault(context), access)
+    val repo = DiscussionRepository(api, session)
+    val spectator = DiscussionState(repo, Discussion.Comments(item.id, "mat-2-bout-0"),
+      LoadProfile(DefaultAccountRepository(api, session)))
     runBlocking {
       val observer = launch(Dispatchers.Main) { spectator.observe() }
       try {
@@ -109,9 +112,12 @@ class ReleaseJourneyTest {
     click("Ковёр 2")
     click("  Чат эфира")
     await(hasText("Здесь пока нет сообщений"))
-    ui.onAllNodes(hasSetTextAction())[1].performTextInput("Live test")
+    await(hasText("Вы пишете как Зритель стенда"))
+    ui.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+    ui.onNode(hasSetTextAction()).performTextInput("Live test")
     await(hasText("Отправить") and isEnabled()).activate()
     await(hasText("Live test") and !hasSetTextAction())
+    await(hasText("Зритель стенда")).assertIsDisplayed()
     closeSheet()
     await(hasContentDescription("На весь экран")).activate()
     val activity = ui.activity

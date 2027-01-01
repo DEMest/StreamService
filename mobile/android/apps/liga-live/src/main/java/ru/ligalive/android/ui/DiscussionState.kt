@@ -12,15 +12,20 @@ import retrofit2.HttpException
 import ru.ligalive.android.R
 import ru.ligalive.android.data.*
 import ru.ligalive.android.domain.RepositoryException
+import ru.ligalive.android.domain.account.LoadProfile
 import ru.ligalive.android.domain.model.Discussion
 import ru.ligalive.android.domain.model.Message
 
 @HiltViewModel
-class DiscussionViewModel @Inject constructor(private val repository: DiscussionRepository) : ViewModel() {
-  internal fun open(room: Discussion) = DiscussionState(repository, room)
+class DiscussionViewModel @Inject constructor(
+  private val repository: DiscussionRepository, private val loadProfile: LoadProfile
+) : ViewModel() {
+  internal fun open(room: Discussion) = DiscussionState(repository, room, loadProfile)
 }
 
-internal class DiscussionState(private val repository: DiscussionRepository, private val room: Discussion) {
+internal class DiscussionState(
+  private val repository: DiscussionRepository, private val room: Discussion, private val loadProfile: LoadProfile
+) {
   private val comments = room as? Discussion.Comments
   private val changes = Channel<Unit>(Channel.CONFLATED)
   private val lock = Mutex()
@@ -31,7 +36,10 @@ internal class DiscussionState(private val repository: DiscussionRepository, pri
   var rows by mutableStateOf(emptyList<Message>())
     private set
   var draft by mutableStateOf("")
-  var nickname by mutableStateOf("Зритель")
+  var author by mutableStateOf<String?>(null)
+    private set
+  var profileFailed by mutableStateOf(false)
+    private set
   var ready by mutableStateOf(false)
     private set
   var enabled by mutableStateOf(true)
@@ -43,7 +51,7 @@ internal class DiscussionState(private val repository: DiscussionRepository, pri
   var more by mutableStateOf(false)
     private set
   val canSend get() = ready && enabled && !busy && draft.isNotBlank() &&
-    (comments != null || nickname.isNotBlank())
+    (comments != null || author != null)
 
   suspend fun observe() = coroutineScope {
     val socket = repository.connection(room)
@@ -59,6 +67,16 @@ internal class DiscussionState(private val repository: DiscussionRepository, pri
         }
       }
     } else {
+      author = null
+      profileFailed = false
+      launch {
+        try {
+          author = loadProfile().displayName.trim().ifEmpty { null }
+          profileFailed = author == null
+        } catch (_: RepositoryException) {
+          profileFailed = true
+        }
+      }
       launch {
         delay(10000)
         if (!ready) error = R.string.discussion_unavailable
@@ -87,7 +105,7 @@ internal class DiscussionState(private val repository: DiscussionRepository, pri
           is RoomUpdate.Incoming -> if (ready) {
             val row = update.row
             rows = listOf(row) + rows.filterNot { it.id == row.id }.take(499)
-            if (nickname.trim() == row.author && draft.trim() == row.text) receipt?.complete(Unit)
+            if (author == row.author && draft.trim() == row.text) receipt?.complete(Unit)
           }
         }
       }
@@ -146,7 +164,7 @@ internal class DiscussionState(private val repository: DiscussionRepository, pri
         }
         changes.trySend(Unit)
       } else {
-        val name = nickname.trim()
+        val name = author ?: return
         val ack = CompletableDeferred<Unit>()
         receipt = ack
         // Gateway подтверждает запись обратным событием message. Не повторяем отправку автоматически.

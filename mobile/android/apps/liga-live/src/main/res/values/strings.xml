@@ -188,7 +188,8 @@
   <string name="tournament_chat">Чат турнира</string>
   <string name="comments">Комментарии</string>
   <string name="comments_short">Обсудить</string>
-  <string name="nickname">Имя в чате</string>
+  <string name="chat_author">Вы пишете как %1$s</string>
+  <string name="chat_profile_failed">Не удалось загрузить имя из профиля</string>
   <string name="discussion_message">Сообщение</string>
   <string name="discussion_empty">Здесь пока нет сообщений</string>
   <string name="discussion_unavailable">Обсуждение недоступно</string>

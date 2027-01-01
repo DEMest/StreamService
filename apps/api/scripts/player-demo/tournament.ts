@@ -13,7 +13,7 @@ export async function seed(db: PrismaClient, composite: boolean, password: strin
   const now = new Date();
   const day = new Date(now.toISOString().slice(0, 10));
   await db.account.create({ data: {
-    email: 'viewer@example.org', displayName: 'Зритель', passwordHash: await hash(password, 10),
+    email: 'viewer@example.org', displayName: 'Зритель стенда', passwordHash: await hash(password, 10),
     emailVerifiedAt: now, consentAt: now, consentVersion: version, contextSelected: true,
   } });
   await db.organization.create({ data: {
