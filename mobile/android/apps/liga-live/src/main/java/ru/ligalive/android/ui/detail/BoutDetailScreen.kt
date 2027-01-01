@@ -128,6 +128,9 @@ private fun BoutVideo(
   b: Bout, playback: Playback?, hidden: Boolean, busy: Boolean,
   toggle: () -> Unit, onLike: () -> Unit, flip: () -> Unit
 ) {
+  val room = b.discussion()
+  var chatOpen by remember(room) { mutableStateOf(false) }
+  if (chatOpen && room != null) DiscussionSheet(room, { chatOpen = false })
   val finished = b.status == BoutStatus.Finished
   val size = if (hidden) Modifier.fillMaxSize() else if (finished) Modifier.heightIn(min = Dimens.archiveMinHeight).aspectRatio(1f)
     else Modifier.aspectRatio(16f / 9)
@@ -163,9 +166,11 @@ private fun BoutVideo(
             }
             Text(b.like.count.toString(), fontSize = LigaType.caption)
           }
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton({}, button, enabled = false) { Glyph("chat", stringResource(R.string.chat_action), Outline) }
-            Text(stringResource(R.string.chat), color = foreground, fontSize = LigaType.caption)
+          if (room != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton({ chatOpen = true }, button) {
+              Glyph("chat", stringResource(if (finished) R.string.comments else R.string.chat_action), Panel)
+            }
+            Text(stringResource(if (finished) R.string.comments_short else R.string.chat), color = foreground, fontSize = LigaType.caption)
           }
           if (finished) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

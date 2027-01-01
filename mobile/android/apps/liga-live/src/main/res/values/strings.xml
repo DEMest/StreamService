@@ -185,4 +185,18 @@
   <string name="catalog_all_mats">Все ковры</string>
   <string name="catalog_timezone">Местное время · %1$s</string>
   <string name="catalog_watch">Смотреть</string>
+  <string name="tournament_chat">Чат турнира</string>
+  <string name="comments">Комментарии</string>
+  <string name="comments_short">Обсудить</string>
+  <string name="nickname">Имя в чате</string>
+  <string name="discussion_message">Сообщение</string>
+  <string name="discussion_empty">Здесь пока нет сообщений</string>
+  <string name="discussion_unavailable">Обсуждение недоступно</string>
+  <string name="discussion_disabled">Организатор отключил обсуждение</string>
+  <string name="discussion_send_error">Не удалось подтвердить действие. Проверьте сообщения.</string>
+  <string name="send_message">Отправить</string>
+  <string name="remove_comment">Удалить</string>
+  <string name="confirm_delete">Удалить комментарий?</string>
+  <string name="keep_comment">Отмена</string>
+  <string name="close_discussion">Закрыть</string>
 </resources>

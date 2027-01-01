@@ -107,6 +107,9 @@ private fun CornerName(athlete: Athlete?, accent: Color, modifier: Modifier, com
 @Composable
 internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Playback?, hidden: Boolean,
   fullscreen: (Boolean) -> Unit, sound: (Int) -> Unit, grid: () -> Unit, open: (Int) -> Unit, card: (Bout) -> Unit) {
+  val room = state.broadcast?.let { chatFor(it.eventId, mat.video) }
+  var chatOpen by remember(room) { mutableStateOf(false) }
+  if (chatOpen && room != null && !hidden) DiscussionSheet(room, { chatOpen = false })
   val others = state.broadcast?.mats.orEmpty().filter { it.number != mat.number }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = !hidden && maxWidth >= Dimens.wideLayout && maxWidth > maxHeight
@@ -163,7 +166,8 @@ internal fun ExpandedMat(state: BroadcastState, mat: BroadcastMat, playback: Pla
             }
           }
         }
-        Row(Modifier.fillMaxWidth().background(Field, CircleShape).padding(horizontal = Dimens.section, vertical = Dimens.compact),
+        if (room != null) Row(Modifier.fillMaxWidth().clip(CircleShape).background(Field)
+          .clickable { chatOpen = true }.heightIn(min = Dimens.buttonHeight).padding(horizontal = Dimens.section, vertical = Dimens.compact),
           verticalAlignment = Alignment.CenterVertically) {
           Glyph("chat", null)
           Text(stringResource(R.string.broadcast_chat), Modifier.weight(1f), fontSize = LigaType.label)

@@ -4,6 +4,15 @@ import retrofit2.http.*
 import ru.ligalive.android.data.dto.*
 
 interface Api {
+  @GET("v1/public/events/{event}/bouts/{bout}/comments?limit=30")
+  suspend fun comments(@Path("event") event: String, @Path("bout") bout: String,
+    @Query("cursor") cursor: String?): PageDto<CommentDto>
+  @POST("v1/public/events/{event}/bouts/{bout}/comments")
+  suspend fun comment(@Path("event") event: String, @Path("bout") bout: String,
+    @Body body: Map<String, String>): CommentDto
+  @DELETE("v1/public/events/{event}/bouts/{bout}/comments/{id}")
+  suspend fun deleteComment(@Path("event") event: String, @Path("bout") bout: String, @Path("id") id: String)
+
   @GET("v1/me/event-subscriptions?limit=100")
   suspend fun subscriptions(@Query("cursor") cursor: String?): PageDto<SubscriptionEventDto>
   @PUT("v1/public/events/{event}/subscription")

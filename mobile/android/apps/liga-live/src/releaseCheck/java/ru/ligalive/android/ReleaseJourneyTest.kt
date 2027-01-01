@@ -7,6 +7,10 @@ import android.os.Build
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.*
+import ru.ligalive.android.data.*
+import ru.ligalive.android.domain.model.Discussion
+import ru.ligalive.android.ui.DiscussionState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +58,42 @@ class ReleaseJourneyTest {
     ui.waitUntil(10000) { manager.activeNotifications.any { it.tag == item.id } }
     click("Отписаться")
     ui.waitUntil(10000) { manager.activeNotifications.none { it.tag == item.id } }
+    click("Записи · 4")
+    click("№ 2")
+    await(hasText("АРХИВ") and hasClickAction()).performScrollTo().performClick()
+    await(hasContentDescription("Комментарии")).performScrollTo().performClick()
+    await(hasText("Здесь пока нет сообщений"))
+    // Второй зритель не авторизован. Проверяем приход обоих изменений до фоновой сверки.
+    val access = Access()
+    val api = Network.create(BuildConfig.API, access)
+    val repo = DiscussionRepository(api, SessionManager(api, Vault(context), access))
+    val spectator = DiscussionState(repo, Discussion.Comments(item.id, "mat-2-bout-0"))
+    runBlocking {
+      val observer = launch(Dispatchers.Main) { spectator.observe() }
+      try {
+        ui.waitUntil(10000) { spectator.ready }
+        await(hasSetTextAction()).performTextInput("Replay test")
+        await(hasText("Отправить") and isEnabled()).performClick()
+        ui.waitUntil(10000) { spectator.rows.singleOrNull()?.text == "Replay test" }
+        assertFalse(spectator.rows.single().mine)
+        await(hasText("Удалить")).performClick()
+        await(hasText("Удалить комментарий?"))
+        ui.onAllNodesWithText("Удалить").onLast().performClick()
+        await(hasText("Здесь пока нет сообщений"))
+        ui.waitUntil(10000) { spectator.rows.isEmpty() }
+      } finally {
+        observer.cancelAndJoin()
+      }
+    }
+    await(hasText("Закрыть")).performClick()
+    await(hasContentDescription("Назад")).performClick()
     click("Ковёр 2")
+    click("  Чат эфира")
+    await(hasText("Здесь пока нет сообщений"))
+    ui.onAllNodes(hasSetTextAction())[1].performTextInput("Live test")
+    await(hasText("Отправить") and isEnabled()).performClick()
+    await(hasText("Live test") and !hasSetTextAction())
+    await(hasText("Закрыть")).performClick()
     await(hasContentDescription("На весь экран")).performClick()
     val activity = ui.activity
     ui.waitUntil(15000) { activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
