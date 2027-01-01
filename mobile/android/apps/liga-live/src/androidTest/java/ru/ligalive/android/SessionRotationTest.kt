@@ -11,7 +11,7 @@ import ru.ligalive.android.data.dto.SessionDto
 
 class SessionRotationTest {
   @Test fun lostResponseReusesRequestIdAcrossRestartOnlyUntilSaved() {
-    assumeTrue(BuildConfig.APPLICATION_ID == "ru.ligalive.android.demo.ci")
+    assumeTrue(BuildConfig.APPLICATION_ID in setOf("ru.ligalive.android.demo.ci", "ru.ligalive.android.release.demo.ci"))
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val requests = mutableListOf<String>()
     val api = object : Api by Network.create(BuildConfig.API, Access()) {

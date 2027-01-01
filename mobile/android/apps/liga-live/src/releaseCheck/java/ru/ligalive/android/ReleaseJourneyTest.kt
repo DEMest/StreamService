@@ -96,6 +96,24 @@ class ReleaseJourneyTest {
     await(hasText("Отмена")).activate()
     ui.waitUntil(10000) { ui.onAllNodes(hasText("Выйти из аккаунта?")).fetchSemanticsNodes().isEmpty() }
     await(hasText("Анна на трибуне"))
+    click("Выйти")
+    await(hasText("Выйти на этом устройстве")).activate()
+    await(hasText("Вход"))
+    ui.onAllNodesWithText("Анна на трибуне").assertCountEquals(0)
+    await(hasSetTextAction()).performTextInput("viewer@example.org")
+    ui.onAllNodes(hasSetTextAction())[1].performTextInput(secret)
+    click("Войти")
+    await(hasContentDescription("Лента")).activate()
+    await(hasContentDescription("Поиск")).activate()
+    await(hasSetTextAction()).performTextReplacement("no-such-athlete-220")
+    await(hasText("Схваток пока нет"))
+    await(hasSetTextAction()).performTextReplacement("Волков")
+    await(hasText("Волков", substring = true) and !hasSetTextAction())
+    await(hasContentDescription("Поиск")).activate()
+    await(hasText("Спорт")).activate()
+    await(hasText("Вольная борьба") and hasClickAction()).activate()
+    await(hasText("Применить")).activate()
+    await(hasText("Спорт · 1"))
     await(hasContentDescription("Афиша")).activate()
     click("В эфире")
     click("Тестирование Android — Liga Live")
@@ -112,6 +130,17 @@ class ReleaseJourneyTest {
     alerts.notify(owner, item)
     val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
     ui.waitUntil(10000) { manager.activeNotifications.any { it.tag == item.id } }
+    val launched = ui.activity
+    val originalIntent = launched.intent
+    manager.activeNotifications.first { it.tag == item.id }.notification.contentIntent.send()
+    await(hasText("Эфир") and isSelected())
+    await(hasText("Ковёр 2"))
+    // ActivityScenario сопоставляет последующие переходы по исходному Intent.
+    // После обработки уведомления возвращаем его до поворота экрана и PiP.
+    ui.runOnUiThread { launched.intent = originalIntent }
+    await(hasContentDescription("Афиша")).activate()
+    click("Тестирование Android — Liga Live")
+    await(hasText("Убрать из избранного"))
     click("Отписаться")
     ui.waitUntil(10000) { manager.activeNotifications.none { it.tag == item.id } }
     // На низком экране LazyColumn ещё не создал вкладки и первую строку архива.

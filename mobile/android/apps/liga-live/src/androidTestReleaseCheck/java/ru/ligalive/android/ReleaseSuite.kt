@@ -5,7 +5,7 @@ import org.junit.runners.Suite
 
 @RunWith(Suite::class)
 @Suite.SuiteClasses(
-  SessionViewModelTest::class, LigaUiTest::class, TournamentDemoTest::class,
+  SessionViewModelTest::class, SessionRotationTest::class, LigaUiTest::class, TournamentDemoTest::class,
   PlayerDemoTest::class, ReleaseJourneyTest::class
 )
 class ReleaseSuiteTest
