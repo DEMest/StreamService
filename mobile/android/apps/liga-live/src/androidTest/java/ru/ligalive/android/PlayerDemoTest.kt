@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -28,6 +29,18 @@ import ru.ligalive.android.ui.broadcast.*
 class PlayerDemoTest {
   @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
   private var players = emptyMap<Int, Playback>()
+
+  @Test fun bottomControlsIgnoreTopCutoutAndKeepOtherInsets() {
+    compose.setContent {
+      Box(Modifier.testTag("panel").playerControlInsets(WindowInsets(left = 10, top = 142, right = 20, bottom = 12))) {
+        Spacer(Modifier.size(48.dp).testTag("button"))
+      }
+    }
+    val panel = compose.onNodeWithTag("panel").fetchSemanticsNode().size
+    val button = compose.onNodeWithTag("button").fetchSemanticsNode().size
+    assertEquals(button.height + 12, panel.height)
+    assertEquals(button.width + 30, panel.width)
+  }
 
   // Замеряем полосу по всей ширине кадра. Проверка одного пикселя пропустила бы
   // регрессию Goldfish, когда 360p оставалось в левом верхнем углу текстуры.

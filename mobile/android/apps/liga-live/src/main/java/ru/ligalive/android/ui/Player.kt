@@ -240,6 +240,10 @@ internal fun VideoTexture(player: ExoPlayer, modifier: Modifier) {
   }
 }
 
+// Верхний вырез не касается нижней панели. Отступ под него затемнял середину видео.
+internal fun Modifier.playerControlInsets(cutout: WindowInsets) =
+  windowInsetsPadding(cutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+
 @Composable
 internal fun PlayerBox(
   video: Video, playback: Playback, hidden: Boolean, toggle: () -> Unit, controls: Boolean = true,
@@ -291,7 +295,7 @@ internal fun PlayerBox(
     if (controls && visible && !pip) {
       if (feedback != 0) Text(stringResource(feedback),
         Modifier.background(Color.Black.copy(alpha = .7f), CircleShape).padding(Dimens.medium), color = Panel)
-      val inset = if (hidden) Modifier.displayCutoutPadding() else Modifier
+      val inset = if (hidden) Modifier.playerControlInsets(WindowInsets.displayCutout) else Modifier
       Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .6f)).then(inset)) {
         if (!playback.live) ArchiveProgress(player, dragging, { dragging = it })
         Row(verticalAlignment = Alignment.CenterVertically) {
