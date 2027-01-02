@@ -264,6 +264,23 @@ describePostgres('лайки, комментарии, подписки и уве
     }
   });
 
+  it('после закрытия турнира оставляет в общей ленте только завершённые пары и их фильтры', async () => {
+    const cup = await event('Финал', { startedAt: date, endedAt: new Date(+date + 1000) });
+    await prisma.event.update({ where: { id: cup.id }, data: { sport: 'Аудит' } });
+    const venue = await prisma.venue.create({ data: { eventId: cup.id, number: 1 } });
+    const pair = { eventId: cup.id, venueId: venue.id };
+    await prisma.bout.create({ data: { ...pair, startedAt: date } });
+    await prisma.bout.create({ data: pair });
+    const path = '/v1/public/bouts';
+    const page = () => request(path + '?sport=Аудит').then(r => r.json());
+    const sports = async () => (await (await request(path + '/filters')).json()).sports;
+    expect((await page()).items).toEqual([]);
+    expect(await sports()).not.toContain('Аудит');
+    const result = await prisma.bout.create({ data: { ...pair, startedAt: date, endedAt: new Date(+date + 500) } });
+    expect((await page()).items).toMatchObject([{ id: result.id, status: 'finished' }]);
+    expect(await sports()).toContain('Аудит');
+  });
+
   it('поднимает подписки в режиме live до пагинации и показывает их в профиле владельца', async () => {
     const old = await event('Кубок раньше', { startedAt: date });
     const recent = await event('Кубок позже', { startedAt: date, startsOn: new Date('2026-12-11') });

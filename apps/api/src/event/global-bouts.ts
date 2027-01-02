@@ -39,13 +39,17 @@ export class GlobalBoutsPage extends CursorPage(GlobalBoutDto) {}
 
 export interface Position { id: string; tier: number; stamp: number }
 
+// После закрытия турнира в протоколе могут остаться незавершённые пары.
+// Исключаем их до сортировки и пагинации, в том числе из вариантов фильтров.
+const visibleBout = Prisma.sql`${publicEventWhereSql} AND (e."endedAt" IS NULL OR b."endedAt" IS NOT NULL)`;
+
 export function globalPageSql(query: GlobalBoutsQuery) {
   const pos = query.cursor === undefined ? null : decodeCursor(query.cursor, (value): value is Position => {
     const p = value as Position;
     return !!p && typeof p.id === 'string' && EVENT_ID_PATTERN.test(p.id)
       && [0, 1, 2].includes(p.tier) && Number.isSafeInteger(p.stamp);
   });
-  const where = [publicEventWhereSql];
+  const where = [visibleBout];
   for (const [field, values] of [
     [Prisma.sql`e.sport`, query.sport], [Prisma.sql`e."regionCode"`, query.regionCode],
   ] as const) {
@@ -95,7 +99,7 @@ export const globalFiltersSql = Prisma.sql`
     JOIN "Venue" v ON v.id = b."venueId" AND v."eventId" = e.id
     JOIN "Organization" o ON o.id = e."orgId"
     LEFT JOIN "Athlete" a ON a."orgId" = e."orgId" AND a.id IN (b."redAthleteId", b."blueAthleteId")
-    WHERE ${publicEventWhereSql}
+    WHERE ${visibleBout}
   )
   SELECT ARRAY(SELECT DISTINCT sport FROM visible WHERE sport <> '' ORDER BY sport) AS sports,
     ARRAY(SELECT DISTINCT "regionCode" FROM visible WHERE "regionCode" <> '' ORDER BY 1) AS "regionCodes",
