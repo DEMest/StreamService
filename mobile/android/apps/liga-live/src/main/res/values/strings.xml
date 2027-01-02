@@ -264,4 +264,19 @@
   <string name="device_others_hint">Другие сеансы завершатся, а доверие на других устройствах будет отозвано. Здесь вы останетесь в аккаунте.</string>
   <string name="device_remove_hint">Отозвать доступ для устройства «%1$s»?</string>
   <string name="device_done">Настройки устройств обновлены</string>
+  <string name="security">Безопасность аккаунта</string>
+  <string name="security_email">Сменить почту</string>
+  <string name="security_password">Сменить пароль</string>
+  <string name="security_backup">Получить новые резервные коды</string>
+  <string name="security_email_hint">Введите пароль и подтвердите оба адреса по очереди. Все сеансы завершатся, а старые резервные коды перестанут действовать. Войдите с новым адресом и сохраните новые коды.</string>
+  <string name="security_password_hint">Отправьте ссылку на свою почту. Она действует 30 минут. После смены пароля потребуется заново войти на всех устройствах.</string>
+  <string name="security_backup_hint">Введите пароль и подтвердите действие кодом из письма. После замены старые резервные коды перестанут действовать.</string>
+  <string name="current_password">Текущий пароль</string>
+  <string name="replace_codes">Заменить коды</string>
+  <string name="confirm_email_change">Сменить почту и выйти на всех устройствах</string>
+  <string name="saved_codes">Коды сохранены</string>
+  <string name="security_sent">Используйте последнюю ссылку из письма для этого адреса.</string>
+  <string name="security_new_email">Укажите другой адрес, к которому у вас есть доступ.</string>
+  <string name="security_personal">Для изменений нужен личный профиль с принятыми условиями.</string>
+  <string name="security_requires_code">Смена почты и резервные коды доступны для аккаунтов с подтверждением входа по почте.</string>
 </resources>

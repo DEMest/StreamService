@@ -2,9 +2,22 @@ package ru.ligalive.android
 
 import org.junit.Assert.*
 import org.junit.Test
+import ru.ligalive.android.data.ProfileAccess
+import ru.ligalive.android.data.profileAccess
+import ru.ligalive.android.data.dto.AccountDto
+import ru.ligalive.android.data.dto.SessionDto
 import ru.ligalive.android.ui.*
 
 class AccessTest {
+  @Test fun profileChangesRequirePersonalAccountAndEmailProtection() {
+    val viewer = AccountDto(false, "v1", false, "viewer")
+    val session = SessionDto(account = viewer, emailLoginRequired = true)
+    assertEquals(ProfileAccess.Protected, session.profileAccess())
+    assertEquals(ProfileAccess.PasswordOnly, session.copy(emailLoginRequired = false).profileAccess())
+    assertEquals(ProfileAccess.Technical, session.copy(account = viewer.copy(technical = true)).profileAccess())
+    assertEquals(ProfileAccess.Technical, session.copy(account = viewer.copy(needsConsent = true)).profileAccess())
+  }
+
   @Test fun mailLinksAreBoundToSiteActionAndExactToken() {
     val site = "https://example.org"
     val token = "a".repeat(41) + "-_"

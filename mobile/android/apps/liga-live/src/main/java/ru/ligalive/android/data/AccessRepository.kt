@@ -8,6 +8,17 @@ internal fun SessionDto.challenge(previous: EmailChallenge? = null) =
   EmailChallenge(requireNotNull(challengeId), previous?.clientKey.orEmpty(), requireNotNull(maskedEmail),
     previous?.canTrust == true, previous?.email.orEmpty(), resendAt)
 
+internal enum class ProfileAccess { Technical, PasswordOnly, Protected }
+
+internal fun SessionDto.profileAccess(): ProfileAccess {
+  val viewer = requireNotNull(account)
+  return when {
+    viewer.technical || viewer.needsConsent -> ProfileAccess.Technical
+    emailLoginRequired -> ProfileAccess.Protected
+    else -> ProfileAccess.PasswordOnly
+  }
+}
+
 class AccessRepository @Inject constructor(
   private val api: Api, private val sessions: SessionManager, private val accounts: DefaultAccountRepository
 ) {
@@ -26,6 +37,28 @@ class AccessRepository @Inject constructor(
   suspend fun resendLogin(previous: EmailChallenge) = repositoryCall {
     api.resend(mapOf("challengeId" to previous.id, "clientKey" to previous.clientKey)).challenge(previous)
   }
+
+  internal suspend fun profileAccess() = repositoryCall {
+    sessions.authorized { api.me() }.profileAccess()
+  }
+
+  suspend fun beginChange(password: String, purpose: String) = repositoryCall {
+    sessions.authorized { api.beginChange(mapOf("password" to password, "purpose" to purpose)) }.challenge()
+  }
+
+  suspend fun resendChange(id: String, purpose: String) = repositoryCall {
+    sessions.authorized { api.resendChange(mapOf("challengeId" to id, "purpose" to purpose)) }.challenge()
+  }
+
+  suspend fun changeEmail(id: String, code: String) = repositoryCall {
+    sessions.authorized { api.changeEmail(mapOf("challengeId" to id, "code" to code)) }.grant
+  }
+
+  suspend fun rotateCodes(id: String, code: String) = repositoryCall {
+    sessions.authorized { api.rotateCodes(mapOf("challengeId" to id, "code" to code)) }.recoveryCodes
+  }
+
+  suspend fun forgetTrust(email: String) = sessions.vault.forget(email)
 
   suspend fun recover(email: String, password: String, backup: String) = repositoryCall {
     api.recover(mapOf("email" to email.trim(), "password" to password, "recoveryCode" to backup.trim())).grant

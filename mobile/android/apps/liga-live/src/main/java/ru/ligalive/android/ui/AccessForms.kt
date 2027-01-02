@@ -64,7 +64,6 @@ internal fun AccessStep.title() = when (this) {
 internal fun RecoveryFields(s: AuthUiState, vm: AuthViewModel) {
   var email by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
-  var repeat by remember { mutableStateOf("") }
   var secret by remember { mutableStateOf("") }
   val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
   when (s.step) {
@@ -96,23 +95,31 @@ internal fun RecoveryFields(s: AuthUiState, vm: AuthViewModel) {
     }
     AccessStep.VerifyEmail, AccessStep.Reset -> {
       val reset = s.step == AccessStep.Reset
-      Text(stringResource(if (reset) R.string.reset_hint else R.string.verify_hint))
-      Input(stringResource(R.string.mail_link), secret, KeyboardType.Password) { secret = it.take(1024) }
-      val token = mailToken(secret, reset)
-      if (secret.isNotBlank() && token == null) Hint(stringResource(R.string.wrong_link))
-      Input(stringResource(if (reset) R.string.password_requirements else R.string.password), password,
-        KeyboardType.Password) { password = it }
-      if (reset) {
-        Input(stringResource(R.string.repeat_password), repeat, KeyboardType.Password) { repeat = it }
-        if (repeat.isNotEmpty() && repeat != password) Hint(stringResource(R.string.password_mismatch))
-      }
-      Primary(stringResource(if (reset) R.string.save_password else R.string.verify_mail),
-        !s.busy && token != null && password.length >= 8 && password.encodeToByteArray().size <= 72 &&
-          (!reset || password == repeat)) { vm.finishLink(requireNotNull(token), password) }
+      MailPasswordFields(reset, s.busy, vm::finishLink)
       if (reset) TextButton({ vm.show(AccessStep.Forgot) }, enabled = !s.busy) {
         Text(stringResource(R.string.request_link))
       }
     }
     AccessStep.Login -> Unit
   }
+}
+
+@Composable
+internal fun MailPasswordFields(reset: Boolean, busy: Boolean, finish: (String, String) -> Unit) {
+  var secret by remember { mutableStateOf("") }
+  var password by remember { mutableStateOf("") }
+  var repeat by remember { mutableStateOf("") }
+  Text(stringResource(if (reset) R.string.reset_hint else R.string.verify_hint))
+  Input(stringResource(R.string.mail_link), secret, KeyboardType.Password) { secret = it.take(1024) }
+  val token = mailToken(secret, reset)
+  if (secret.isNotBlank() && token == null) Hint(stringResource(R.string.wrong_link))
+  Input(stringResource(if (reset) R.string.password_requirements else R.string.password), password,
+    KeyboardType.Password) { password = it }
+  if (reset) {
+    Input(stringResource(R.string.repeat_password), repeat, KeyboardType.Password) { repeat = it }
+    if (repeat.isNotEmpty() && repeat != password) Hint(stringResource(R.string.password_mismatch))
+  }
+  Primary(stringResource(if (reset) R.string.save_password else R.string.verify_mail),
+    !busy && token != null && password.length >= 8 && password.encodeToByteArray().size <= 72 &&
+      (!reset || password == repeat)) { finish(requireNotNull(token), password) }
 }

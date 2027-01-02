@@ -44,6 +44,10 @@ interface Api {
   @POST("v1/auth/verify-email") suspend fun verifyEmail(@Body body: Map<String, String>): SessionDto
   @POST("v1/auth/forgot-password") suspend fun forgot(@Body body: Map<String, String>)
   @POST("v1/auth/reset-password") suspend fun reset(@Body body: Map<String, String>)
+  @POST("v1/auth/recovery/begin") suspend fun beginChange(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/recovery/resend") suspend fun resendChange(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/recovery/change") suspend fun changeEmail(@Body body: Map<String, String>): RecoveryGrant
+  @POST("v1/auth/recovery/codes") suspend fun rotateCodes(@Body body: Map<String, String>): RecoveryCodes
   @POST("v1/auth/recovery/start") suspend fun recover(@Body body: Map<String, String>): RecoveryGrant
   @POST("v1/auth/recovery/address") suspend fun address(@Body body: Map<String, String>): SessionDto
   @POST("v1/auth/recovery/resend-address") suspend fun resendAddress(@Body body: Map<String, String>): SessionDto

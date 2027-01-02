@@ -70,7 +70,7 @@ fun LigaRoot(vm: AuthViewModel, pip: Boolean) = LigaTheme {
       }
       Stage.Home -> {
         val confirmation by vm.confirmation.collectAsStateWithLifecycle()
-        Home(s, vm::logout, vm::expire, pip, confirmation, vm::requireConfirmation)
+        Home(s, vm::logout, vm::expire, pip, confirmation, vm::requireConfirmation, vm::credentialsChanged)
       }
     }
   }
@@ -81,7 +81,7 @@ private const val BroadcastRoute = "broadcast"
 @Composable
 private fun Home(
   auth: AuthUiState, logout: () -> Unit, expire: () -> Unit, pip: Boolean,
-  confirmation: Boolean, recheck: () -> Unit,
+  confirmation: Boolean, recheck: () -> Unit, changed: (String, Int) -> Unit,
   vm: FeedViewModel = hiltViewModel(), profile: ProfileViewModel = hiltViewModel(),
   broadcast: BroadcastViewModel = hiltViewModel(), following: LibraryViewModel = hiltViewModel()
 ) {
@@ -113,7 +113,7 @@ private fun Home(
       else -> 0
     }
     BroadcastRoute -> 2
-    "profile", "devices" -> 3
+    "profile", "devices", "security" -> 3
     else -> 0
   }
   val current by broadcast.ui.collectAsStateWithLifecycle()
@@ -222,7 +222,13 @@ private fun Home(
         LaunchedEffect(profile) { profile.refresh() }
         ProfileScreen(account.copy(busy = account.busy || auth.busy, failure = auth.failure ?: account.failure),
           profile::refresh, profile::rename, profile::setAvatar, { clearSession(); logout() },
-          { nav.navigate("devices") })
+          { nav.navigate("devices") }, { nav.navigate("security") })
+      }
+      composable("security") {
+        account.profile?.let { current ->
+          SecurityScreen(current.email, { nav.popBackStack() }, { clearSession(); expire() },
+            { notice -> changed(current.email, notice); clearSession() })
+        } ?: LaunchedEffect(Unit) { nav.popBackStack() }
       }
       composable("devices") {
         DevicesScreen({ nav.popBackStack() }, { clearSession(); expire() })
@@ -232,7 +238,7 @@ private fun Home(
       broadcast.open(mini.number)
       nav.navigate(BroadcastRoute) { launchSingleTop = true }
     }
-    if (!hidden && !vertical) HomeTabs(active, { i ->
+    if (!hidden && !vertical && route != "security") HomeTabs(active, { i ->
       if (i == 2) openGrid() else {
         vm.dismiss()
         when {

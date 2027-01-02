@@ -195,6 +195,14 @@ class AuthViewModel @Inject constructor(
     state.value = AuthUiState(stage = Stage.Login, failure = UiFailure.SessionExpired)
   }
 
+  fun credentialsChanged(email: String, notice: Int) = submit {
+    // Сервер уже отозвал сеансы. Не запускаем запросы профиля во время выхода.
+    state.value = AuthUiState(busy = true)
+    signOut()
+    access.forgetTrust(email)
+    AuthUiState(stage = Stage.Login, notice = notice)
+  }
+
   fun logout() = submit {
     signOut()
     AuthUiState(stage = Stage.Login)

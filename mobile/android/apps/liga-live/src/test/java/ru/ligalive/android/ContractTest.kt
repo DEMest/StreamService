@@ -53,6 +53,35 @@ class ContractTest {
     }
   }
 
+  @Test fun profileChangesBindTheChallengeToTheCurrentAccount() {
+    MockWebServer().use { server ->
+      val api = Network.create(server.url("/").toString(), Access().apply { token = "current" })
+      repeat(2) {
+        server.enqueue(MockResponse().setResponseCode(202).setBody(
+          """{"challengeId":"attempt","maskedEmail":"a***@example.org"}"""))
+      }
+      server.enqueue(MockResponse().setBody("""{"recoveryCodes":["first","second"]}"""))
+      server.enqueue(MockResponse().setBody("""{"grant":"permit"}"""))
+      runBlocking {
+        val pending = api.beginChange(mapOf("password" to "sample", "purpose" to "backup"))
+        val id = requireNotNull(pending.challengeId)
+        api.resendChange(mapOf("challengeId" to id, "purpose" to "backup"))
+        val input = mapOf("challengeId" to id, "code" to "001234")
+        assertEquals(listOf("first", "second"), api.rotateCodes(input).recoveryCodes)
+        assertEquals("permit", api.changeEmail(input).grant)
+      }
+      for (action in listOf("begin", "resend", "codes", "change")) {
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/v1/auth/recovery/$action", request.path)
+        assertEquals("Bearer current", request.getHeader("Authorization"))
+        val body = json.decodeFromString<Map<String, String>>(request.body.readUtf8())
+        if (action != "begin") assertFalse("password" in body)
+        if (action == "codes" || action == "change") assertEquals("001234", body["code"])
+      }
+    }
+  }
+
   @Test fun repeatedFiltersAndCursor() {
     MockWebServer().use { server ->
       server.enqueue(MockResponse().setBody("""{"items":[$card],"nextCursor":"second"}"""))
