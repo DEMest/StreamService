@@ -26,6 +26,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.*
@@ -127,7 +129,10 @@ private fun Home(
   }
   val watching = route == BroadcastRoute || (browsing && live.session != 0)
   LaunchedEffect(owner, broadcast, watching, live.session) {
-    if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { broadcast.observe() }
+    if (watching) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      // После сетевого ответа обновляем состояние плеера и SavedStateHandle на UI-потоке.
+      withContext(Dispatchers.Main.immediate) { broadcast.observe() }
+    }
   }
   val mini = live.returnMat?.takeIf { browsing }
   val grid = rememberLazyGridState()
