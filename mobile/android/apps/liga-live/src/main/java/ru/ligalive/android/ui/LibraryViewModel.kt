@@ -29,7 +29,15 @@ class LibraryViewModel @Inject constructor(
   suspend fun observe(viewer: String) = coroutineScope {
     observing = currentCoroutineContext().job
     owner = viewer
-    launch { repository.observe(viewer).collect { content.value = it } }
+    launch {
+      repository.observe(viewer).onEach { content.value = it }
+        .map { it.alerts && it.instant && it.subscriptions.isNotEmpty() && alerts.allowed() }
+        .distinctUntilChanged().collect { active ->
+          runUiTask({ error.value = it }) {
+            if (active) alerts.connect(viewer) else alerts.disconnect()
+          }
+        }
+    }
     while (isActive) {
       runUiTask({ error.value = it }) {
         repository.refresh(viewer)
@@ -55,6 +63,7 @@ class LibraryViewModel @Inject constructor(
 
   fun favorite(item: SavedTournament) = change { repository.favorite(it, item) }
   fun subscribe(item: SavedTournament, enable: Boolean) = change { repository.subscribe(it, item, enable) }
+  fun instant(enable: Boolean) = change { repository.instant(it, enable) }
   fun notifications(enable: Boolean) = change { repository.notifications(it, enable) }
   fun retry() = change { repository.refresh(it) }
 

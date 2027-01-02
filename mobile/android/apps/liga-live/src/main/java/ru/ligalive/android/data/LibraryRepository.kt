@@ -49,7 +49,18 @@ class LibraryRepository @Inject constructor(
 
   suspend fun notifications(viewer: String, enable: Boolean) = lock.withLock {
     if (enable) alerts.enable(viewer) else alerts.cancel()
-    update(viewer) { it.copy(alerts = enable) }
+    update(viewer) { it.copy(alerts = enable, instant = it.instant && enable) }
+  }
+
+  suspend fun instant(viewer: String, enable: Boolean) = lock.withLock {
+    update(viewer) { it.copy(instant = enable && it.alerts) }
+  }
+
+  suspend fun receive(viewer: String, live: Set<String>): Boolean {
+    val saved = observe(viewer).first()
+    if (!saved.instant || !saved.alerts || !alerts.scheduled(viewer) || !alerts.allowed()) return false
+    if (saved.needsRefresh(live)) refresh(viewer, background = true)
+    return true
   }
 
   fun signOut() = alerts.cancel()

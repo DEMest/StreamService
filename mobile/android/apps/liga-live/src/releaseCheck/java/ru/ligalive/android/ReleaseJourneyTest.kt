@@ -13,6 +13,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.Lifecycle
 import ru.ligalive.android.data.*
 import ru.ligalive.android.domain.account.LoadProfile
 import ru.ligalive.android.domain.model.Discussion
@@ -158,9 +160,43 @@ class ReleaseJourneyTest {
     val owner = jobs.allPendingJobs.first { it.extras.containsKey(ALERT_OWNER) }.extras.getString(ALERT_OWNER)!!
     val alerts = LiveAlerts(context)
     val item = SavedTournament("android-player-demo", "Тестирование Android — Liga Live", true)
-    alerts.notify(owner, item)
     val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
-    ui.waitUntil(10000) { manager.activeNotifications.any { it.tag == item.id } }
+    val library = LibraryRepository(context, photoApi, SessionManager(photoApi, Vault(context), photoAccess), alerts)
+    fun setLive(state: String) {
+      val connection = java.net.URL("http://127.0.0.1:3101/demo/live/$state").openConnection() as java.net.HttpURLConnection
+      try {
+        connection.instanceFollowRedirects = false
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.setRequestProperty("X-Demo-Password", secret)
+        assertEquals(204, connection.responseCode)
+      } finally {
+        connection.disconnect()
+      }
+    }
+    await(isToggleable() and isOff() and isEnabled()).performScrollTo().activate()
+    ui.waitUntil(20000) { manager.activeNotifications.any { it.id == SIGNAL_ID &&
+      it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ==
+        context.getString(R.string.push_ready) } }
+    ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+    try {
+      setLive("off")
+      runBlocking {
+        withTimeout(20000) {
+          library.observe(owner).first { saved -> saved.subscriptions.any { it.id == item.id && !it.live } }
+        }
+      }
+      assertFalse(manager.activeNotifications.any { it.tag == item.id })
+    } finally {
+      setLive("on")
+    }
+    runBlocking {
+      withTimeout(20000) {
+        while (manager.activeNotifications.none { it.tag == item.id }) delay(100)
+      }
+    }
+    ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
     val launched = ui.activity
     val originalIntent = launched.intent
     manager.activeNotifications.first { it.tag == item.id }.notification.contentIntent.send()
@@ -173,7 +209,7 @@ class ReleaseJourneyTest {
     click("Тестирование Android — Liga Live")
     await(hasText("Убрать из избранного"))
     click("Отписаться")
-    ui.waitUntil(10000) { manager.activeNotifications.none { it.tag == item.id } }
+    ui.waitUntil(10000) { manager.activeNotifications.none { it.tag == item.id || it.id == SIGNAL_ID } }
     // На низком экране LazyColumn ещё не создал вкладки и первую строку архива.
     ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Записи · 4"))
     click("Записи · 4")

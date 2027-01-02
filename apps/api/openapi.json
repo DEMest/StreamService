@@ -6511,6 +6511,38 @@
         ]
       }
     },
+    "/v1/public/live-events": {
+      "get": {
+        "operationId": "liveEventsListen",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Полный снимок в поле data: {\"live\":[\"eventId\"]}. Пустой объект — проверка соединения.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "SSE: идентификаторы публичных турниров с прямым эфиром при подключении и изменениях",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/v1/public/streams/live": {
       "get": {
         "description": "Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.",

@@ -12,4 +12,8 @@
   <string name="alerts_settings">Разрешить в настройках Android</string>
   <string name="alert_started">Эфир начался</string>
   <string name="library_failed">Не удалось обновить подписки. Проверьте соединение.</string>
+  <string name="instant_alerts">Мгновенные уведомления</string>
+  <string name="instant_info">При наличии подписок поддерживаем соединение в фоне. Android покажет служебное уведомление. Это может увеличить расход заряда.</string>
+  <string name="push_connecting">Подключаемся к серверу. Пока работает периодическая проверка.</string>
+  <string name="push_ready">Следим за началом эфиров по вашим подпискам</string>
 </resources>

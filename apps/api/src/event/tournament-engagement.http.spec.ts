@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { firstValueFrom } from 'rxjs';
+import { LiveEventsController } from './live-events.controller';
 import type { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -292,6 +294,17 @@ describePostgres('лайки, комментарии, подписки и уве
     await prisma.tournamentSubscription.createMany({
       data: [live, past].map(({ id }) => ({ eventId: id, accountId: viewerId })),
     });
+    const signals = new LiveEventsController(prisma as PrismaService);
+    const snapshot = async () => {
+      const row = await firstValueFrom(signals.listen());
+      return (JSON.parse(String(row.data)).live as string[]).filter(id =>
+        [live, past, waiting, draft, other].some(item => item.id === id));
+    };
+    expect(await snapshot()).toEqual([live.id]);
+    // Остаются только приватный и выключенный потоки.
+    await prisma.stream.updateMany({ where: { id: { in: ['c', 'd'] } }, data: { isLive: false } });
+    expect(await snapshot()).toEqual([]);
+    await prisma.stream.updateMany({ where: { id: { in: ['c', 'd'] } }, data: { isLive: true } });
     const list = '/v1/public/streams/live';
     const order = async (token?: string) => {
       const { items }: LiveStreamPageDto = await request(list, 'GET', token).then(r => r.json());

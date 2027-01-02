@@ -31,7 +31,8 @@ internal fun Bookmark(saved: Boolean, busy: Boolean, click: () -> Unit) {
 }
 
 @Composable
-internal fun AlertToggle(enabled: Boolean, busy: Boolean, vm: LibraryViewModel) {
+internal fun AlertToggle(library: Library, busy: Boolean, vm: LibraryViewModel) {
+  val enabled = library.alerts
   val context = LocalContext.current
   var allowed by remember { mutableStateOf(vm.allowed()) }
   var denied by remember { mutableStateOf(false) }
@@ -57,6 +58,15 @@ internal fun AlertToggle(enabled: Boolean, busy: Boolean, vm: LibraryViewModel) 
       }
     }, enabled = !busy)
   }
+  if (enabled && allowed) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f).padding(end = Dimens.small)) {
+        Text(stringResource(R.string.instant_alerts), fontWeight = Bold)
+        Text(stringResource(R.string.instant_info), fontSize = LigaType.label, color = Gray)
+      }
+      Switch(library.instant, vm::instant, enabled = !busy)
+    }
+  }
   if (!allowed && (denied || enabled)) {
     TextButton({
       context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -80,14 +90,14 @@ internal fun TournamentActions(event: Tournament, library: Library, busy: Boolea
       Text(stringResource(if (subscribed) R.string.unsubscribe else R.string.subscribe), fontSize = LigaType.bodySmall)
     }
   }
-  if (subscribed) AlertToggle(library.alerts, busy, vm)
+  if (subscribed) AlertToggle(library, busy, vm)
 }
 
 internal fun LazyListScope.libraryItems(
   favorites: Boolean, library: Library, busy: Boolean, vm: LibraryViewModel, open: (String) -> Unit
 ) {
   val rows = if (favorites) library.favorites else library.subscriptions
-  if (!favorites) item { AlertToggle(library.alerts, busy, vm) }
+  if (!favorites) item { AlertToggle(library, busy, vm) }
   if (rows.isEmpty()) item {
     Hint(stringResource(if (favorites) R.string.favorites_empty else R.string.subscriptions_empty))
   }

@@ -46,7 +46,18 @@ class LiveAlerts @Inject constructor(@ApplicationContext private val context: Co
     check(jobs.schedule(job) == JobScheduler.RESULT_SUCCESS)
   }
 
+  fun connect(viewer: String) {
+    enable(viewer)
+    context.startForegroundService(Intent(context, LiveSignalService::class.java).putExtra(ALERT_OWNER, viewer))
+  }
+
+  fun disconnect() {
+    val intent = Intent(context, LiveSignalService::class.java)
+    context.stopService(intent)
+  }
+
   fun cancel() {
+    disconnect()
     jobs.cancel(JOB)
     manager.cancelAll()
   }

@@ -9,8 +9,11 @@ data class SavedTournament(val id: String, val title: String, val live: Boolean 
 data class Library(
   val favorites: List<SavedTournament> = emptyList(),
   val subscriptions: List<SavedTournament> = emptyList(),
-  val alerts: Boolean = false
+  val alerts: Boolean = false,
+  val instant: Boolean = false
 ) {
+  fun needsRefresh(live: Set<String>) = alerts && instant && subscriptions.any { it.live != (it.id in live) }
+
   fun toggle(item: SavedTournament): Library {
     val items = if (favorites.any { it.id == item.id }) favorites.filterNot { it.id == item.id }
       else (listOf(item) + favorites).take(200)

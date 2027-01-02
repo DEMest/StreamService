@@ -17,6 +17,7 @@ import { S3Service } from '../../src/storage/s3.service';
 import { StorageModule } from '../../src/storage/storage.module';
 import { ThumbnailModule } from '../../src/thumbnail/thumbnail.module';
 import { EventFeedController, GlobalBoutsController } from '../../src/event/event-feed.controller';
+import { LiveEventsController } from '../../src/event/live-events.controller';
 import { EventFeedService } from '../../src/event/event-feed.service';
 import { EventLifecycleService } from '../../src/event/event-lifecycle.service';
 import { TournamentEngagementController } from '../../src/event/tournament-engagement.controller';
@@ -24,13 +25,14 @@ import { TournamentEngagementService } from '../../src/event/tournament-engageme
 import { ScoreboardModule } from '../../src/event/scoreboard.module';
 import { BoutHighlightsModule } from '../../src/event/bout-highlights.controller';
 import { StudioScoreboardService } from '../../src/org/studio-scoreboard.service';
-import { mediaHandler } from './media';
+import type { NextFunction, Request, Response } from 'express';
+import { mediaHandler, org } from './media';
 import { seed, tick } from './tournament';
 
 // Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
 @Module({
   imports: [ChatModule, PrismaModule, SourcesModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
-  controllers: [BoutCommentsController, EventFeedController, GlobalBoutsController, TournamentEngagementController],
+  controllers: [LiveEventsController, BoutCommentsController, EventFeedController, GlobalBoutsController, TournamentEngagementController],
   providers: [BoutCommentsService, CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
 })
 class DemoModule {}
@@ -59,6 +61,29 @@ async function start() {
   app.use(cookieParser());
   configureApi(app);
   app.getHttpAdapter().getInstance().get('/api/v1/public/*', mediaHandler(process.env.MEDIA_DIR!, archives));
+  // Только loopback-стенд с одноразовой БД. Проверяем доставку через настоящий
+  // поток SSE, не запуская MediaMTX и не подменяя NotificationManager.
+  const signals = new Set<Response>();
+  app.use('/v1/public/live-events', (_req: Request, response: Response, next: NextFunction) => {
+    signals.add(response);
+    response.once('close', () => signals.delete(response));
+    next();
+  });
+  app.getHttpAdapter().getInstance().post('/demo/live/:state', async (req: Request, res: Response) => {
+    if (!process.env.VIEWER_PASSWORD || req.get('X-Demo-Password') !== process.env.VIEWER_PASSWORD) {
+      return res.sendStatus(403);
+    }
+    const state = req.params.state;
+    if (state !== 'off' && state !== 'on') return res.sendStatus(400);
+    try {
+      // Потеря соединения между снимками: клиент должен сам переподключиться.
+      if (state === 'off') signals.forEach(response => response.destroy());
+      await db.stream.updateMany({ where: { orgId: org }, data: { isLive: state === 'on' } });
+      res.sendStatus(204);
+    } catch {
+      res.sendStatus(500);
+    }
+  });
   const clients = new Set<import('node:net').Socket>();
   app.getHttpServer().on('connection', (client: import('node:net').Socket) => {
     clients.add(client);

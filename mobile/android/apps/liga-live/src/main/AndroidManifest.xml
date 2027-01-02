@@ -3,6 +3,8 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <application
     android:name=".LigaApp"
     android:label="${appLabel}"
@@ -11,6 +13,10 @@
     android:fullBackupContent="false"
     android:dataExtractionRules="@xml/data_extraction_rules"
     android:theme="@style/Liga">
+    <service android:name=".LiveSignalService" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="User-enabled live tournament start alerts over a dedicated server-sent events connection" />
+    </service>
     <service android:name=".LiveAlertJob" android:permission="android.permission.BIND_JOB_SERVICE"
       android:exported="true" />
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait"

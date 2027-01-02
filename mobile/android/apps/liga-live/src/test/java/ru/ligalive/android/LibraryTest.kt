@@ -1,6 +1,9 @@
 package ru.ligalive.android
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import ru.ligalive.android.data.LiveSignals
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
@@ -31,6 +34,30 @@ class LibraryTest {
     assertTrue(waiting.copy(subscriptions = emptyList()).started(listOf(live)).isEmpty())
     assertTrue(waiting.copy(subscriptions = listOf(live)).started(listOf(live)).isEmpty())
     assertTrue(waiting.started(listOf(item, live.copy(id = "other"))).isEmpty())
+  }
+
+  @Test fun publicSignalsOnlyWakeEnabledSubscriptionsWhenVideoChanges() {
+    val waiting = Library(subscriptions = listOf(item), alerts = true, instant = true)
+    assertTrue(waiting.needsRefresh(setOf("cup")))
+    assertFalse(waiting.needsRefresh(setOf("other")))
+    assertFalse(waiting.copy(instant = false).needsRefresh(setOf("cup")))
+    assertFalse(waiting.copy(alerts = false).needsRefresh(setOf("cup")))
+    val playing = waiting.copy(subscriptions = listOf(live))
+    assertFalse(playing.needsRefresh(setOf("cup", "other")))
+    assertTrue(playing.needsRefresh(emptySet()))
+  }
+
+  @Test fun sseIgnoresKeepaliveAndDoesNotSendCredentials() {
+    MockWebServer().use { server ->
+      server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+        .setBody("id: 1\ndata: {}\n\nid: 2\ndata: {\"live\":[\"cup\",\"cup\"]}\n\n"))
+      val signals = LiveSignals(server.url("/").toString())
+      assertEquals(setOf("cup"), runBlocking { withTimeout(5000) { signals.snapshots().first() } })
+      val request = server.takeRequest()
+      assertEquals("/v1/public/live-events", request.path)
+      assertEquals("text/event-stream", request.getHeader("Accept"))
+      assertNull(request.getHeader("Authorization"))
+    }
   }
 
   @Test fun subscriptionApiUsesViewerRoutesAndVideoAvailability() {
