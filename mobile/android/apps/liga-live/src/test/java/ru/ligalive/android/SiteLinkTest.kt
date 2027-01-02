@@ -21,6 +21,14 @@ class SiteLinkTest {
     }
   }
 
+  @Test fun previewRequiresDefaultBrowserOrExplicitChoice() {
+    val browsers = linkedSetOf("other", "preferred")
+    assertEquals("preferred", preferredBrowser("preferred", browsers))
+    assertNull(preferredBrowser("resolver", browsers))
+    assertNull(preferredBrowser(null, setOf("other")))
+    assertNull(preferredBrowser("preferred", emptySet()))
+  }
+
   @Test fun oldBookmarksImportOnceAndOfflineEditsCoalesce() {
     val first = SavedTournament("one", "Первый")
     val second = SavedTournament("two", "Второй")

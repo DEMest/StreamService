@@ -76,6 +76,7 @@
   <string name="watch_highlight">Смотреть момент</string>
   <string name="partner">ПАРТНЁР ТУРНИРА</string>
   <string name="partner_channel">На канал партнёра</string>
+  <string name="choose_browser">В каком браузере открыть ссылку?</string>
   <string name="link_failed">Не удалось открыть ссылку</string>
   <string name="stream">Трансляция</string>
   <string name="media_agent">Медиаагент</string>

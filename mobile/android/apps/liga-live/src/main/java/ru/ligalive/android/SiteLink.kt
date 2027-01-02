@@ -63,3 +63,6 @@ internal fun siteLink(value: String): SiteLink? {
   }
   return SiteLink.Event(event)
 }
+
+internal fun preferredBrowser(defaultPackage: String?, browsers: Set<String>): String? =
+  defaultPackage?.takeIf { it in browsers }
