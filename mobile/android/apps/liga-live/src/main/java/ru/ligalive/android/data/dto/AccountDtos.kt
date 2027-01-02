@@ -12,7 +12,23 @@ data class SessionDto(
   val account: AccountDto? = null, val orgId: String? = null,
   val accessToken: String? = null, val refreshToken: String? = null,
   val challengeId: String? = null, val clientKey: String? = null, val maskedEmail: String? = null,
-  val recoveryCodes: List<String> = emptyList()
+  val recoveryCodes: List<String> = emptyList(),
+  val canTrust: Boolean = false, val deviceToken: String? = null, val resendAt: String? = null
+)
+
+@Serializable
+class LoginCode(val challengeId: String, val clientKey: String, val code: String, val trust: Boolean)
+
+@Serializable
+class RecoveryGrant(val grant: String)
+
+@Serializable
+class DeviceList(val devices: List<LoginDevice>)
+
+@Serializable
+class LoginDevice(
+  val id: String, val clientLabel: String, val lastSeenAt: String, val current: Boolean,
+  val active: Boolean, val trustedUntil: String? = null, val detailsPending: Boolean = false
 )
 
 @Serializable

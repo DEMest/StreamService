@@ -8,7 +8,7 @@ class RestoreAccount(private val repository: AccountRepository) {
 }
 
 class Login(private val repository: AccountRepository) {
-  suspend fun verify(challenge: EmailChallenge, code: String) = repository.verify(challenge, code)
+  suspend fun verify(challenge: EmailChallenge, code: String, trust: Boolean) = repository.verify(challenge, code, trust)
   suspend operator fun invoke(email: String, password: String) = repository.login(email.trim(), password)
 }
 

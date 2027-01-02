@@ -28,17 +28,24 @@ class DefaultAccountRepository @Inject constructor(
   }
 
   override suspend fun login(email: String, password: String): LoginResult = repositoryCall {
-    val session = api.login(mapOf("login" to email, "password" to password))
+    val credentials = mutableMapOf("login" to email, "password" to password)
+    sessions.vault.trusted(email)?.let { credentials["deviceToken"] = it }
+    val session = api.login(credentials)
     if (session.challengeId != null) {
-      EmailChallenge(session.challengeId, requireNotNull(session.clientKey), requireNotNull(session.maskedEmail))
+      sessions.vault.forget(email)
+      EmailChallenge(session.challengeId, requireNotNull(session.clientKey), requireNotNull(session.maskedEmail),
+        session.canTrust, email, session.resendAt)
     } else open(session)
   }
 
-  override suspend fun verify(challenge: EmailChallenge, code: String): Account = repositoryCall {
-    open(api.verify(mapOf("challengeId" to challenge.id, "clientKey" to challenge.clientKey, "code" to code)))
+  override suspend fun verify(challenge: EmailChallenge, code: String, trust: Boolean): Account = repositoryCall {
+    val trusted = trust && challenge.canTrust
+    val session = api.verify(LoginCode(challenge.id, challenge.clientKey, code, trusted))
+    if (trusted) session.deviceToken?.let { sessions.vault.trust(challenge.email, it) }
+    open(session)
   }
 
-  private suspend fun open(session: SessionDto): Account {
+  internal suspend fun open(session: SessionDto): Account {
     requireNotNull(session.account)
     sessions.save(session)
     return viewer(session).copy(recoveryCodes = session.recoveryCodes)

@@ -14,6 +14,7 @@ internal suspend fun <T> repositoryCall(block: suspend () -> T): T = try {
     400 -> Failure.InvalidInput
     401 -> Failure.Unauthorized
     403 -> Failure.Forbidden
+    429 -> Failure.RateLimited
     409 -> Failure.Conflict
     503 -> Failure.Unavailable
     else -> Failure.Unknown

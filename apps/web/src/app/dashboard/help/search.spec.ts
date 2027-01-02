@@ -10,6 +10,8 @@ const articles = readdirSync(directory).filter(name => name.endsWith('.md')).map
 
 it.each([
   ['Как ввести код из письма на Android?', 'account-security'],
+  ['Как восстановить пароль на Android?', 'account-security'],
+  ['Как управлять устройствами на Android?', 'account-security'],
   ['Как выйти из аккаунта на Android?', 'account-security'],
   ['Как изменить имя и фото в профиле на Android?', 'account-security'],
   ['Аккаунт организации уязвим, как привязать почту?', 'account-security'],

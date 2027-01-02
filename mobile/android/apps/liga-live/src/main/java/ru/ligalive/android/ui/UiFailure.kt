@@ -7,6 +7,10 @@ import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
 
 enum class UiFailure(@StringRes val messageId: Int) {
+  Confirmation(R.string.require_confirmation),
+  RateLimited(R.string.access_limit),
+  EmailTaken(R.string.email_taken),
+  InvalidLink(R.string.invalid_link),
   InvalidCode(R.string.invalid_code),
   InvalidLogin(R.string.error_login),
   SessionExpired(R.string.error_session),
@@ -27,6 +31,8 @@ internal suspend fun runUiTask(onError: (UiFailure) -> Unit, block: suspend () -
     val reason = (e as? RepositoryException)?.failure ?: Failure.Unknown
     val error = when (reason) {
       Failure.Unauthorized -> UiFailure.SessionExpired
+      Failure.Confirmation -> UiFailure.Confirmation
+      Failure.RateLimited -> UiFailure.RateLimited
       Failure.Forbidden -> UiFailure.Forbidden
       Failure.Conflict -> UiFailure.Conflict
       Failure.InvalidInput -> UiFailure.InvalidInput

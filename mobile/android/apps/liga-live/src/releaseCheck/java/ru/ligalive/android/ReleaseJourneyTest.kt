@@ -61,6 +61,14 @@ class ReleaseJourneyTest {
     val window = ui.activity.window
     await(hasSetTextAction())
     ui.runOnIdle { assertTrue(window.attributes.flags and FLAG_SECURE != 0) }
+    click("Забыли пароль?")
+    await(hasText("Восстановление пароля"))
+    click("У меня есть ссылка")
+    await(hasText("Ссылка из письма"))
+    await(hasSetTextAction()).performTextReplacement("https://example.org/profile#resetPassword=invalid")
+    await(hasText("Сохранить пароль") and hasClickAction()).assertIsNotEnabled()
+    click("Вернуться ко входу")
+    await(hasText("Вход"))
     ui.onAllNodes(hasSetTextAction())[0].performTextInput("viewer@example.org")
     ui.onAllNodes(hasSetTextAction())[1].performTextInput(secret)
     ui.onNodeWithText("Войти").performScrollTo().activate()
@@ -86,6 +94,10 @@ class ReleaseJourneyTest {
       }
     }
     await(hasContentDescription("Профиль")).activate()
+    await(hasContentDescription("Фото профиля"))
+    click("Устройства и сеансы")
+    await(hasText("Это устройство"))
+    click("Назад")
     await(hasContentDescription("Фото профиля"))
     click("Удалить фото")
     await(hasText("Удалить фото профиля?"))

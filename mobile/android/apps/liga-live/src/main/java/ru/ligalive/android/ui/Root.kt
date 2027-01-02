@@ -66,9 +66,12 @@ fun LigaRoot(vm: AuthViewModel, pip: Boolean) = LigaTheme {
       }
       Stage.Login, Stage.Consent -> Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
         Auth(s, vm::dismiss, vm::accept, vm::logout, vm::enter, vm::verify, vm::continueLogin,
-          Modifier.widthIn(max = Dimens.dockMax))
+          Modifier.widthIn(max = Dimens.dockMax), vm)
       }
-      Stage.Home -> Home(s, vm::logout, vm::expire, pip)
+      Stage.Home -> {
+        val confirmation by vm.confirmation.collectAsStateWithLifecycle()
+        Home(s, vm::logout, vm::expire, pip, confirmation, vm::requireConfirmation)
+      }
     }
   }
 }
@@ -78,6 +81,7 @@ private const val BroadcastRoute = "broadcast"
 @Composable
 private fun Home(
   auth: AuthUiState, logout: () -> Unit, expire: () -> Unit, pip: Boolean,
+  confirmation: Boolean, recheck: () -> Unit,
   vm: FeedViewModel = hiltViewModel(), profile: ProfileViewModel = hiltViewModel(),
   broadcast: BroadcastViewModel = hiltViewModel(), following: LibraryViewModel = hiltViewModel()
 ) {
@@ -90,8 +94,11 @@ private fun Home(
     profile.clear()
     broadcast.clear()
   }
-  LaunchedEffect(s.failure, account.failure, libraryFailure) {
-    if (UiFailure.SessionExpired in listOf(s.failure, account.failure, libraryFailure)) {
+  LaunchedEffect(s.failure, account.failure, libraryFailure, confirmation) {
+    if (confirmation) {
+      clearSession()
+      recheck()
+    } else if (UiFailure.SessionExpired in listOf(s.failure, account.failure, libraryFailure)) {
       clearSession()
       expire()
     }
@@ -106,7 +113,7 @@ private fun Home(
       else -> 0
     }
     BroadcastRoute -> 2
-    "profile" -> 3
+    "profile", "devices" -> 3
     else -> 0
   }
   val current by broadcast.ui.collectAsStateWithLifecycle()
@@ -214,7 +221,11 @@ private fun Home(
       composable("profile") {
         LaunchedEffect(profile) { profile.refresh() }
         ProfileScreen(account.copy(busy = account.busy || auth.busy, failure = auth.failure ?: account.failure),
-          profile::refresh, profile::rename, profile::setAvatar, { clearSession(); logout() })
+          profile::refresh, profile::rename, profile::setAvatar, { clearSession(); logout() },
+          { nav.navigate("devices") })
+      }
+      composable("devices") {
+        DevicesScreen({ nav.popBackStack() }, { clearSession(); expire() })
       }
     }
     if (!hidden && mini != null) ReturnToLive(mini, players[mini.number]) {

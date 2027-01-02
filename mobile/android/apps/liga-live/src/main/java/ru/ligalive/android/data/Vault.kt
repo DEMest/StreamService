@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties.*
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
@@ -35,10 +36,22 @@ internal fun validEnvelope(data: ByteArray) = data.size > 12 + 16
 
   internal data class StoredRefresh(val token: String, val requestId: String)
 
-  internal suspend fun read(): StoredRefresh? {
+  // Доверие переживает выход, но секрет отправляем только для выбранного адреса и API.
+  private fun device(email: String): Preferences.Key<ByteArray> {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+      .digest(email.trim().lowercase().encodeToByteArray())
+    return byteArrayPreferencesKey("device:" + ru.ligalive.android.BuildConfig.API +
+      Base64.encodeToString(digest, Base64.NO_WRAP))
+  }
+
+  internal suspend fun trusted(email: String) = read(device(email))?.token
+  internal suspend fun trust(email: String, token: String) = save(token, device(email))
+  internal suspend fun forget(email: String) { store.edit { it.remove(device(email)) } }
+
+  internal suspend fun read(field: Preferences.Key<ByteArray> = this.field): StoredRefresh? {
     val data = store.data.first()[field] ?: return null
     if (!validEnvelope(data)) {
-      clear()
+      store.edit { it.remove(field) }
       return null
     }
     return try {
@@ -51,12 +64,12 @@ internal fun validEnvelope(data: ByteArray) = data.size > 12 + 16
       val flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
       StoredRefresh(token, Base64.encodeToString(digest, flags))
     } catch (_: java.security.GeneralSecurityException) {
-      clear()
+      store.edit { it.remove(field) }
       null
     }
   }
 
-  suspend fun save(value: String) {
+  suspend fun save(value: String, field: Preferences.Key<ByteArray> = this.field) {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, key)
     store.edit { it[field] = cipher.iv + cipher.doFinal(value.encodeToByteArray()) }

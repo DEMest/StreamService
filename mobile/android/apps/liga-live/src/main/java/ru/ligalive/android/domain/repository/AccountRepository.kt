@@ -8,7 +8,7 @@ import ru.ligalive.android.domain.model.Profile
 interface AccountRepository {
   suspend fun restore(): Account?
   suspend fun login(email: String, password: String): LoginResult
-  suspend fun verify(challenge: EmailChallenge, code: String): Account
+  suspend fun verify(challenge: EmailChallenge, code: String, trust: Boolean): Account
   suspend fun register(email: String, password: String, name: String)
   suspend fun accept(version: String): Account
   suspend fun logout()

@@ -37,7 +37,7 @@ class LigaUiTest {
     compose.setContent {
       LigaTheme {
         Auth(AuthUiState(stage = Stage.Login, challenge = challenge), {}, {}, {}, { _, _, _ -> },
-          onVerify = { verified = it })
+          onVerify = { code, _ -> verified = code })
       }
     }
     val field = compose.onNode(hasSetTextAction())

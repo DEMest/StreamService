@@ -48,7 +48,7 @@ internal suspend fun prepareAvatar(context: Context, uri: Uri): ByteArray = with
 @Composable
 internal fun ProfileScreen(
   s: ProfileUiState, retry: () -> Unit, rename: (String) -> Unit, setAvatar: (ByteArray?) -> Unit,
-  logout: () -> Unit, modifier: Modifier = Modifier
+  logout: () -> Unit, devices: () -> Unit, modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -154,6 +154,9 @@ internal fun ProfileScreen(
             Text(stringResource(R.string.remove_photo), color = Red)
           }
         }
+      }
+      TextButton(devices, Modifier.fillMaxWidth(), enabled = !busy) {
+        Text(stringResource(R.string.devices))
       }
       var confirming by remember { mutableStateOf(false) }
       if (confirming) LogoutDialog({ confirming = false }, logout)

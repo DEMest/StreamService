@@ -24,6 +24,10 @@ object Network {
         .header("X-Client-Version", "android/" + BuildConfig.VERSION_NAME)
       when (chain.request().url.encodedPath) {
         "/v1/auth/sign-in/start", "/v1/auth/sign-in/verify", "/v1/auth/register",
+        "/v1/auth/devices/recheck", "/v1/auth/devices/resend-check", "/v1/auth/devices/resume",
+        "/v1/auth/forgot-password", "/v1/auth/reset-password", "/v1/auth/verify-email",
+        "/v1/auth/sign-in/resend", "/v1/auth/recovery/start", "/v1/auth/recovery/address",
+        "/v1/auth/recovery/resend-address", "/v1/auth/recovery/confirm",
         "/v1/auth/refresh", "/v1/auth/logout" -> Unit
         else -> access.token?.let { request.header("Authorization", "Bearer $it") }
       }

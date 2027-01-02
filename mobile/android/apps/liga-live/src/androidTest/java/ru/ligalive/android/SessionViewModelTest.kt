@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.*
 import org.junit.Test
+import ru.ligalive.android.data.*
 import ru.ligalive.android.domain.account.*
 import ru.ligalive.android.domain.feed.*
 import ru.ligalive.android.domain.model.*
@@ -15,9 +16,17 @@ import ru.ligalive.android.ui.*
 class SessionViewModelTest {
   private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
+  private fun authModel(account: AccountRepository): AuthViewModel {
+    val access = Access()
+    val api = Network.create(BuildConfig.API, access)
+    val sessions = SessionManager(api, Vault(instrumentation.targetContext), access)
+    return AuthViewModel(RestoreAccount(account), Login(account), Register(account), AcceptConsent(account),
+      Logout(account), AccessRepository(api, sessions, DefaultAccountRepository(api, sessions)))
+  }
+
   private fun accountStub(profileResponse: CompletableDeferred<Profile>) = object : AccountRepository {
     override suspend fun restore(): Account? = null
-    override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String): Account = error("Unexpected verification")
+    override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String, trust: Boolean): Account = error("Unexpected verification")
     override suspend fun login(email: String, password: String) = Account(true, "v2")
     override suspend fun accept(version: String) = Account(false, version)
     override suspend fun register(email: String, password: String, name: String) = error("unused")
@@ -38,7 +47,7 @@ class SessionViewModelTest {
       }
     }
     instrumentation.runOnMainSync {
-      val auth = AuthViewModel(RestoreAccount(account), Login(account), Register(account), AcceptConsent(account), Logout(account))
+      val auth = authModel(account)
       assertEquals(Stage.Offline, auth.ui.value.stage)
       auth.retryOffline()
       assertEquals(Stage.Offline, auth.ui.value.stage)
@@ -66,7 +75,7 @@ class SessionViewModelTest {
     lateinit var feed: FeedViewModel
     lateinit var profile: ProfileViewModel
     instrumentation.runOnMainSync {
-      auth = AuthViewModel(RestoreAccount(account), Login(account), Register(account), AcceptConsent(account), Logout(account))
+      auth = authModel(account)
       feed = FeedViewModel(ToggleBoutLike(repository), ObserveScores(repository), LoadFeed(repository))
       profile = ProfileViewModel(account)
       assertEquals(Stage.Login, auth.ui.value.stage)

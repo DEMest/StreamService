@@ -26,7 +26,7 @@ class AccountTest {
     val calls = mutableListOf<String>()
     val repository = object : AccountRepository {
       override suspend fun restore(): Account? = null
-      override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String): Account = error("Unexpected verification")
+      override suspend fun verify(challenge: ru.ligalive.android.domain.model.EmailChallenge, code: String, trust: Boolean): Account = error("Unexpected verification")
       override suspend fun login(email: String, password: String): Account {
         assertEquals(profile.email, email)
         assertEquals(" example ", password)

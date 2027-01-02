@@ -30,6 +30,29 @@ class ContractTest {
     }
   }
 
+  @Test fun recoveryAndRecheckDoNotCarryPreviousAccountAuthorization() {
+    MockWebServer().use { server ->
+      val api = Network.create(server.url("/").toString(), Access().apply { token = "previous" })
+      server.enqueue(MockResponse().setBody("""{"grant":"permit"}"""))
+      server.enqueue(MockResponse().setBody("""{"challengeId":"attempt","maskedEmail":"a***@example.org"}"""))
+      server.enqueue(MockResponse().setResponseCode(204))
+      server.enqueue(MockResponse().setBody("""{"devices":[]}"""))
+      runBlocking {
+        assertEquals("permit", api.recover(mapOf("email" to "a@example.org")).grant)
+        val refresh = mapOf("refreshToken" to "pending")
+        val challenge = api.recheck(refresh)
+        api.resume(refresh + ("challengeId" to requireNotNull(challenge.challengeId)))
+        assertTrue(api.devices().devices.isEmpty())
+      }
+      for (path in listOf("recovery/start", "devices/recheck", "devices/resume")) {
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/$path", request.path)
+        assertNull(request.getHeader("Authorization"))
+      }
+      assertEquals("Bearer previous", server.takeRequest().getHeader("Authorization"))
+    }
+  }
+
   @Test fun repeatedFiltersAndCursor() {
     MockWebServer().use { server ->
       server.enqueue(MockResponse().setBody("""{"items":[$card],"nextCursor":"second"}"""))
@@ -102,12 +125,14 @@ class ContractTest {
         val pending = api.login(mapOf("login" to "a@example.org", "password" to "example-only"))
         assertNull(pending.accessToken)
         assertEquals("/v1/auth/sign-in/start", server.takeRequest().path)
-        val session = api.verify(mapOf("challengeId" to requireNotNull(pending.challengeId),
-          "clientKey" to requireNotNull(pending.clientKey), "code" to "001234"))
+        val session = api.verify(LoginCode(requireNotNull(pending.challengeId),
+          requireNotNull(pending.clientKey), "001234", pending.canTrust))
         val request = server.takeRequest()
         assertEquals("/v1/auth/sign-in/verify", request.path)
         assertEquals("app", request.getHeader("X-Client"))
-        assertTrue(request.body.readUtf8().contains("binding"))
+        val body = json.decodeFromString<LoginCode>(request.body.readUtf8())
+        assertEquals("binding", body.clientKey)
+        assertTrue(body.trust)
         assertEquals(listOf("sample"), session.recoveryCodes)
       }
     }

@@ -39,7 +39,25 @@ interface Api {
   suspend fun eventBouts(@Path("event") event: String, @Query("cursor") cursor: String?): PageDto<BoutDto>
 
   @POST("v1/auth/sign-in/start") suspend fun login(@Body credentials: Map<String, String>): SessionDto
-  @POST("v1/auth/sign-in/verify") suspend fun verify(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/sign-in/verify") suspend fun verify(@Body body: LoginCode): SessionDto
+  @POST("v1/auth/sign-in/resend") suspend fun resend(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/verify-email") suspend fun verifyEmail(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/forgot-password") suspend fun forgot(@Body body: Map<String, String>)
+  @POST("v1/auth/reset-password") suspend fun reset(@Body body: Map<String, String>)
+  @POST("v1/auth/recovery/start") suspend fun recover(@Body body: Map<String, String>): RecoveryGrant
+  @POST("v1/auth/recovery/address") suspend fun address(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/recovery/resend-address") suspend fun resendAddress(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/recovery/confirm") suspend fun confirmAddress(@Body body: Map<String, String>)
+  @GET("v1/auth/devices") suspend fun devices(): DeviceList
+  @POST("v1/auth/devices/revoke") suspend fun revoke(@Body body: Map<String, String>)
+  @POST("v1/auth/devices/revoke-others") suspend fun revokeOthers()
+  @POST("v1/auth/devices/forget") suspend fun forget()
+  @POST("v1/auth/devices/renew") suspend fun renew(): SessionDto
+  @POST("v1/auth/devices/resend") suspend fun resendDevice(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/devices/confirm") suspend fun confirmDevice(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/devices/recheck") suspend fun recheck(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/devices/resend-check") suspend fun resendCheck(@Body body: Map<String, String>): SessionDto
+  @POST("v1/auth/devices/resume") suspend fun resume(@Body body: Map<String, String>)
   @POST("v1/auth/register") suspend fun register(@Body body: Registration)
   @POST("v1/auth/refresh") suspend fun refresh(@Body body: Map<String, String>,
     @Header("X-Refresh-Request") requestId: String): SessionDto
