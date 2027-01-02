@@ -125,7 +125,7 @@ private fun BoutHeader(bout: Bout, onBack: () -> Unit, onMultiview: () -> Unit, 
 }
 
 @Composable
-private fun BoutVideo(
+internal fun BoutVideo(
   b: Bout, playback: Playback?, hidden: Boolean, busy: Boolean,
   toggle: () -> Unit, onLike: () -> Unit, flip: () -> Unit
 ) {
@@ -154,33 +154,31 @@ private fun BoutVideo(
       if (hidden && (failure != null || video == null)) {
         TextButton(toggle, Modifier.align(Alignment.BottomEnd)) { Text(stringResource(R.string.return_button), color = if (failure == null) Blue else Panel) }
       }
-      if (!hidden && (failure == null || finished)) {
-        val controlsHeight = if (finished && playback != null) Dimens.archiveControls else Dimens.none
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = Dimens.tiny, bottom = controlsHeight),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(Dimens.large)) {
-          val button = Modifier.size(Dimens.action).background(RaisedPanel, CircleShape)
-          if (finished && playback != null) VolumeButton(playback, button)
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton(onLike, button, enabled = !busy) {
-              Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
-            }
-            Text(b.like.count.toString(), fontSize = LigaType.caption)
+    }
+  }
+  if (!hidden && (failure == null || finished)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+      val button = Modifier.size(Dimens.action).background(RaisedPanel, CircleShape)
+      if (finished && playback != null) VolumeButton(playback, button)
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onLike, button, enabled = !busy) {
+          Glyph("heart", stringResource(if (b.like.liked) R.string.unlike else R.string.like), if (b.like.liked) Red else Color.White)
+        }
+        Text(b.like.count.toString(), fontSize = LigaType.caption)
+      }
+      if (room != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton({ chatOpen = true }, button) {
+          Glyph("chat", stringResource(if (finished) R.string.comments else R.string.chat_action), Panel)
+        }
+        Text(stringResource(if (finished) R.string.comments_short else R.string.chat), color = Ink, fontSize = LigaType.caption)
+      }
+      if (finished) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          IconButton(flip, button) {
+            Glyph("flip", stringResource(R.string.flip_action), Panel)
           }
-          if (room != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton({ chatOpen = true }, button) {
-              Glyph("chat", stringResource(if (finished) R.string.comments else R.string.chat_action), Panel)
-            }
-            Text(stringResource(if (finished) R.string.comments_short else R.string.chat), color = foreground, fontSize = LigaType.caption)
-          }
-          if (finished) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              IconButton(flip, Modifier.size(Dimens.action).background(Panel, CircleShape)) {
-                Glyph("flip", stringResource(R.string.flip_action), Ink)
-              }
-              Text(stringResource(R.string.flip), fontSize = LigaType.caption)
-            }
-          }
+          Text(stringResource(R.string.flip), fontSize = LigaType.caption)
         }
       }
     }

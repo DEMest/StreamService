@@ -1,10 +1,12 @@
 package ru.ligalive.android
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -22,6 +24,7 @@ import ru.ligalive.android.ui.broadcast.MatGrid
 import ru.ligalive.android.ui.broadcast.BroadcastState
 import ru.ligalive.android.ui.detail.BoutBackCard
 import ru.ligalive.android.ui.detail.Moments
+import ru.ligalive.android.ui.detail.BoutVideo
 
 class LigaUiTest {
   @get:Rule val compose = createComposeRule()
@@ -113,6 +116,24 @@ class LigaUiTest {
     compose.runOnIdle { assertNull(selection) }
     text(R.string.apply_filters).performClick()
     compose.runOnIdle { assertEquals(setOf("Самбо"), selection) }
+  }
+
+  @Test fun liveDiscussionStaysBelowVideoOnNarrowPhone() {
+    val live = bout.copy(status = BoutStatus.Live,
+      live = Video("/api/v1/public/orgs/demo/streams/mat/live/hls/master.m3u8"))
+    compose.setContent {
+      LigaTheme {
+        CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+          Column(Modifier.requiredSize(300.dp, 320.dp).testTag("card")) {
+            BoutVideo(live, null, false, false, {}, {}, {})
+          }
+        }
+      }
+    }
+    val card = compose.onNodeWithTag("card").fetchSemanticsNode().boundsInRoot
+    val chat = compose.onNodeWithContentDescription(context.getString(R.string.chat_action))
+      .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertTrue(chat.top >= card.top + card.width * 9 / 16)
   }
 
   @Test fun archiveHighlightPassesExactSeekOffset() {

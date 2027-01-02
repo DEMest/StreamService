@@ -39,7 +39,6 @@ internal object Dimens {
   val largeAvatar = 56.dp
   val tabsHeight = 64.dp
   val profileAvatar = 72.dp
-  val archiveControls = 80.dp
   val highlightMinHeight = 88.dp
   val tileMinHeight = 72.dp
   val sidePanelWidth = 340.dp
