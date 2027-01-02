@@ -136,9 +136,14 @@ jobs:
       - name: Сборка и проверка release с одноразовой подписью
         run: |
           dir="$RUNNER_TEMP/liga-test-key"
-          trap 'rm -f "$dir/test.p12" "$dir/signing.properties" "$dir/password"' EXIT
+          trap 'rm -f "$dir/test.p12" "$dir/signing.properties" "$dir/password" "$dir/check.log"' EXIT
           bash test-signing.sh "$dir"
           bash release.sh "$dir/signing.properties"
+          if bash verify-release.sh --distribution > "$dir/check.log" 2>&1; then
+            echo "Тестовая подпись допущена к распространению"
+            exit 1
+          fi
+          grep -Fx 'Подпись не разрешена для распространения' "$dir/check.log"
       - name: Установка и запуск одного APK на Android 8, 13 и 16
         run: |
           export ANDROID_AVD_HOME="$RUNNER_TEMP/release-avds"

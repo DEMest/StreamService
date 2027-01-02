@@ -48,4 +48,22 @@ test -n "$apk_cert" && test "$apk_cert" = "$bundle_cert" || {
   echo 'Подписи APK и AAB различаются' >&2
   exit 1
 }
+if [[ "${1:-}" == --distribution ]]; then
+  grep -Eq 'android:autoVerify.*0xffffffff$' <<< "$manifest"
+  python3 - "$apk_cert" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+links = json.loads(Path('../../apps/web/public/.well-known/assetlinks.json').read_text())
+for link in links:
+    target = link['target']
+    if (target.get('namespace') == 'android_app' and target.get('package_name') == 'ru.ligalive.android'
+            and 'delegate_permission/common.handle_all_urls' in link['relation']
+            and sys.argv[1] in [fp.replace(':', '').lower() for fp in target['sha256_cert_fingerprints']]):
+        break
+else:
+    sys.exit('Подпись не разрешена для распространения')
+PYTHON
+fi
 wc -c "$apk" "$bundle"
