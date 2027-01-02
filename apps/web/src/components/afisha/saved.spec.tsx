@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 import { Bookmark, SavedProvider } from './saved';
 
 const get = jest.spyOn(api, 'get');
@@ -40,4 +40,25 @@ it('показывает закладку с другого устройства
   });
   expect(button(0).props['aria-pressed']).toBe(false);
   expect(button(1).props['aria-pressed']).toBe(true);
+});
+
+it.each([401, 503])('записывает гостевые закладки только после подтверждения гостевого режима (%i)', async status => {
+  get.mockRejectedValue(new ApiRequestError(status, undefined, 'Ошибка'));
+  const storage = { getItem: jest.fn(), setItem: jest.fn() };
+  Object.assign(globalThis, { localStorage: storage });
+  try {
+    await act(async () => {
+      tree = create(<QueryClientProvider client={client}><SavedProvider>
+        <Bookmark id="e-test" />
+      </SavedProvider></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    const button = tree.root.findByType('button');
+    expect(button.props.disabled).toBe(false);
+    await act(async () => { button.props.onClick(); });
+    expect(storage.setItem).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(put).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
 });

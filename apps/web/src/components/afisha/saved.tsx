@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMeQuery } from '@/hooks/useMe';
-import { api, type ApiSchemas } from '@/lib/api';
+import { api, ApiRequestError, type ApiSchemas } from '@/lib/api';
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
@@ -43,7 +43,7 @@ function subscribe(update: () => void) {
 type Favorites = ApiSchemas['EventFavoritesDto'];
 type Sync = {
   enable: (enabled: boolean) => void;
-  account?: string;
+  guest: boolean;
   ids: string[];
   busy: boolean;
   toggle: (id: string, saved: boolean) => Promise<string>;
@@ -55,6 +55,8 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const [writing, setWriting] = useState(false);
   const me = useMeQuery(enabled);
   const account = me.data?.account;
+  // При недоступности /me нельзя записывать закладки аккаунта в общий браузер.
+  const guest = me.isError ? me.error instanceof ApiRequestError && me.error.status === 401 : me.isSuccess && !account;
   const viewer = account && !account.needsConsent && !me.isError ? account.id : undefined;
   const client = useQueryClient();
   const queryKey = ['event-favorites', viewer];
@@ -68,6 +70,10 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const ids = useMemo(() => query.data?.viewer === viewer && query.data
     ? query.data.items.map(row => 'e-' + row.id) : empty, [query.data, viewer]);
   async function toggle(id: string, saved: boolean) {
+    if (!viewer) {
+      void me.refetch();
+      return 'Не удалось подтвердить аккаунт. Попробуйте сохранить ещё раз.';
+    }
     const eventId = id.slice(2);
     setWriting(true);
     try {
@@ -85,8 +91,8 @@ export function SavedProvider({ children }: { children: ReactNode }) {
       setWriting(false);
     }
   }
-  return <SyncContext.Provider value={{ enable, account: viewer, ids,
-    busy: writing || (enabled && me.isLoading) || (!!viewer && query.isLoading), toggle }}>
+  return <SyncContext.Provider value={{ enable, guest, ids,
+    busy: writing || !enabled || me.isPending || (!!viewer && query.isLoading), toggle }}>
     {children}
   </SyncContext.Provider>;
 }
@@ -97,9 +103,9 @@ export function useSaved() {
   const enable = sync?.enable;
   useEffect(() => { enable?.(true); }, [enable]);
   // Гостевые турниры не переносим в чужой профиль на общем компьютере.
-  return useMemo(() => new Set(sync?.account
+  return useMemo(() => new Set(sync && !sync.guest
     ? [...items.filter(id => !id.startsWith('e-')), ...sync.ids]
-    : items), [items, sync?.account, sync?.ids]);
+    : items), [items, sync?.guest, sync?.ids]);
 }
 function toggleSaved(id: string) {
   const ids = new Set(read());
@@ -131,7 +137,7 @@ export function Bookmark({ id }: { id: string }) {
         aria-pressed={saved}
         disabled={tournament && sync?.busy}
         onClick={() => {
-          if (tournament && sync?.account) void sync.toggle(id, saved).then(setMessage);
+          if (tournament && sync && !sync.guest) void sync.toggle(id, saved).then(setMessage);
           else setMessage(toggleSaved(id));
         }}
       >
