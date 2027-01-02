@@ -24,7 +24,7 @@ android {
     minSdk = 26
     targetSdk = 36
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    versionCode = 1
+    versionCode = 2
     versionName = "1.0"
     buildConfigField("String", "API", "\"https://api.liga-live.ru/\"")
     buildConfigField("String", "SITE", "\"https://liga-live.ru\"")
