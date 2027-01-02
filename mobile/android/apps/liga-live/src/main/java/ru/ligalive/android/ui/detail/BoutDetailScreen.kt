@@ -115,6 +115,7 @@ private fun BoutHeader(bout: Bout, onBack: () -> Unit, onMultiview: () -> Unit, 
     IconButton(onBack, Modifier.width(Dimens.smallControl)) { Glyph("back", stringResource(R.string.back)) }
     Text(stringResource(R.string.versus, bout.redAthlete?.lastName ?: "—", bout.blueAthlete?.lastName ?: "—"),
       Modifier.weight(1f), fontSize = LigaType.boutTitle, fontWeight = Bold)
+    ShareButton(ru.ligalive.android.SiteLink.Fight(bout.eventId, bout.id))
     Button(onMultiview) {
       Glyph("multi", null, tint = LocalContentColor.current)
       Spacer(Modifier.width(Dimens.tiny))

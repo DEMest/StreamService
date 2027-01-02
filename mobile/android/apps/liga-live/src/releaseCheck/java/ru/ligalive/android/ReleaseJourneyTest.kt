@@ -1,6 +1,9 @@
 package ru.ligalive.android
 
 import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import ru.ligalive.android.data.dto.FavoriteChangesDto
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
@@ -152,6 +155,36 @@ class ReleaseJourneyTest {
     click("Тестирование Android — Liga Live")
     click("В избранное")
     await(hasText("Убрать из избранного"))
+    val eventId = "android-player-demo"
+    val linkActivity = ui.activity
+    fun openLink(link: SiteLink) {
+      ui.runOnUiThread {
+        linkActivity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url), linkActivity, MainActivity::class.java))
+      }
+    }
+    runBlocking {
+      val other = withTimeout(15000) {
+        while (photoApi.favorites().items.none { it.id == eventId }) delay(200)
+        photoApi.favorites()
+      }
+      photoApi.updateFavorites(FavoriteChangesDto(other.viewer, emptyList(), listOf(eventId)))
+    }
+    ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+    ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    click("В избранное")
+    await(hasText("Убрать из избранного"))
+    openLink(SiteLink.Fight(eventId, "mat-2-bout-0"))
+    await(hasContentDescription("Комментарии"))
+    await(hasContentDescription("Поделиться"))
+    val slug = if (InstrumentationRegistry.getArguments().getString("playerMode") == "composite") "composite" else "mat-1"
+    openLink(SiteLink.Stream("player-demo", slug))
+    await(hasText(slug))
+    await(hasText("Авто", substring = true), "Проигрыватель канала")
+    openLink(SiteLink.Live(eventId, 2))
+    await(hasText("Ковёр 2"))
+    await(hasText("Эфир") and isSelected())
+    openLink(SiteLink.Event(eventId))
+    await(hasText("Убрать из избранного"))
     click("Подписаться")
     await(hasText("Отписаться"))
     await(isToggleable() and isEnabled()).performScrollTo().activate()
@@ -213,6 +246,7 @@ class ReleaseJourneyTest {
     // На низком экране LazyColumn ещё не создал вкладки и первую строку архива.
     ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Записи · 4"))
     click("Записи · 4")
+    ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
     click("№ 2")
     val archive = hasText("АРХИВ") and hasText("Ковёр 2", substring = true) and hasClickAction()
     ui.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2)

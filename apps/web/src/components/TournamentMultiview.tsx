@@ -79,7 +79,9 @@ export function TournamentMultiview({ eventId, ...props }: Props) {
     return props.mini ? null : <p className="viewer-page m-auto p-4" role="status">{missing ? 'Турнир недоступен.'
       : event.isError ? 'Не удалось загрузить ковры. Пробуем снова…' : 'Загружаем ковры…'}</p>;
   }
-  return <TournamentPlayer key={eventId} event={event.data} standalone error={event.isError}
+  const mat = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search).get('venueNumber');
+  const initial = mat && /^[1-9]\d*$/.test(mat) ? Number(mat) : undefined;
+  return <TournamentPlayer key={eventId} event={event.data} initial={initial} standalone error={event.isError}
     refresh={() => void event.refetch()} {...props} />;
 }
 

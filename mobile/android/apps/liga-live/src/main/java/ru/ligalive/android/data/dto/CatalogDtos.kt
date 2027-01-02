@@ -48,3 +48,12 @@ data class SubscriptionDto(val subscribed: Boolean)
 
 @Serializable
 data class SubscriptionEventDto(val id: String, val title: String, val hasLiveVideo: Boolean = false)
+
+@Serializable
+class FavoriteChangesDto(val viewer: String, val add: List<String>, val remove: List<String>)
+
+@Serializable
+class FavoriteEventDto(val id: String, val title: String? = null)
+
+@Serializable
+class EventFavoritesDto(val viewer: String, val items: List<FavoriteEventDto>)

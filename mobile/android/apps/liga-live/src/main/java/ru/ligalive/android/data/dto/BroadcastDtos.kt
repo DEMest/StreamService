@@ -19,3 +19,6 @@ data class ClockDto(val period: Int, val remainingMs: Long, val running: Boolean
 
 @Serializable
 data class CurrentScoresDto(val items: List<ScoreDto>, val serverTime: Long)
+
+@Serializable
+class StreamLinkDto(val hlsUrl: String, val feedMode: String)

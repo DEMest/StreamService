@@ -80,6 +80,7 @@ internal fun TournamentActions(event: Tournament, library: Library, busy: Boolea
   val subscribed = library.subscriptions.any { it.id == event.id }
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+    ShareButton(ru.ligalive.android.SiteLink.Event(event.id))
     val saved = library.favorites.any { it.id == event.id }
     OutlinedButton({ vm.favorite(event.saved()) }, Modifier.weight(1f), enabled = !busy,
       contentPadding = PaddingValues(Dimens.tiny)) {

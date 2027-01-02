@@ -59,7 +59,34 @@ class MainActivity : ComponentActivity() {
   internal var liveAlert by mutableStateOf<Pair<String, String>?>(null)
     private set
 
+  internal var link by mutableStateOf<SiteLink?>(null)
+    private set
+
+  internal fun consumeLink() {
+    link = null
+    intent.data = null
+  }
+
   private fun readAlert(intent: Intent) {
+    link = null
+    liveAlert = null
+    if (intent.action == Intent.ACTION_VIEW) {
+      val value = intent.dataString ?: return
+      link = siteLink(value)
+      // Не перехватываем закрытые ссылки, архивы каналов и разделы сайта без экрана в приложении.
+      if (link == null && siteUri(value)?.rawPath?.let { it.startsWith("/watch/") || it.startsWith("/events/") } == true) {
+        val browser = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.invalid/"))
+        val target = packageManager.queryIntentActivities(browser, PackageManager.MATCH_DEFAULT_ONLY)
+          .firstOrNull { it.activityInfo.packageName != packageName }
+        if (target != null) {
+          browser.setPackage(target.activityInfo.packageName)
+          browser.data = intent.data
+          runCatching { startActivity(browser) }
+        } else Toast.makeText(this, R.string.link_failed, Toast.LENGTH_SHORT).show()
+        intent.data = null
+      }
+      return
+    }
     val event = intent.getStringExtra(ALERT_EVENT) ?: return
     val owner = intent.getStringExtra(ALERT_OWNER) ?: return
     if (event.matches(Regex("[A-Za-z0-9_-]{1,128}"))) liveAlert = owner to event
@@ -73,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    setIntent(intent)
+    if (intent.action != Intent.ACTION_VIEW) setIntent(intent)
     readAlert(intent)
   }
 

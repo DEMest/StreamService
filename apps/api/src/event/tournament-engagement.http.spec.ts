@@ -122,6 +122,32 @@ describePostgres('лайки, комментарии, подписки и уве
     });
   }
 
+  it('объединяет закладки устройств, отделяет аккаунты и скрывает названия черновиков', async () => {
+    const [id, token] = await session('favorites@example.test');
+    const [, guest] = await session('other-favorites@example.test');
+    const cup = await event('Кубок');
+    const draft = await event('Закрытый', { publishedAt: null });
+    const path = '/v1/me/event-favorites';
+    const change = (add: string[], remove: string[] = [], viewer = id) => fetch(base + path, {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ viewer, add, remove }),
+    });
+    expect((await request(path)).status).toBe(401);
+    expect((await change(['../x'])).status).toBe(400);
+    expect((await change([cup.id], [], viewerId)).status).toBe(409);
+    const results = await Promise.all([change([cup.id]), change([draft.id])]);
+    expect(results.map(r => r.status)).toEqual([200, 200]);
+    const current = await (await change([cup.id])).json();
+    expect(current.items).toHaveLength(2);
+    expect(current.items).toContainEqual({ id: draft.id, title: null });
+    expect((await (await change([], [draft.id])).json()).items).toEqual([{ id: cup.id, title: 'Кубок' }]);
+    expect((await (await request(path, 'GET', guest)).json()).items).toEqual([]);
+    const ids = Array.from({ length: 200 }, (_, i) => 't-' + i);
+    expect((await change([...ids, 'overflow'])).status).toBe(400);
+    const saved = await (await change(ids)).json();
+    expect(saved.items.map((row: { id: string }) => row.id)).toEqual(ids);
+  });
+
   it('показывает комментарии только под своей открытой записью и даёт удалить их только автору', async () => {
     const [, author] = await session('author@example.test', 'Непубличное имя');
     const [, rival] = await session('fan@example.test', 'Антон', true);

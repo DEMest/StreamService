@@ -114,6 +114,7 @@ model Account {
   boutLikes         BoutLike[]
   boutComments      BoutComment[]
   tournamentSubscriptions TournamentSubscription[]
+  eventFavorites AccountEventFavorites?
   secretaryVenues   Venue[]
   delegatedEvents   Event[]
   studioAccess      StudioExecutor[]
@@ -1034,6 +1035,13 @@ model BoutComment {
 
   @@index([boutId, createdAt, id])
   @@index([accountId])
+}
+
+/// Порядок от старых к новым. Внешние турниры не имеют строки Event.
+model AccountEventFavorites {
+  accountId String @id
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventIds  String[] @default([])
 }
 
 model TournamentSubscription {

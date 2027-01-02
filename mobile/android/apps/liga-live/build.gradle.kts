@@ -19,6 +19,7 @@ android {
   defaultConfig {
     applicationId = "ru.ligalive.android"
     manifestPlaceholders["appLabel"] = "Liga Live"
+    manifestPlaceholders["verifySite"] = "false"
     buildConfigField("String", "CONSENT", "\"${consent["version"]}\"")
     minSdk = 26
     targetSdk = 36
@@ -58,6 +59,7 @@ android {
   }
   buildTypes {
     release {
+      manifestPlaceholders["verifySite"] = "true"
       signingConfig = releaseKey
       isMinifyEnabled = true
       isShrinkResources = true
@@ -65,6 +67,7 @@ android {
     }
     if (releaseTests) create("releaseCheck") {
       initWith(getByName("release"))
+      manifestPlaceholders["verifySite"] = "false"
       // R8 должен видеть вызовы из тестов при оптимизации кода приложения.
       sourceSets["androidTest"].java.setSrcDirs(emptyList<String>())
       sourceSets.maybeCreate("releaseCheck").java.srcDir("src/androidTest/java")

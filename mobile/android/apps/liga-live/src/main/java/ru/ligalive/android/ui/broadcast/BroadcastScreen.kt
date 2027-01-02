@@ -43,9 +43,14 @@ internal fun BroadcastScreen(
   Column(Modifier.fillMaxSize().padding(horizontal = if (hidden) Dimens.none else Dimens.gutter),
     verticalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.medium)) {
     if (!hidden) {
-      Text(if (state.expanded) stringResource(R.string.mat_title, state.number.toString()) else stringResource(R.string.broadcast),
-        Modifier.padding(vertical = if (compact) Dimens.tiny else Dimens.medium), fontWeight = Bold,
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (state.expanded) stringResource(R.string.mat_title, state.number.toString()) else stringResource(R.string.broadcast),
+          Modifier.weight(1f).padding(vertical = if (compact) Dimens.tiny else Dimens.medium), fontWeight = Bold,
         fontSize = if (compact) LigaType.title else LigaType.heading, letterSpacing = LigaType.headingTracking)
+        state.broadcast?.let {
+          ShareButton(ru.ligalive.android.SiteLink.Live(it.eventId, state.number.takeIf { state.expanded }))
+        }
+      }
       if (state.failed) Hint(stringResource(R.string.broadcast_failed), vm::retry)
     }
     when {

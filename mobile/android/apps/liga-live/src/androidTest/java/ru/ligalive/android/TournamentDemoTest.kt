@@ -11,6 +11,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import ru.ligalive.android.data.*
+import ru.ligalive.android.data.dto.EventFavoritesDto
+import ru.ligalive.android.data.dto.FavoriteChangesDto
+import ru.ligalive.android.domain.Failure
+import ru.ligalive.android.domain.RepositoryException
 import ru.ligalive.android.domain.feed.ObserveScores
 import ru.ligalive.android.domain.model.Bout
 import ru.ligalive.android.domain.model.SavedTournament
@@ -22,18 +26,26 @@ class TournamentDemoTest {
   @Test fun bookmarksSurviveRepositoryRecreationAndStayPrivate() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val access = Access()
-    val api = Network.create(BuildConfig.API, access)
+    val api = object : Api by Network.create(BuildConfig.API, access) {
+      override suspend fun updateFavorites(changes: FavoriteChangesDto): EventFavoritesDto {
+        throw java.io.IOException("Без сети")
+      }
+    }
     val session = SessionManager(api, Vault(context), access)
     fun library() = LibraryRepository(context, api, session, LiveAlerts(context))
     val item = SavedTournament("android-player-demo", "Кубок")
     val owner = "test-${java.util.UUID.randomUUID()}"
+    suspend fun offlineToggle() {
+      val error = runCatching { library().favorite(owner, item) }.exceptionOrNull()
+      assertEquals(Failure.Offline, (error as RepositoryException).failure)
+    }
     runBlocking {
-      library().favorite(owner, item)
+      offlineToggle()
       try {
         assertEquals(listOf(item), library().observe(owner).first().favorites)
         assertTrue(library().observe("other").first().favorites.isEmpty())
       } finally {
-        library().favorite(owner, item)
+        offlineToggle()
       }
       assertTrue(library().observe(owner).first().favorites.isEmpty())
     }

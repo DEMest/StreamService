@@ -1716,6 +1716,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/event-favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Избранные турниры текущего аккаунта */
+        get: operations["tournamentEngagementFavorites"];
+        /** Добавить и удалить закладки без перезаписи остальных устройств */
+        put: operations["tournamentEngagementSaveFavorites"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/event-subscriptions": {
         parameters: {
             query?: never;
@@ -4148,6 +4166,21 @@ export interface components {
         TournamentSubscriptionDto: {
             /** @description Подписан ли текущий аккаунт на турнир. */
             subscribed: boolean;
+        };
+        FavoriteEventDto: {
+            id: string;
+            title: string | null;
+        };
+        EventFavoritesDto: {
+            viewer: string;
+            /** @description Сначала старые закладки. */
+            items: components["schemas"]["FavoriteEventDto"][];
+        };
+        FavoriteChangesDto: {
+            /** @description Защита от записи изменений после смены аккаунта. */
+            viewer: string;
+            add: string[];
+            remove: string[];
         };
         AthleteCardDto: {
             id: string;
@@ -10055,6 +10088,102 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementFavorites: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFavoritesDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementSaveFavorites: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteChangesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFavoritesDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

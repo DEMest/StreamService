@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.*
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.*
 import ru.ligalive.android.MainActivity
+import ru.ligalive.android.SiteLink
 import ru.ligalive.android.R
 import ru.ligalive.android.domain.model.Bout
 import ru.ligalive.android.ui.broadcast.*
@@ -109,7 +110,7 @@ private fun Home(
     "feed", "vertical/{id}" -> 1
     "bout/{id}" -> when (nav.previousBackStackEntry?.destination?.route) {
       "feed" -> 1
-      BroadcastRoute -> 2
+      BroadcastRoute, "watch/{org}/{stream}" -> 2
       else -> 0
     }
     BroadcastRoute -> 2
@@ -147,6 +148,23 @@ private fun Home(
   }
   var fullscreen by remember { mutableStateOf(false) }
   val activity = LocalActivity.current as? MainActivity
+  val link = activity?.link
+  LaunchedEffect(link) {
+    if (link != null) {
+      activity.consumeLink()
+      fullscreen = false
+      val destination = when (link) {
+        is SiteLink.Event -> "tournament/${android.net.Uri.encode(link.id)}"
+        is SiteLink.Live -> {
+          broadcast.selectEvent(link.id, link.mat, link.mat != null)
+          BroadcastRoute
+        }
+        is SiteLink.Fight -> "linked/${link.event}/${link.id}"
+        is SiteLink.Stream -> "watch/${link.org}/${link.stream}"
+      }
+      nav.navigate(destination) { popUpTo("catalog") }
+    }
+  }
   val alert = activity?.liveAlert
   LaunchedEffect(alert) {
     if (alert != null) {
@@ -197,6 +215,17 @@ private fun Home(
         val bout = s.bouts.find { it.id == id }
         if (bout != null) ObserveScoreboard(vm::observe, bout.eventId)
         VerticalLive(bout) { nav.popBackStack() }
+      }
+      composable("linked/{event}/{id}") { entry ->
+        LinkedFight(entry.arguments!!.getString("event")!!, entry.arguments!!.getString("id")!!,
+          { nav.popBackStack() }) { bout ->
+          vm.openLive(bout)
+          nav.navigate("bout/${bout.id}") { popUpTo("catalog") }
+        }
+      }
+      composable("watch/{org}/{stream}") { entry ->
+        WatchStream(SiteLink.Stream(entry.arguments!!.getString("org")!!, entry.arguments!!.getString("stream")!!),
+          hidden, { fullscreen = it }, { nav.popBackStack() })
       }
       composable("bout/{id}") { route ->
         val id = route.arguments?.getString("id")

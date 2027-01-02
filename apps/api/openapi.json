@@ -8910,6 +8910,154 @@
         ]
       }
     },
+    "/v1/me/event-favorites": {
+      "get": {
+        "operationId": "tournamentEngagementFavorites",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFavoritesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Избранные турниры текущего аккаунта",
+        "tags": [
+          "tournament-engagement"
+        ]
+      },
+      "put": {
+        "operationId": "tournamentEngagementSaveFavorites",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteChangesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFavoritesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Добавить и удалить закладки без перезаписи остальных устройств",
+        "tags": [
+          "tournament-engagement"
+        ]
+      }
+    },
     "/v1/me/event-subscriptions": {
       "get": {
         "operationId": "tournamentEngagementListSubscriptions",
@@ -20893,6 +21041,69 @@
         },
         "required": [
           "subscribed"
+        ]
+      },
+      "FavoriteEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "EventFavoritesDto": {
+        "type": "object",
+        "properties": {
+          "viewer": {
+            "type": "string"
+          },
+          "items": {
+            "description": "Сначала старые закладки.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FavoriteEventDto"
+            }
+          }
+        },
+        "required": [
+          "viewer",
+          "items"
+        ]
+      },
+      "FavoriteChangesDto": {
+        "type": "object",
+        "properties": {
+          "viewer": {
+            "type": "string",
+            "description": "Защита от записи изменений после смены аккаунта."
+          },
+          "add": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "viewer",
+          "add",
+          "remove"
         ]
       },
       "AthleteCardDto": {

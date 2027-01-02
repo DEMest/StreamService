@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Header, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Put, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiCookieAuth, ApiForbiddenResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse,
@@ -9,7 +9,7 @@ import { ApiErrorDto } from '../common/api/api-error';
 import { CursorQueryDto } from '../common/api/cursor';
 import { EventFeedPageDto, EventParamsDto } from './event-feed.dto';
 import { EventFeedService } from './event-feed.service';
-import { BoutLikeDto, EventBoutParamsDto, TournamentSubscriptionDto } from './tournament-engagement.dto';
+import { EventFavoritesDto, FavoriteChangesDto, BoutLikeDto, EventBoutParamsDto, TournamentSubscriptionDto } from './tournament-engagement.dto';
 import { TournamentEngagementService } from './tournament-engagement.service';
 
 @ApiTags('tournament-engagement')
@@ -53,6 +53,22 @@ export class TournamentEngagementController {
   @ApiNotFoundResponse({ type: ApiErrorDto })
   unsubscribe(@CurrentAccountId() accountId: string, @Param() { eventId }: EventParamsDto): Promise<TournamentSubscriptionDto> {
     return this.engagement.setSubscription(accountId, eventId, false);
+  }
+
+  @Get('me/event-favorites')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Избранные турниры текущего аккаунта' })
+  @ApiOkResponse({ type: EventFavoritesDto })
+  favorites(@CurrentAccountId() accountId: string) {
+    return this.engagement.favorites(accountId);
+  }
+
+  @Put('me/event-favorites')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Добавить и удалить закладки без перезаписи остальных устройств' })
+  @ApiOkResponse({ type: EventFavoritesDto })
+  saveFavorites(@CurrentAccountId() accountId: string, @Body() changes: FavoriteChangesDto) {
+    return this.engagement.favorites(accountId, changes);
   }
 
   @Get('me/event-subscriptions')

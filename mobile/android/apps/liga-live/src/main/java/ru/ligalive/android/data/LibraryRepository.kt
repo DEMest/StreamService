@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import ru.ligalive.android.BuildConfig
 import ru.ligalive.android.LiveAlerts
+import ru.ligalive.android.data.dto.FavoriteChangesDto
 import ru.ligalive.android.domain.model.*
 
 private val Context.libraryStore by preferencesDataStore("tournament-library")
@@ -34,7 +35,36 @@ class LibraryRepository @Inject constructor(
     store.edit { it[field] = json.encodeToString(change(decode(it[field]))) }
   }
 
-  suspend fun favorite(viewer: String, item: SavedTournament) = update(viewer) { it.toggle(item) }
+  suspend fun favorite(viewer: String, item: SavedTournament) = lock.withLock {
+    update(viewer) { it.queue(item) }
+    syncFavorites(viewer)
+  }
+
+  private suspend fun syncFavorites(viewer: String) = repositoryCall {
+    val old = observe(viewer).first()
+    val added = old.additions()
+    val result = sessions.authorized {
+      if (added.isEmpty() && old.pendingRemovals.isEmpty()) api.favorites()
+      else api.updateFavorites(FavoriteChangesDto(viewer, added, old.pendingRemovals))
+    }
+    require(result.viewer == viewer)
+    val known = old.favorites.associateBy { it.id }
+    // Для внешних турниров у API закладок нет локальной карточки. Дозагружаем
+    // небольшими порциями, не обходя весь каталог при входе на новом телефоне.
+    var budget = 3
+    val current = result.items.asReversed().map { row ->
+      var title = row.title ?: known[row.id]?.title
+      if (':' in row.id && (title == null || title == row.id) && budget-- > 0) {
+        try {
+          title = sessions.authorized { api.tournament(row.id) }.title
+        } catch (_: retrofit2.HttpException) { }
+        catch (_: java.io.IOException) { }
+      }
+      SavedTournament(row.id, title ?: row.id, known[row.id]?.live == true)
+    }
+    update(viewer) { it.copy(favorites = current, favoritesImported = true,
+      pendingAdds = emptyList(), pendingRemovals = emptyList()) }
+  }
 
   suspend fun subscribe(viewer: String, item: SavedTournament, enable: Boolean) = lock.withLock {
     val result = repositoryCall {
@@ -90,5 +120,6 @@ class LibraryRepository @Inject constructor(
     old.subscriptions.filter { it.live && it.id !in live }
       .forEach { alerts.dismiss(it.id) }
     old.started(current).forEach { alerts.notify(viewer, it) }
+    if (!background) syncFavorites(viewer)
   }
 }

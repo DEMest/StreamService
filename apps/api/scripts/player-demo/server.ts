@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { createServer } from 'node:net';
-import { Module } from '@nestjs/common';
+import { PublicService } from '../../src/public/public.service';
+import { Controller, Get, Module, Param } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as cookieParser from 'cookie-parser';
 import { ChatModule } from '../../src/chat/chat.module';
@@ -29,11 +30,21 @@ import type { NextFunction, Request, Response } from 'express';
 import { mediaHandler, org } from './media';
 import { seed, tick } from './tournament';
 
+@Controller('v1/public')
+class DemoStreamController {
+  constructor(private readonly streams: PublicService) {}
+
+  @Get('orgs/:org/streams/:stream/stream')
+  stream(@Param('org') organization: string, @Param('stream') stream: string) {
+    return this.streams.getStreamUrl(organization, stream);
+  }
+}
+
 // Не подключаем фоновые задачи и управление MediaMTX к тестовой БД.
 @Module({
   imports: [ChatModule, PrismaModule, SourcesModule, AuthModule, StorageModule, ThumbnailModule, ScoreboardModule, BoutHighlightsModule],
-  controllers: [LiveEventsController, BoutCommentsController, EventFeedController, GlobalBoutsController, TournamentEngagementController],
-  providers: [BoutCommentsService, CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
+  controllers: [DemoStreamController, LiveEventsController, BoutCommentsController, EventFeedController, GlobalBoutsController, TournamentEngagementController],
+  providers: [PublicService, BoutCommentsService, CatalogService, CatalogGeoService, EventFeedService, TournamentEngagementService, StudioScoreboardService, EventLifecycleService],
 })
 class DemoModule {}
 

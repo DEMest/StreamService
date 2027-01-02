@@ -4,6 +4,12 @@ import retrofit2.http.*
 import ru.ligalive.android.data.dto.*
 
 interface Api {
+  @GET("v1/public/events/{event}/bouts?limit=1")
+  suspend fun linkedBout(@Path("event") event: String, @Query("boutId") id: String): PageDto<BoutDto>
+
+  @GET("v1/public/orgs/{org}/streams/{stream}/stream")
+  suspend fun stream(@Path("org") org: String, @Path("stream") stream: String): StreamLinkDto
+
   @GET("v1/public/events/{event}/bouts/{bout}/comments?limit=30")
   suspend fun comments(@Path("event") event: String, @Path("bout") bout: String,
     @Query("cursor") cursor: String?): PageDto<CommentDto>
@@ -12,6 +18,11 @@ interface Api {
     @Body body: Map<String, String>): CommentDto
   @DELETE("v1/public/events/{event}/bouts/{bout}/comments/{id}")
   suspend fun deleteComment(@Path("event") event: String, @Path("bout") bout: String, @Path("id") id: String)
+
+  @GET("v1/me/event-favorites")
+  suspend fun favorites(): EventFavoritesDto
+  @PUT("v1/me/event-favorites")
+  suspend fun updateFavorites(@Body changes: FavoriteChangesDto): EventFavoritesDto
 
   @GET("v1/me/event-subscriptions?limit=100")
   suspend fun subscriptions(@Query("cursor") cursor: String?): PageDto<SubscriptionEventDto>
