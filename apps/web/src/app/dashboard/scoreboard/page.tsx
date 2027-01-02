@@ -30,6 +30,52 @@ function boutLabel(bout: StudioBout): string {
   return `${bout.redLastName ?? 'Красный'} — ${bout.blueLastName ?? 'Синий'}`;
 }
 
+function PeriodClock({ clock, revision, onAction }: {
+  clock: ApiSchemas['BoutClockDto'];
+  revision: number;
+  onAction: (action: Action) => void;
+}) {
+  const [duration, setDuration] = useState(String(clock.durationSeconds));
+  const [seconds, setSeconds] = useState(Math.ceil(clock.remainingMs / 1000));
+  useEffect(() => {
+    const deadline = performance.now() + clock.remainingMs;
+    setSeconds(Math.ceil(clock.remainingMs / 1000));
+    if (!clock.running) return;
+    const interval = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+      setSeconds(left);
+      if (!left) window.clearInterval(interval);
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [clock]);
+  const durationSeconds = Number(duration);
+  const valid = Number.isInteger(durationSeconds) && durationSeconds > 0 && durationSeconds <= 2147483;
+  const running = clock.running && seconds > 0;
+  const format = (n: number) => String(n).padStart(2, '0');
+  return (
+    <div className="space-y-3 rounded-lg bg-surface-primary p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <strong className="text-xl tabular-nums">{format(Math.floor(seconds / 60))}:{format(seconds % 60)} · {clock.period}-й период</strong>
+        <button type="button" className={primaryButton} disabled={!seconds}
+          onClick={() => onAction({ revision, kind: running ? 'pauseClock' : 'resumeClock' })}>
+          {running ? 'Пауза' : 'Запустить'}
+        </button>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm">Длительность, сек.
+          <input type="number" min={1} max={2147483} className="mt-1 block rounded border bg-transparent p-2" value={duration}
+            onChange={(e) => setDuration(e.target.value)} />
+        </label>
+        <button type="button" className={buttonClass} disabled={!valid}
+          onClick={() => onAction({ revision, kind: 'resetClock', durationSeconds })}>Сбросить таймер</button>
+        <button type="button" className={buttonClass} disabled={!valid}
+          onClick={() => onAction({ revision, kind: 'nextPeriod', durationSeconds })}>Следующий период</button>
+      </div>
+      <p className="text-xs text-zinc-400">Длительность применяется при сбросе или смене периода.</p>
+    </div>
+  );
+}
+
 function ClipStatus({ bout }: { bout: StudioBout }) {
   const waiting = bout.status === 'waiting';
   const messages: Record<StudioBout['clipStatus'], string> = {
@@ -126,7 +172,8 @@ function ScoreEditor({ bout, canStart, busy, offline, error, onAction }: {
           {BOUT_STATUS_LABELS[bout.status] ?? BOUT_STATUS_LABELS.waiting}
         </span>
       </div>
-      <fieldset aria-busy={busy} className="min-w-0">
+      <fieldset disabled={busy} aria-busy={busy} className="min-w-0">
+        {bout.clock && <PeriodClock key={bout.clock.durationSeconds} clock={bout.clock} revision={bout.revision} onAction={onAction} />}
         <div className="studio-score-inputs">
           <CornerInput side="red" name={bout.redLastName} value={red} busy={busy} hint={hint}
             finished={bout.status === 'finished'} setValue={value => setDraft({ revision: bout.revision, red: value, blue })} />

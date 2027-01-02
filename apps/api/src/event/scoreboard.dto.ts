@@ -2,6 +2,20 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CursorPage } from '../common/api/cursor';
 import type { BoutStatus } from './bout-status';
 
+export class BoutClockDto {
+  @ApiProperty({ type: 'integer' })
+  period: number;
+
+  @ApiProperty({ type: 'integer' })
+  durationSeconds: number;
+
+  @ApiProperty({ type: 'integer' })
+  remainingMs: number;
+
+  @ApiProperty()
+  running: boolean;
+}
+
 export const BOUT_CORNERS = ['red', 'blue'] as const;
 export const VICTORY_METHODS = ['points', 'technical', 'fall', 'walkover', 'warnings'] as const;
 
@@ -42,6 +56,9 @@ export class BoutResultDto {
 }
 
 export class ScoreboardBoutDto extends BoutResultDto {
+  @ApiPropertyOptional({ type: BoutClockDto })
+  clock?: BoutClockDto;
+
   @ApiProperty({ required: true })
   revision: number;
 

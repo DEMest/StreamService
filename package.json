@@ -4,6 +4,10 @@
   "license": "UNLICENSED",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
+    "demo:start": "node apps/api/scripts/player-demo/cli.cjs start",
+    "demo:check": "node apps/api/scripts/player-demo/check.cjs",
+    "demo:stop": "node apps/api/scripts/player-demo/cli.cjs stop",
+    "demo:reset": "node apps/api/scripts/player-demo/cli.cjs reset",
     "dev:web": "pnpm --filter web dev",
     "dev:api": "pnpm --filter api dev",
     "build:web": "pnpm --filter web build",

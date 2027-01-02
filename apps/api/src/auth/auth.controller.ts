@@ -1,5 +1,5 @@
 import {
-  Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
+  BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, Optional, Post, Req, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiHeader,
@@ -85,6 +85,10 @@ export class AuthController {
    * Токены в JSON — только если refresh пришёл из body; X-Client не влияет.
    */
   @Post('refresh')
+  @ApiHeader({
+    name: 'X-Refresh-Request', required: false, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+    description: 'Идентификатор ротации аккаунта для приложений с refreshToken в теле. Повтор с тем же идентификатором доступен до 10 минут, пока не выполнена следующая ротация.',
+  })
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ security: [{ refreshCookie: [] }, {}] })
@@ -110,7 +114,13 @@ export class AuthController {
     const app = fromBody.kind === 'ok';
     const raw = app ? fromBody.token : fromCookie;
     if (!raw) throw new UnauthorizedException('No refresh token');
-    const result = await this.auth.refresh(raw, app);
+    const requestId = app ? req.headers?.['x-refresh-request'] : undefined;
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(requestId))) {
+      throw new BadRequestException('Некорректный идентификатор обновления сессии');
+    }
+    const result = typeof requestId === 'string'
+      ? await this.auth.refresh(raw, true, requestId)
+      : await this.auth.refresh(raw, app);
     return sessionBody(res, result, app);
   }
 

@@ -1,0 +1,44 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="https" />
+    </intent>
+  </queries>
+  <application
+    android:name=".LigaApp"
+    android:label="${appLabel}"
+    android:icon="@mipmap/liga"
+    android:allowBackup="false"
+    android:fullBackupContent="false"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    android:theme="@style/Liga">
+    <service android:name=".LiveSignalService" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="User-enabled live tournament start alerts over a dedicated server-sent events connection" />
+    </service>
+    <service android:name=".LiveAlertJob" android:permission="android.permission.BIND_JOB_SERVICE"
+      android:exported="true" />
+    <activity android:name=".MainActivity" android:launchMode="singleTop" android:exported="true" android:screenOrientation="portrait"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+      android:supportsPictureInPicture="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter android:autoVerify="${verifySite}">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="liga-live.ru" android:pathPrefix="/events/" />
+        <data android:scheme="https" android:host="liga-live.ru" android:pathPrefix="/watch/" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

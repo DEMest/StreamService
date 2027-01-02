@@ -5,6 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api/api-error';
 import { CursorQueryDto, decodeCursor, toCursorPage } from '../common/api/cursor';
 import { PrismaService } from '../prisma/prisma.service';
+import { clockSnapshot } from './bout-clock';
 import { boutStatus } from './bout-status';
 import { EVENT_ID_PATTERN } from './event-feed.dto';
 import { publicEventWhere } from './event-visibility';
@@ -53,7 +54,8 @@ export function toBoutResult(row: Prisma.BoutGetPayload<{ select: typeof boutRes
 const athleteSelect = { id: true, orgId: true, lastName: true } satisfies Prisma.AthleteSelect;
 export const scoreboardBoutSelect = {
   ...boutResultSelect,
-  venue: { select: { number: true } },
+  periodNumber: true, periodSeconds: true, remainingMs: true, clockStartedAt: true,
+  venue: { select: { number: true, scoreSource: true } },
   redAthlete: { select: athleteSelect },
   blueAthlete: { select: athleteSelect },
 } satisfies Prisma.BoutSelect;
@@ -65,6 +67,8 @@ export function toScoreboardBout(row: ScoreboardBout, orgId: string): Scoreboard
   const blue = row.blueAthlete?.orgId === orgId ? row.blueAthlete : null;
   return {
     ...toBoutResult(row),
+    clock: boutStatus(row) === 'live' && row.periodNumber && !['uww', 'secretary'].includes(row.venue.scoreSource)
+      ? clockSnapshot(row) : undefined,
     venueNumber: row.venue.number,
     redAthleteId: red?.id ?? null,
     blueAthleteId: blue?.id ?? null,

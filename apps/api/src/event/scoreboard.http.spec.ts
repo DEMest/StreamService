@@ -219,10 +219,14 @@ describe('Табло турнира по HTTP и Socket.IO', () => {
     const spectator = await connect();
     const other = await connect();
     const otherEvents = jest.fn();
-    other.on('bout_score', otherEvents).on('bout_status', otherEvents);
+    other.on('comments_changed', otherEvents).on('bout_score', otherEvents).on('bout_status', otherEvents);
     await expect(join(spectator, 'event-a')).resolves.toEqual({ ok: true });
     await expect(join(other, 'draft')).resolves.toEqual({ ok: false, code: 'EVENT_NOT_FOUND' });
     await expect(join(other, 'event-b')).resolves.toEqual({ ok: true });
+
+    const changed = receive(spectator, 'comments_changed');
+    gateway.commentsChanged('event-a', row.id);
+    await expect(changed).resolves.toEqual({ eventId: 'event-a', boutId: row.id });
 
     row.redScore = 2;
     row.scoreboardRevision = 1;

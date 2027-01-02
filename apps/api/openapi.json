@@ -227,6 +227,16 @@
         "operationId": "authRefresh",
         "parameters": [
           {
+            "name": "X-Refresh-Request",
+            "in": "header",
+            "description": "Идентификатор ротации аккаунта для приложений с refreshToken в теле. Повтор с тем же идентификатором доступен до 10 минут, пока не выполнена следующая ротация.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Client-Version",
             "required": false,
@@ -6501,6 +6511,38 @@
         ]
       }
     },
+    "/v1/public/live-events": {
+      "get": {
+        "operationId": "liveEventsListen",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Полный снимок в поле data: {\"live\":[\"eventId\"]}. Пустой объект — проверка соединения.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "SSE: идентификаторы публичных турниров с прямым эфиром при подключении и изменениях",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/v1/public/streams/live": {
       "get": {
         "description": "Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.",
@@ -6571,6 +6613,150 @@
         "summary": "Публичные трансляции, которые сейчас в эфире",
         "tags": [
           "public-streams"
+        ]
+      }
+    },
+    "/v1/public/bouts/filters": {
+      "get": {
+        "operationId": "globalBoutsFilters",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalFiltersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "event-feed"
+        ]
+      }
+    },
+    "/v1/public/bouts": {
+      "get": {
+        "operationId": "globalBoutsList",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` из предыдущей порции. Не передан — первая порция.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Сколько элементов в порции.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sport",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "regionCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "birthYear",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalBoutsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "accessCookie": []
+          }
+        ],
+        "summary": "Все схватки: эфиры, расписание, архив. Повторяйте параметры внутри фильтра.",
+        "tags": [
+          "event-feed"
         ]
       }
     },
@@ -8719,6 +8905,154 @@
           }
         ],
         "summary": "Отписаться от турнира",
+        "tags": [
+          "tournament-engagement"
+        ]
+      }
+    },
+    "/v1/me/event-favorites": {
+      "get": {
+        "operationId": "tournamentEngagementFavorites",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFavoritesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Избранные турниры текущего аккаунта",
+        "tags": [
+          "tournament-engagement"
+        ]
+      },
+      "put": {
+        "operationId": "tournamentEngagementSaveFavorites",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Client-Version",
+            "required": false,
+            "description": "Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteChangesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFavoritesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessCookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Добавить и удалить закладки без перезаписи остальных устройств",
         "tags": [
           "tournament-engagement"
         ]
@@ -16781,6 +17115,29 @@
           "nextCursor"
         ]
       },
+      "BoutClockDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "integer"
+          },
+          "durationSeconds": {
+            "type": "integer"
+          },
+          "remainingMs": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "period",
+          "durationSeconds",
+          "remainingMs",
+          "running"
+        ]
+      },
       "BoutStatus": {
         "type": "string",
         "enum": [
@@ -16845,6 +17202,9 @@
             ],
             "nullable": true,
             "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "clock": {
+            "$ref": "#/components/schemas/BoutClockDto"
           },
           "venueNumber": {
             "type": "integer"
@@ -17000,13 +17360,22 @@
       "StudioScoreActionDto": {
         "type": "object",
         "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483
+          },
           "kind": {
             "type": "string",
             "enum": [
               "start",
               "score",
               "finish",
-              "undo"
+              "undo",
+              "resumeClock",
+              "pauseClock",
+              "resetClock",
+              "nextPeriod"
             ],
             "description": "Неизвестный тип действия отклоняется."
           },
@@ -17644,6 +18013,9 @@
             ],
             "nullable": true,
             "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "clock": {
+            "$ref": "#/components/schemas/BoutClockDto"
           },
           "venueNumber": {
             "type": "integer"
@@ -18328,6 +18700,9 @@
             "nullable": true,
             "description": "При walkover показывать неявку и победителя без счёта."
           },
+          "clock": {
+            "$ref": "#/components/schemas/BoutClockDto"
+          },
           "venueNumber": {
             "type": "integer"
           },
@@ -18775,6 +19150,360 @@
           "nextCursor"
         ]
       },
+      "GlobalFiltersDto": {
+        "type": "object",
+        "properties": {
+          "sports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regionCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "birthYears": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "sports",
+          "regionCodes",
+          "birthYears"
+        ]
+      },
+      "EventAthleteDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string",
+            "nullable": true
+          },
+          "birthYear": {
+            "type": "integer",
+            "nullable": true
+          },
+          "photoUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "school",
+          "birthYear",
+          "photoUrl"
+        ]
+      },
+      "BoutRecordingDto": {
+        "type": "object",
+        "properties": {
+          "hlsUrl": {
+            "type": "string",
+            "description": "HLS-плейлист записи схватки."
+          },
+          "previewUrl": {
+            "type": "string",
+            "description": "Кадр из клипа. Если обложки нет, адрес вернёт 404."
+          },
+          "hasTiming": {
+            "type": "boolean",
+            "description": "Для записи есть история судейского табло."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "В клипе сохранилось только начало схватки до обрыва записи."
+          },
+          "quad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "nullable": true
+          }
+        },
+        "required": [
+          "hlsUrl",
+          "quad"
+        ]
+      },
+      "EventPartnerDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Строка текста о партнёре турнира."
+          },
+          "link": {
+            "type": "string",
+            "description": "Ссылка на сайт партнёра или канал на платформе."
+          },
+          "logoUrl": {
+            "type": "string",
+            "description": "Адрес логотипа на платформе."
+          }
+        },
+        "required": [
+          "text",
+          "link",
+          "logoUrl"
+        ]
+      },
+      "GlobalBoutDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "venueId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Версия счёта и статуса этой схватки."
+          },
+          "redScore": {
+            "type": "integer"
+          },
+          "blueScore": {
+            "type": "integer"
+          },
+          "redWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blueWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "leader": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true,
+            "description": "Угол с преимуществом, в том числе при равенстве баллов."
+          },
+          "winner": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue"
+            ],
+            "nullable": true
+          },
+          "victoryMethod": {
+            "type": "string",
+            "enum": [
+              "points",
+              "technical",
+              "fall",
+              "walkover",
+              "warnings"
+            ],
+            "nullable": true,
+            "description": "При walkover показывать неявку и победителя без счёта."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "live",
+              "finished"
+            ],
+            "description": "Неизвестное значение показывается как waiting."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "redAthlete": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventAthleteDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "blueAthlete": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventAthleteDto"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "redLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись красного угла быстрой схватки без профиля спортсмена."
+          },
+          "blueLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "Подпись синего угла быстрой схватки без профиля спортсмена."
+          },
+          "stage": {
+            "type": "string",
+            "description": "Стадия схватки из расписания UWW Arena, если она известна."
+          },
+          "liked": {
+            "type": "boolean",
+            "description": "Поставил ли текущий аккаунт лайк. Для гостя false."
+          },
+          "likeCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recording": {
+            "nullable": true,
+            "description": "Готовая запись с открытого потока.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoutRecordingDto"
+              }
+            ]
+          },
+          "recentActions": {
+            "description": "До трёх действий, от последнего к первому.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoutRecentActionDto"
+            }
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "sequence": {
+            "type": "integer",
+            "nullable": true
+          },
+          "weightClass": {
+            "type": "string",
+            "nullable": true
+          },
+          "venueNumber": {
+            "type": "integer"
+          },
+          "hlsUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "HLS открытого эфира ковра, если он идёт."
+          },
+          "thumbnailUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "quad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "nullable": true
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sport": {
+            "type": "string"
+          },
+          "partner": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPartnerDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "venueId",
+          "revision",
+          "redScore",
+          "blueScore",
+          "status",
+          "startedAt",
+          "endedAt",
+          "redAthlete",
+          "blueAthlete",
+          "liked",
+          "likeCount",
+          "recording",
+          "recentActions",
+          "scheduledAt",
+          "sequence",
+          "weightClass",
+          "venueNumber",
+          "hlsUrl",
+          "thumbnailUrl",
+          "quad",
+          "eventId",
+          "title",
+          "sport",
+          "partner"
+        ]
+      },
+      "GlobalBoutsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlobalBoutDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Курсор следующей порции; `null` — это последняя порция."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "CatalogCategoryDto": {
         "type": "object",
         "properties": {
@@ -18918,40 +19647,6 @@
           "recordingCount",
           "boutCount",
           "finishedCount"
-        ]
-      },
-      "EventAthleteDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "firstName": {
-            "type": "string"
-          },
-          "lastName": {
-            "type": "string"
-          },
-          "school": {
-            "type": "string",
-            "nullable": true
-          },
-          "birthYear": {
-            "type": "integer",
-            "nullable": true
-          },
-          "photoUrl": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "firstName",
-          "lastName",
-          "school",
-          "birthYear",
-          "photoUrl"
         ]
       },
       "BoutScoreDto": {
@@ -19362,28 +20057,6 @@
           "tiles"
         ]
       },
-      "EventPartnerDto": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "Строка текста о партнёре турнира."
-          },
-          "link": {
-            "type": "string",
-            "description": "Ссылка на сайт партнёра или канал на платформе."
-          },
-          "logoUrl": {
-            "type": "string",
-            "description": "Адрес логотипа на платформе."
-          }
-        },
-        "required": [
-          "text",
-          "link",
-          "logoUrl"
-        ]
-      },
       "EventVenueDto": {
         "type": "object",
         "properties": {
@@ -19701,37 +20374,6 @@
             }
           }
         }
-      },
-      "BoutRecordingDto": {
-        "type": "object",
-        "properties": {
-          "hlsUrl": {
-            "type": "string",
-            "description": "HLS-плейлист записи схватки."
-          },
-          "previewUrl": {
-            "type": "string",
-            "description": "Кадр из клипа. Если обложки нет, адрес вернёт 404."
-          },
-          "hasTiming": {
-            "type": "boolean",
-            "description": "Для записи есть история судейского табло."
-          },
-          "partial": {
-            "type": "boolean",
-            "description": "В клипе сохранилось только начало схватки до обрыва записи."
-          },
-          "quad": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 4,
-            "nullable": true
-          }
-        },
-        "required": [
-          "hlsUrl",
-          "quad"
-        ]
       },
       "BoutCardDto": {
         "type": "object",
@@ -20399,6 +21041,69 @@
         },
         "required": [
           "subscribed"
+        ]
+      },
+      "FavoriteEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "EventFavoritesDto": {
+        "type": "object",
+        "properties": {
+          "viewer": {
+            "type": "string"
+          },
+          "items": {
+            "description": "Сначала старые закладки.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FavoriteEventDto"
+            }
+          }
+        },
+        "required": [
+          "viewer",
+          "items"
+        ]
+      },
+      "FavoriteChangesDto": {
+        "type": "object",
+        "properties": {
+          "viewer": {
+            "type": "string",
+            "description": "Защита от записи изменений после смены аккаунта."
+          },
+          "add": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "viewer",
+          "add",
+          "remove"
         ]
       },
       "AthleteCardDto": {

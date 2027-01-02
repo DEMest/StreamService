@@ -1,0 +1,177 @@
+name: Android
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &android_paths
+      - 'mobile/android/**'
+      - 'apps/api/**'
+      - 'apps/web/public/afisha-art/**'
+      - 'prisma/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths: *android_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    # Штатный self-hosted раннер API изолирован от Docker и KVM.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 35, variant: debug }
+          - { api: 26, variant: releaseCheck }
+          - { api: 33, variant: releaseCheck }
+          - { api: 36, variant: releaseCheck }
+    env:
+      PLAYER_VARIANT: ${{ matrix.variant }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Подготовка SDK и тестового API
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator' 'system-images;android-${{ matrix.api }};google_apis;x86_64'
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter api exec prisma generate
+          # render.cjs использует образ для FFmpeg. Сам контейнер не запускаем.
+          docker build -t player-render - <<'DOCKER'
+          FROM alpine:3.20
+          RUN apk add --no-cache ffmpeg
+          DOCKER
+          docker create --name streamservice-mediamtx-dev player-render /bin/true
+
+      - name: Сборка плеера с R8 и инструментальных тестов
+        if: matrix.variant == 'releaseCheck'
+        working-directory: mobile/android
+        run: ./gradlew -PreleaseTests=true :apps:liga-live:assembleReleaseCheck :apps:liga-live:assembleReleaseCheckAndroidTest
+      - name: Сборка APK, модульные тесты и lint
+        if: matrix.variant == 'debug'
+        working-directory: mobile/android
+        run: ./gradlew :apps:liga-live:assembleDebug :apps:liga-live:testDebugUnitTest :apps:liga-live:lintDebug
+
+      - name: Запуск эмулятора
+        id: emulator
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n player -k 'system-images;android-${{ matrix.api }};google_apis;x86_64' -d pixel_6
+          test -f "$ANDROID_AVD_HOME/player.ini"
+          emulator -avd player -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS > 300 )); then
+              tail -80 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
+          adb reverse tcp:3101 tcp:3101
+
+      - name: Плеер — single
+        run: bash mobile/android/check-player.sh single
+      # На API 33 после теста PiP следующий прогон может потерять ввод во всех Activity.
+      - name: Перезагрузить эмулятор Android 13 между режимами
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' && matrix.api == 33 }}
+        timeout-minutes: 4
+        run: |
+          adb reboot
+          adb wait-for-disconnect
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb reverse tcp:3101 tcp:3101
+      - name: Плеер — composite
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bash mobile/android/check-player.sh composite
+      - name: Остановка эмулятора и стенда
+        if: always()
+        run: |
+          adb emu kill || true
+          pnpm demo:stop
+
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Подготовка SDK и KVM
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'emulator'
+      - name: Сборка и проверка release с одноразовой подписью
+        run: |
+          dir="$RUNNER_TEMP/liga-test-key"
+          trap 'rm -f "$dir/test.p12" "$dir/signing.properties" "$dir/password" "$dir/check.log"' EXIT
+          bash test-signing.sh "$dir"
+          bash release.sh "$dir/signing.properties"
+          if bash verify-release.sh --distribution > "$dir/check.log" 2>&1; then
+            echo "Тестовая подпись допущена к распространению"
+            exit 1
+          fi
+          grep -Fx 'Подпись не разрешена для распространения' "$dir/check.log"
+      - name: Установка и запуск одного APK на Android 8, 13 и 16
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/release-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          for api in 26 33 36; do
+            echo "API $api"
+            image="system-images;android-$api;google_apis;x86_64"
+            "$tools/sdkmanager" "$image"
+            echo no | "$tools/avdmanager" create avd -n "release$api" -k "$image" -d pixel_2
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            emulator -avd "release$api" -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator-$api.log" 2>&1 &
+            pid=$!
+            trap 'adb emu kill || true' EXIT
+            deadline=$((SECONDS + 300))
+            until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+              if ! kill -0 "$pid" 2>/dev/null || (( SECONDS > deadline )); then
+                tail -80 "$RUNNER_TEMP/emulator-$api.log"
+                exit 1
+              fi
+              sleep 2
+            done
+            adb shell input keyevent 82
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$api"
+            bash smoke-release.sh
+            adb emu kill
+            wait "$pid" || true
+            trap - EXIT
+            "$tools/avdmanager" delete avd -n "release$api"
+            "$tools/sdkmanager" --uninstall "$image"
+          done

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="578" height="102" viewBox="0 -1 578 102" fill="#101012" fill-rule="evenodd">
+<g transform="translate(16 0) skewX(-9)">
+  <path transform="translate(0 0)" d="M14 0H78V100H50V21H39L36 68C34 94 27 101 0 100V78Q8 79 9 66Z"/>
+  <path transform="translate(82 0)" d="M0 0H26V44L25 57L47 0H75V100H49V55L50 44L28 100H0Z"/>
+  <path transform="translate(161 0)" d="M0 0H58V21H28V100H0Z"/>
+  <path transform="translate(223 0)" d="M16 0H61L77 100H47L45 82H31L29 100H0ZM38 18L33 63H43Z"/>
+  <path transform="translate(326 0)" d="M0 0H28V79H58V100H0Z"/>
+  <path transform="translate(388 0)" d="M0 0H28V100H0Z"/>
+  <path transform="translate(420 0)" d="M0 0H30L38 69L46 0H75L59 100H16Z"/>
+  <path transform="translate(499 0)" d="M0 0H60V21H28V38H58V58H28V79H61V100H0Z"/>
+</g>
+</svg>

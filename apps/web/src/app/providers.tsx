@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { markSessionChanged, SESSION_CHANGE_KEY, SESSION_REFRESH_EVENT, SESSION_EXPIRED_EVENT, type Confirmation } from '@/lib/api';
 import { useMobileViewport } from '@/hooks/useMobileViewport';
 import { sectionFor } from '@/lib/sections';
+import { SavedProvider } from '@/components/afisha/saved';
 import { DockMotionProvider } from '@/components/afisha/useDockMotion';
 
 const ResumeSession = dynamic(() => import('./profile/ResumeSession'));
@@ -51,7 +52,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [client]);
   return (
     <QueryClientProvider client={client}>
-      <DockMotionProvider>{children}</DockMotionProvider>
+      <SavedProvider><DockMotionProvider>{children}</DockMotionProvider></SavedProvider>
       {confirmation && <ResumeSession complete={ok => {
         setConfirmation(undefined);
         confirmation.complete(ok);

@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { firstValueFrom } from 'rxjs';
+import { LiveEventsController } from './live-events.controller';
 import type { INestApplication } from '@nestjs/common';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -17,9 +19,10 @@ import { PublicService } from '../public/public.service';
 import { ImageService } from '../storage/image.service';
 import { S3Service } from '../storage/s3.service';
 import { ThumbnailService } from '../thumbnail/thumbnail.service';
+import { ScoreboardGateway } from './scoreboard.gateway';
 import { BoutCommentsController } from './bout-comments.controller';
 import { BoutCommentsService } from './bout-comments.service';
-import { EventFeedController } from './event-feed.controller';
+import { GlobalBoutsController, EventFeedController } from './event-feed.controller';
 import { EventFeedService } from './event-feed.service';
 import { EventLifecycleService } from './event-lifecycle.service';
 import { TournamentEngagementController } from './tournament-engagement.controller';
@@ -56,9 +59,10 @@ describePostgres('лайки, комментарии, подписки и уве
     prisma = new PrismaClient({ datasourceUrl: url.href });
     const moduleRef = await Test.createTestingModule({
       imports: [JwtModule.register({ secret: 'tournament-engagement-test' })],
-      controllers: [EventFeedController, TournamentEngagementController, PublicStreamsController, BoutCommentsController],
+      controllers: [GlobalBoutsController, EventFeedController, TournamentEngagementController, PublicStreamsController, BoutCommentsController],
       providers: [
         AccountSessionsService, SessionAccessService, EventFeedService, EventLifecycleService, PublicService,
+        { provide: ScoreboardGateway, useValue: { commentsChanged: jest.fn() } },
         TournamentEngagementService, TournamentStartEmailService, BoutCommentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailService, useValue: mail },
@@ -118,6 +122,32 @@ describePostgres('лайки, комментарии, подписки и уве
     });
   }
 
+  it('объединяет закладки устройств, отделяет аккаунты и скрывает названия черновиков', async () => {
+    const [id, token] = await session('favorites@example.test');
+    const [, guest] = await session('other-favorites@example.test');
+    const cup = await event('Кубок');
+    const draft = await event('Закрытый', { publishedAt: null });
+    const path = '/v1/me/event-favorites';
+    const change = (add: string[], remove: string[] = [], viewer = id) => fetch(base + path, {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ viewer, add, remove }),
+    });
+    expect((await request(path)).status).toBe(401);
+    expect((await change(['../x'])).status).toBe(400);
+    expect((await change([cup.id], [], viewerId)).status).toBe(409);
+    const results = await Promise.all([change([cup.id]), change([draft.id])]);
+    expect(results.map(r => r.status)).toEqual([200, 200]);
+    const current = await (await change([cup.id])).json();
+    expect(current.items).toHaveLength(2);
+    expect(current.items).toContainEqual({ id: draft.id, title: null });
+    expect((await (await change([], [draft.id])).json()).items).toEqual([{ id: cup.id, title: 'Кубок' }]);
+    expect((await (await request(path, 'GET', guest)).json()).items).toEqual([]);
+    const ids = Array.from({ length: 200 }, (_, i) => 't-' + i);
+    expect((await change([...ids, 'overflow'])).status).toBe(400);
+    const saved = await (await change(ids)).json();
+    expect(saved.items.map((row: { id: string }) => row.id)).toEqual(ids);
+  });
+
   it('показывает комментарии только под своей открытой записью и даёт удалить их только автору', async () => {
     const [, author] = await session('author@example.test', 'Непубличное имя');
     const [, rival] = await session('fan@example.test', 'Антон', true);
@@ -155,6 +185,9 @@ describePostgres('лайки, комментарии, подписки и уве
     expect((await request(wrongCup)).status).toBe(404);
     expect((await request(`${other}/${first.id}`, 'DELETE', author)).status).toBe(404);
     expect((await request(`${path}/${first.id}`, 'DELETE', rival)).status).toBe(404);
+    const notify = app.get(ScoreboardGateway).commentsChanged;
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(cup.id, path.split('/').at(-2));
     await post(path, 'Ещё один', rival);
     const page = await (await request(path + '?limit=1', 'GET', author)).json();
     expect(page).toMatchObject({ signedIn: true, items: [{ text: 'Ещё один', mine: false, author: 'Антон' }] });
@@ -164,6 +197,7 @@ describePostgres('лайки, комментарии, подписки и уве
     await expect(request(path + '?cursor=' + page.nextCursor, 'GET', author).then(r => r.json()))
       .resolves.toMatchObject({ items: [first], nextCursor: null });
     expect((await request(`${path}/${first.id}`, 'DELETE', author)).status).toBe(204);
+    expect(notify).toHaveBeenCalledTimes(3);
     const paused = jest.replaceProperty(process, 'env', { ...process.env, ACCOUNT_INVITATIONS_PAUSED: 'true' });
     try {
       await expect(request(path).then(r => r.json())).resolves.toMatchObject({ items: [{ text: 'Ещё один', author: 'Зритель' }] });
@@ -196,6 +230,25 @@ describePostgres('лайки, комментарии, подписки и уве
       expect(result.status).toBe(200);
       await expect(result.json()).resolves.toEqual({ liked: true, likeCount: 1 });
     }
+    const other = await prisma.venue.create({ data: { eventId: hidden.id, number: 1 } });
+    await prisma.bout.create({ data: { eventId: hidden.id, venueId: other.id } });
+    await prisma.event.update({ where: { id: hidden.id }, data: { sport: 'Скрытый спорт' } });
+    const global = '/v1/public/bouts';
+    await expect(request(global + '/filters').then(r => r.json())).resolves.toEqual({
+      sports: ['Борьба'], regionCodes: [], birthYears: [],
+    });
+    const query = '?sport=Самбо&sport=борьба&q=кубок';
+    await expect(request(global + query, 'GET', viewer, true).then(r => r.json())).resolves.toMatchObject({
+      items: [{ id: bout.id, eventId: tournament.id, title: tournament.title, liked: true, likeCount: 1 }],
+    });
+    expect((await request(global + '?birthYear=bad')).status).toBe(400);
+    const live = await prisma.bout.create({ data: { eventId: tournament.id, venueId: venue.id, startedAt: date } });
+    const first = await request(global + query + '&limit=1').then(r => r.json());
+    expect(first.items).toMatchObject([{ id: live.id, status: 'live' }]);
+    await expect(request(global + query + '&cursor=' + first.nextCursor).then(r => r.json())).resolves.toMatchObject({
+      items: [{ id: bout.id, status: 'waiting' }], nextCursor: null,
+    });
+    await prisma.bout.delete({ where: { id: live.id } });
     await expect(request(cards, 'GET', viewer).then((response) => response.json())).resolves.toMatchObject({
       items: [{ id: bout.id, liked: true, likeCount: 1 }],
     });
@@ -209,6 +262,23 @@ describePostgres('лайки, комментарии, подписки и уве
       await expect(request(like, 'DELETE', viewer).then((response) => response.json()))
         .resolves.toEqual({ liked: false, likeCount: 1 });
     }
+  });
+
+  it('после закрытия турнира оставляет в общей ленте только завершённые пары и их фильтры', async () => {
+    const cup = await event('Финал', { startedAt: date, endedAt: new Date(+date + 1000) });
+    await prisma.event.update({ where: { id: cup.id }, data: { sport: 'Аудит' } });
+    const venue = await prisma.venue.create({ data: { eventId: cup.id, number: 1 } });
+    const pair = { eventId: cup.id, venueId: venue.id };
+    await prisma.bout.create({ data: { ...pair, startedAt: date } });
+    await prisma.bout.create({ data: pair });
+    const path = '/v1/public/bouts';
+    const page = () => request(path + '?sport=Аудит').then(r => r.json());
+    const sports = async () => (await (await request(path + '/filters')).json()).sports;
+    expect((await page()).items).toEqual([]);
+    expect(await sports()).not.toContain('Аудит');
+    const result = await prisma.bout.create({ data: { ...pair, startedAt: date, endedAt: new Date(+date + 500) } });
+    expect((await page()).items).toMatchObject([{ id: result.id, status: 'finished' }]);
+    expect(await sports()).toContain('Аудит');
   });
 
   it('поднимает подписки в режиме live до пагинации и показывает их в профиле владельца', async () => {
@@ -267,6 +337,17 @@ describePostgres('лайки, комментарии, подписки и уве
     await prisma.tournamentSubscription.createMany({
       data: [live, past].map(({ id }) => ({ eventId: id, accountId: viewerId })),
     });
+    const signals = new LiveEventsController(prisma as PrismaService);
+    const snapshot = async () => {
+      const row = await firstValueFrom(signals.listen());
+      return (JSON.parse(String(row.data)).live as string[]).filter(id =>
+        [live, past, waiting, draft, other].some(item => item.id === id));
+    };
+    expect(await snapshot()).toEqual([live.id]);
+    // Остаются только приватный и выключенный потоки.
+    await prisma.stream.updateMany({ where: { id: { in: ['c', 'd'] } }, data: { isLive: false } });
+    expect(await snapshot()).toEqual([]);
+    await prisma.stream.updateMany({ where: { id: { in: ['c', 'd'] } }, data: { isLive: true } });
     const list = '/v1/public/streams/live';
     const order = async (token?: string) => {
       const { items }: LiveStreamPageDto = await request(list, 'GET', token).then(r => r.json());

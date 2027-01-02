@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { version } from '../common/legal-version.json';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertCurrentConsent, LEGACY_ACCOUNT_DOMAIN, needsConsent } from './account-identity';
@@ -125,18 +125,29 @@ export class AccountSessionsService {
     return session;
   }
 
-  async refresh(payload: JwtPayload) {
+  async refresh(payload: JwtPayload, requestId?: string) {
     const session = await this.load(payload);
-    if (!payload.jti || session.refreshNonce !== payload.jti) {
+    if (!payload.jti) throw new UnauthorizedException('Недействительный токен обновления');
+    // Привязываем результат к конкретному запросу, не сохраняя старый JWT.
+    const refreshNonce = requestId
+      ? createHash('sha256').update(JSON.stringify([session.id, payload.jti, requestId])).digest('base64url')
+      : randomUUID();
+    const recover = (current: AccountSessionRecord) => {
+      // expiresAt назначается при ротации. Повтор не продлевает срок сессии.
+      const rotatedAt = current.expiresAt.getTime() - REFRESH_MAX_AGE_MS;
+      if (requestId && current.refreshNonce === refreshNonce && Date.now() - rotatedAt < 10 * 60_000) {
+        return this.sessionTokens(current);
+      }
       throw new UnauthorizedException('Недействительный токен обновления');
-    }
-    const data = { refreshNonce: randomUUID(), expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS) };
+    };
+    if (session.refreshNonce !== payload.jti) return recover(session);
+    const data = { refreshNonce, expiresAt: new Date(Date.now() + REFRESH_MAX_AGE_MS) };
     const tokens = await this.sessionTokens({ ...session, ...data });
     const updated = await this.prisma.accountSession.updateMany({
       where: { id: session.id, refreshNonce: payload.jti },
       data,
     });
-    if (updated.count !== 1) throw new UnauthorizedException('Недействительный токен обновления');
+    if (updated.count !== 1) return recover(await this.load(payload));
     return tokens;
   }
 

@@ -1338,6 +1338,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/live-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SSE: идентификаторы публичных турниров с прямым эфиром при подключении и изменениях */
+        get: operations["liveEventsListen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/streams/live": {
         parameters: {
             query?: never;
@@ -1350,6 +1367,39 @@ export interface paths {
          * @description Сначала идут трансляции текущих турниров из подписок. После смены аккаунта или подписок запросите первую страницу.
          */
         get: operations["publicStreamsGetLiveStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/bouts/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["globalBoutsFilters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/bouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Все схватки: эфиры, расписание, архив. Повторяйте параметры внутри фильтра. */
+        get: operations["globalBoutsList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1661,6 +1711,24 @@ export interface paths {
         post?: never;
         /** Отписаться от турнира */
         delete: operations["tournamentEngagementUnsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/event-favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Избранные турниры текущего аккаунта */
+        get: operations["tournamentEngagementFavorites"];
+        /** Добавить и удалить закладки без перезаписи остальных устройств */
+        put: operations["tournamentEngagementSaveFavorites"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3022,6 +3090,12 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        BoutClockDto: {
+            period: number;
+            durationSeconds: number;
+            remainingMs: number;
+            running: boolean;
+        };
         /** @enum {string} */
         BoutStatus: "waiting" | "live" | "finished";
         StudioBoutDto: {
@@ -3045,6 +3119,7 @@ export interface components {
              * @enum {string|null}
              */
             victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            clock?: components["schemas"]["BoutClockDto"];
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
@@ -3084,11 +3159,12 @@ export interface components {
             venues: components["schemas"]["StudioVenueDto"][];
         };
         StudioScoreActionDto: {
+            durationSeconds?: number;
             /**
              * @description Неизвестный тип действия отклоняется.
              * @enum {string}
              */
-            kind: "start" | "score" | "finish" | "undo";
+            kind: "start" | "score" | "finish" | "undo" | "resumeClock" | "pauseClock" | "resetClock" | "nextPeriod";
             revision: number;
             redScore?: number;
             blueScore?: number;
@@ -3262,6 +3338,7 @@ export interface components {
              * @enum {string|null}
              */
             victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            clock?: components["schemas"]["BoutClockDto"];
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
@@ -3466,6 +3543,7 @@ export interface components {
              * @enum {string|null}
              */
             victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            clock?: components["schemas"]["BoutClockDto"];
             venueNumber: number;
             redAthleteId?: string | null;
             blueAthleteId?: string | null;
@@ -3576,6 +3654,102 @@ export interface components {
             /** @description Курсор следующей порции; `null` — это последняя порция. */
             nextCursor: string | null;
         };
+        GlobalFiltersDto: {
+            sports: string[];
+            regionCodes: string[];
+            birthYears: number[];
+        };
+        EventAthleteDto: {
+            id: string;
+            firstName: string;
+            lastName: string;
+            school: string | null;
+            birthYear: number | null;
+            photoUrl: string | null;
+        };
+        BoutRecordingDto: {
+            /** @description HLS-плейлист записи схватки. */
+            hlsUrl: string;
+            /** @description Кадр из клипа. Если обложки нет, адрес вернёт 404. */
+            previewUrl?: string;
+            /** @description Для записи есть история судейского табло. */
+            hasTiming?: boolean;
+            /** @description В клипе сохранилось только начало схватки до обрыва записи. */
+            partial?: boolean;
+            quad: number | null;
+        };
+        EventPartnerDto: {
+            /** @description Строка текста о партнёре турнира. */
+            text: string;
+            /** @description Ссылка на сайт партнёра или канал на платформе. */
+            link: string;
+            /** @description Адрес логотипа на платформе. */
+            logoUrl: string;
+        };
+        GlobalBoutDto: {
+            id: string;
+            venueId: string;
+            /** @description Версия счёта и статуса этой схватки. */
+            revision: number;
+            redScore: number;
+            blueScore: number;
+            redWarnings?: number;
+            blueWarnings?: number;
+            /**
+             * @description Угол с преимуществом, в том числе при равенстве баллов.
+             * @enum {string|null}
+             */
+            leader?: "red" | "blue" | null;
+            /** @enum {string|null} */
+            winner?: "red" | "blue" | null;
+            /**
+             * @description При walkover показывать неявку и победителя без счёта.
+             * @enum {string|null}
+             */
+            victoryMethod?: "points" | "technical" | "fall" | "walkover" | "warnings" | null;
+            /**
+             * @description Неизвестное значение показывается как waiting.
+             * @enum {string}
+             */
+            status: "waiting" | "live" | "finished";
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            redAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            blueAthlete: components["schemas"]["EventAthleteDto"] | (never | null);
+            /** @description Подпись красного угла быстрой схватки без профиля спортсмена. */
+            redLabel?: string | null;
+            /** @description Подпись синего угла быстрой схватки без профиля спортсмена. */
+            blueLabel?: string | null;
+            /** @description Стадия схватки из расписания UWW Arena, если она известна. */
+            stage?: string;
+            /** @description Поставил ли текущий аккаунт лайк. Для гостя false. */
+            liked: boolean;
+            likeCount: number;
+            /** @description Готовая запись с открытого потока. */
+            recording: components["schemas"]["BoutRecordingDto"] | null;
+            /** @description До трёх действий, от последнего к первому. */
+            recentActions: components["schemas"]["BoutRecentActionDto"][];
+            /** Format: date-time */
+            scheduledAt: string | null;
+            sequence: number | null;
+            weightClass: string | null;
+            venueNumber: number;
+            /** @description HLS открытого эфира ковра, если он идёт. */
+            hlsUrl: string | null;
+            thumbnailUrl: string | null;
+            quad: number | null;
+            eventId: string;
+            title: string;
+            sport: string;
+            partner: components["schemas"]["EventPartnerDto"] | null;
+        };
+        GlobalBoutsPage: {
+            items: components["schemas"]["GlobalBoutDto"][];
+            /** @description Курсор следующей порции; `null` — это последняя порция. */
+            nextCursor: string | null;
+        };
         CatalogCategoryDto: {
             id: string;
             label: string;
@@ -3616,14 +3790,6 @@ export interface components {
             scheduleUrl?: string;
             categories?: components["schemas"]["CatalogCategoryDto"][];
             unavailable?: boolean;
-        };
-        EventAthleteDto: {
-            id: string;
-            firstName: string;
-            lastName: string;
-            school: string | null;
-            birthYear: number | null;
-            photoUrl: string | null;
         };
         BoutScoreDto: {
             id: string;
@@ -3729,14 +3895,6 @@ export interface components {
             panel: "right" | "left" | "above" | "below";
             tiles: components["schemas"]["VenueLayoutDto"][];
         };
-        EventPartnerDto: {
-            /** @description Строка текста о партнёре турнира. */
-            text: string;
-            /** @description Ссылка на сайт партнёра или канал на платформе. */
-            link: string;
-            /** @description Адрес логотипа на платформе. */
-            logoUrl: string;
-        };
         EventVenueDto: {
             id: string;
             number: number;
@@ -3822,17 +3980,6 @@ export interface components {
             participants?: components["schemas"]["CatalogCompetitorDto"][];
             matches?: components["schemas"]["CatalogMatchDto"][];
             standings?: components["schemas"]["CatalogStandingDto"][];
-        };
-        BoutRecordingDto: {
-            /** @description HLS-плейлист записи схватки. */
-            hlsUrl: string;
-            /** @description Кадр из клипа. Если обложки нет, адрес вернёт 404. */
-            previewUrl?: string;
-            /** @description Для записи есть история судейского табло. */
-            hasTiming?: boolean;
-            /** @description В клипе сохранилось только начало схватки до обрыва записи. */
-            partial?: boolean;
-            quad: number | null;
         };
         BoutCardDto: {
             id: string;
@@ -4019,6 +4166,21 @@ export interface components {
         TournamentSubscriptionDto: {
             /** @description Подписан ли текущий аккаунт на турнир. */
             subscribed: boolean;
+        };
+        FavoriteEventDto: {
+            id: string;
+            title: string | null;
+        };
+        EventFavoritesDto: {
+            viewer: string;
+            /** @description Сначала старые закладки. */
+            items: components["schemas"]["FavoriteEventDto"][];
+        };
+        FavoriteChangesDto: {
+            /** @description Защита от записи изменений после смены аккаунта. */
+            viewer: string;
+            add: string[];
+            remove: string[];
         };
         AthleteCardDto: {
             id: string;
@@ -4964,6 +5126,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description Идентификатор ротации аккаунта для приложений с refreshToken в теле. Повтор с тем же идентификатором доступен до 10 минут, пока не выполнена следующая ротация. */
+                "X-Refresh-Request"?: string;
                 /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
                 "X-Client-Version"?: string;
             };
@@ -8838,6 +9002,29 @@ export interface operations {
             };
         };
     };
+    liveEventsListen: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Полный снимок в поле data: {"live":["eventId"]}. Пустой объект — проверка соединения. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
     publicStreamsGetLiveStreams: {
         parameters: {
             query?: {
@@ -8861,6 +9048,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveStreamPageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    globalBoutsFilters: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalFiltersDto"];
+                };
+            };
+        };
+    };
+    globalBoutsList: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` из предыдущей порции. Не передан — первая порция. */
+                cursor?: string;
+                /** @description Сколько элементов в порции. */
+                limit?: number;
+                q?: string;
+                sport?: string[];
+                regionCode?: string[];
+                birthYear?: string[];
+            };
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalBoutsPage"];
                 };
             };
             400: {
@@ -9840,6 +10088,102 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementFavorites: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFavoritesDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    tournamentEngagementSaveFavorites: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Платформа и версия приложения: `ios/1.4.0`, `android/1.4.0`. Сайт не передаёт. */
+                "X-Client-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteChangesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFavoritesDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

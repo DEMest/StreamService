@@ -1,3 +1,4 @@
+import { ScoreboardModule } from '../event/scoreboard.module';
 import { Module } from '@nestjs/common';
 import { AthleteCatalogController } from '../catalog/athlete-catalog.controller';
 import { AthleteCatalogService } from '../catalog/athlete-catalog.service';
@@ -11,9 +12,10 @@ import { ThumbnailModule } from '../thumbnail/thumbnail.module';
 import { ContactModule } from '../contact/contact.module';
 import { FeedbackModule } from '../feedback/feedback.module';
 import { StorageModule } from '../storage/storage.module';
-import { EventFeedController } from '../event/event-feed.controller';
+import { GlobalBoutsController, EventFeedController } from '../event/event-feed.controller';
 import { BoutCommentsController } from '../event/bout-comments.controller';
 import { BoutCommentsService } from '../event/bout-comments.service';
+import { LiveEventsController } from '../event/live-events.controller';
 import { EventFeedService } from '../event/event-feed.service';
 import { EventMapController } from '../event/event-map.controller';
 import { EventMapService } from '../event/event-map.service';
@@ -21,8 +23,8 @@ import { TournamentEngagementController } from '../event/tournament-engagement.c
 import { TournamentEngagementService } from '../event/tournament-engagement.service';
 
 @Module({
-  imports: [ThumbnailModule, ContactModule, FeedbackModule, StorageModule, SourcesModule],
-  controllers: [PublicController, PublicStreamsController, EventFeedController, EventMapController, TournamentEngagementController,
+  imports: [ScoreboardModule, ThumbnailModule, ContactModule, FeedbackModule, StorageModule, SourcesModule],
+  controllers: [LiveEventsController, PublicController, PublicStreamsController, GlobalBoutsController, EventFeedController, EventMapController, TournamentEngagementController,
     AthleteCatalogController, BoutCommentsController],
   providers: [PublicService, EventFeedService, EventMapService, TournamentEngagementService, CatalogService,
     CatalogGeoService, AthleteCatalogService, BoutCommentsService],

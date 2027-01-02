@@ -46,6 +46,15 @@ export class ScoreboardGateway {
     }
   }
 
+  commentsChanged(eventId: string, boutId: string) {
+    // Только сигнал. Видимость записи и авторство заново проверяет HTTP API.
+    try {
+      this.server.to(`event:${eventId}`).emit('comments_changed', { eventId, boutId });
+    } catch (error) {
+      this.logger.warn('Не удалось сообщить об изменении комментариев', error);
+    }
+  }
+
   scheduleChanged(eventId: string) {
     this.server.to(`event:${eventId}`).emit('schedule_changed', { eventId });
   }

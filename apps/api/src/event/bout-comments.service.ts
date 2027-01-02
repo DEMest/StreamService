@@ -1,3 +1,4 @@
+import { ScoreboardGateway } from './scoreboard.gateway';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { publicAccount } from '../auth/invitations';
@@ -36,7 +37,7 @@ type Position = { boutId: string; at: number; id: string };
 export class BoutCommentsService {
   private readonly limiter = new SlidingWindowLimiter(10, 60_000);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly updates: ScoreboardGateway) {}
 
   private async checkAccess(tx: Prisma.TransactionClient, { eventId, boutId }: EventBoutParamsDto) {
     // Ковёр могли перепривязать после эфира. Проверяем исходный поток и границы записи, как в ленте.
@@ -75,8 +76,8 @@ export class BoutCommentsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  create(params: EventBoutParamsDto, text: string, accountId: string) {
-    return this.prisma.$transaction(async tx => {
+  async create(params: EventBoutParamsDto, text: string, accountId: string) {
+    const comment = await this.prisma.$transaction(async tx => {
       await this.checkAccess(tx, params);
       if (!this.limiter.tryHit(accountId)) {
         throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_REQUESTS', 'Слишком много комментариев. Попробуйте позже');
@@ -85,6 +86,8 @@ export class BoutCommentsService {
       const [item] = await present(tx, [row], accountId);
       return item;
     });
+    this.updates.commentsChanged(params.eventId, params.boutId);
+    return comment;
   }
 
   async remove(params: BoutCommentParamsDto, accountId: string) {
@@ -93,5 +96,6 @@ export class BoutCommentsService {
       where: { id: commentId, accountId, boutId, bout: { eventId } },
     });
     if (!count) throw new ApiException(HttpStatus.NOT_FOUND, 'COMMENT_NOT_FOUND', 'Комментарий не найден');
+    this.updates.commentsChanged(eventId, boutId);
   }
 }

@@ -9,10 +9,22 @@ const articles = readdirSync(directory).filter(name => name.endsWith('.md')).map
 });
 
 it.each([
+  ['Как ввести код из письма на Android?', 'account-security'],
+  ['Как восстановить пароль на Android?', 'account-security'],
+  ['Как сменить почту на Android?', 'account-security'],
+  ['Как получить новые резервные коды на Android?', 'account-security'],
+  ['Как сменить пароль на Android?', 'account-security'],
+  ['Как управлять устройствами на Android?', 'account-security'],
+  ['Как выйти из аккаунта на Android?', 'account-security'],
+  ['Как изменить имя и фото в профиле на Android?', 'account-security'],
   ['Аккаунт организации уязвим, как привязать почту?', 'account-security'],
   ['Как выйти на всех других устройствах?', 'account-security'],
   ['Что делать, если нет доступа к почте и есть резервный код?', 'account-security'],
   ['Как подтвердить устройство заново перед турниром?', 'account-security'],
+  ['Как поделиться трансляцией или схваткой на Android?', 'multiview'],
+  ['Как синхронизировать избранные турниры между устройствами?', 'multiview'],
+  ['Как получать уведомления о начале эфиров на Android?', 'multiview'],
+  ['Что происходит с эфиром при сворачивании приложения на Android?', 'multiview'],
   ['Как запустить мультивью из разных потоков на стрим?', 'multiview'],
   ['Сколько камер видно одновременно в мультивью?', 'multiview'],
   ['Как перелистывать группы камер на телефоне?', 'multiview'],

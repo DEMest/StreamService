@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "ru.ligalive.android",
+    "sha256_cert_fingerprints": [
+      "61:7E:77:89:F8:3E:3C:77:75:93:CB:1B:4B:72:9E:81:38:97:38:A5:43:89:BC:67:5D:F3:46:E8:6C:B3:54:0A"
+    ]
+  }
+}]
