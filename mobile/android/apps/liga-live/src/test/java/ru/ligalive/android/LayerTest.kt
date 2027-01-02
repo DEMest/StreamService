@@ -51,7 +51,7 @@ class LayerTest {
     val page = Page<Bout>(emptyList(), "next")
     val options = Options(sports = listOf("Самбо"))
     val load = LoadFeed(object : FeedRepository {
-      override suspend fun page(filters: Filters, cursor: String?) = page
+      override suspend fun page(filters: Filters, cursor: String?) = FeedPage(page)
       override suspend fun options() = options
       override suspend fun like(bout: Bout): Like = error("Unexpected like")
       override fun scores(eventId: String) = emptyFlow<BoutUpdate>()

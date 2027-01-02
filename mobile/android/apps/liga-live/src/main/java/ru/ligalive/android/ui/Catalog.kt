@@ -181,7 +181,9 @@ internal fun TournamentScreen(
     LazyColumn(Modifier.widthIn(max = if (columns == 2) Dimens.catalogWide else Dimens.contentMax).fillMaxSize(), state = list,
       contentPadding = PaddingValues(Dimens.gutter, Dimens.small),
       verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {
-      if (error != null) item { Hint(stringResource(R.string.library_failed), following::retry) }
+      if (error != null) item {
+        Hint(if (error == UiFailure.Unknown) stringResource(R.string.library_failed) else error.message(), following::retry)
+      }
       if (id == null) {
         item {
           Row(Modifier.fillMaxWidth().heightIn(min = Dimens.header), verticalAlignment = Alignment.CenterVertically,
@@ -196,6 +198,9 @@ internal fun TournamentScreen(
             "subscriptions" to stringResource(R.string.subscriptions)), tab) { tab = it }
         }
         if (tab.isNotEmpty()) {
+          if (tab == "saved" && library.localOnly) item {
+            Text(stringResource(R.string.favorites_local), color = Gray, fontSize = LigaType.bodySmall)
+          }
           libraryItems(tab == "saved", library, busy, following, open)
           return@LazyColumn
         }

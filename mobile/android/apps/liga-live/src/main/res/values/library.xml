@@ -11,7 +11,10 @@
   <string name="alerts_info">Для всех подписок на этом устройстве. В фоне возможна задержка.</string>
   <string name="alerts_settings">Разрешить в настройках Android</string>
   <string name="alert_started">Эфир начался</string>
-  <string name="library_failed">Не удалось обновить избранное или подписки. Проверьте соединение.</string>
+  <string name="subscription_failed">Не удалось изменить подписку на турнир.</string>
+  <string name="favorites_failed">Не удалось синхронизировать избранное.</string>
+  <string name="library_failed">Не удалось обновить сохранённые турниры. Повторите попытку позже.</string>
+  <string name="favorites_local">Избранное хранится на этом устройстве. Когда сервер поддержит синхронизацию, изменения появятся и на других устройствах.</string>
   <string name="instant_alerts">Мгновенные уведомления</string>
   <string name="instant_info">При наличии подписок поддерживаем соединение в фоне. Android покажет служебное уведомление. Это может увеличить расход заряда.</string>
   <string name="push_connecting">Подключаемся к серверу. Пока работает периодическая проверка.</string>

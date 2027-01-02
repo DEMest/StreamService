@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class AthleteDto(
-  val firstName: String, val lastName: String, val school: String? = null, val photoUrl: String? = null
+  val firstName: String, val lastName: String, val school: String? = null, val photoUrl: String? = null,
+  val birthYear: Int? = null
 )
 
 @Serializable
@@ -50,3 +51,7 @@ data class HighlightDto(val points: Int, val startsAt: String, val endsAt: Strin
 
 @Serializable
 data class HighlightsDto(val recordingAvailable: Boolean, val highlights: List<HighlightDto>)
+
+@Serializable
+data class FeedEventDto(val id: String, val title: String, val sport: String,
+  val regionCode: String? = null, val isLive: Boolean, val partner: PartnerDto? = null)

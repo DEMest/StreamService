@@ -48,6 +48,9 @@
   <string name="no_options">Нет доступных значений</string>
   <string name="reset">Сбросить</string>
   <string name="apply_filters">Применить</string>
+  <string name="feed_filters_unavailable">Фильтры временно недоступны. Можно искать по тексту.</string>
+  <string name="feed_limited">Поиск и фильтры работают по подборке текущих и недавних турниров.</string>
+  <string name="feed_failed">Не удалось обновить ленту. Попробуйте ещё раз.</string>
   <string name="empty_feed">Схваток пока нет</string>
   <string name="live_badge">"●  LIVE"</string>
   <string name="archive_badge">АРХИВ</string>

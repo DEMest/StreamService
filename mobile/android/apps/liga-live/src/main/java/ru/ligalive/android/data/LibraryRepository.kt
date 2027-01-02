@@ -43,9 +43,16 @@ class LibraryRepository @Inject constructor(
   private suspend fun syncFavorites(viewer: String) = repositoryCall {
     val old = observe(viewer).first()
     val added = old.additions()
-    val result = sessions.authorized {
-      if (added.isEmpty() && old.pendingRemovals.isEmpty()) api.favorites()
-      else api.updateFavorites(FavoriteChangesDto(viewer, added, old.pendingRemovals))
+    val result = optionalEndpoint {
+      sessions.authorized {
+        if (added.isEmpty() && old.pendingRemovals.isEmpty()) api.favorites()
+        else api.updateFavorites(FavoriteChangesDto(viewer, added, old.pendingRemovals))
+      }
+    }
+    if (result == null) {
+      // Очередь остаётся у владельца до успешного ответа новой версии API.
+      if (!old.localOnly) update(viewer) { it.copy(localOnly = true) }
+      return@repositoryCall
     }
     require(result.viewer == viewer)
     val known = old.favorites.associateBy { it.id }
@@ -62,7 +69,7 @@ class LibraryRepository @Inject constructor(
       }
       SavedTournament(row.id, title ?: row.id, known[row.id]?.live == true)
     }
-    update(viewer) { it.copy(favorites = current, favoritesImported = true,
+    update(viewer) { it.copy(favorites = current, favoritesImported = true, localOnly = false,
       pendingAdds = emptyList(), pendingRemovals = emptyList()) }
   }
 

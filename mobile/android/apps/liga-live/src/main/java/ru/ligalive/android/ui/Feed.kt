@@ -106,13 +106,15 @@ private fun FilterBar(
       Glyph("search", stringResource(R.string.search))
     }
   }
-  Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.large),
-    horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-    FeedFilter.entries.forEach { filter ->
-      val count = remember(filter, filters) { filter.selection(filters).size }
-      FilterButton(stringResource(filter.label), count, { opened = filter })
+  if (options.filtersAvailable || filters.sports.isNotEmpty() || filters.regions.isNotEmpty() || filters.years.isNotEmpty()) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.large),
+      horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+      FeedFilter.entries.forEach { filter ->
+        val count = remember(filter, filters) { filter.selection(filters).size }
+        FilterButton(stringResource(filter.label), count, { opened = filter })
+      }
     }
-  }
+  } else Text(stringResource(R.string.feed_filters_unavailable), fontSize = LigaType.caption, color = Gray)
   if (search) OutlinedTextField(input, { input = it.take(120) },
     Modifier.fillMaxWidth().padding(horizontal = Dimens.gutter), singleLine = true,
     placeholder = { Text(stringResource(R.string.search_hint)) })
@@ -215,7 +217,9 @@ internal fun Feed(
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.small),
     horizontalAlignment = Alignment.CenterHorizontally) {
     FilterBar(s.filters, s.options, onSearch, onApply)
-    Hint(s.failure.message(), onRetry)
+    if (s.options.limited) Text(stringResource(R.string.feed_limited),
+      Modifier.padding(horizontal = Dimens.large), fontSize = LigaType.caption, color = Gray)
+    Hint(if (s.failure == UiFailure.Unknown) stringResource(R.string.feed_failed) else s.failure.message(), onRetry)
     if (s.showEmpty) Hint(stringResource(R.string.empty_feed), onRetry)
     LazyColumn(Modifier.weight(1f).widthIn(max = Dimens.contentMax), state = list, contentPadding = PaddingValues(horizontal = Dimens.gutter, vertical = Dimens.tiny),
       verticalArrangement = Arrangement.spacedBy(Dimens.medium)) {

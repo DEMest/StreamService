@@ -11,7 +11,13 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import ru.ligalive.android.data.*
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 import ru.ligalive.android.data.dto.EventFavoritesDto
+import ru.ligalive.android.data.dto.FavoriteEventDto
+import ru.ligalive.android.data.dto.PageDto
+import ru.ligalive.android.data.dto.SubscriptionEventDto
 import ru.ligalive.android.data.dto.FavoriteChangesDto
 import ru.ligalive.android.domain.Failure
 import ru.ligalive.android.domain.RepositoryException
@@ -49,6 +55,37 @@ class TournamentDemoTest {
       }
       assertTrue(library().observe(owner).first().favorites.isEmpty())
     }
+  }
+
+  @Test fun oldServerKeepsBookmarksUntilSyncIsAvailable() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val owner = "compat-${java.util.UUID.randomUUID()}"
+    val access = Access()
+    var supported = false
+    val item = SavedTournament("cup", "Кубок")
+    val api = object : Api by Network.create(BuildConfig.API, access) {
+      override suspend fun subscriptions(cursor: String?) =
+        PageDto(listOf(SubscriptionEventDto("other", "Другой турнир")))
+      override suspend fun updateFavorites(changes: FavoriteChangesDto): EventFavoritesDto {
+        if (!supported) throw HttpException(Response.error<String>(404, "".toResponseBody()))
+        assertEquals(owner, changes.viewer)
+        assertEquals(listOf(item.id), changes.add)
+        return EventFavoritesDto(owner, listOf(FavoriteEventDto(item.id, item.title)))
+      }
+    }
+    fun repository() = LibraryRepository(context, api, SessionManager(api, Vault(context), access), LiveAlerts(context))
+    repository().favorite(owner, item)
+    repository().refresh(owner)
+    val local = repository().observe(owner).first()
+    assertTrue(local.localOnly)
+    assertEquals(listOf(item), local.favorites)
+    assertEquals("other", local.subscriptions.single().id)
+    supported = true
+    repository().refresh(owner)
+    val synced = repository().observe(owner).first()
+    assertFalse(synced.localOnly)
+    assertTrue(synced.pendingAdds.isEmpty())
+    assertEquals(listOf(item), synced.favorites)
   }
 
   @Test fun catalogToVenueAndReplay() {

@@ -19,6 +19,8 @@ enum class UiFailure(@StringRes val messageId: Int) {
   InvalidInput(R.string.error_input),
   Unavailable(R.string.error_service),
   Offline(R.string.error_offline),
+  Favorites(R.string.favorites_failed),
+  Subscription(R.string.subscription_failed),
   Unknown(R.string.error_load)
 }
 

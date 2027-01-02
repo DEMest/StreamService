@@ -11,6 +11,7 @@ data class Library(
   val subscriptions: List<SavedTournament> = emptyList(),
   val alerts: Boolean = false,
   val instant: Boolean = false,
+  val localOnly: Boolean = false,
   val favoritesImported: Boolean = false,
   val pendingAdds: List<String> = emptyList(),
   val pendingRemovals: List<String> = emptyList()

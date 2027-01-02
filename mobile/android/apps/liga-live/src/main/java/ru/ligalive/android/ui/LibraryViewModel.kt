@@ -47,22 +47,22 @@ class LibraryViewModel @Inject constructor(
     }
   }
 
-  private fun change(block: suspend (String) -> Unit) {
+  private fun change(unknown: UiFailure = UiFailure.Unknown, block: suspend (String) -> Unit) {
     val viewer = owner ?: return
     if (pending.value) return
     action = viewModelScope.launch {
       pending.value = true
       error.value = null
       try {
-        runUiTask({ error.value = it }) { block(viewer) }
+        runUiTask({ error.value = if (it == UiFailure.Unknown) unknown else it }) { block(viewer) }
       } finally {
         pending.value = false
       }
     }
   }
 
-  fun favorite(item: SavedTournament) = change { repository.favorite(it, item) }
-  fun subscribe(item: SavedTournament, enable: Boolean) = change { repository.subscribe(it, item, enable) }
+  fun favorite(item: SavedTournament) = change(UiFailure.Favorites) { repository.favorite(it, item) }
+  fun subscribe(item: SavedTournament, enable: Boolean) = change(UiFailure.Subscription) { repository.subscribe(it, item, enable) }
   fun instant(enable: Boolean) = change { repository.instant(it, enable) }
   fun notifications(enable: Boolean) = change { repository.notifications(it, enable) }
   fun retry() = change { repository.refresh(it) }

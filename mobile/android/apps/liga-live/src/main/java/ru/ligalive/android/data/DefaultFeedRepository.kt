@@ -9,14 +9,32 @@ class DefaultFeedRepository @Inject constructor(
   private val api: Api, private val sessions: SessionManager
 ) : FeedRepository {
   override suspend fun options() = repositoryCall {
-    sessions.authorized { api.options() }.toDomain()
+    optionalEndpoint { sessions.authorized { api.options() } }?.toDomain()
+      ?: Options(filtersAvailable = false)
   }
 
   override suspend fun page(filters: Filters, cursor: String?) = repositoryCall {
-    sessions.authorized {
-      api.page(filters.query.trim().ifEmpty { null }, filters.sports.toList(),
-        filters.regions.toList(), filters.years.toList(), cursor)
-    }.toDomain()
+    val page = optionalEndpoint {
+      sessions.authorized {
+        api.page(filters.query.trim().ifEmpty { null }, filters.sports.toList(),
+          filters.regions.toList(), filters.years.toList(), cursor)
+      }
+    }
+    if (page != null) return@repositoryCall FeedPage(page.toDomain())
+    // Не обходим весь каталог и не смешиваем курсоры двух разных API.
+    if (cursor != null) return@repositoryCall FeedPage(Page(emptyList()))
+    val events = listOf("live", "archive").flatMap { mode ->
+      sessions.authorized { api.feedEvents(mode) }.items
+    }.distinctBy { it.id }
+    val groups = events.mapNotNull { event ->
+      try {
+        event to sessions.authorized { api.eventBouts(event.id, null) }.items
+      } catch (e: retrofit2.HttpException) {
+        if (e.code() != 404) throw e
+        null // Турнир сняли с публикации после получения списка.
+      }
+    }
+    recentFeed(groups, filters)
   }
 
   override suspend fun like(bout: Bout) = repositoryCall {

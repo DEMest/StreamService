@@ -4,6 +4,9 @@ import retrofit2.http.*
 import ru.ligalive.android.data.dto.*
 
 interface Api {
+  @GET("v1/public/events?limit=3")
+  suspend fun feedEvents(@Query("mode") mode: String): PageDto<FeedEventDto>
+
   @GET("v1/public/events/{event}/bouts?limit=1")
   suspend fun linkedBout(@Path("event") event: String, @Query("boutId") id: String): PageDto<BoutDto>
 

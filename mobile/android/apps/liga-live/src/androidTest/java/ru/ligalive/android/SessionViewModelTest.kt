@@ -64,7 +64,7 @@ class SessionViewModelTest {
     val feedResponse = CompletableDeferred<Page<Bout>>()
     val account = accountStub(profileResponse)
     val repository = object : FeedRepository {
-      override suspend fun page(filters: Filters, cursor: String?) = feedResponse.await()
+      override suspend fun page(filters: Filters, cursor: String?) = FeedPage(feedResponse.await())
       override suspend fun options() = Options()
       override suspend fun like(bout: Bout) = Like(true, 1)
       override fun scores(eventId: String) = emptyFlow<BoutUpdate>()

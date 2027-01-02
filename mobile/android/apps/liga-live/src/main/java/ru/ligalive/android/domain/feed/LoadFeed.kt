@@ -11,7 +11,8 @@ sealed interface FeedUpdate {
 
 class LoadFeed(private val repository: FeedRepository) {
   operator fun invoke(filters: Filters, cursor: String?) = flow {
-    emit(FeedUpdate.Bouts(repository.page(filters, cursor)))
-    if (cursor == null) emit(FeedUpdate.FiltersAvailable(repository.options()))
+    val result = repository.page(filters, cursor)
+    emit(FeedUpdate.Bouts(result.page))
+    if (cursor == null) emit(FeedUpdate.FiltersAvailable(result.localOptions ?: repository.options()))
   }
 }
